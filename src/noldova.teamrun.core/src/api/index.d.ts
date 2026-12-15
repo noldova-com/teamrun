@@ -3360,7 +3360,7 @@ export declare class Resources {
    */
   public static readonly foldedStepsLength: number;
   /**
-   * The characters of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
+   * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
    */
   public static readonly foldedReadLength: number;
   /**

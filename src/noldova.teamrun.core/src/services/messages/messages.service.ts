@@ -433,15 +433,16 @@ export class MessagesService implements IMessagesService {
     const edge = read.at(-1);
     if (Object.isUndefined(edge) || read.length >= params.limit)
       return [];
-    const statement = Object.isNull(params.afterSequence) ? Resources.selectMessagesBeforeSequence : Resources.selectMessagesAfterSequenceLimited;
     const folded: Message[] = [];
     let { sequence } = edge;
     for (let left = params.limit - read.length, length = 0; left > 0 && length < Resources.foldedReadLength; left--) {
-      const [record] = await this.table.queryAsync(MessageQuery.ofPage(statement, params.chatId, sequence, 1), transaction);
+      const [record] = await this.table.queryAsync(MessageQuery.ofPage(
+        Object.isNull(params.afterSequence) ? Resources.selectMessagesBeforeSequence : Resources.selectMessagesAfterSequenceLimited,
+        params.chatId, sequence, 1), transaction);
       if (Object.isUndefined(record))
         break;
       sequence = record.readInteger(Resources.sequenceColumn);
-      length += record.readString(Resources.jsonColumn).length;
+      length += Buffer.byteLength(record.readString(Resources.jsonColumn), Resources.utf8Encoding);
       folded.push(...this.table.reader.readAll([record]).map(t => new FoldedReply(t).message));
     }
     return folded;

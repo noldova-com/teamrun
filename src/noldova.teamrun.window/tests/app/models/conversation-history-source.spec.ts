@@ -9,6 +9,7 @@
 import { Message, MessageAuthor, MessagePage, MessageStatus } from "@noldova/teamrun.protocol";
 import type { IVirtualListObserver } from "@noldova/ui.components.angular";
 
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { HistoryReadException } from "../../../src/app/exceptions/history-read.exception";
 import { ConversationHistorySource } from "../../../src/app/models/conversation-history-source";
@@ -300,5 +301,45 @@ describe("ConversationHistorySource", () => {
     expect(read).toEqual([50, 50, 50]);
     expect(["m0", "m1449", "m1450", "m2399", "m2400", "m2499", "m2999"].map(t => source.find(t)?.sequence))
       .toEqual([undefined, undefined, 1450, 2399, 2400, 2499, 2999]);
+  });
+
+  it("keeps the rows the list comes straight back to when the reads it left meanwhile still end, and forgets theirs with the next read", async () => {
+    const firstBlock = new DeferredResponse();
+    const lastBlock = new DeferredResponse();
+    const blocks = new Map([[0, firstBlock], [1000, lastBlock]]);
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), async (start, end) => {
+      await blocks.get(start)?.promise;
+      return range(start, end);
+    });
+    for (let start = 3200; start < 4100; start += 50)
+      await source.readAsync(start, start + 50);
+
+    const firstLeft = new AbortController();
+    const lastLeft = new AbortController();
+    const first = source.readAsync(0, 50, firstLeft.signal);
+    const last = source.readAsync(1000, 1050, lastLeft.signal);
+    firstLeft.abort();
+    firstBlock.resolve(null);
+    await first;
+    const whileAway = source.distanceOf(4099);
+    lastLeft.abort();
+    lastBlock.resolve(null);
+    await last;
+
+    expect([whileAway, source.distanceOf(4099), source.distanceOf(1000)]).toEqual([3050, 0, 3050]);
+    expect(["m0", "m1000", "m3200", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([0, 1000, 3200, 4099, 4999]);
+
+    await source.readAsync(4100, 4150);
+    expect(["m0", "m1000", "m3200", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([undefined, undefined, 3200, 4099, 4999]);
+  });
+
+  it("keeps the rows in view and the ones just read when a reply far from them reads its earlier ones", async () => {
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+    for (let start = 3000; start < 4100; start += 50)
+      await source.readAsync(start, start + 50);
+
+    await source.readEarlierAsync(950, 1000, kept);
+
+    expect(["m950", "m999", "m3000", "m3050", "m4099", "m4999"].map(t => source.find(t)?.sequence)).toEqual([950, 999, undefined, 3050, 4099, 4999]);
   });
 });

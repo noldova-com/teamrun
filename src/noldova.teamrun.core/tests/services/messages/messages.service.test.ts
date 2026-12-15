@@ -289,12 +289,13 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughAndSaysThereAreEarlierOnes(): Promise<void> {
+  public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    for (const [index, length] of [45, 45, 45, 45, 33].entries())
+    const threeBytes = String.fromCharCode(0x8a9e);
+    for (const [index, length] of [15, 15, 15, 15, 11].entries())
       await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * ProtocolResources.messagePageLength), null, "t"),
+        [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
         new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));

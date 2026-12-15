@@ -3323,7 +3323,8 @@ export class ChatStoreService {
       this.rememberPage(window, page);
       window.pendingPosition.set(null);
       const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole));
+        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
+        t => void this.completeRestsInTurnAsync(window, source, t));
       window.history.set(source);
       this.completeRests(page.messages);
       for (const message of page.messages)
@@ -3398,18 +3399,28 @@ export class ChatStoreService {
       void this.readRestLater(message, message);
   }
 
-  private async completeRestsInTurnAsync(window: ConversationWindow, messages: readonly Message[]): Promise<void> {
+  private async completeRestsInTurnAsync(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): Promise<void> {
     window.rests.push(...messages.filter(t => t.hasEarlierDetails));
     if (window.isReadingRests)
       return;
     window.isReadingRests = true;
     try {
-      for (let next = window.rests.pop(); !Object.isUndefined(next) && this.isHeld(window); next = window.rests.pop())
+      for (let next = this.takeRest(window, source); !Object.isNull(next) && this.isHeld(window); next = this.takeRest(window, source))
         await this.readRestLater(next, next);
     }
     finally {
       window.isReadingRests = false;
     }
+  }
+
+  private takeRest(window: ConversationWindow, source: ConversationHistorySource): Message | null {
+    const waiting = window.rests.splice(0).map(t => this.heldMessage(t)).filter(t => !Object.isNull(t)).filter(t => t.hasEarlierDetails)
+      .toSorted((a, b) => source.distanceOf(a.sequence) - source.distanceOf(b.sequence) || b.sequence - a.sequence);
+    const [next] = waiting;
+    if (Object.isUndefined(next))
+      return null;
+    window.rests.push(...waiting.slice(1));
+    return next;
   }
 
   private completeLater(message: Message): void {
@@ -3460,7 +3471,8 @@ export class ChatStoreService {
     const history = window.history();
     if (Object.isNull(history)) {
       const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole));
+        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
+        t => void this.completeRestsInTurnAsync(window, source, t));
       window.history.set(source);
     }
     else {
@@ -3482,7 +3494,6 @@ export class ChatStoreService {
     }
     if (!isWhole)
       abort.throwIfAborted();
-    void this.completeRestsInTurnAsync(window, page.messages);
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
       this.rememberBlock(window, new MessagePage(kept, page.hasEarlier, page.hasLater, page.count));
