@@ -152,6 +152,7 @@ export class UnreadableRowsTests {
   @TestData("json_remove(json, '$.teammateId')")
   @TestData("json_set(json, '$.teammateId', json('null'))")
   @TestData("json_set(json, '$.teammateName', '')")
+  @TestData("json_remove(json, '$.teammateName')")
   public async keepsAMemberWhileAnOpenReplyNamesItsTeammateWithoutAUsableIdAndStillResetsProviders(damage: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
