@@ -322,6 +322,7 @@ If you lower a mode while a request waits, each waiting request the new mode ref
 It closes as denied, or as cancelled when the new mode stops the reply first.
 That happens when you turn a teammate's mode down, turn **Plan first** on, or make the chat's own mode read-only.
 In a chat whose own mode turns read-only, the requests of TeamRun's tools that change something close, such as adding a folder to another chat, a click in the Browser or typing in a terminal; a request the provider itself asks keeps waiting, since the running reply keeps the provider's mode it started in.
+The card that asks before a teammate's message starts a reply there in a mode that allows more closes too, and that reply doesn't start.
 When the new mode stops the reply as well, its note says why.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.

@@ -844,14 +844,14 @@ export class ModeGatePathsTests {
       await released.promise;
       await update(...args);
     });
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync");
     const find = host.approvals.findAsync.bind(host.approvals);
     const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
       if (Object.isUndefined(args[1]))
         return find(...args);
       finding.mock.restore();
       host.engine.modeChanged(null, chat.id);
-      const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync", async function (this: ReplyRun, path: ModeGatePath): Promise<ModeGateVerdict> {
-        granting.mock.restore();
+      granting.mock.mockImplementationOnce(async function (this: ReplyRun, path: ModeGatePath): Promise<ModeGateVerdict> {
         changes.push(ModeGatePathsTests.readOnlyAsync(host, chat, work));
         await withdrawn.promise;
         return await this.grantVerdictAsync(path);
@@ -861,6 +861,7 @@ export class ModeGatePathsTests {
 
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)).finally(() => {
       finding.mock.restore();
+      granting.mock.restore();
       released.resolve();
     });
     const answer = await asked;
