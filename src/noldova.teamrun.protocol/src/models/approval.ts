@@ -17,6 +17,7 @@ import { Resources } from "../resources.js";
 import { JsonDepth } from "../services/json-depth.js";
 import { ApprovalOption } from "./approval-option.js";
 import { ApprovalQuestion } from "./approval-question.js";
+import { ContentClip } from "./content-clip.js";
 import { HiddenRequest } from "./hidden-request.js";
 import { QuestionAnswer } from "./question-answer.js";
 
@@ -35,6 +36,8 @@ export class Approval {
   public readonly questions: readonly ApprovalQuestion[];
   public readonly answers: readonly QuestionAnswer[] | null;
   public readonly isSummaryWhole: boolean;
+  public readonly clips: readonly ContentClip[];
+  public readonly cuts: readonly ContentClip[];
   public readonly hidden: HiddenRequest | null;
 
   public constructor(
@@ -52,6 +55,8 @@ export class Approval {
     questions: readonly ApprovalQuestion[] = [],
     answers: readonly QuestionAnswer[] | null = null,
     isSummaryWhole: boolean = false,
+    clips: readonly ContentClip[] = [],
+    cuts: readonly ContentClip[] = [],
     hidden: HiddenRequest | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
@@ -80,8 +85,14 @@ export class Approval {
     this.decidedAt = decidedAt;
     this.questions = [...questions];
     this.answers = Object.isNull(answers) ? null : [...answers];
-    this.isSummaryWhole = isSummaryWhole && !JsonDepth.isCut(this.payload);
+    this.clips = [...clips];
+    this.cuts = [...cuts];
     this.hidden = Object.isNull(hidden) ? null : new HiddenRequest(hidden.summary, JsonDepth.limit(hidden.payload, Resources.payloadMaximumDepth));
+    this.isSummaryWhole = isSummaryWhole && !JsonDepth.isCut(this.payload) && !this.isPartial;
+  }
+
+  public get isPartial(): boolean {
+    return this.clips.length > 0 || this.cuts.length > 0;
   }
 
   public static fromJson(value: unknown, path?: string): Approval {
@@ -103,6 +114,8 @@ export class Approval {
       reader.hasField(Resources.answersField)
         ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null,
       reader.hasField(Resources.summaryWholeField) && reader.readBoolean(Resources.summaryWholeField),
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
+      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : [],
       reader.hasField(Resources.hiddenField) ? HiddenRequest.fromReader(reader.readObject(Resources.hiddenField)) : null);
   }
 
@@ -122,6 +135,8 @@ export class Approval {
       [Resources.decidedAtField]: this.decidedAt,
       ...(this.questions.length === 0 ? {} : { [Resources.questionsField]: this.questions.map(t => t.toJson()) }),
       ...(Object.isNull(this.answers) ? {} : { [Resources.answersField]: this.answers.map(t => t.toJson()) }),
+      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
+      ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) }),
       ...(Object.isNull(this.hidden) ? {} : { [Resources.hiddenField]: this.hidden.toJson() })
     };
   }
@@ -145,9 +160,9 @@ export class Approval {
 
   private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null): Approval {
     const { summary, payload } = this.hidden ?? this;
-    const isSummaryWhole = this.isSummaryWhole && Object.isNull(this.hidden);
+    const isKept = Object.isNull(this.hidden);
     return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options.map(t => t.ended()), status, decision,
-      this.createdAt, decidedAt, this.questions, answers, isSummaryWhole);
+      this.createdAt, decidedAt, this.questions, answers, this.isSummaryWhole && isKept, isKept ? this.clips : [], isKept ? this.cuts : []);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

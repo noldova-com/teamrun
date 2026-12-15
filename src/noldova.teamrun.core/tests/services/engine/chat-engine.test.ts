@@ -3042,7 +3042,7 @@ export class ChatEngineTests {
       teammate?.id ?? null, teammate?.name ?? null));
     const ask = ChatEngineTests.keysAsk;
     const late = new Approval("late", "ended", ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options, ApprovalStatus.Pending, null, "t", null,
-      [], null, false, ask.hidden);
+      [], null, false, [], [], ask.hidden);
     await host.approvals.insertAsync(late);
     return late;
   }

@@ -18,6 +18,7 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  ContentClip,
   HiddenRequest,
   QuestionAnswer,
   QuestionOption
@@ -70,7 +71,7 @@ export class ApprovalTests {
     const pending = Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
       { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, [ApprovalTests.decline,
         new ApprovalOption("accept", "Allow once: Type hunter2", ApprovalOutcome.Approved, ApprovalScope.Once, "Allow once")],
-      ApprovalStatus.Pending, null, "t", null, [], null, true, hidden).toJson());
+      ApprovalStatus.Pending, null, "t", null, [], null, true, [], [], hidden).toJson());
 
     const recorded = pending.withoutTypedText();
     const ended = [pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
@@ -90,6 +91,22 @@ export class ApprovalTests {
   }
 
   @TestMethod
+  public dropsTheClipsAndCutsOfAHiddenValueAndKeepsThoseOfAnyOtherRequest(): void {
+    const clips = [new ContentClip('$."payload"."input"."keys"', 5_000)];
+    const cuts = [new ContentClip('$."payload"."input"."rows"', 900)];
+    const of = (hidden: HiddenRequest | null): Approval => Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+      { input: { keys: "hunter2", rows: [1] } }, ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, false, clips, cuts, hidden).toJson());
+    const copiesOf = (pending: Approval): readonly Approval[] =>
+      [pending.withoutTypedText(), pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
+
+    const typing = of(new HiddenRequest("terminal_write", { input: { keys: "••••••••" } }));
+
+    Assert.areEqual("1,1", [typing.clips.length, typing.cuts.length].join());
+    Assert.areEqual("0:0,0:0,0:0,0:0", copiesOf(typing).map(t => `${String(t.clips.length)}:${String(t.cuts.length)}`).join());
+    Assert.areEqual("1:1,1:1,1:1,1:1", copiesOf(of(null)).map(t => `${String(t.clips.length)}:${String(t.cuts.length)}`).join());
+  }
+
+  @TestMethod
   public keepsItsSummaryAndPayloadWithoutAHiddenVersionAndHoldsOneOnlyWhilePending(): void {
     const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
 
@@ -97,7 +114,7 @@ export class ApprovalTests {
     Assert.areEqual(JSON.stringify([pending.summary, pending.payload]),
       JSON.stringify([pending.withCancellation("t2").summary, pending.withCancellation("t2").payload]));
     Assert.areEqual("hidden", Assert.throws(() => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", null, ApprovalTests.options,
-      ApprovalStatus.Cancelled, null, "t", "t2", [], null, false, new HiddenRequest("Run", null)), ArgumentException).parameterName);
+      ApprovalStatus.Cancelled, null, "t", "t2", [], null, false, [], [], new HiddenRequest("Run", null)), ArgumentException).parameterName);
   }
 
   @TestMethod
@@ -259,5 +276,21 @@ export class ApprovalTests {
     Assert.isFalse([of(false), of(true, deep), Approval.fromJson(ApprovalTests.json)].some(t => t.isSummaryWhole));
     Assert.isFalse("summaryWhole" in of(false).toJson());
     Assert.areEqual("$.summaryWhole", Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, summaryWhole: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsWhatWasCutOnTheWayToAWindowThroughJsonAndADecisionAndIsThenNeverWhole(): void {
+    const of = (clips: readonly ContentClip[], cuts: readonly ContentClip[]): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Write",
+      "Write notes.md", { input: { text: "abc", rows: [1] } }, ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, true, clips, cuts);
+    const clip = new ContentClip('$."payload"."input"."text"', 5_000);
+    const cut = new ContentClip('$."payload"."input"."rows"', 900);
+    const partial = of([clip], [cut]);
+    const copies = [partial, Approval.fromJson(partial.toJson()), partial.withDecision("accept", "t2"), partial.withCancellation("t2")];
+
+    Assert.isTrue(copies.every(t => t.isPartial && !t.isSummaryWhole));
+    Assert.areEqual(JSON.stringify(copies.map(() => [[clip.toJson()], [cut.toJson()]])),
+      JSON.stringify(copies.map(t => [t.clips.map(u => u.toJson()), t.cuts.map(u => u.toJson())])));
+    Assert.isTrue(of([clip], []).isPartial && of([], [cut]).isPartial);
+    Assert.isFalse(of([], []).isPartial || ["clips", "cuts"].some(t => t in of([], []).toJson()));
   }
 }

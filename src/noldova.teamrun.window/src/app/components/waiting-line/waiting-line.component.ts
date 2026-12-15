@@ -25,6 +25,7 @@ import { ApprovalPermission } from "../../models/approval-permission";
 import type { MessageControlState } from "../../models/message-control-state";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
+import { ApprovalContentService } from "../../services/approval-content.service";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
@@ -38,7 +39,7 @@ import { QuestionCardComponent } from "../question-card/question-card.component"
 @Component({
   selector: "nol-teamrun-waiting-line",
   imports: [ButtonComponent, PermissionCardComponent, QuestionCardComponent],
-  providers: [ImageViewerService.provider, ReplyLinksService],
+  providers: [ApprovalContentService.provider, ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./waiting-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "./waiting-line.component.css"],
   host: { class: "nol-teamrun-column", "(keydown)": "ignoreHeldKey($event)" }
@@ -48,6 +49,7 @@ export class WaitingLineComponent {
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly contents: ApprovalContentService = inject(ApprovalContentService);
   private readonly locale: string = inject(LOCALE_ID);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
@@ -83,10 +85,15 @@ export class WaitingLineComponent {
   protected readonly text: Signal<string> = computed(() => Resources.formatWaitingLine(this.name(), this.isWaiting()));
   protected readonly time: Signal<string> = computed(() => Resources.formatNoteLineTime(formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale)));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
-    const { messageId } = this.note();
-    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId));
+    const { chatId, messageId } = this.note();
+    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId));
   });
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
+  protected readonly request: Signal<PermissionRequest | null> = computed(() => {
+    const row = this.openRow();
+    return Object.isNull(row) || row.isQuestion ? null
+      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null);
+  });
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;
     const providerId = this.store.teammates().find(t => t.id === teammateId)?.providerId;
@@ -97,6 +104,7 @@ export class WaitingLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
 
+  private readonly openRow: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.approval.id === this.openId()) ?? null);
   private readonly offer: Signal<string | null> = computed(() => {
     const id = this.first()?.approval.id;
     return Object.isUndefined(id) ? null : JSON.stringify([id, this.cutWidths().has(id)]);
@@ -108,6 +116,12 @@ export class WaitingLineComponent {
       this.store.resyncs();
       if (!Object.isNull(messageId))
         untracked(() => void this.store.readReplyApprovals(chatId, messageId));
+    });
+    effect(() => {
+      const row = this.openRow();
+      this.store.resyncs();
+      if (!Object.isNull(row))
+        untracked(() => void this.contents.readAsync(row.approval));
     });
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
@@ -181,16 +195,20 @@ export class WaitingLineComponent {
       : new ApprovalAnswer(chosen.id, PermissionStatus.Decided, new Date(decidedAt));
   }
 
-  protected requestOf(row: AnswerLineRow): PermissionRequest | null {
-    return row.isQuestion ? null : ApprovalPermission.toRequest(row.approval, this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null);
-  }
-
   protected toggleId(row: AnswerLineRow): string {
     return `${this.id}-${row.approval.id}`;
   }
 
   protected wordsId(row: AnswerLineRow): string {
     return `${this.toggleId(row)}${Resources.answerLineWordsSuffix}`;
+  }
+
+  protected shownFolderOf(row: AnswerLineRow): string | null {
+    return this.isOpen(row) ? null : row.folder;
+  }
+
+  protected folderId(row: AnswerLineRow): string {
+    return `${this.toggleId(row)}${Resources.answerLineFolderSuffix}`;
   }
 
   protected cardId(row: AnswerLineRow): string {
@@ -220,7 +238,7 @@ export class WaitingLineComponent {
     if (Object.isNull(held) || !this.allowsOnLine(held) || Object.isNull(held.allow))
       return;
     const words = this.wordsOf(held);
-    if (Object.isNull(words) || WaitingLineComponent.isCut(words))
+    if (Object.isNull(words) || this.isCut(held, words))
       this.cutWidths.update(t => new Map(t).set(held.approval.id, this.host.clientWidth));
     else
       this.send(held, held.allow.id, null);
@@ -329,8 +347,9 @@ export class WaitingLineComponent {
     return this.host.querySelector<HTMLElement>(`#${CSS.escape(this.wordsId(row))}`);
   }
 
-  private static isCut(words: HTMLElement): boolean {
-    return words.scrollWidth > words.clientWidth;
+  private isCut(row: AnswerLineRow, words: HTMLElement): boolean {
+    const folder = this.host.querySelector<HTMLElement>(`#${CSS.escape(this.folderId(row))}`);
+    return [words, folder].some(t => !Object.isNull(t) && t.scrollWidth > t.clientWidth);
   }
 
   private isToday(at: string): boolean {
@@ -340,7 +359,7 @@ export class WaitingLineComponent {
   private measure(width: number, first: AnswerLineRow | null, cut: ReadonlyMap<string, number>): void {
     const next = new Map([...cut].filter(([, at]) => width <= at));
     const words = Object.isNull(first) ? null : this.wordsOf(first);
-    if (!Object.isNull(first) && !Object.isNull(words) && !next.has(first.approval.id) && WaitingLineComponent.isCut(words))
+    if (!Object.isNull(first) && !Object.isNull(words) && !next.has(first.approval.id) && this.isCut(first, words))
       next.set(first.approval.id, width);
     this.measuredId.set(Object.isNull(first) || Object.isNull(words) ? null : first.approval.id);
     if (next.size !== cut.size || [...next].some(([id, at]) => cut.get(id) !== at))

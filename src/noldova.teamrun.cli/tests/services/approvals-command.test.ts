@@ -32,7 +32,7 @@ export class ApprovalsCommandTests {
     const context = await RecordingCliContext.activateAsync();
     const plain = SampleData.approval("q1", ApprovalStatus.Pending);
     const waiting = new Approval("q1", "m2", ApprovalKind.Tool, "other", "Types hunter2", { keys: "hunter2" }, plain.options, ApprovalStatus.Pending, null,
-      plain.createdAt, null, [], null, false, new HiddenRequest("terminal_write", { keys: "hidden" }));
+      plain.createdAt, null, [], null, false, [], [], new HiddenRequest("terminal_write", { keys: "hidden" }));
     context.answer("teamrun.approvalList", () => [waiting.toJson()]);
 
     const listed = await context.runAsync("teamrun.listApprovals", { chatId: "c1" });

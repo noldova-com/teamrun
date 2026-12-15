@@ -70,6 +70,7 @@ import {
   MessageAttachment,
   ApprovalDecideParams,
   ApprovalListParams,
+  ApprovalContentReadParams,
   ApprovalPendingParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -713,6 +714,8 @@ export class RequestDispatcher {
       }
       case MethodName.ApprovalListPending:
         return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
+      case MethodName.ApprovalContentRead:
+        return (await this.approvals.readContentAsync(ApprovalContentReadParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ApprovalDecide:
         return (await this.engine.decideAsync(ApprovalDecideParams.fromJson(payload))).toJson();
       case MethodName.PlanUsageList:
