@@ -18,6 +18,7 @@ import { AcpTypedCall } from "./acp-typed-call.js";
 export class AcpServedCalls {
   private readonly served: Map<string, string> = new Map();
   private readonly held: Map<string, JsonObject> = new Map();
+  private readonly shown: Map<string, JsonObject> = new Map();
   private readonly owned: Set<string> = new Set();
   private readonly typed: Map<string, JsonObject> = new Map();
   private isExpecting: boolean = false;
@@ -42,7 +43,7 @@ export class AcpServedCalls {
       this.isForgetful = true;
       AcpServedCalls.dropOldest(this.served);
     }
-    return [...this.held].filter(([, t]) => AcpServedCalls.inputsOf(t).some(u => AcpServedCalls.canonical(u) === served))
+    return [...this.held, ...this.shown].filter(([, t]) => AcpServedCalls.inputsOf(t).some(u => AcpServedCalls.canonical(u) === served))
       .map(([id, t]) => new AcpHeldCall(id, t));
   }
 
@@ -57,6 +58,9 @@ export class AcpServedCalls {
       this.typed.set(id, Object.fromEntries(Object.entries(call.tool).filter(([field]) => field === Resources.titleField)));
     else
       this.typed.delete(id);
+    this.shown.delete(id);
+    if (!call.isTyped && this.isExpecting && Object.isNull(mcp) && isActive && !isDenied && AcpServedCalls.isOpen(tool))
+      AcpServedCalls.keep(this.shown, id, tool);
     return call;
   }
 
@@ -68,12 +72,14 @@ export class AcpServedCalls {
 
   public forget(id: string): void {
     this.held.delete(id);
+    this.shown.delete(id);
     this.owned.delete(id);
   }
 
   public clear(): void {
     this.served.clear();
     this.held.clear();
+    this.shown.clear();
     this.owned.clear();
   }
 
@@ -95,15 +101,20 @@ export class AcpServedCalls {
     const status = tool[Resources.statusField];
     if (status === Resources.acpCompletedStatus && isActive && !isDenied && this.isFollowing && !this.isForgetful)
       return named;
-    if (isActive && !isDenied && status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus)
-      this.hold(id, tool);
+    if (isActive && !isDenied && AcpServedCalls.isOpen(tool))
+      AcpServedCalls.keep(this.held, id, tool);
     return AcpTypedCall.read(fitting, null, undefined, isDenied);
   }
 
-  private hold(id: string, tool: JsonObject): void {
-    this.held.set(id, tool);
-    if (this.held.size > Resources.acpMaximumPending)
-      AcpServedCalls.dropOldest(this.held);
+  private static isOpen(tool: JsonObject): boolean {
+    const status = tool[Resources.statusField];
+    return status !== Resources.acpCompletedStatus && status !== Resources.acpFailedStatus;
+  }
+
+  private static keep(steps: Map<string, JsonObject>, id: string, tool: JsonObject): void {
+    steps.set(id, tool);
+    if (steps.size > Resources.acpMaximumPending)
+      AcpServedCalls.dropOldest(steps);
   }
 
   private static dropOldest<T>(entries: Map<string, T>): void {

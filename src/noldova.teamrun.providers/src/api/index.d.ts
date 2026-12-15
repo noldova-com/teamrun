@@ -13075,7 +13075,7 @@ export declare class AcpServedCalls {
    * Notes a call TeamRun serves; any tool but the typing ones is ignored, and so is an input that holds no typed text, such as `{}`.
    * @param name The tool.
    * @param input The call's whole input.
-   * @returns The held steps that are this call, to be read again.
+   * @returns The steps that are this call, held or still open and readable, to be read again.
    */
   public note(name: string, input: JsonObject): readonly AcpHeldCall[];
 

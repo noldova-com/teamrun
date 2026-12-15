@@ -81,6 +81,31 @@ export class AcpServedCallsTests {
   }
 
   @TestMethod
+  @TestData("browser_type", "{\"reference\":\"e1\",\"text\":\"hunter2\",\"element\":\"Password\"}")
+  @TestData("browser_type", "{\"ref\":\"e1\",\"text\":\"hunter2\"}")
+  @TestData("terminal_write", "{\"terminal_id\":\"t1\",\"key\":\"hunter2\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"type\":\"type\",\"text\":\"hunter2\"}]}")
+  public hidesAnOpenReadableStepOnceTeamRunServesItsCallWithAnInputThatFitsNoTool(name: string, json: string): void {
+    const input = JSON.parse(json) as JsonObject;
+    for (const rawInput of [input, json, { arguments: input }]) {
+      const calls = AcpServedCallsTests.following();
+      const call = { ...AcpServedCallsTests.CALL, rawInput };
+      const shown = AcpServedCallsTests.read(calls, call);
+      calls.read("done", { ...call, status: "completed" }, null, undefined, false, true);
+      calls.read("forgotten", call, null, undefined, false, true);
+      calls.forget("forgotten");
+      const noted = calls.note(name, input);
+      const named = AcpServedCallsTests.read(calls, noted[0]?.tool ?? {}, shown.tool);
+      const failed = AcpServedCallsTests.read(calls, { ...call, status: "failed", rawOutput: "hunter2" }, named.tool);
+
+      Assert.areEqual("a", noted.map(t => t.id).join(","));
+      Assert.areEqual(JSON.stringify({ status: "pending", title: `teamrun__${name}` }), JSON.stringify(named.tool));
+      Assert.isFalse(JSON.stringify(failed.tool).includes("hunter2"), JSON.stringify(failed.tool));
+      Assert.areEqual(0, calls.note(name, input).length);
+    }
+  }
+
+  @TestMethod
   public matchesNoCallThatCarriedNoTypedText(): void {
     const calls = AcpServedCallsTests.following();
     calls.note("browser_type", {});
