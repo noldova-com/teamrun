@@ -73,7 +73,7 @@ export class PushedPullRequests {
       return;
     for (const entry of this.repositories.values())
       if (!entry.isReading && Object.isNull(entry.cancel))
-        this.wait(entry, Math.max(0, (entry.readAt ?? 0) + PushedPullRequests.intervalOf(entry) - this.timer.now()));
+        this.wait(entry, Math.max(0, entry.readAt + PushedPullRequests.intervalOf(entry) - this.timer.now()));
   }
 
   private onSignIn(state: SignInState): void {

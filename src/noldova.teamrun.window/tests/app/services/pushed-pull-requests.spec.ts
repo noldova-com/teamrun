@@ -9,15 +9,17 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, HostingNames, HostPullRequestHead, HostPullRequestHeads, HostReference, HostSignIn, ReferenceState,
+import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestHead, HostPullRequestHeads, HostReference, HostSignIn, ReferenceState,
   RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -165,6 +167,21 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect(sent.length).toBe(1));
   });
 
+  it("asks nothing for a reply that goes on or a sign-in that still waits", async () => {
+    await pushed.startAsync();
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
+      expect(timer.pending).toBe(1);
+    });
+    timer.fire();
+    await Wait.until(() => expect(sent.length).toBe(2));
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
+    signIn(HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", Date.parse("2026-11-20T10:00:00.000Z"))));
+
+    expect([timer.pending, context.requestCount(heads)]).toEqual([0, 2]);
+  });
+
   it("says why the pushed repositories couldn't be read", async () => {
     context.answer(MethodName.PushedRepositoryList, () => {
       throw PullRequestSamples.failure("closed");
@@ -197,5 +214,17 @@ describe("PushedPullRequests", () => {
 
     expect(timer.pending).toBe(0);
     expect(context.requestCount(heads)).toBe(1);
+  });
+
+  it("waits for nothing when it is let go while it asks", async () => {
+    const asked = new DeferredResponse();
+    context.answerModule(heads, () => asked.promise);
+    await pushed.startAsync();
+
+    pushed.stop();
+    asked.reject(PullRequestSamples.failure("offline"));
+
+    await Wait.until(() => expect(context.lines).toContain("Couldn't read the open pull requests of noldova-com/app for the pushed branches: offline"));
+    expect(timer.waits).toEqual([]);
   });
 });

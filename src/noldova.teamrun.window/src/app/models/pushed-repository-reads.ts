@@ -14,7 +14,7 @@ export class PushedRepositoryReads {
   public isReading: boolean = false;
   public isOwed: boolean = false;
   public isLarge: boolean = false;
-  public readAt: number | null = null;
+  public readAt: number = 0;
   public failures: number = 0;
 
   public constructor(repository: PushedRepository) {

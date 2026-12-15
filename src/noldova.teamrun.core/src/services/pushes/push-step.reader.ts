@@ -93,7 +93,7 @@ export class PushStepReader {
     const output = [PushStepReader.outputOf(detail, payload), result?.text ?? String.empty].join(Resources.lineSeparator);
     const shown = PushStepReader.shownIn(output);
     const branches = Object.isNull(command) ? [] : PushStepReader.branchesIn(command);
-    const unnamed = isTool ? 1 : PushStepReader.unnamedIn(command ?? String.empty);
+    const unnamed = isTool || Object.isNull(command) ? 1 : PushStepReader.unnamedIn(command);
     if (branches.length === 0 && unnamed === 0 && shown.length === 0)
       return null;
     const ended = PushStepReader.goesOn(payload) ? null : detail.endedAt ?? result?.createdAt ?? null;

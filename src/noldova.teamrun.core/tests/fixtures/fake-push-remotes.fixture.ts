@@ -13,9 +13,11 @@ import { type IPushRemotes, PushRemote } from "@noldova/teamrun.core";
 export class FakePushRemotes implements IPushRemotes {
   public isReady: boolean = true;
   public failure: Error | null = null;
+  public onRead: (() => void) | null = null;
   public readonly unknown: Set<string> = new Set();
 
   public readAsync(folder: string): Promise<PushRemote | null> {
+    this.onRead?.();
     if (!Object.isNull(this.failure))
       return Promise.reject(this.failure);
     const name = basename(folder).replace(/-\d+$/u, "");

@@ -14,7 +14,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { EarlierPushes, type ITimer, PushRecorder, TurnDetail } from "@noldova/teamrun.core";
-import { type Chat, ChatIdParams, CreatedPullRequest, DetailKind, Event, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
+import { type Chat, ChatCreateParams, ChatIdParams, CreatedPullRequest, DetailKind, Event, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
   MethodName, PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, PushedRepositoryList, RequestedSettings, Request, type Teammate, TeammateCreateParams,
   TeammateIdParams } from "@noldova/teamrun.protocol";
 
@@ -286,6 +286,40 @@ export class PushRecorderTests {
     Assert.isTrue(first.startsWith("noldova-com/app:b1,noldova-com/app:b2") && !first.includes("b4"), first);
     Assert.areEqual(names.map(t => `noldova-com/app:${t}`).join(), await PushRecorderTests.pushesAsync(host));
     Assert.areEqual(0, owed.length);
+  }
+
+  @TestMethod
+  public async stopsReadingEarlierRepliesAfterTheOneItReadsWhenTheAppCloses(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    for (const name of ["b1", "b2"]) {
+      clone.push(name, new Date().toISOString());
+      await PushRecorderTests.askAsync(host, chat, `Push ${name}`, null, PushRecorderTests.ended(`git push origin ${name}`, "a"));
+    }
+    const remotes = new FakePushRemotes();
+    const stop = new AbortController();
+    remotes.onRead = () => stop.abort();
+
+    await new EarlierPushes(host.context, host.messages, PushRecorderTests.recorderOf(host, remotes), remotes, host.log, new RecordedRests())
+      .runAsync(stop.signal);
+    const owed = await host.context.database.connection.queryAsync(new SqlQuery("SELECT position FROM earlierPushes"));
+
+    Assert.areEqual("noldova-com/app:b1", await PushRecorderTests.pushesAsync(host));
+    Assert.areEqual(1, owed.length);
+  }
+
+  @TestMethod
+  public async recordsAPushFromACloneInTheOwnFolderOfAChatWithoutAProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    new PushedClone(join(host.context.chatFolders.pathOf(chat.id), "app")).push("one", new Date().toISOString());
+    const reply = await PushRecorderTests.askAsync(host, chat, "Push", null, PushRecorderTests.ended("git push origin one", "a"));
+
+    await PushRecorderTests.recorderOf(host).recordAsync(reply);
+
+    Assert.areEqual("noldova-com/app:one", await PushRecorderTests.pushesAsync(host));
   }
 
   @TestMethod

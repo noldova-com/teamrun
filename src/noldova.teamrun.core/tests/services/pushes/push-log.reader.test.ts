@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PushLogReader } from "@noldova/teamrun.core";
+import { GitPlace, PushLogReader } from "@noldova/teamrun.core";
 
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
@@ -93,5 +93,12 @@ export class PushLogReaderTests {
     Assert.areEqual(other.path, log.unread.join());
     Assert.isTrue(log.entries.some(t => t.folder === clone.path));
     Assert.isFalse(log.entries.some(t => t.folder === bare.path));
+  }
+
+  @TestMethod
+  public async letsAFaultThatIsNotTheFileSystemsThrough(): Promise<void> {
+    const error = await Assert.throwsAsync(() => new PushLogReader().readAsync([new GitPlace("app", "app\0")], 0), TypeError);
+
+    Assert.isTrue(error.message.includes("null bytes"), error.message);
   }
 }

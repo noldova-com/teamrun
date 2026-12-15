@@ -92,7 +92,7 @@ export class PushLogReader {
       return null;
     if (found.isDirectory())
       return new GitPlace(folder, entry);
-    const link = Resources.gitLinkPattern.exec(await PushLogReader.textAtAsync(entry) ?? String.empty);
+    const link = Resources.gitLinkPattern.exec(await readFile(entry, Resources.utf8Encoding));
     if (Object.isNull(link))
       return null;
     const own = resolve(folder, link[1] as string);
