@@ -106,6 +106,7 @@ export class SendPlannerTests {
   @TestData("Both changes are in.\n@Bob, please check them.", "Bob", "Bob")
   @TestData("@Bob and @Carol, please check them.", "Bob,Carol", "Bob,Carol")
   @TestData("@Bob, compare it with what @Carol wrote.", "Bob,Carol", "Bob")
+  @TestData("Please check:\n- **@Bob**: the code.\n- @Carol: the docs.", "Bob,Carol", "Bob,Carol")
   public async startsOnlyTheTeammatesATeammatesSendAddressesAndKeepsEveryOtherNameAsAMention(text: string, named: string, started: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];

@@ -16987,7 +16987,7 @@ export declare class ReplyWork {
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
-   * @param teammateIds The teammates the send named or started.
+   * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
 
