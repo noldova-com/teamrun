@@ -337,6 +337,35 @@ describe("WaitingLineComponent", () => {
     expect([counts, opened, part.root.querySelectorAll(".nol-teamrun-answer-card").length]).toEqual([[0, 1, 2], [null], 1]);
   });
 
+  it("ignores an answer from the card of a question that came up a moment ago, and keeps it for the next press", async () => {
+    part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
+    await Wait.until(() => expect(part.rows()).toHaveLength(1));
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-choice-row input")).not.toBeNull());
+    PartReads.one(part.root, ".nol-choice-row input").click();
+    await part.fixture.whenStable();
+    PartReads.one(part.root, ".nol-teamrun-question-card-submit").click();
+    const early = part.context.count(MethodName.ApprovalDecide);
+    await part.passGuardAsync();
+    PartReads.one(part.root, ".nol-teamrun-question-card-submit").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([early, part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([0,
+      { approvalId: "q1", optionId: Resources.answerOptionId, answers: [{ questionId: "unit", choices: ["Kilometers"], text: null }] }]);
+  });
+
+  it("leaves the focus on a request's button when another request comes after it", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    const deny = part.button(0, "Deny");
+    deny.focus();
+    part.emitApproval(file);
+    await Wait.until(() => expect(part.rows()).toHaveLength(2));
+    await part.fixture.whenStable();
+
+    expect(document.activeElement).toBe(deny);
+  });
+
   it("presses nothing for a key held down since before, and leaves other keys and single presses alone", async () => {
     part = await WaitingLinePart.createAsync(note, [command]);
     await part.showAsync(1);
