@@ -26,6 +26,7 @@ import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.componen
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { FooterTimeShot } from "../fixtures/footer-time-shot.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { SendSteps } from "../fixtures/send-steps.fixture";
@@ -38,24 +39,21 @@ import { PagesClock } from "../../src/app/services/pages/pages-clock";
 import { Resources } from "../../src/resources";
 
 describe("the settings page's docs shot of a reply that ended on a thought, with only replies' last texts shown", () => {
-  const start = Date.parse(SampleData.timestamp);
-  const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
-  const chats = [new Chat("c1", "p1", "Release notes", at(0), at(0)), new Chat("c2", "p1", "Website", at(0), at(0))];
+  const chats = [new Chat("c1", "p1", "Release notes", FooterTimeShot.at(0), FooterTimeShot.at(0)),
+    new Chat("c2", "p1", "Website", FooterTimeShot.at(0), FooterTimeShot.at(0))];
   const teammates = [new Teammate("builder", "Builder", null, "a1", Harness.Provider, null, null, "t", "t")];
   const asked = new Message("q0", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
-    [SampleData.detail(0, DetailKind.Text, "Tell Bob in Website when the release checks pass.")], null, at(0), null, at(0));
+    [SampleData.detail(0, DetailKind.Text, "Tell Bob in Website when the release checks pass.")],
+    null, FooterTimeShot.at(0), null, FooterTimeShot.at(0));
   const replied = new Message("r1", "c1", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed,
     [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "@Bob the release checks pass." }),
       SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson())),
-      new MessageDetail(2, DetailKind.Reasoning, "Nothing to answer here.", null, at(4))],
-    SampleData.provenance, at(0), at(0), at(9), [], "builder", "Builder");
+      new MessageDetail(2, DetailKind.Reasoning, "Nothing to answer here.", null, FooterTimeShot.at(4))],
+    SampleData.provenance, FooterTimeShot.at(0), FooterTimeShot.at(0), FooterTimeShot.at(9), [], "builder", "Builder");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
   let shown: WritableSignal<boolean>;
-
-  const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const shownReply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
-    .find(t => t.getAttribute("data-message-id") === "r1");
+  let shot: FooterTimeShot;
 
   beforeEach(() => {
     DocsShot.showColumn();
@@ -69,18 +67,19 @@ describe("the settings page's docs shot of a reply that ended on a thought, with
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     ChatDetails.register(context);
     shown = signal(false);
-    const clock = new FakeClock(start + 60_000);
+    const clock = new FakeClock(FooterTimeShot.start + 60_000);
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() },
         CodeHighlightingFixture.sharedShiki, { provide: ClockService, useValue: clock }, { provide: PagesClock, useValue: clock }]
     });
     fixture = TestBed.createComponent(ConversationComponent);
+    shot = new FooterTimeShot(fixture, "r1");
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Release notes");
-    element().style.width = "426px";
-    element().style.height = "640px";
-    element().style.zoom = "2";
+    shot.element.style.width = "426px";
+    shot.element.style.height = "640px";
+    shot.element.style.zoom = "2";
     fixture.detectChanges();
   });
 
@@ -96,17 +95,15 @@ describe("the settings page's docs shot of a reply that ended on a thought, with
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(shot.rows().length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply()?.querySelector(".sent-toggle")).not.toBeNull();
+      expect(shot.row().querySelector(".sent-toggle")).not.toBeNull();
     }, MarkdownWait.coldImport);
-    const framed = shownReply();
-    expect(framed).toBeDefined();
-    expect(framed?.textContent).toContain("Worked for 9s");
-    expect(framed?.textContent).toContain("To Bob");
-    expect(framed?.textContent).not.toContain("Nothing to answer here.");
-    if (!Object.isUndefined(framed))
-      await DocsShot.takeAsync("settings-last-text-only", DocsShot.rowOf(framed), true);
+    const framed = shot.row();
+    expect(framed.textContent).toContain("Worked for 9s");
+    expect(framed.textContent).toContain("To Bob");
+    expect(framed.textContent).not.toContain("Nothing to answer here.");
+    await DocsShot.takeAsync("settings-last-text-only", DocsShot.rowOf(framed), true);
   });
 });
