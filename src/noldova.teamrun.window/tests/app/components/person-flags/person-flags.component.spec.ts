@@ -176,7 +176,8 @@ describe("PersonFlagsComponent", () => {
     const outside = (): number => buttons().filter(t => t.right > edge() + 1).length;
     const isOnOneLine = (): boolean => new Set(buttons().map(t => Math.round(t.top))).size === 1;
 
-    element().style.width = `${widthOf(".flags") - widthOf(".note") + widthOf(".actions") - 2}px`;
+    const margin = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".actions"))).marginInlineStart);
+    element().style.width = `${widthOf(".flags") - widthOf(".note") + widthOf(".actions") + margin - 4}px`;
     const folded = [outside(), isOnOneLine()];
     await click(more());
 
