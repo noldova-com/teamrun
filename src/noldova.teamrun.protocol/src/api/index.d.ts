@@ -10824,6 +10824,11 @@ export declare class ChatRewindParams {
    * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
    */
   public readonly emptyTexts: readonly string[] | null;
+  /**
+   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
+   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
+   */
+  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
@@ -10831,13 +10836,16 @@ export declare class ChatRewindParams {
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
    * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
+   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
+    askingReplyIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
+   * `askingReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -13336,12 +13344,22 @@ export declare class PlainReplyReader {
    */
   public textOf(message: Message): string | null;
   /**
+   * Tells whether a reply says nothing and has nothing else to show.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold: a question, a permission or a message sent
+   * into it.
+   * @returns Whether it says nothing; `false` when `hasMore` is `true`.
+   */
+  public saysNothing(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
+  /**
    * Tells whether the end of a background task started the reply and it says nothing, so the chat doesn't show it.
    * @param message The recorded reply.
    * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold, as for `saysNothing`.
    * @returns Whether it is such a reply; `false` for one whose note names what the task sent, since that shows.
    */
-  public isQuietWake(message: Message, emptyTexts: readonly string[]): boolean;
+  public isQuietWake(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
 }
 
 /**

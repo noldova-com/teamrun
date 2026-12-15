@@ -30,7 +30,7 @@ import type { WakeReceived } from "./wake-received";
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
   private readonly sending: SendingReplies;
-  private readonly texts: WeakMap<Message, string | null> = new WeakMap();
+  private readonly reader: PlainReplyReader = new PlainReplyReader();
   private readonly openRuns: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.arrangement().runs.filter(t => this.opens(t)).map(t => t.id)));
 
@@ -281,14 +281,15 @@ export class SourceRows {
   }
 
   private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
-    const text = this.startsQuiet(reply, shown) ? String.empty : this.plainTextOf(reply);
-    if (Object.isNull(text) || !ChatDetails.isEmptyText(text) || this.store.approvalsOf(reply.id).length > 0
-      || this.store.steersOf(reply.id).length > 0)
+    const hasMore = this.store.approvalsOf(reply.id).length > 0 || this.store.steersOf(reply.id).length > 0;
+    const isStarting = !hasMore && this.startsQuiet(reply, shown);
+    if (!isStarting && !this.reader.saysNothing(reply, ChatDetails.emptyReplies(), hasMore))
       return null;
     const source = Object.isNull(reply.inReplyTo) ? undefined : sources.get(reply.inReplyTo);
     if (!Object.isUndefined(source))
       return source;
-    return this.isSessionWake(reply) && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
+    return isQuiet && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {
@@ -327,15 +328,6 @@ export class SourceRows {
     const member = new SourceMember(message, received);
     this.members.set(message, member);
     return member;
-  }
-
-  private plainTextOf(message: Message): string | null {
-    const known = this.texts.get(message);
-    if (!Object.isUndefined(known))
-      return known;
-    const text = new PlainReplyReader().textOf(message);
-    this.texts.set(message, text);
-    return text;
   }
 
   private static keysOf(member: SourceMember): readonly string[] {

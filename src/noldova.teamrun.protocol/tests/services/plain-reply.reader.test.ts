@@ -56,8 +56,20 @@ export class PlainReplyReaderTests {
     const replies = [[wake], [wake, dot], [dot], [], [wake, received], [wake, PlainReplyReaderTests.detail(1, DetailKind.Command, "> ls")]]
       .map(t => PlainReplyReaderTests.reply(t));
 
-    Assert.areEqual("true,false,false,false,false,false", replies.map(t => reader.isQuietWake(t, [])).join());
-    Assert.areEqual("true,true,false,false,false,false", replies.map(t => reader.isQuietWake(t, ["."])).join());
+    Assert.areEqual("true,false,false,false,false,false", replies.map(t => reader.isQuietWake(t, new Set(), false)).join());
+    Assert.areEqual("true,true,false,false,false,false", replies.map(t => reader.isQuietWake(t, new Set(["."]), false)).join());
+    Assert.areEqual("false,false,false,false,false,false", replies.map(t => reader.isQuietWake(t, new Set(["."]), true)).join());
+  }
+
+  @TestMethod
+  public tellsAReplyThatSaysNothingWhateverStartedIt(): void {
+    const reader = new PlainReplyReader();
+    const replies = [[], [PlainReplyReaderTests.detail(1, DetailKind.Text, ".")], [PlainReplyReaderTests.detail(1, DetailKind.Text, "All done.")]]
+      .map(t => PlainReplyReaderTests.reply(t));
+
+    Assert.areEqual("true,false,false", replies.map(t => reader.saysNothing(t, new Set(), false)).join());
+    Assert.areEqual("true,true,false", replies.map(t => reader.saysNothing(t, new Set(["."]), false)).join());
+    Assert.areEqual("false,false,false", replies.map(t => reader.saysNothing(t, new Set(["."]), true)).join());
   }
 
   private static textOf(details: readonly MessageDetail[]): string | null {

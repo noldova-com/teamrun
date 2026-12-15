@@ -255,6 +255,29 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async countsAWakesReplyThatSaysNothingWhenTheChatShowsAQuestionOrASteeredMessageWithIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const reply = Listed.at(first.replies, 0);
+    const details = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, "t"),
+      new MessageDetail(1, DetailKind.Text, ".", null, "t")];
+    for (const index of [0, 1, 2])
+      await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
+        details, reply.provenance, "t", "t", "t"));
+    const counts: (number | null)[] = [];
+    for (const asking of [[], ["w1"]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+    await host.messages.insertAsync(new Message("s1", chat.id, reply.sequence + 4, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Wait for Bob.", { steeredInto: "w2" }, "t")], null, "t", null, "t"));
+    for (const asking of [[], ["w1"], ["w1", "w2"]])
+      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+
+    Assert.areEqual("1,2,2,3,3", counts.join());
+  }
+
+  @TestMethod
   public async deletesAChatWithItsFolderAndThatFoldersCheckpoints(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
