@@ -349,7 +349,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each chat's unsent message has one owner in the window, a `ChatDraft` that `ComposerDraftService` keeps until nothing of it is unsaved and no tab shows it; a tab only attaches to it, so closing a tab and opening it again gives the same one back.
   It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
   A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
-  That step fails at once, so the window stays open, while typed text waits for its chat's draft to be read, and while a waiting message's edit holds changed words.
+  That step first ends each waiting message's edit that holds changed words and adds those words to the draft, so they are saved like it and an open edit never stops the close; the waiting message stays as it was.
+  It fails at once, so the window stays open, while typed text waits for its chat's draft to be read.
   It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
   Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
   The next close tries each save once more, for at most that second, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
@@ -359,7 +360,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only what is being sent, or waits for a command's confirmation, is held apart from that text, in its own tab; text that isn't sent goes back below the draft, also when its tab has closed.
   While a word is composed in one tab, its box stays as it is, and each change to it is merged into the shared text the same way.
   A waiting message's edit is never part of the draft: the composer holds it, the draft below it stays as it is in every tab, and a saved edit clears only itself.
-  An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat are added to the draft; Escape and Cancel drop it.
+  An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat, or whose window closes, are added to the draft; Escape and Cancel drop it.
   Files and Send wait for the draft.
   Until then Enter does nothing, the text stays, and nothing on the screen says so.
   A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.

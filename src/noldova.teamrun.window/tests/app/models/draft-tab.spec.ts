@@ -23,7 +23,7 @@ describe("DraftTab", () => {
     const draft = new ComposerDraft("c1", "hello", [new SavedAttachment(new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt"))]);
     const steps = [vi.spyOn(owner, "edit").mockReturnValue(), vi.spyOn(owner, "take").mockReturnValue(draft), vi.spyOn(owner, "startSending").mockReturnValue(),
       vi.spyOn(owner, "endSending").mockReturnValue(), vi.spyOn(owner, "flush").mockResolvedValue(true), vi.spyOn(owner, "release").mockReturnValue()];
-    const tab = new DraftTab(owner, { editedText: () => null, show: () => undefined }, draft);
+    const tab = new DraftTab(owner, { leaveEdit: () => undefined, show: () => undefined }, draft);
     tab.missing = ["gone.txt"];
 
     tab.edit(draft);

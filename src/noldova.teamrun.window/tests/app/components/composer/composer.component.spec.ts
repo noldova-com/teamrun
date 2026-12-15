@@ -3728,13 +3728,26 @@ describe("ComposerComponent", () => {
       const edit = editingNote();
 
       held.resolve(null);
-      await expect(saving).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], [Resources.draftEditOpen]));
+      await saving;
       await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
       await fixture.whenStable();
       const during = box().value;
       await escape();
 
       expect([edit, during, editingNote(), edited(), box().value]).toEqual([Resources.editingWaitingNote, "first, changed", undefined, [], "from the other window"]);
+    });
+
+    it("ends an edit whose words changed when the window closes, keeps them as the unsent message, and leaves the waiting message as it was", async () => {
+      const stored = new StoredDrafts(context);
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type("first, changed");
+
+      await Promise.all([...context.saves].map(t => t()));
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
     });
 
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {

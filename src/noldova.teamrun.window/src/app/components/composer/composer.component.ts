@@ -198,7 +198,7 @@ export class ComposerComponent {
   private readonly chatDrafts: ComposerDraftService = inject(ComposerDraftService);
   private readonly keptDrafts: KeptComposerDraftService = inject(KeptComposerDraftService);
   private readonly draftView: IDraftView = {
-    editedText: () => this.editedText(),
+    leaveEdit: () => this.leaveEdit(),
     show: () => this.showArrived()
   };
   private readonly dialogs: DialogService = inject(DialogService);
@@ -1200,7 +1200,7 @@ export class ComposerComponent {
   }
 
   private close(): void {
-    const edited = this.sending === this.draft ? null : this.editedText();
+    const edited = this.editedText();
     this.editingSignal.set(null);
     this.draft.release();
     this.draft = new ClosedDraft();
@@ -1208,10 +1208,18 @@ export class ComposerComponent {
       this.chatDrafts.append(new ComposerDraft(this.shownConversationId, edited, []));
   }
 
+  private leaveEdit(): void {
+    const edited = this.editedText();
+    if (Object.isNull(edited))
+      return;
+    this.editingSignal.set(null);
+    this.chatDrafts.append(new ComposerDraft(this.shownConversationId, edited, []));
+  }
+
   private editedText(): string | null {
     const editing = this.editingSignal();
     const text = this.value();
-    return Object.isNull(editing) || text.trim() === editing.message.text.trim() ? null : text;
+    return Object.isNull(editing) || this.sending === this.draft || text.trim() === editing.message.text.trim() ? null : text;
   }
 
   private restore(conversationId: string): void {

@@ -190,24 +190,22 @@ describe("ComposerDraftService", () => {
     expect([stored.textOf("c1"), stored.filesOf("c1")]).toEqual(["theirs\n\nmine", [...theirs.slice(1), "mine.txt"]]);
   });
 
-  it("refuses the close at once while a waiting message's edit holds changed words, and lets it close the second time, or once the edit or its tab ends", async () => {
+  it("saves a waiting message's changed words below the unsent message at closing and lets the window close, and names them in the one error when that save fails", async () => {
     const drafts = provide();
     const box = new DraftBox(drafts);
     await box.opened;
-    const refused = async (): Promise<void> => expect(drafts.save()).rejects.toThrow(refusal(Resources.draftEditOpen));
-    box.edited = "first";
-
-    await refused();
-    await drafts.save();
+    box.type("draft");
     box.edited = "first, changed";
-    await refused();
-    box.edited = null;
-    await drafts.save();
-    box.edited = "second";
-    await refused();
-    box.draft.release();
 
-    await expect(drafts.save()).resolves.toBeUndefined();
+    await drafts.save();
+    const saved = [box.edited, box.text, stored.textOf("c1")];
+    box.edited = "second, changed";
+    stored.refusesSaves = true;
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    const kept = box.text;
+    await drafts.save();
+
+    expect([saved, kept]).toEqual([[null, "draft\n\nfirst, changed", "draft\n\nfirst, changed"], "draft\n\nfirst, changed\n\nsecond, changed"]);
   });
 
   it("refuses the close once when a save fails, with the reason in that one error, then tries again and lets the window close, and starts over once more is typed", async () => {

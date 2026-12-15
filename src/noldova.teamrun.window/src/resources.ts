@@ -124,7 +124,6 @@ export class Resources {
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
   public static readonly draftStillLoading: string = "It is still loading.";
   public static readonly draftStillSaving: string = "Saving takes longer than usual.";
-  public static readonly draftEditOpen: string = "You're still editing a waiting message.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";

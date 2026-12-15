@@ -69,13 +69,13 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   public async save(): Promise<void> {
-    const drafts = [...this.drafts.values()];
-    const told = new Set(drafts.filter(t => t.isTold));
-    let failure: unknown;
-    for (const draft of drafts)
+    const told = new Set([...this.drafts.values()].filter(t => t.isTold));
+    for (const draft of this.drafts.values())
       draft.startClosing();
+    const drafts = [...this.drafts.values()];
+    let failure: unknown;
     try {
-      await this.waitFor(Promise.all(drafts.map(t => t.save())), drafts.some(t => !told.has(t) && (t.holdsEdit || t.isReading && t.holdsUnsaved)));
+      await this.waitFor(Promise.all(drafts.map(t => t.save())), drafts.some(t => !told.has(t) && t.isReading && t.holdsUnsaved));
     }
     catch (error) {
       failure = error;
@@ -92,7 +92,7 @@ export class ComposerDraftService implements IComposerDrafts {
   }
 
   private tell(told: ReadonlySet<ChatDraft>): readonly ChatDraft[] {
-    const unsaved = [...this.drafts.values()].filter(t => t.holdsUnsaved || t.holdsEdit);
+    const unsaved = [...this.drafts.values()].filter(t => t.holdsUnsaved);
     if (unsaved.every(t => told.has(t) && t.isTold))
       return [];
     for (const draft of unsaved)

@@ -63,29 +63,15 @@ export class ChatDraft {
     return full;
   }
 
-  private get edits(): readonly string[] {
-    return [...this.tabs].filter(t => !t.isReleased).map(t => t.view.editedText()).filter(t => !Object.isNull(t));
-  }
-
-  private get held(): ComposerDraft {
-    return this.edits.reduce((held, t) => new ComposerDraft(this.conversationId, t, []).below(held), this.full);
-  }
-
-  public get holdsEdit(): boolean {
-    return this.edits.length > 0;
-  }
-
   public get holdsUnsaved(): boolean {
     return this.isUnsaved && !this.full.isEmpty;
   }
 
   public get isTold(): boolean {
-    return !Object.isNull(this.told) && this.held.isSame(this.told);
+    return !Object.isNull(this.told) && this.full.isSame(this.told);
   }
 
   public get reason(): string {
-    if (!this.holdsUnsaved)
-      return Resources.draftEditOpen;
     return this.failure ?? (this.isReading ? Resources.draftStillLoading : Resources.draftStillSaving);
   }
 
@@ -170,6 +156,8 @@ export class ChatDraft {
 
   public startClosing(): void {
     this.closings++;
+    for (const tab of [...this.tabs].filter(t => !t.isReleased))
+      tab.view.leaveEdit();
   }
 
   public endClosing(): void {
@@ -177,7 +165,7 @@ export class ChatDraft {
   }
 
   public tell(): void {
-    this.told = this.held;
+    this.told = this.full;
     this.store.dismissDraftNotSaved(this.conversationId);
   }
 
@@ -253,7 +241,7 @@ export class ChatDraft {
     this.stored = found;
     this.content = merged;
     if (isTold)
-      this.told = this.held;
+      this.told = this.full;
   }
 
   private async writeAsync(): Promise<void> {

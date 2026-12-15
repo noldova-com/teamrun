@@ -7,6 +7,6 @@
  */
 
 export interface IDraftView {
-  editedText(): string | null;
+  leaveEdit(): void;
   show(): void;
 }

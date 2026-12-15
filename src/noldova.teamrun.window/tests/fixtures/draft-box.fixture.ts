@@ -37,8 +37,12 @@ export class DraftBox implements IDraftView {
     this.draft.edit(new ComposerDraft(this.conversationId, text, attachments));
   }
 
-  public editedText(): string | null {
-    return this.edited;
+  public leaveEdit(): void {
+    if (Object.isNull(this.edited))
+      return;
+    const edited = this.edited;
+    this.edited = null;
+    this.type(this.text.length === 0 ? edited : `${this.text}\n\n${edited}`);
   }
 
   public show(): void {
