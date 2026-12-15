@@ -15,7 +15,7 @@ describe("DraftUnreadableException", () => {
     const cause = new Error("The file is locked.");
     const exception = new DraftUnreadableException("c1", cause);
 
-    expect([exception instanceof WindowException, exception.name, exception.conversationId, exception.message, exception.cause])
+    expect([exception instanceof WindowException, exception.name, exception.conversationId, exception.message, exception.reason, exception.cause])
       .toEqual([true, "DraftUnreadableException", "c1", Resources.formatDraftUnreadable("The file is locked."), "The file is locked.", cause]);
   });
 });

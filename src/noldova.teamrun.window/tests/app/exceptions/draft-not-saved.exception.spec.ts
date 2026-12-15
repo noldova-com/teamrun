@@ -14,7 +14,7 @@ describe("DraftNotSavedException", () => {
     new CloseNoteCase(["A"], ["The disk is full."],
       "Your unsent message in “A” couldn't be saved. The disk is full. Copy its text if you need it, then close again to quit without it."),
     new CloseNoteCase(["A", "B", "C"], ["disk full", "You're still editing a waiting message."],
-      "Your unsent messages in “A”, “B”, and “C” couldn't be saved. disk full. You're still editing a waiting message. Copy their text if you need it, then close again to quit without them.")
+      "Your unsent messages in “A”, “B”, and “C” couldn't be saved. Disk full. You're still editing a waiting message. Copy their text if you need it, then close again to quit without them.")
   ])("names the chats, says why they aren't saved and how to quit: $note", ({ titles, reasons, note }) => {
     const cause = new Error("lost");
     const exception = new DraftNotSavedException(titles, reasons, cause);

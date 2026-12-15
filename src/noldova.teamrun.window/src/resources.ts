@@ -36,7 +36,6 @@ export class Resources {
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
   public static readonly leadingLineSeparators: RegExp = /^\n+/u;
-  public static readonly sentenceEnd: RegExp = /[.!?…]$/u;
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
@@ -2393,7 +2392,7 @@ export class Resources {
     return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
   }
 
-  public static formatAbilityReason(reason: string): string {
+  public static formatReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
     return Resources.sentenceEnds.includes(sentence.slice(-1)) ? sentence : `${sentence}.`;
   }
@@ -2638,7 +2637,7 @@ export class Resources {
 
   public static formatDraftsNotSaved(titles: readonly string[], reasons: readonly string[]): string {
     const named = new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
-    const why = reasons.map(t => Resources.sentenceEnd.test(t) ? t : `${t}.`).join(Resources.hintSeparator);
+    const why = reasons.map(t => Resources.formatReason(t)).join(Resources.hintSeparator);
     return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. ${why} Copy its text if you need it, then close again to quit without it.`
       : `Your unsent messages in ${named} couldn't be saved. ${why} Copy their text if you need it, then close again to quit without them.`;
   }
