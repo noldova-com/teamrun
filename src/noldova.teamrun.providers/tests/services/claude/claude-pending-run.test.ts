@@ -30,6 +30,22 @@ export class ClaudePendingRunTests {
     run.interrupted();
 
     Assert.isTrue(run.turn === turn && run.done === done && run.environment === environment);
-    Assert.areEqual(JSON.stringify(["u-1", null, false, 1]), JSON.stringify([run.uuid, run.held, run.taken, interruptions]));
+    Assert.areEqual(JSON.stringify(["u-1", null, false, 1]), JSON.stringify([run.uuid, run.held, run.isTaken, interruptions]));
+  }
+
+  @TestMethod
+  public async notesWhetherAClaudeCodeTurnRanAfterItsMessageWasWritten(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const run = new ClaudePendingRun(new ClaudeTurn(listener, null, new DeltaStream(listener, 1)), "u-1", Promise.withResolvers<boolean>(), {}, () => undefined);
+    run.hadWork = true;
+
+    const untold = run.ranAfterWrite;
+    run.noteRun();
+    const ranBefore = run.ranAfterWrite;
+    run.markWritten();
+    await run.written.promise;
+    run.noteRun();
+
+    Assert.areEqual(JSON.stringify([null, false, true, true, false]), JSON.stringify([untold, ranBefore, run.ranAfterWrite, run.isWritten, run.hadWork]));
   }
 }

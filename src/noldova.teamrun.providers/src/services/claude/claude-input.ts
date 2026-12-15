@@ -11,7 +11,7 @@ import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import "@noldova/context.core";
 
 export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
-  private readonly queued: SDKUserMessage[] = [];
+  private readonly queued: { readonly message: SDKUserMessage; readonly onWritten: () => void }[] = [];
   private waiting: PromiseWithResolvers<void> | null = null;
   private ended: boolean = false;
 
@@ -19,10 +19,10 @@ export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
     return this.ended;
   }
 
-  public push(message: SDKUserMessage): void {
+  public push(message: SDKUserMessage, onWritten: () => void = ClaudeInput.ignore): void {
     if (this.ended)
       return;
-    this.queued.push(message);
+    this.queued.push({ message, onWritten });
     this.wake();
   }
 
@@ -33,9 +33,10 @@ export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
 
   public async *[Symbol.asyncIterator](): AsyncGenerator<SDKUserMessage> {
     while (true) {
-      const message = this.queued.shift();
-      if (!Object.isUndefined(message)) {
-        yield message;
+      const next = this.queued.shift();
+      if (!Object.isUndefined(next)) {
+        yield next.message;
+        next.onWritten();
         continue;
       }
       if (this.ended)
@@ -50,4 +51,6 @@ export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
     this.waiting = null;
     waiting?.resolve();
   }
+
+  private static ignore(): void { }
 }

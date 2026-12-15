@@ -15,6 +15,7 @@ import type {
   SDKBackgroundTasksChangedMessage,
   SDKCommandsChangedMessage,
   SDKCompactBoundaryMessage,
+  SDKMessage,
   SDKPartialAssistantMessage,
   SDKRateLimitEvent,
   SDKRateLimitInfo,
@@ -45,7 +46,7 @@ type Uuid = SDKAssistantMessage["uuid"];
 type ResultUsage = SDKResultMessage["usage"];
 
 export class SdkMessages {
-  private static readonly VERSION: string = "2.1.244";
+  private static readonly VERSION: string = "2.1.205";
   private static readonly MODEL: string = "claude-sonnet-5";
   private static readonly ZERO_UUID: Uuid = "00000000-0000-0000-0000-000000000000";
 
@@ -200,6 +201,10 @@ export class SdkMessages {
 
   public static sessionState(sessionId: string, state: "idle" | "running"): SDKSessionStateChangedMessage {
     return { type: "system", subtype: "session_state_changed", state, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
+  }
+
+  public static messageState(uuid: string, state: string): SDKMessage {
+    return { type: "command_lifecycle", command_uuid: uuid, state, uuid: SdkMessages.ZERO_UUID, session_id: "s" } as unknown as SDKMessage;
   }
 
   public static status(sessionId: string, status: SDKStatusMessage["status"] = "compacting"): SDKStatusMessage {
