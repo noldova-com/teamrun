@@ -2286,7 +2286,7 @@ describe("HistoryComponent", () => {
         const sentOn = (id: string, sequence: number, asked: string): Message => new Message(id, "c3", sequence, MessageAuthor.Provider, asked,
           MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
             SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
-            SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at);
+            SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson()))], SampleData.provenance, at, at, at);
         const asked = (id: string, sequence: number): Message => new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
           [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
         const messages = [asked("q0", 0), sentOn("r1", 1, "q0"),
@@ -2399,7 +2399,7 @@ describe("HistoryComponent", () => {
         [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at);
       const messages = [asked("q0", 0), new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Sending it on."),
         SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "@Bob check it" }),
-        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", ["Bob"], []).toJson()))], SampleData.provenance, at, at, at),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], ["Bob"]).toJson()))], SampleData.provenance, at, at, at),
         new Message("n2", "c3", 2, MessageAuthor.TeamRun, null, MessageStatus.Completed,
           [new MessageDetail(0, DetailKind.Note, "Went ahead.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, at)], null, at, null, at), asked("q3", 3)];
       context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 4).toJson() : listed.pageOf(t));
