@@ -2912,7 +2912,7 @@ describe("HistoryMessageComponent", () => {
     expect([textOf(".sent-toggle"), element().querySelector(".nol-markdown-view")]).toEqual(["Reply to Codex", null]);
   });
 
-  it.each([true, false])("keeps the send and its tool before the returned answer with last text only set to %s", async lastOnly => {
+  it.each([true, false])("keeps the send's line and no steps before the returned answer with last text only set to %s", async lastOnly => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     context.changeSetting(Resources.showLastTextOnlySetting, lastOnly);
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -2921,15 +2921,14 @@ describe("HistoryMessageComponent", () => {
       SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
     ]));
     expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["To Bob", "Reply to Codex"]);
-    await click(one(lastOnly ? ".activity-toggle" : ".run-toggle"));
-    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+    expect(element().querySelectorAll(".activity-toggle, .run-toggle")).toHaveLength(0);
     expect(element().textContent).not.toContain("Final.");
     await click(one(".sent-toggle"));
     await Wait.until(() => expect(textOf(".sent-text")).toBe("Check it"), MarkdownWait.coldImport);
     expect(element().textContent).not.toContain("Final.");
   });
 
-  it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
+  it("shows a message the reply sent to another chat where it was sent, folded to its line, with no step beside it", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     const result = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -2941,10 +2940,8 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
     const order = [...element().querySelectorAll(".nol-markdown-view, .sent-line > *")].map(t => t.textContent?.trim());
 
-    await click(element().querySelector(".run-toggle"));
-    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
-
     expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
+    expect(element().querySelector(".run-toggle")).toBeNull();
   });
 
   it.each([

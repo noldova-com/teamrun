@@ -122,8 +122,8 @@ Choose **Retry** beside that count to load the rest of that part.
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
 A message a teammate sends to its own chat shows like the chat's other messages.
-In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
-A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
+In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
+A send that hasn't finished shows only its step, **Sending a message**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
@@ -132,7 +132,7 @@ For another chat, you might see **Reply to Alice in First ›**.
 Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
 If the answer never reaches that chat, the text stays in full where it was written.
 
-![To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message](/screenshots/messages-reply-to.png)
+![To Bob · Operations and Reply to Bob · Operations folded beneath Builder's text](/screenshots/messages-reply-to.png)
 
 **Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to**, **From** and **No reply from** lines, and messages from other chats, start folded or open.
 Click **›** or press Enter on it to open or fold a line.
@@ -289,6 +289,12 @@ A panel you opened from **Show stats** stays open until you close it, also when 
 A reply with its own name line, such as one after a note, has its own footer.
 
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
+
+A reply without its own name line shows its time only while something in it has the focus, such as **Copy** right after you click it.
+The time is to the left of the reply's text wherever it fits there.
+In a window too narrow for that, it's after **Copy** and **Show stats**, and it isn't shown when the footer has no room for it or the reply has no footer.
+
+![Two replies from Builder under one name in a narrow window, the second one's footer with how long it worked, Copy with the focus, Show stats and the time](/screenshots/messages-footer-time.png)
 
 ## Attach files
 
