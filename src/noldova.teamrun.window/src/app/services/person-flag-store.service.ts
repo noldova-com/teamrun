@@ -23,6 +23,7 @@ export class PersonFlagStoreService {
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
+  private readonly takenOut: Map<string, readonly PersonFlag[]> = new Map();
   private version: number = 0;
   private reading: boolean = false;
 
@@ -76,26 +77,45 @@ export class PersonFlagStoreService {
   }
 
   public answeredIn(chatId: string, text: string): readonly PersonFlag[] {
-    const answered = this.answered.get(chatId);
-    if (Object.isUndefined(answered))
-      return [];
-    const lines = text.split(Resources.lineSeparator);
-    return answered.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= answered.filter(u => u.line === t.line).length);
+    return PersonFlagStoreService.quotedIn(this.answered.get(chatId) ?? [], text);
   }
 
   public keepAnswered(chatId: string, text: string): void {
-    if (this.answered.has(chatId))
-      this.keep(chatId, this.answeredIn(chatId, text));
+    const answered = this.answered.get(chatId);
+    if (Object.isUndefined(answered))
+      return;
+    const kept = PersonFlagStoreService.quotedIn(answered, text);
+    const out = answered.filter(t => !kept.includes(t));
+    this.takenOut.set(chatId, [...out, ...(this.takenOut.get(chatId) ?? []).filter(t => !answered.some(u => u.id === t.id))]);
+    this.keep(chatId, kept);
+  }
+
+  public takeUp(chatId: string, text: string): void {
+    this.keepAnswered(chatId, text);
+    let answered = this.answeredIn(chatId, text);
+    const open = this.ofChat(chatId).map(t => t.id);
+    for (const flag of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.id))) {
+      const more = [...answered, flag];
+      if (PersonFlagStoreService.quotedIn(more, text).length === more.length)
+        answered = more;
+    }
+    this.keep(chatId, answered);
   }
 
   public forgetAnswered(chatId: string): void {
     this.answered.delete(chatId);
+    this.takenOut.delete(chatId);
   }
 
   public async endAsync(flag: PersonFlag): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PersonFlagDone), new PersonFlagIdParams(flag.id).toJson());
     this.version++;
     this.flagsSignal.update(t => t.filter(u => u.id !== flag.id));
+  }
+
+  private static quotedIn(flags: readonly PersonFlag[], text: string): readonly PersonFlag[] {
+    const lines = text.split(Resources.lineSeparator);
+    return flags.filter(t => lines.filter(u => u === Resources.formatFlagQuote(t)).length >= flags.filter(u => u.line === t.line).length);
   }
 
   private keep(chatId: string, answered: readonly PersonFlag[]): void {

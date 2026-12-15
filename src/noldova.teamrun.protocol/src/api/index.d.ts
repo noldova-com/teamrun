@@ -1709,6 +1709,12 @@ export declare class Resources {
   public static readonly suggestedAnswerField: string;
   /** Finds what a person can't see in a text: a control, line break or invisible character, other than the joiners and variation selectors of words and emoji. */
   public static readonly unseenTextPattern: RegExp;
+
+  /** A character that shows by itself: not whitespace, a joiner, an emoji style mark or the blank Braille pattern. */
+  public static readonly seenTextPattern: RegExp;
+
+  /** The refusal of a flag's line that nothing shows in, or that holds a control or invisible character. */
+  public static readonly personFlagUnseen: string;
   /** The refusal of a suggested answer that isn't one plain line. */
   public static readonly suggestedAnswerNotOneLine: string;
   /** The wire name of a flag's line. */
@@ -16861,9 +16867,16 @@ export declare class PersonFlag {
   public static requireLine(line: string): void;
 
   /**
+   * Checks the line of a flag a teammate raises now; a flag stored earlier keeps a line this refuses.
+   * @param line The line.
+   * @throws ArgumentException when {@link PersonFlag.requireLine} refuses it, it holds a control or invisible character, or nothing in it shows.
+   */
+  public static requireSeenLine(line: string): void;
+
+  /**
    * Checks a suggested answer.
    * @param answer The answer, or `null` for none.
-   * @throws ArgumentException when it is blank, longer than 200 characters, or holds a line break or a control or invisible character.
+   * @throws ArgumentException when nothing in it shows, it is longer than 200 characters, or it holds a line break or a control or invisible character.
    */
   public static requireSuggestedAnswer(answer: string | null): void;
 
@@ -16996,7 +17009,8 @@ export declare class PersonFlagAddParams {
    * @param senderToken The sender token of the running turn.
    * @param line The flag's one line, at most 200 characters.
    * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
-   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters or holds a control or
+   * invisible character.
    */
   public constructor(senderToken: string, line: string, suggestedAnswer?: string | null);
 

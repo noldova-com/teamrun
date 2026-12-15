@@ -65,6 +65,10 @@ export class PersonFlagTests {
   @TestData("Yes\u{e0041}")
   @TestData("Yes\u{e0100}")
   @TestData("Yes\ud800")
+  @TestData("\u200d")
+  @TestData("\ufe0f")
+  @TestData(" \u200c\ufe0e ")
+  @TestData("\u2800")
   public refusesASuggestedAnswerThatIsNotOneLineThePersonCanSee(answer: string): void {
     Assert.throws(() => new PersonFlag("f1", "c1", null, "m1", 3, "Look", "now", answer), ArgumentException);
     Assert.throws(() => new PersonFlagAddParams("token-1", "Look", answer), ArgumentException);
@@ -79,6 +83,16 @@ export class PersonFlagTests {
     PersonFlag.requireSuggestedAnswer("a".repeat(200));
     PersonFlag.requireSuggestedAnswer(null);
     Assert.throws(() => PersonFlag.requireSuggestedAnswer("a".repeat(201)), ArgumentException);
+  }
+
+  @TestMethod
+  @TestData("Release?\u{e0020}")
+  @TestData("Release\u202e?")
+  @TestData("Release\tnow?")
+  @TestData("\u200d")
+  public refusesToRaiseALineThePersonCannotSeeAllOfButReadsOneStoredEarlier(line: string): void {
+    Assert.isTrue(Assert.throws(() => new PersonFlagAddParams("token-1", line), ArgumentException).message.includes("no control or invisible character"));
+    Assert.areEqual(line, PersonFlag.fromJson({ ...PersonFlagTests.flag.toJson(), line }).line);
   }
 
   @TestMethod

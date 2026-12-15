@@ -129,6 +129,7 @@ import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
+import { SuggestedAnswerReachCase } from "../../../fixtures/suggested-answer-reach-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -1981,6 +1982,32 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe(`> ${branch.line}\n\n`);
     });
 
+    it("names the teammate who raised the flag also when they answer the chat, where the draft names another one", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+      await type("@Bob can read it.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
+    });
+
+    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+      SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
+      await prepare();
+      await render();
+      await type("Yes.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f8"]));
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+    });
+
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
       const tests = SampleFlags.of("f3", "Should I run the tests first?");
       SampleFlags.listIn(context, tests, price, branch);
@@ -2045,6 +2072,8 @@ describe("ComposerComponent", () => {
         await render();
       });
 
+      afterEach(() => AppearanceFixture.reset());
+
       it.each([
         new SuggestedAnswerDraftCase("is empty", "", ""),
         new SuggestedAnswerDraftCase("has text", "Fix the link first.", "\n\n"),
@@ -2096,6 +2125,55 @@ describe("ComposerComponent", () => {
         expect([undone, box().value]).toEqual(["", `${quote}Yes, release it.`]);
       });
 
+      it("still answers the flag when Undo took the quote out and Redo brought it back", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("redo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
+          "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
+      ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([chosen, sent()[1]?.text, [...sent()[1]?.mentionedTeammateIds ?? []].sort()]).toEqual([answer, text, ["alice", "bob"]]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
+          "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+      ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([chosen, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([answer, text, ["alice"]]);
+      });
+
       it("opens no name list for an answer that ends with a name, so Enter sends it as it is", async () => {
         const named = SampleFlags.suggesting("f8", "Who reviews it?", "/review by @Bob");
         SampleFlags.emitIn(context, "c1", named);
@@ -2108,6 +2186,25 @@ describe("ComposerComponent", () => {
 
         await Wait.until(() => expect(answering()).toEqual(["f8"]));
         expect([before, sent()[0]?.text]).toEqual([["false", 0], "> Who reviews it?\n\n@Alice\n\n/review by @Bob"]);
+      });
+
+      it.each([
+        new SuggestedAnswerDraftCase("under a long draft", "One more line.\n".repeat(30), "\n"),
+        new SuggestedAnswerDraftCase("above a long draft it can't follow", `${"One more line.\n".repeat(30)}\`\`\`\nnpm test`, "")
+      ])("scrolls the box to the answer $kind, so the person sees what Enter sends", async ({ draft }) => {
+        AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+        await type(draft);
+        box().scrollTop = draft.endsWith("\n") ? 0 : box().scrollHeight;
+
+        await click(button("answer"));
+
+        const style = getComputedStyle(box());
+        const height = Number.parseFloat(style.lineHeight);
+        const top = (box().value.slice(0, box().selectionStart).split("\n").length - 1) * height + Number.parseFloat(style.paddingTop) - box().scrollTop;
+        expect(box().scrollHeight).toBeGreaterThan(box().clientHeight + height);
+        expect(selected()).toBe("Yes, release it.");
+        expect(top).toBeGreaterThan(-1);
+        expect(top + height).toBeLessThan(box().clientHeight + 1);
       });
 
       it("puts the answer in also where the browser runs no edit command", async () => {

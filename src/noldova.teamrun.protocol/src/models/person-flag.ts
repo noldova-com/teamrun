@@ -51,11 +51,17 @@ export class PersonFlag {
       throw new ArgumentException(Resources.personFlagNotOneLine, Resources.lineField);
   }
 
+  public static requireSeenLine(line: string): void {
+    PersonFlag.requireLine(line);
+    if (!PersonFlag.isSeen(line))
+      throw new ArgumentException(Resources.personFlagUnseen, Resources.lineField);
+  }
+
   public static requireSuggestedAnswer(answer: string | null): void {
     if (Object.isNull(answer))
       return;
     ArgumentException.throwIfNullOrWhitespace(answer, Resources.suggestedAnswerField);
-    if (answer.length > Resources.maximumPersonFlagLength || Resources.unseenTextPattern.test(answer))
+    if (answer.length > Resources.maximumPersonFlagLength || !PersonFlag.isSeen(answer))
       throw new ArgumentException(Resources.suggestedAnswerNotOneLine, Resources.suggestedAnswerField);
   }
 
@@ -82,5 +88,9 @@ export class PersonFlag {
       [Resources.createdAtField]: this.createdAt,
       ...Object.isNull(this.suggestedAnswer) ? {} : { [Resources.suggestedAnswerField]: this.suggestedAnswer }
     };
+  }
+
+  private static isSeen(text: string): boolean {
+    return Resources.seenTextPattern.test(text) && !Resources.unseenTextPattern.test(text);
   }
 }

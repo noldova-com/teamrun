@@ -395,7 +395,7 @@ export class CodexDouble {
     const client = this.connect(turn.threadId);
     try {
       await client.startAsync();
-      await this.callAsync(client, turn, "flag", "teamrun_flag_for_person", { line, ...answer === undefined ? {} : { suggested_answer: answer } });
+      await this.callAsync(client, turn, "flag", "teamrun_flag_for_person", { line, ...Object.isUndefined(answer) ? {} : { suggested_answer: answer } });
     }
     finally {
       client.stop();

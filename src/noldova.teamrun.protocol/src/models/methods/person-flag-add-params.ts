@@ -20,7 +20,7 @@ export class PersonFlagAddParams {
 
   public constructor(senderToken: string, line: string, suggestedAnswer: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(senderToken, Resources.senderTokenField);
-    PersonFlag.requireLine(line);
+    PersonFlag.requireSeenLine(line);
     PersonFlag.requireSuggestedAnswer(suggestedAnswer);
 
     this.senderToken = senderToken;
