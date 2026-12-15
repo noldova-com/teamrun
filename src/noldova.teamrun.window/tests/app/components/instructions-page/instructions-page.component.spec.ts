@@ -10,7 +10,6 @@ import { vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { KeyChord } from "@noldova/desktop.protocol";
 import { ErrorCode, EventName, Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams, MethodName } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
@@ -21,6 +20,8 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { InstructionsPage } from "../../../fixtures/instructions-page.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RowBand } from "../../../fixtures/row-band.fixture";
+import { SaveKeyCase } from "../../../fixtures/save-key-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("InstructionsPageComponent", () => {
@@ -93,28 +94,23 @@ describe("InstructionsPageComponent", () => {
       page.element().style.display = "block";
       page.element().style.padding = "24px";
       const selected = AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected");
-      const bandOf = (row: HTMLElement): string[] => {
-        const cells = [...row.children];
-        const [first, last] = [Required.of(cells[0]), Required.of(cells.at(-1))];
-        const [start, end] = [getComputedStyle(first, "::before"), getComputedStyle(last, "::after")];
-        const left = first.getBoundingClientRect().left + Number.parseFloat(start.left);
-        const right = last.getBoundingClientRect().left + Number.parseFloat(end.left) + Number.parseFloat(end.width);
-        return [left.toFixed(1), right.toFixed(1), ...new Set([...cells.map(t => getComputedStyle(t).backgroundColor), start.backgroundColor, end.backgroundColor])];
-      };
-      const table = page.one("table").getBoundingClientRect();
-      const room = AppearanceFixture.measureLook("space-2");
-      const band = [(table.left - room).toFixed(1), (table.right + room).toFixed(1), selected];
+      const band = RowBand.around(page.one("table"), AppearanceFixture.measureLook("space-2"), selected);
+      const search = page.one(".nol-teamrun-instructions-search");
 
       for (const open of [(): Promise<void> => userEvent.click(page.one(".nol-teamrun-instruction-name", page.row(InstructionKey.Scratch))),
         (): Promise<void> => userEvent.click(page.button("Edit", page.row(InstructionKey.Scratch))),
         (): Promise<void> => userEvent.click(page.one(".nol-teamrun-instruction-changed", page.row(InstructionKey.Scratch)))]) {
         await open();
         await Wait.until(() => expect(page.element().querySelector(".nol-teamrun-instruction-detail")).not.toBeNull());
-        for (const hovered of [page.one(".nol-teamrun-instructions-search"), page.row(InstructionKey.Scratch), page.detail()]) {
+        for (const hovered of [search, page.row(InstructionKey.Scratch), page.detail()]) {
           await PointerFixture.hoverAsync(hovered, { isForced: true });
-          expect([bandOf(page.row(InstructionKey.Scratch)), bandOf(page.detail())]).toEqual([band, band]);
+          expect([hovered, page.row(InstructionKey.Scratch), page.detail()].map(t => t.matches(":hover")))
+            .toEqual([true, hovered === page.row(InstructionKey.Scratch), hovered === page.detail()]);
+          expect([RowBand.of(page.row(InstructionKey.Scratch)), RowBand.of(page.detail())]).toEqual([band, band]);
         }
       }
+      await PointerFixture.hoverAsync(search, { isForced: true });
+      expect([search.matches(":hover"), page.detail().matches(":hover")]).toEqual([true, false]);
     });
 
   it("gives a name a third of the table and a little more, so one such as \"Who sent a message from another chat\" stays on one line beside far longer ones", async () => {
@@ -126,32 +122,19 @@ describe("InstructionsPageComponent", () => {
     page.element().style.display = "block";
     page.element().style.width = "1000px";
     await document.fonts.ready;
-    const widths = (): number[] => [...page.one("thead tr").children].map(t => Math.round(t.getBoundingClientRect().width));
-    const linesOf = (key: InstructionKey): number => {
-      const range = document.createRange();
-      range.selectNodeContents(page.one(".nol-teamrun-instruction-name", page.row(key)));
-      return new Set([...range.getClientRects()].filter(t => t.width > 0).map(t => Math.round(t.top))).size;
-    };
 
     await Wait.until(() => expect(page.one("table").className).toContain("narrow"));
-    expect(Math.abs((widths()[0] ?? 0) - 344)).toBeLessThanOrEqual(1);
-    expect([linesOf(InstructionKey.FromOther), linesOf(InstructionKey.CommandFromDefault) > 1]).toEqual([1, true]);
+    expect(Math.abs((page.columnWidths()[0] ?? 0) - 344)).toBeLessThanOrEqual(1);
+    expect([page.nameLines(InstructionKey.FromOther), page.nameLines(InstructionKey.CommandFromDefault) > 1]).toEqual([1, true]);
   });
 
   it("sets each row's name, when it's sent and its status on one baseline, a locked row's and an edited one's too", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     await page.openAsync();
     await document.fonts.ready;
-    const textTop = (element: HTMLElement): number => {
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT,
-        t => Object.isNull(t.parentElement?.closest(".material-symbols-rounded") ?? null) && Required.of(t.textContent).trim().length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
-      const range = document.createRange();
-      range.selectNodeContents(Required.of(walker.nextNode()));
-      return Required.of([...range.getClientRects()].find(t => t.width > 0)).top;
-    };
 
     for (const key of [InstructionKey.Plan, InstructionKey.Scratch, InstructionKey.Title]) {
-      const tops = [".nol-teamrun-instruction-name", ".nol-teamrun-instruction-when", ".nol-teamrun-instruction-status"].map(t => textTop(page.one(t, page.row(key))));
+      const tops = [".nol-teamrun-instruction-name", ".nol-teamrun-instruction-when", ".nol-teamrun-instruction-status"].map(t => page.textTop(page.one(t, page.row(key))));
       expect(Math.max(...tops) - Math.min(...tops), `${key}: ${tops.join(", ")}`).toBeLessThanOrEqual(0.5);
     }
   });
@@ -175,8 +158,8 @@ describe("InstructionsPageComponent", () => {
     expect(getComputedStyle(page.one(".nol-teamrun-instruction-name")).color).not.toBe(getComputedStyle(page.one(".nol-teamrun-instruction-when")).color);
   });
 
-  for (const [platform, keys, pressed] of [["MacIntel", KeyChord.parse(Resources.instructionSaveKey).label(Resources.macPlatform), "{Meta>}{Enter}{/Meta}"],
-    ["Win32", "Ctrl+Enter", "{Control>}{Enter}{/Control}"]] as const)
+  for (const { platform, keys, pressed } of [new SaveKeyCase("MacIntel", "⌘↩", "{Meta>}{Enter}{/Meta}"),
+    new SaveKeyCase("Win32", "Ctrl+Enter", "{Control>}{Enter}{/Control}")])
     it(`names ${platform}'s own save keys under the editor, and saves with them`, async () => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
       await page.openAsync();

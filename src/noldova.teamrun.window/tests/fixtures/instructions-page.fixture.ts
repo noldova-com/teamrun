@@ -75,6 +75,24 @@ export class InstructionsPage {
     return this.one(".nol-teamrun-instruction-detail");
   }
 
+  public columnWidths(): number[] {
+    return [...this.one("thead tr").children].map(t => Math.round(t.getBoundingClientRect().width));
+  }
+
+  public nameLines(key: InstructionKey): number {
+    const range = document.createRange();
+    range.selectNodeContents(this.one(".nol-teamrun-instruction-name", this.row(key)));
+    return new Set([...range.getClientRects()].filter(t => t.width > 0).map(t => Math.round(t.top))).size;
+  }
+
+  public textTop(element: HTMLElement): number {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT,
+      t => Object.isNull(t.parentElement?.closest(".material-symbols-rounded") ?? null) && Required.of(t.textContent).trim().length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+    const range = document.createRange();
+    range.selectNodeContents(Required.of(walker.nextNode()));
+    return Required.of([...range.getClientRects()].find(t => t.width > 0)).top;
+  }
+
   public async searchAsync(text: string): Promise<void> {
     const field = this.one<HTMLInputElement>("input.nol-teamrun-instructions-search");
     await userEvent.clear(field);
