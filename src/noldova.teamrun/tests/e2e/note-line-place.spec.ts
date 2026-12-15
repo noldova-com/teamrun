@@ -57,7 +57,8 @@ class NoteLinePlace {
     const box = panel.getByRole("combobox", { name: "Message", exact: true });
     await expect(box).toBeEditable({ timeout: 60_000 });
     await box.fill(NoteLinePlace.ASKED);
-    await box.press("Enter");
+    await panel.getByRole("button", { name: "Send", exact: true }).click({ timeout: 60_000 });
+    await expect(box).toHaveValue("");
     return panel;
   }
 

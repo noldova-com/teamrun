@@ -7,15 +7,15 @@
  */
 
 :host {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(var(--nol-teamrun-composer-shift, 0px), 1fr) minmax(0, var(--nol-teamrun-column-width)) minmax(0, 1fr);
   min-width: 0;
-  container-type: inline-size;
 }
 
 .flags {
+  grid-column: 2;
   box-sizing: border-box;
-  max-width: var(--nol-teamrun-column-width);
-  margin-inline-start: max(var(--nol-teamrun-composer-shift, 0px), calc((100cqw - var(--nol-teamrun-column-width)) / 2));
+  min-width: 0;
   margin-block-end: var(--nol-message-block-gap);
   padding-inline-start: var(--nol-teamrun-gutter-inset);
   color: var(--nol-text);
