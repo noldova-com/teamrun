@@ -658,6 +658,22 @@ export class PiTurnTests {
     Assert.areEqual(decision === "failure" ? 2 : 0, listener.texts.filter(t => t === Resources.formatPiApprovalFailed("The window closed.")).length);
   }
 
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const replies: JsonObject[] = [];
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, replies);
+    const calls = [{ toolName: "bash", input: { command: "npm test" } }, { toolName: "read", input: { path: "a.ts" } }, { toolName: "custom", input: {} },
+      { toolName: "bash", input: { command: "npm test", timeout: 5 } }, { toolName: "edit", input: { path: "a.ts", edits: [] } },
+      { toolName: "custom", input: { name: "x" } }, { toolName: "custom" }, { toolName: "bash", input: { command: "x".repeat(600) } }];
+
+    PiTurnTests.feed(turn, ...calls.map((t, index) => ({ type: "extension_ui_request", id: `a${String(index)}`, method: "confirm",
+      title: Resources.piApprovalTitle, message: JSON.stringify(t) })));
+    await Wait.until(() => listener.asks.length === calls.length, "The listener did not see every request.");
+
+    Assert.areEqual(JSON.stringify([true, true, true, false, false, false, false, false]), JSON.stringify(listener.asks.map(t => t.isSummaryWhole)));
+  }
+
   private static async answerDialogs(answers: readonly (QuestionAnswer | null)[], expected: readonly JsonObject[]): Promise<void> {
     const replies: JsonObject[] = [];
     const listener = new RecordingTurnListener();
@@ -817,6 +833,29 @@ export class PiTurnTests {
     const ended = listener.details.at(-1);
     Assert.areEqual(expected, UsageValues.fieldOf(ended?.payload, "denied") === true);
     Assert.areEqual(toolName.endsWith("terminal_write"), ended?.text.includes("The keys weren't sent: the call was denied."));
+  }
+
+  @TestMethod
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const text = "hunter&<2>\"'\\é";
+    const batch = { actions: [{ action: "move", x: 1, y: 2 }, { action: "type", text }], summary: "Fills the form" };
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__computer_type", args: { text, summary: "Types it" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__computer_type", isError: true,
+        result: { content: [{ type: "text", text: "The person refused this tool in TeamRun." }] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "mcp", args: { tool: "teamrun_computer_batch", args: JSON.stringify(batch) } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "mcp", isError: false, result: { content: [{ type: "text", text: `Ran ${text}` }] } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "computer_batch", args: { actions: [{ action: "type", value: text }], summary: "a" } });
+    await turn.drainAsync();
+
+    const type = { text: CoreResources.maskedSecret, summary: "Types it" };
+    const hidden = { actions: [{ action: "move", x: 1, y: 2 }, { action: "type", text: CoreResources.maskedSecret }], summary: "Fills the form" };
+    const routed = { tool: "teamrun_computer_batch", args: JSON.stringify(hidden) };
+    Assert.areEqual(JSON.stringify([[type, null], [type, "The text wasn't typed: the call was denied."], [routed, null], [routed, "The actions ran."],
+      [null, null]]),
+      JSON.stringify(listener.details.map(t => ["input", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
   }
 
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {

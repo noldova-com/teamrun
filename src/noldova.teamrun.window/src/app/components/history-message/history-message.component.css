@@ -486,6 +486,10 @@ span.sender-place {
   margin-block-start: var(--nol-message-line-trim);
 }
 
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part-run + .nol-message-part:has(> nol-teamrun-edited-files) {
+  margin-block-start: var(--nol-message-text-gap);
+}
+
 :host(.nol-teamrun-column.is-followed) ::ng-deep nol-message .nol-message-content > .nol-message-part-line.nol-message-part-last-shown {
   margin-block-end: var(--nol-message-line-trim);
 }

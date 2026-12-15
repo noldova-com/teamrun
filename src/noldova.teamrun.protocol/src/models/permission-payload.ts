@@ -13,6 +13,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { PermissionRisk } from "../enums/permission-risk.js";
 import { Resources } from "../resources.js";
 import { PermissionDetail } from "./permission-detail.js";
+import { TypedSummary } from "./typed-summary.js";
 
 export class PermissionPayload {
   public readonly module: string;
@@ -62,7 +63,12 @@ export class PermissionPayload {
 
   private static canonical(value: JsonValue, tool: string): string {
     const hidden = Resources.hiddenInputFields.get(tool);
-    return JSON.stringify(value, (key, entry: unknown) => key === hidden ? null : Object.isObject(entry) && !Array.isArray(entry)
+    const shown = PermissionPayload.isJsonObject(value) ? TypedSummary.hideIn(tool, value) : value;
+    return JSON.stringify(shown, (key, entry: unknown) => key === hidden ? null : Object.isObject(entry) && !Array.isArray(entry)
       ? Object.fromEntries(Object.entries(entry).toSorted(([a], [b]) => a.localeCompare(b))) : entry);
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }

@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, Resources as ProtocolResources, SubAgent } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
   from "@noldova/teamrun.providers";
 
@@ -774,13 +774,15 @@ export class ClaudeTurnTests {
     await TurnFeed.consume(ClaudeTurnTests.sharing(listener, secrets), new FakeClaudeQuery([
       SdkMessages.init("s-9", "none", null, []),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "mcp__teamrun__terminal_write",
-        { terminal_id: "t1", keys: "hunter2\r" })], "claude-opus-5"),
+        { terminal_id: "t1", keys: "hunter2\r", explanation: "Sends hunter2" })], "claude-opus-5"),
       sent,
       SdkMessages.success("s-9", "Done.")
     ]));
 
     const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`]), JSON.stringify(write.map(t => t.text)));
+    const hidden = { terminal_id: "t1", keys: CoreResources.maskedSecret, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([hidden, hidden]), JSON.stringify(write.map(t => UsageValues.fieldOf(t.payload, "servedInput"))));
     Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
   }
 
@@ -804,6 +806,34 @@ export class ClaudeTurnTests {
     Assert.areEqual(JSON.stringify(["Typed.", "The call failed."]),
       JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const text = "hunter&<2>\"'\\é";
+    const click = { action: "click", x: 1, y: 2 };
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__computer_type", { text, summary: "Types the name" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__computer_batch", { actions: [click, { action: "type", text }], summary: "Fills the form" }),
+        SdkMessages.toolUse("tu-3", "mcp__teamrun__computer_type", { value: text, summary: "Types the name" })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", `Typed ${text}`, false),
+        SdkMessages.toolResult("tu-2", "Denied: 1 of 2 actions ran; action 2 (type) failed: The person didn't allow this input. Nothing was sent.", true),
+        SdkMessages.toolResult("tu-3", `Bad input: ${text}`, true)]),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__computer"));
+    const type = { text: CoreResources.maskedSecret, summary: "Types the name" };
+    const batch = { actions: [click, { action: "type", text: CoreResources.maskedSecret }], summary: "Fills the form" };
+    Assert.areEqual(JSON.stringify([[null, type, "computer_type", type], [null, batch, "computer_batch", batch], [null, null, "computer_type", null]]),
+      JSON.stringify(typed.map(t => [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.areEqual(JSON.stringify(["The text was typed.", "The batch stopped: the person didn't allow the input.",
+      "The call failed, so the text may not have been typed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
   }
 
   @TestMethod
@@ -870,8 +900,12 @@ export class ClaudeTurnTests {
     Assert.areEqual("Command:Run in a terminal:inProgress,Command:Run in Bash:completed",
       run.map(t => `${t.kind}:${String((t.payload as Record<string, unknown>)["title"])}:${String((t.payload as Record<string, unknown>)["status"])}`).join(","));
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
-    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
+    Assert.areEqual(JSON.stringify([["terminal_run", { terminal_id: "t1", command: "npm test" }], ["terminal_run", { terminal_id: "t1", command: "npm test" }],
+      ["terminal_write", { terminal_id: "t1", keys: "••••••••" }], ["terminal_write", { terminal_id: "t1", keys: "••••••••" }]]),
+      JSON.stringify([...run, ...write].map(t => JsonReader.fromValue(t.payload).toJson()).map(t => [t["servedTool"], t["servedInput"]])));
+    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" }, denied: true,
+      tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null, exitCode: null, status: "failed", title: "Sent keys to a terminal" }),
+      JSON.stringify(write.at(-1)?.payload));
     Assert.areEqual("$ y\\r\nThe keys weren't sent: the call was denied.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
     Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
@@ -1193,5 +1227,33 @@ export class ClaudeTurnTests {
   private static sharing(listener: RecordingTurnListener, secrets: TerminalSecrets): ClaudeTurn {
     return new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, new ClaudeTasks(), Resources.claudeUsageTimeout, new ClaudePlan(),
       new ClaudeSubAgents(), null, null, Resources.claudeDisplayName, secrets);
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const signal = new AbortController().signal;
+    const wholeOf = async (tool: string, input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<boolean> => {
+      await turn.decide(tool, input, signal, "tu-1", subAgent, null, reason);
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const described = { command: "npm test", description: "Runs the tests" };
+    const whole = [await wholeOf("Bash", { command: "npm test" }), await wholeOf("Bash", described),
+      await wholeOf("Bash", { command: "npm test\nnpm run lint" }),
+      await wholeOf("Read", { file_path: "a.ts" }), await wholeOf("mcp__x__list", {}),
+      await wholeOf("WebFetch", { url: "https://example.com/x", prompt: "Sum it up" })];
+    const short = [await wholeOf("Bash", { ...described, timeout: 600000 }), await wholeOf("Bash", { ...described, run_in_background: true }),
+      await wholeOf("Bash", { ...described, dangerouslyDisableSandbox: true }), await wholeOf("Bash", { ...described, shell: "zsh" }),
+      await wholeOf("Bash", { ...described, description: { note: "x" } }), await wholeOf("PowerShell", described), await wholeOf("mcp__x__run", described),
+      await wholeOf("Read", { file_path: "a.ts", description: "Reads it" }),
+      await wholeOf("Bash", { command: "npm test", timeout: 600000 }),
+      await wholeOf("Bash", { command: "npm test" }, "Explore"), await wholeOf("Bash", { command: "npm test" }, null, "It writes files"),
+      await wholeOf("Bash", { command: "x".repeat(600) }), await wholeOf("Edit", { file_path: "a.ts", old_string: "a", new_string: "b" }),
+      await wholeOf("Write", { file_path: "a.ts", content: "a" }), await wholeOf("mcp__x__delete", { a: 1, b: 2, c: 3, d: 4, e: 5 }),
+      await wholeOf("WebSearch", { query: "q".repeat(300) }), await wholeOf("mcp__teamrun__terminal_write", { terminal_id: "t-1", keys: "ls" })];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
   }
 }

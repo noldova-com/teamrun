@@ -27,8 +27,15 @@ export class RecordedToolStepsTests {
   private static readonly inputs: Readonly<Record<string, JsonObject>> = {
     terminal_run: { terminal_id: "t1", command: "npm test" },
     terminal_write: { terminal_id: "t1", keys: "y\r" },
-    browser_type: { reference: "e1", text: "Ada" }
+    browser_type: { reference: "e1", text: "Ada" },
+    computer_type: { text: "Ada", summary: "Types the name" },
+    computer_batch: { actions: [{ action: "type", text: "Ada" }], summary: "Types the name" }
   };
+  private static readonly hidden: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
+    ["browser_type", { reference: "e1", text: "••••••••" }],
+    ["computer_type", { text: "••••••••", summary: "Types the name" }],
+    ["computer_batch", { actions: [{ action: "type", text: "••••••••" }], summary: "Types the name" }]
+  ]);
   private static readonly terminalReports: Readonly<Record<string, JsonObject>> = {
     terminal_run: { terminal_id: "t1", name: "Tools", shell_name: "Bash", status: "Exited", exit_code: 0, output: "ok\n" },
     terminal_write: { terminal_id: "t1", name: "Tools", shell_name: "Bash" }
@@ -64,7 +71,8 @@ export class RecordedToolStepsTests {
   private static recorded(provider: string, step: string, tool: string): string {
     const steps = JsonReader.parse(RecordedToolStepsTests.recording.replaceAll("{tool}", tool)).readObject(provider).readObjectArray(step);
     const recorded = JSON.stringify(steps.map(t => t.toJson()));
-    return step === "own" && tool === "browser_type" ? recorded.replaceAll("{}", "{\"reference\":\"e1\",\"text\":\"••••••••\"}") : recorded;
+    const hidden = step === "own" ? RecordedToolStepsTests.hidden.get(tool) : undefined;
+    return Object.isUndefined(hidden) ? recorded : recorded.replaceAll("{}", JSON.stringify(hidden));
   }
 
   private static shown(details: readonly (TurnDetail | null)[]): string {

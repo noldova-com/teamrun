@@ -592,6 +592,19 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async startsItsLlamaServerThoughItRefusesTheFirstHealthRequestAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, FakeLlamaServer.REFUSES_FIRST);
+    LocalAdapterTests.download(turn);
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isTrue(existsSync(FakeLlamaServer.refusalOf(turn.record)));
+    Assert.areEqual(1, turn.serverStarts);
+    Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async endsALeftoverServerWaitsForOneStartingAndFailsTheTurnsOfAServerThatEndsBeforeItIsReadyAsync(): Promise<void> {
     await using turn = await LocalTurn.startWithFakeServerAsync(9);
     LocalAdapterTests.download(turn);
@@ -1196,6 +1209,30 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async keepsNoTextTypedOnTheComputerInItsStepsAndStillTypesItAsync(): Promise<void> {
+    const text = "hunter&<2>\"'\\é";
+    const input = { text, summary: "Types the name" };
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "computer_type", arguments: input },
+      { name: "computer_batch", arguments: { actions: [{ action: "type", text }, { action: "key", keys: "enter" }], summary: "Signs in" } },
+      { name: "computer_batch", arguments: { actions: [{ action: "type", value: text }], summary: "Signs in" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "computer_type" }, { name: "computer_batch" });
+    host.echoes = true;
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const steps = turn.listener.details.filter(t => t.kind !== DetailKind.Text);
+    const type = { text: "••••••••", summary: "Types the name" };
+    const batch = { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "enter" }], summary: "Signs in" };
+    const failed = "The call failed, so some of the actions may not have run.";
+    Assert.areEqual(JSON.stringify([[type, null], [type, "The call failed, so the text may not have been typed."], [batch, null], [batch, failed],
+      [null, null], [null, failed]]), JSON.stringify(steps.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId"))).map(t =>
+      ["servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isFalse(JSON.stringify(steps).includes("hunter"));
+    Assert.areEqual(JSON.stringify(input), host.inputs[0]);
+  }
+
+  @TestMethod
   public async namesTheTeamRunToolItsStepsServedAndNoneForItsOwnToolsAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send", arguments: { text: "Hi" } }, { name: "list_files", arguments: {} }] });
 
@@ -1436,6 +1473,22 @@ export class LocalAdapterTests {
     bytes.writeBigInt64LE(BigInt(value));
     return bytes;
   }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({
+      calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } },
+        { name: "run_command", arguments: { command: LocalAdapterTests.MAKE, note: "x" } },
+        { name: "run_command", arguments: { command: "x".repeat(600) } }, { name: "write_file", arguments: { path: LocalAdapterTests.MADE, content: "made" } },
+        { name: "teamrun_rename", arguments: {} }, { name: "teamrun_send", arguments: { text: "hi" } }]
+    });
+    turn.listener.decisions.push("deny", "deny", "deny", "deny", "deny", "deny");
+
+    await turn.runAsync({ tools: new TurnTools(new LocalToolHost(), []) });
+
+    Assert.areEqual(JSON.stringify([["run_command", true], ["run_command", false], ["run_command", false], ["write_file", false], ["teamrun_rename", true],
+      ["teamrun_send", false]]), JSON.stringify(turn.listener.asks.map(t => [t.nativeKind, t.isSummaryWhole])));
+  }
 }
 
 class LocalToolHost implements IMcpToolHost {
@@ -1485,7 +1538,7 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    const startTimeout = Object.isNull(health) || health === LocalTurn.HELD ? undefined : 600;
+    const startTimeout = Object.isNull(health) || [LocalTurn.HELD, FakeLlamaServer.REFUSES_FIRST].includes(health) ? undefined : 600;
     this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, startTimeout, commandTimeout);
   }
 

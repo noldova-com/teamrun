@@ -16,4 +16,8 @@
   contain: layout paint;
   visibility: hidden;
   pointer-events: none;
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+
+  --nol-type-scale: var(--nol-message-scale);
 }
