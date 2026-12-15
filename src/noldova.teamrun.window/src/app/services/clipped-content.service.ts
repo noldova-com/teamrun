@@ -42,7 +42,7 @@ export class ClippedContentService {
   private readonly holders: Map<object, string> = new Map();
   private readonly changeHolders: Map<object, readonly string[]> = new Map();
   private readonly requested: Map<string, string> = new Map();
-  private readonly knownFiles: Map<string, readonly FileChangeSummary[]> = new Map();
+  private readonly knownFiles: WeakMap<Message, readonly FileChangeSummary[]> = new WeakMap();
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
@@ -73,14 +73,24 @@ export class ClippedContentService {
     const others = held.details.filter(t => t.sequence !== detail.sequence);
     const next = held.withDetails([...others, detail].toSorted((a, b) => a.sequence - b.sequence), held.hasEarlierDetails);
     if (![detail, ...held.details.filter(t => t.sequence === detail.sequence)].some(t => ClippedContentService.mayChangeFiles(t)))
-      return next.withFiles(held.files);
-    this.knownFiles.set(held.id, this.filesOf(this.withLoaded(held)).counts);
+      return this.following(held, next.withFiles(held.files));
+    this.knownFiles.set(next, this.filesOf(this.withLoaded(held)).counts);
+    return next;
+  }
+
+  public following(held: Message, next: Message): Message {
+    const known = this.knownFiles.get(held);
+    if (!Object.isUndefined(known) && this.isUnread(this.withLoaded(held)))
+      this.knownFiles.set(next, known);
     return next;
   }
 
   public filesOf(message: Message): ReplyFiles {
-    const isUnread = Object.isNull(message.files) && (message.hasEarlierDetails || this.changesLeftOf(message).length > 0);
-    return isUnread ? new ReplyFiles(message, this.knownFiles.get(message.id) ?? []) : ReplyFiles.of(message);
+    return this.isUnread(message) ? new ReplyFiles(message, this.knownFiles.get(message) ?? []) : ReplyFiles.of(message);
+  }
+
+  private isUnread(message: Message): boolean {
+    return Object.isNull(message.files) && (message.hasEarlierDetails || this.changesLeftOf(message).length > 0);
   }
 
   private filled(message: Message, loaded: ReadonlyMap<string, LoadedDetail>): Message {
@@ -88,8 +98,13 @@ export class ClippedContentService {
       const held = !t.isPartial ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
       return !Object.isUndefined(held) && held.clips === ClippedContentService.clipsOf(t) ? held.detail : t;
     });
-    return details.every((t, index) => t === message.details[index]) ? message
-      : message.withDetails(details, message.hasEarlierDetails).withFiles(message.files);
+    if (details.every((t, index) => t === message.details[index]))
+      return message;
+    const filled = message.withDetails(details, message.hasEarlierDetails).withFiles(message.files);
+    const known = this.knownFiles.get(message);
+    if (!Object.isUndefined(known))
+      this.knownFiles.set(filled, known);
+    return filled;
   }
 
   public outputStateOf(messageId: string, sequence: number, others: readonly number[]): ToolCallOutputState {

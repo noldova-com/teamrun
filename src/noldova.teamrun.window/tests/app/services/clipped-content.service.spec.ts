@@ -505,6 +505,27 @@ describe("ClippedContentService", () => {
     expect([countsOf(said), countsOf(grown), countsOf(unknown), countsOf(replaced)]).toEqual([["a.ts +7 -2"], ["a.ts +7 -2"], [], []]);
   });
 
+  it("keeps the last known counts with the reply still being read alone, through its next versions, and with none that ended or is opened again", async () => {
+    const diff = "@@ -1 +1 @@\n-one\n+two\n";
+    const edit = JoinedFiles.edit("a.ts", diff);
+    const replies = [1, 2, 3].map(t => service.withDetail(JoinedFiles.replyOf(t, "Done.", edit), JoinedFiles.cut("a.ts", diff, 3)));
+    const countsOf = (reply: Message): readonly string[] => service.filesOf(service.withLoaded(reply)).files
+      .map(t => `${t.path} +${t.additions} -${t.deletions}`);
+    const reading = replies.map(t => countsOf(t));
+    const [pending, ...ended] = replies.toReversed().map(t => Required.of(t));
+    context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+
+    await Promise.all(ended.map(t => service.loadAsync(t, [3])));
+    const next = service.withDetail(Required.of(pending), JoinedFiles.said("Done now.", 4));
+    const cut = service.following(next, next.withDetails(next.details.slice(-1), true));
+    const opened = Required.of(pending).withDetails(Required.of(pending).details);
+    const grown = ended.map(t => service.withDetail(service.withDetail(t, JoinedFiles.said("Done now.", 4)), JoinedFiles.cut("a.ts", diff, 5)));
+
+    expect(reading).toEqual([["a.ts +1 -1"], ["a.ts +1 -1"], ["a.ts +1 -1"]]);
+    expect([countsOf(next), countsOf(cut), countsOf(opened)]).toEqual([["a.ts +1 -1"], ["a.ts +1 -1"], []]);
+    expect([ended.map(t => countsOf(t)), grown.map(t => countsOf(t))]).toEqual([[["a.ts +2 -2"], ["a.ts +2 -2"]], [["a.ts +2 -2"], ["a.ts +2 -2"]]]);
+  });
+
   it("says a cut detail failed when a cut read stops moving", async () => {
     const cut = message.withDetails([new MessageDetail(1, DetailKind.Command, "$ run", { cells: [0] }, SampleData.timestamp, null, [],
       [new ContentClip("$.\"payload\".\"cells\"", 5)])]);

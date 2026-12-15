@@ -3388,7 +3388,8 @@ export class ChatStoreService {
 
   private withHeldDetails(message: Message): Message {
     const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
-    return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true).withFiles(message.files);
+    return Object.isNull(held) ? message : ClippedContentService.of(this.context).following(held,
+      message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true).withFiles(message.files));
   }
 
   private heldMessage(message: Message): Message | null {
@@ -3441,8 +3442,8 @@ export class ChatStoreService {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
-        const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id))
-          .withFiles(held.files);
+        const whole = ClippedContentService.of(this.context).following(held, held.withDetails(ChatStoreService.mergedDetails(read.details, held.details),
+          this.recompletingMessages.has(message.id)).withFiles(held.files));
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
