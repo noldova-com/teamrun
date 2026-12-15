@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, Resources as ProtocolResources, SubAgent } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
   from "@noldova/teamrun.providers";
 
@@ -774,13 +774,15 @@ export class ClaudeTurnTests {
     await TurnFeed.consume(ClaudeTurnTests.sharing(listener, secrets), new FakeClaudeQuery([
       SdkMessages.init("s-9", "none", null, []),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "mcp__teamrun__terminal_write",
-        { terminal_id: "t1", keys: "hunter2\r" })], "claude-opus-5"),
+        { terminal_id: "t1", keys: "hunter2\r", explanation: "Sends hunter2" })], "claude-opus-5"),
       sent,
       SdkMessages.success("s-9", "Done.")
     ]));
 
     const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`]), JSON.stringify(write.map(t => t.text)));
+    const hidden = { terminal_id: "t1", keys: CoreResources.maskedSecret, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([hidden, hidden]), JSON.stringify(write.map(t => UsageValues.fieldOf(t.payload, "servedInput"))));
     Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
   }
 
