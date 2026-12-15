@@ -33,6 +33,16 @@ export class HeldAnswer {
     return new HeldAnswer(server, `http://127.0.0.1:${String(Object.isNull(address) || Object.isString(address) ? 0 : address.port)}/`);
   }
 
+  public static async duringAsync<T>(work: (held: HeldAnswer) => Promise<T>): Promise<T> {
+    const held = await HeldAnswer.startAsync();
+    try {
+      return await work(held);
+    }
+    finally {
+      await held.closeAsync();
+    }
+  }
+
   public release(): void {
     this.isReleased = true;
     for (const response of this.waiting.splice(0))

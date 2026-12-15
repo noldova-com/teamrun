@@ -40,20 +40,18 @@ test("the getting started and providers pages' shots: a provider found before it
   async ({ app }) => {
     const scene = new DocsScene().reply(GettingStarted.QUESTION, GettingStarted.ANSWER, GettingStarted.STEPS)
       .command(GettingStarted.TESTS, "npm test", "Two tests fail.");
-    const search = await HeldAnswer.startAsync();
-    const page = await app.startAsync({ ...scene.variablesIn(app.work), [CodexDouble.STATUS_HOLD_VARIABLE]: search.address }, [], DocsScene.SCALE_SWITCHES);
-    const providers = page.locator("nol-teamrun-providers-view");
-    const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
-    try {
+    const page = await HeldAnswer.duringAsync(async search => {
+      const page = await app.startAsync({ ...scene.variablesIn(app.work), [CodexDouble.STATUS_HOLD_VARIABLE]: search.address }, [], DocsScene.SCALE_SWITCHES);
+      const providers = page.locator("nol-teamrun-providers-view");
       await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
-      await expect(found).toBeVisible({ timeout: 60_000 });
+      await expect(providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ })).toBeVisible({ timeout: 60_000 });
       await DocsShot.takeAsync(page, "providers-found", providers.locator(".nol-teamrun-found-providers"));
       search.release();
       await TeamRunApp.untilSearchedAsync(providers);
-    }
-    finally {
-      await search.closeAsync();
-    }
+      return page;
+    });
+    const providers = page.locator("nol-teamrun-providers-view");
+    const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
     await ChatDocks.collapseDockAsync(page, "Left");
