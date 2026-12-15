@@ -153,6 +153,34 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async keepsASteerWhoseAnswerIsLostForThePersonEvenWhenTheLogFailsToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.offerSteer(host, () => Promise.reject(new Error("The answer came too late")));
+    const first = await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const unknown = Resources.formatSteerUnknown(first.replies[0]?.id ?? "", "Error");
+    const write = host.log.write.bind(host.log);
+    host.log.write = line => {
+      write(line);
+      if (line === unknown)
+        throw new Error("The log is full");
+    };
+
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Lost"), MessageDelivery.Steer));
+    await host.until("the lost answer", () => host.log.lines.includes(unknown));
+    release();
+    await host.engine.waitForIdle();
+    host.log.write = write;
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => `${t.id}|${t.delivery}|${t.failure ?? ""}`).join();
+
+    Assert.areEqual(`${added.id}|${MessageDelivery.Steer}|${Resources.steerUncertain}`, waiting);
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual("First", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(Resources.formatWaitingMessageNotSent(chat.id, "Error"), host.log.lines.at(-1));
+  }
+
+  @TestMethod
   public async keepsASteerTheReplyNeverAnsweredForThePersonAndNeverSendsItByItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -167,11 +195,13 @@ export class WaitingSendsTests {
 
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Unanswered", prepared), MessageDelivery.Steer));
     await host.until("the uncertain steer", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages[0]?.failure === Resources.steerUncertain);
+    const copy = steers[0]?.attachments[0]?.path ?? "";
+    const readable = existsSync(copy);
     release();
     await host.engine.waitForIdle();
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => `${t.id}|${t.delivery}|${t.failure ?? ""}`).join();
     const requests = host.adapter.requests.length;
-    const readable = existsSync(steers[0]?.attachments[0]?.path ?? "");
+    const kept = existsSync(copy);
     await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(added.id));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
@@ -179,6 +209,7 @@ export class WaitingSendsTests {
     Assert.areEqual(`${added.id}|${MessageDelivery.Steer}|${Resources.steerUncertain}`, waiting);
     Assert.areEqual(1, requests);
     Assert.isTrue(readable);
+    Assert.isFalse(kept);
     Assert.areEqual(1, steers.length);
     Assert.areEqual("First,Unanswered", await WaitingSendsTests.sentAsync(host, chat.id));
     Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatSteerUnknown(first.replies[0]?.id ?? "", "Error")).length, host.log.lines.join("\n"));
