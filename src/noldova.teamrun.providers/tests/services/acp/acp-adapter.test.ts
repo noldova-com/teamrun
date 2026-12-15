@@ -307,7 +307,7 @@ export class AcpAdapterTests {
     const request = new TurnRequest(null, host.directory.path, "typing calls", new RequestedSettings("grok", null, null), null,
       [], null, null, {}, false, tools);
 
-    const running = AcpAdapterTests.adapter(host).runTurn(request, listener, new AbortController().signal);
+    const running = host.createAdapter().runTurn(request, listener, new AbortController().signal);
     await Wait.until(() => listener.details.length === 2, "The agent's calls were not shown.");
     const held = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
     tools.noteCall("browser_type", { reference: "e1", text: "hunter2" });
