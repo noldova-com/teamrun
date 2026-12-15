@@ -60,7 +60,8 @@ export class BranchPushStore {
         if (Object.isNull(chatId))
           continue;
         const pullRequest = new CreatedPullRequest(chatId, found.host, found.path, head.number, head.branch, head.url, createdAt);
-        if (await transaction.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest, [chatId, head.url, JSON.stringify(pullRequest.toJson()), createdAt, 1])) > 0)
+        if (await transaction.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
+          [chatId, head.url, JSON.stringify(pullRequest.toJson()), createdAt, 1])) > 0)
           created.push(pullRequest);
       }
     }

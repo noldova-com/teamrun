@@ -16627,7 +16627,10 @@ export declare class PushRecorder implements IEventListener {
   public onEvent(event: Event): void;
   /** Waits for the replies whose steps have ended to be read. */
   public whenIdleAsync(): Promise<void>;
-  /** Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with a new push. */
+  /**
+   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
+   * a new push.
+   */
   public recordAsync(reply: Message): Promise<void>;
 }
 
