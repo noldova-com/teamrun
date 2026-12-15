@@ -74,7 +74,7 @@ describe("SentMessage", () => {
     const step = new MessageDetail(3, DetailKind.Note, "mcp__teamrun__teamrun_send_message", payload, SampleData.timestamp);
 
     expect(SentMessage.of(new ActivityEntry(step, null)))
-      .toEqual(new SentMessage(3, "c1", null, SendSteps.recipients("Bob", "Carol", "Dana"), "@Bob and @Carol check this"));
+      .toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
   });
 
   it("falls back to the call's chat with no names while the result is missing or cut, and to no chat for a report", () => {
