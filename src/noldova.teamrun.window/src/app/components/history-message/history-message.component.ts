@@ -113,6 +113,7 @@ import { ReplyFold } from "../../models/reply-fold";
 import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
+import { LabelledStats } from "../../models/labelled-stats";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import type { RunningWork } from "../../models/running-work";
@@ -120,6 +121,7 @@ import { SentGroup } from "../../models/sent-group";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
+import { TimeSpan } from "../../models/time-span";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
@@ -502,9 +504,14 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly shownStats: Signal<ReplyStats | null> = computed(() => this.stats() ?? this.keptStats()?.stats ?? null);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
-  protected readonly statsLabel: Signal<string | null> = computed(() => {
+  private readonly statsLabel: Signal<string | null> = computed(() => {
     const stats = this.shownStats();
     return Object.isNull(stats) || !Object.isNull(stats.unreadNote) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
+  });
+  protected readonly labelledStats: Signal<LabelledStats | null> = computed(() => {
+    const stats = this.shownStats();
+    const label = this.statsLabel();
+    return Object.isNull(stats) || Object.isNull(label) ? null : new LabelledStats(label, stats);
   });
   protected readonly statusLabel: Signal<string | null> = computed(() => this.headers.statusLabelOf(this.message()));
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
@@ -833,8 +840,9 @@ export class HistoryMessageComponent implements OnInit {
     });
     effect(() => {
       const before = this.readableBefore();
-      if (!Object.isNull(before))
-        untracked(() => void this.readEarlierAsync(before).catch(() => undefined));
+      const rows = this.rows();
+      if (!Object.isNull(before) && !Object.isNull(rows))
+        untracked(() => void this.readEarlierAsync(rows, before).catch(() => undefined));
     });
     effect(() => {
       const id = this.message().id;
@@ -1025,10 +1033,10 @@ export class HistoryMessageComponent implements OnInit {
     return Resources.formatApprovalsSlot(key);
   }
 
-  protected keepStats(trigger: PopoverTriggerDirective): void {
+  protected keepStats(trigger: PopoverTriggerDirective, stats: ReplyStats): void {
     const id = this.message().id;
     const earlier = this.groupActivity?.openStats()?.trigger;
-    this.groupActivity?.openStats.set(new OpenStats(id, this.keptStats()?.openedId ?? id, trigger, this.shownStats()!));
+    this.groupActivity?.openStats.set(new OpenStats(id, this.keptStats()?.openedId ?? id, trigger, stats));
     if (earlier !== trigger)
       earlier?.close();
   }
@@ -1300,17 +1308,16 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private backgroundWorkOf(messages: readonly Message[]): string | null {
-    let total = 0;
-    let reached = 0;
+    const spans: TimeSpan[] = [];
     for (const message of messages) {
       const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
       const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
       if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
         return null;
-      const start = Math.max(reached, Date.parse(String(message.endedAt)));
-      reached = Math.max(start, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
-      total += reached - start;
+      const last = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0);
+      spans.push(...[message.endedAt].filter(t => !Object.isNull(t)).map(t => new TimeSpan(Date.parse(t), last)));
     }
+    const total = TimeSpan.coveredBy(spans);
     return total >= Resources.backgroundEndedMinimum ? Resources.formatDuration(total) : null;
   }
 
@@ -1518,19 +1525,20 @@ export class HistoryMessageComponent implements OnInit {
     return this.copiedOf(message).filter(t => t.isPartial).map(t => t.sequence);
   }
 
-  private readEarlierAsync(before: number): Promise<void> {
+  private readEarlierAsync(rows: SourceRows, before: number): Promise<void> {
     const known = this.earlierReads.get(before);
     if (!Object.isUndefined(known))
       return known;
-    const read = this.rows()!.source.readAsync(Math.max(0, before - Resources.messagePageSize), before).then(() => undefined)
+    const read = rows.source.readAsync(Math.max(0, before - Resources.messagePageSize), before).then(() => undefined)
       .finally(() => this.earlierReads.delete(before));
     this.earlierReads.set(before, read);
     return read;
   }
 
   private async wholeCopyTextAsync(): Promise<string | null> {
-    for (let before = this.readableBefore(), last = Infinity; !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
-      await this.readEarlierAsync(before).catch(() => undefined);
+    const rows = this.rows();
+    for (let before = this.readableBefore(), last = Infinity; !Object.isNull(rows) && !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
+      await this.readEarlierAsync(rows, before).catch(() => undefined);
     const messages = this.copied();
     await Promise.all(messages.filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
     const loaded = messages.map(t => this.clipped.withLoaded(t));

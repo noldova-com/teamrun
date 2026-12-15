@@ -233,19 +233,19 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(unowedContext, "teamrun.providerKindInstallationList", null);
     const markedUnowed = existsSync(owed);
     await first.deactivateAsync();
-    const mergedUnowed = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedUnowed = database.statements.includes(Resources.beginMessageTextMerge);
     writeFileSync(owed, "");
 
     const second = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const owedContext = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await second.activateAsync(owedContext);
     await RuntimePartTests.callAsync(owedContext, "teamrun.projectList", null);
-    const mergedBeforeCatalog = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedBeforeCatalog = database.statements.includes(Resources.beginMessageTextMerge);
     await RuntimePartTests.callAsync(owedContext, "teamrun.approvalListPending", null);
-    const mergedBeforeLastRead = database.statements.includes(Resources.mergeMessageTextStep);
+    const mergedBeforeLastRead = database.statements.includes(Resources.beginMessageTextMerge);
     const installations = await RuntimePartTests.callAsync(owedContext, "teamrun.providerKindInstallationList", null);
-    const mergedBeforeAnswer = database.statements.includes(Resources.mergeMessageTextStep);
-    await database.whenRunAsync(Resources.mergeMessageTextStep);
+    const mergedBeforeAnswer = database.statements.includes(Resources.beginMessageTextMerge);
+    await database.whenRunAsync(Resources.beginMessageTextMerge);
     await second.deactivateAsync();
 
     Assert.isFalse(markedUnowed);
@@ -254,7 +254,7 @@ export class RuntimePartTests {
     Assert.isFalse(mergedBeforeLastRead);
     Assert.areEqual("[]", JSON.stringify(installations));
     Assert.isFalse(mergedBeforeAnswer);
-    Assert.isTrue(database.statements.includes(Resources.mergeMessageTextStep));
+    Assert.isTrue(database.statements.includes(Resources.beginMessageTextMerge));
   }
 
   @TestMethod

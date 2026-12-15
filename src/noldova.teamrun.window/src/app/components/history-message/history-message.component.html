@@ -33,12 +33,12 @@ LICENSE file in the root directory of this source tree.
       @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
       [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="openWork(work)">{{ work.label }}</button>}</nol-chip>
   }
-  @if (statsLabel(); as label) {
-    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
-      #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger)" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
-  } @else if (shownStats()) {
+  @if (labelledStats(); as labelled) {
+    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
+      #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, labelled.stats)" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="labelled.label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ labelled.label }}</button>
+  } @else if (shownStats(); as shown) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
-      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger)" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
+      [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, shown)" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"

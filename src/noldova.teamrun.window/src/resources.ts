@@ -3331,7 +3331,7 @@ export class Resources {
   }
 
   public static formatDuration(milliseconds: number): string {
-    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    const seconds = Math.max(1, Math.round(milliseconds / 1000));
     if (seconds < 60)
       return `${seconds}s`;
     const minutes = Math.floor(seconds / 60);

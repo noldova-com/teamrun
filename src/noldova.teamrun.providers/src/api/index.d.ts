@@ -895,6 +895,16 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
+ * Pi didn't take a command: it refused it, or it wasn't running, so the command was never sent.
+ */
+export declare class PiRefusedException extends PiRpcException {
+  /**
+   * The exception's name, `"PiRefusedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+}
+
+/**
  * The Codex app-server is not running, did not answer in time, or exited.
  */
 export declare class AppServerUnavailableException extends ProvidersException {
@@ -13371,7 +13381,7 @@ export declare class SharedMcpCommand {
  * A program an `IProcessStarter` started, shaped like a child process and like the Agent SDK's `SpawnedProcess`.
  * Its streams take and give data before the program has started, and pass it on once it has.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end.
+ * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -13435,7 +13445,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end.
+   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
+   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -14264,7 +14275,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command, or isn't running, so the command isn't sent.
+   * @throws {PiRpcException} When Pi exits first or doesn't answer within the timeout, so it may have taken the command.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 
@@ -15493,8 +15505,8 @@ export interface IAcpToolGate {
 
 /**
  * How an ACP agent's running turn takes a person's message. `AcpAdapter` offers it once its turn's prompt is sent and withdraws it when the
- * turn ends; a request that fails counts as refused. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
- * up to the request timeout, before the agent's process closes, so a steer the agent took isn't counted as refused and sent again.
+ * turn ends; a request the agent answers with an error counts as refused, and one it never answers is unknown. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
+ * up to the request timeout, before the agent's process closes, which makes it unknown, so it isn't sent again by itself.
  */
 export interface IAcpSteering {
   /**

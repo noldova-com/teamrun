@@ -578,6 +578,28 @@ export class Resources {
     `CREATE INDEX IX_approvals_id_unsent ON approvals (id) WHERE ${Resources.isUnsentAnswer}`,
     "CREATE INDEX IX_chatWakes_chatId ON chatWakes (chatId)"
   ];
+  public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
+  public static readonly openReplyStepsTable: string = "openReplySteps";
+  public static readonly headerPosition: number = -1;
+  public static readonly stepsOfMessage: string = "FROM openReplySteps s WHERE s.messageId = messages.id";
+  public static readonly selectUnjoinedReplies: string =
+    `SELECT id FROM messages WHERE ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly selectUnjoinedRepliesByChat: string =
+    `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
+  public static readonly upsertOpenReplyStep: string =
+    "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
+    + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
+  public static readonly joinOpenReplySteps: string =
+    `UPDATE messages SET json = json_set(coalesce((SELECT s.json ${Resources.stepsOfMessage} AND s.position = ${Resources.headerPosition}), json), '$.details', `
+    + "json((SELECT json_group_array(json(value) ORDER BY position) FROM (SELECT d.key AS position, d.value FROM json_each(messages.json, '$.details') d "
+    + `WHERE NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage} AND s.position = d.key) `
+    + `UNION ALL SELECT s.position, s.json ${Resources.stepsOfMessage} AND s.position > ${Resources.headerPosition})))), `
+    + `updatedAt = (SELECT max(s.updatedAt) ${Resources.stepsOfMessage}) WHERE id = ? AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
+  public static readonly deleteOpenReplySteps: string = "DELETE FROM openReplySteps WHERE messageId = ?";
+  public static readonly deleteOpenReplyStepsByChat: string = "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
+  public static readonly deleteOpenReplyStepsFromSequence: string =
+    "DELETE FROM openReplySteps WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly owedReclaimsMigrationId: string = "20261213100000_OwedReclaims";
   public static readonly owedReclaimsTable: string = "owedReclaims";
   public static readonly workColumn: string = "work";
@@ -592,6 +614,11 @@ export class Resources {
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1, position = 0 RETURNING generation AS count";
   public static readonly selectOwedIndex: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.indexWork}'`;
   public static readonly advanceIndex: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.indexWork}'`;
+  public static readonly selectMergeBegun: string = `SELECT position AS count FROM owedReclaims WHERE work = '${Resources.mergeWork}'`;
+  public static readonly recordMergeBegun: string = `UPDATE owedReclaims SET position = generation WHERE work = '${Resources.mergeWork}'`;
+  public static readonly forgetMerge: string = `DELETE FROM owedReclaims WHERE work = '${Resources.mergeWork}' AND generation = position`;
+  public static readonly restartMerge: string = `UPDATE owedReclaims SET position = 0 WHERE work = '${Resources.mergeWork}'`;
+  public static readonly countOwedMerges: string = `SELECT count(*) AS count FROM owedReclaims WHERE work = '${Resources.mergeWork}'`;
   public static readonly oweReclaims: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.mergeWork}', 1), ('${Resources.vacuumWork}', 1) `
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
   public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ? AND generation = ?";
@@ -1185,6 +1212,8 @@ export class Resources {
     "DELETE FROM runOutputs WHERE rowid IN (SELECT rowid FROM (SELECT rowid, SUM(length(json)) OVER (ORDER BY updatedAt DESC, rowid DESC) AS kept "
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
+  public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
   public static readonly saveBackgroundTask: string = "INSERT OR REPLACE INTO backgroundTasks (id, chatId, json, output) VALUES (?, ?, ?, ?)";
@@ -1205,8 +1234,11 @@ export class Resources {
   public static readonly endedAtColumn: string = "endedAt";
   public static readonly idColumn: string = "id";
   public static readonly integerColumnType: string = "INTEGER";
-  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
-  public static readonly selectTotalChanges: string = "SELECT total_changes() AS count";
+  public static readonly beginMessageTextMerge: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', -16)";
+  public static readonly mergeMessageTextStep: string = "INSERT INTO messageText (messageText, rank) VALUES ('merge', 16)";
+  public static readonly allowMergeOfTwo: string = "INSERT INTO messageText (messageText, rank) VALUES ('usermerge', 2)";
+  public static readonly selectMessageTextStructure: string = "SELECT hex(block) AS structure FROM messageText_data WHERE id = 10";
+  public static readonly structureColumn: string = "structure";
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
   public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
@@ -1220,17 +1252,21 @@ export class Resources {
   public static readonly vacuumStepPages: number = 1024;
   public static readonly firstVacuumStepPages: number = 16;
   public static readonly vacuumSpaceMargin: number = 1.1;
-  public static readonly vacuumLiveBytesLimit: number = 2_000_000_000;
+  public static readonly vacuumLiveBytesLimit: number = 250_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
   public static readonly selectVacuumInputs: string = "SELECT page_count AS pages, freelist_count AS free, page_size AS pageSize, "
-    + "(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
+    + `(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps, EXISTS (SELECT 1 FROM messages WHERE ${Resources.isOpenReply}) AS openReplies `
+    + "FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
   public static readonly pagesColumn: string = "pages";
   public static readonly freeColumn: string = "free";
   public static readonly pageSizeColumn: string = "pageSize";
   public static readonly gapsColumn: string = "gaps";
+  public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly reclaimStepMilliseconds: number = 50;
+  public static readonly reclaimStepMilliseconds: number = 10;
+  public static readonly reclaimRestFactor: number = 4;
+  public static readonly reclaimRestLimit: number = 30_000;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -3036,8 +3072,8 @@ export class Resources {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
   }
 
-  public static formatSteerRefused(replyId: string, failureKind: string): string {
-    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't take a steer: ${failureKind}.`;
+  public static formatSteerUnknown(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't say whether it took a steer: ${failureKind}.`;
   }
 
   public static formatBackgroundTaskSkipped(taskId: string, reason: string): string {

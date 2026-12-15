@@ -207,6 +207,22 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
+### A message with a red label
+
+A red label means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then.
+Point at the label to read which.
+TeamRun never sends such a message again by itself, so the reply can't get it twice without you knowing.
+
+If TeamRun couldn't tell, check the reply first:
+
+- The reply has read it: choose **Remove**.
+- The reply hasn't read it: choose **Send now**, or **Edit** to change it first.
+  An edited message waits its turn again.
+
+While the disk is too full to save what happened to a message, TeamRun refuses all three; free some space and try again.
+
+![Two waiting messages above the message box: the first one's Steer label is red, since TeamRun couldn't tell whether the reply got it, and the second one waits as Queue](/screenshots/messages-waiting-uncertain.png)
+
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
 ## Stop
@@ -233,6 +249,7 @@ Its **Show stats** shows the totals first, then a line for each reply; a total t
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
 **Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
+With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
 While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.

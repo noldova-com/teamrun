@@ -1,0 +1,134 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import type { Message } from "@noldova/teamrun.protocol";
+
+import type { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
+import { SavedReply } from "../../models/saved-reply.js";
+import { SteppedReply } from "../../models/stepped-reply.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+
+export class MessageTable {
+  private readonly context: DatabaseContext;
+  private readonly saved: Map<string, SavedReply> = new Map();
+  private readonly stepped: Map<string, SteppedReply> = new Map();
+  private readonly written: WeakMap<SqlTransaction, MessageReach[]> = new WeakMap();
+  private isRecovered: boolean = false;
+
+  public constructor(context: DatabaseContext) {
+    this.context = context;
+  }
+
+  public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
+    const saved = [...this.stepped.values()];
+    const written: MessageReach[] = [];
+    const result = await this.context.database.connection.runInTransactionAsync(t => {
+      this.written.set(t, written);
+      return action(t);
+    });
+    for (const reply of saved)
+      if (this.stepped.get(reply.messageId) === reply && written.some(t => t.includes(reply)))
+        this.stepped.delete(reply.messageId);
+    return result;
+  }
+
+  public async queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]> {
+    if (!Object.isUndefined(transaction)) {
+      await this.joinAsync(query.reach, transaction);
+      return transaction.queryAsync(query.query);
+    }
+    const connection = this.context.database.connection;
+    if (Object.isNull(query.reach.unjoined))
+      return connection.queryAsync(query.query);
+    if (!this.isRecovered)
+      await this.recoverAsync();
+    if (![...this.stepped.values()].some(t => query.reach.includes(t)))
+      return connection.queryAsync(query.query);
+    return this.runInTransactionAsync(t => this.queryAsync(query, t));
+  }
+
+  public async executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number> {
+    if (Object.isUndefined(transaction) && Object.isNull(query.reach.unjoined))
+      return this.context.database.connection.executeAsync(query.query);
+    if (Object.isUndefined(transaction))
+      return this.runInTransactionAsync(t => this.executeAsync(query, t));
+    await this.joinAsync(query.reach, transaction);
+    return transaction.executeAsync(query.query);
+  }
+
+  public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
+      [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt]));
+  }
+
+  public async updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
+    this.saved.delete(message.id);
+    return this.writeWholeAsync(message, json, transaction);
+  }
+
+  public async updateOpenAsync(message: Message): Promise<void> {
+    const reply = new SavedReply(message);
+    this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
+    const isFound = await this.runInTransactionAsync(t => this.writeOpenAsync(reply, t));
+    if (isFound)
+      reply.markStored();
+    else
+      this.saved.delete(message.id);
+  }
+
+  public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsByChat, [chatId]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByChat, [chatId]));
+    this.written.get(transaction)?.push(MessageReach.ofChat(chatId));
+  }
+
+  public async deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsFromSequence, [chatId, sequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chatId, sequence]));
+  }
+
+  private async recoverAsync(): Promise<void> {
+    const connection = this.context.database.connection;
+    if ((await connection.queryAsync(new SqlQuery(Resources.selectUnjoinedReplies))).length > 0)
+      await this.runInTransactionAsync(t => this.joinAsync(MessageReach.all, t));
+    this.isRecovered = true;
+  }
+
+  private async writeOpenAsync(reply: SavedReply, transaction: SqlTransaction): Promise<boolean> {
+    const message = reply.message;
+    const previous = this.saved.get(message.id);
+    this.saved.set(message.id, reply);
+    const step = previous?.stepTo(reply, new Date().toISOString()) ?? null;
+    if (Object.isNull(step))
+      return this.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
+    return await transaction.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [step.position, step.json, step.updatedAt, step.messageId])) > 0;
+  }
+
+  private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
+    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id])) > 0;
+    await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
+    this.written.get(transaction)?.push(MessageReach.ofMessage(message.id));
+    return isFound;
+  }
+
+  private async joinAsync(reach: MessageReach, transaction: SqlTransaction): Promise<void> {
+    if (Object.isNull(reach.unjoined))
+      return;
+    for (const record of await transaction.queryAsync(reach.unjoined)) {
+      const messageId = record.readString(Resources.idColumn);
+      await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId]));
+      await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
+    }
+    this.written.get(transaction)?.push(reach);
+  }
+}

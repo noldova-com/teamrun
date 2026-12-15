@@ -10,10 +10,12 @@ export class BackgroundCase {
   public readonly name: string;
   public readonly ends: readonly (number | null)[];
   public readonly shown: string | null;
+  public readonly lasts: readonly [number, number];
 
-  public constructor(name: string, ends: readonly (number | null)[], shown: string | null) {
+  public constructor(name: string, ends: readonly (number | null)[], shown: string | null, lasts: readonly [number, number] = [1, 1]) {
     this.name = name;
     this.ends = ends;
     this.shown = shown;
+    this.lasts = lasts;
   }
 }
