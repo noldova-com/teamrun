@@ -204,6 +204,8 @@ export class FakeAcpAgent {
         const prompt = this.planLeftPrompt;
         if (this.planLeftCancelled && process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD"] === "1") {
           const released = setInterval(() => {
+            if (existsSync(join(process.cwd(), "plan-left-exit.txt")))
+              process.exit(0);
             if (!existsSync(join(process.cwd(), "plan-left-released.txt"))) return;
             clearInterval(released);
             this.endPlanLeft(prompt, "cancelled");

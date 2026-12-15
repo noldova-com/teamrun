@@ -808,6 +808,54 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async takesNoSteerSentWhileTheRestartedPromptsImagesAreReadAndRestartsWithoutIt(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const image = host.directory.resolve("shot.png");
+    writeFileSync(image, "image");
+    let taken: Promise<boolean | null> = Promise.resolve(null);
+    let late: Promise<boolean | null> = Promise.resolve(null);
+
+    const turn = await GrokAdapterTests.holdingWhileReading(image, () => {
+      late = offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null);
+      return Promise.resolve();
+    }, async () => {
+      const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      taken = offers.at(-1)?.(new TurnSteer("See the screenshot.", [new MessageAttachment("shot.png", "image/png", 5, image)])) ?? Promise.resolve(null);
+      writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+      return running;
+    });
+
+    Assert.areEqual(`${TurnOutcome.Completed} true false true false`, [turn.outcome, await taken, await late,
+      listener.texts.some(t => t.includes("See the screenshot.")), listener.texts.some(t => t.includes("Check the tests too."))].join(" "));
+  }
+
+  @TestMethod
+  public async takesNoHeldSteerWhenGrokExitsBeforeItAnswersTheCancelOfAnApprovedPlanFirstTurn(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null)).then(t => String(t), (error: unknown) => String(error));
+    writeFileSync(host.directory.resolve("plan-left-exit.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`${TurnOutcome.Failed} false`, [turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
   public async refusesOnlyAHeldSteerWhoseImageCantBeReadAndRestartsAnApprovedPlanFirstTurnWithTheOthers(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
