@@ -156,7 +156,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".step-live-toggle");
       const cards = [feed.shownTexts(".live-step-card .nol-tool-call-title")];
       await feed.putAsync(3, "m1", WorkingGroup.runningCommand("Build the app"), running, 0);
-      await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
+      await Wait.typed(() => feed.shownTexts(".activity-step-title").join(), "Build the app");
       cards.push(feed.shownTexts(".live-step-card .nol-tool-call-title"));
 
       expect(titles).toEqual(["Check the style"]);
@@ -175,7 +175,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".step-move-live");
       const pending = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
       await feed.putAsync(3, "m1", WorkingGroup.runningCommand("Build the app"), running, 0);
-      await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
+      await Wait.typed(() => feed.shownTexts(".activity-step-title").join(), "Build the app");
       const newer = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
       await feed.clickAsync(".step-move-live");
       const moves = feed.context.allParametersOf(MethodName.MessageCommandMove);

@@ -43,8 +43,7 @@
 .nol-teamrun-answer-toggle {
   display: flex;
   flex: 1 1 0;
-  align-items: center;
-  gap: var(--nol-space-1);
+  flex-direction: column;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -54,6 +53,13 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.nol-teamrun-answer-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-width: 0;
 }
 
 .nol-teamrun-answer-chevron {
@@ -80,6 +86,27 @@
 .nol-teamrun-answer-code {
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-code);
+}
+
+.nol-teamrun-answer-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-width: 0;
+  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+}
+
+.nol-teamrun-answer-folder-glyph {
+  flex: none;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-icon);
+}
+
+.nol-teamrun-answer-folder-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 
 .nol-teamrun-answer-risk {
