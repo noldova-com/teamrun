@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { FormatterService } from "../../services/formatter.service";
 import { Resources } from "../../../resources";
@@ -85,8 +86,13 @@ export class EditedFilesComponent {
   }
 
   protected linesOf(path: string): readonly DiffLine[] {
-    const edit = this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
+    const edit = this.shownEditOf(path);
     return !Object.isUndefined(edit) && "lines" in edit ? edit.lines : [];
+  }
+
+  protected startsReply(path: string, index: number): boolean {
+    const edit = this.shownEditOf(path);
+    return edit instanceof JoinedFileEdit && edit.laterStarts.has(index);
   }
 
   protected prefixOf(kind: DiffLineKind): string {
@@ -100,6 +106,10 @@ export class EditedFilesComponent {
       default:
         return String.empty;
     }
+  }
+
+  private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {
+    return this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
   }
 
   private relativeOf(path: string): string {

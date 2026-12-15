@@ -10,8 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailKind, EventName, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName,
-  Teammate
+  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
+  MessageSender, MessageStatus, MethodName, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -101,6 +101,17 @@ export class OtherChatsFeed {
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
     return this.add(MessageAuthor.Provider, details, minute, "Lead", null, status);
+  }
+
+  public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {
+    this.replyWith(details, minute);
+    this.messages.push(...this.messages.splice(-1).map(t => t.withFiles(files)));
+    return this;
+  }
+
+  public leaveOutSteps(): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details, true).withFiles(t.files)));
+    return this;
   }
 
   public own(text: string, minute: number): this {
@@ -260,6 +271,24 @@ export class OtherChatsFeed {
   public askedBefore(messageId: string): this {
     this.asked.add(messageId);
     return this;
+  }
+
+  public async playShortenedAsync(moment: ReplyMoment, files: readonly FileChangeSummary[]): Promise<void> {
+    const isNew = moment.sequence === this.messages.length;
+    this.put(moment.sequence, moment.origin, moment.details, moment.status, 9);
+    const shortened = this.messageAt(moment.sequence).withFiles(files);
+    this.messages[moment.sequence] = shortened;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, shortened.toJson());
+    await this.view.settleAsync();
+  }
+
+  public async appendAsync(sequence: number, detail: MessageDetail): Promise<void> {
+    const { details } = this.messageAt(sequence);
+    const others = details.filter(t => t.sequence !== detail.sequence);
+    this.messages[sequence] = this.messageAt(sequence).withDetails([...others, detail]);
+    this.context.emit(others.length === details.length ? EventName.DetailAppended : EventName.DetailUpdated,
+      new DetailEventPayload(`m${sequence}`, detail).toJson());
+    await this.view.settleAsync();
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {

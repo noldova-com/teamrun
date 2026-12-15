@@ -12,14 +12,15 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type Message, MessageContentReadParams, MessageDetail, MethodName,
-  Resources as ProtocolResources
+  ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileChangeSummary, type Message, MessageContentReadParams,
+  MessageDetail, MethodName, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ContentReadStalledException } from "../exceptions/content-read-stalled.exception";
 import { LoadedDetail } from "../models/loaded-detail";
+import { ReplyFiles } from "../models/reply-files";
 import { ShownMessage } from "../models/shown-message";
 
 export class ClippedContentService {
@@ -39,7 +40,9 @@ export class ClippedContentService {
   private readonly shown: WeakMap<Message, ShownMessage> = new WeakMap();
   private readonly calls: Map<string, readonly number[]> = new Map();
   private readonly holders: Map<object, string> = new Map();
+  private readonly changeHolders: Map<object, readonly string[]> = new Map();
   private readonly requested: Map<string, string> = new Map();
+  private readonly knownFiles: WeakMap<Message, readonly FileChangeSummary[]> = new WeakMap();
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
@@ -66,13 +69,42 @@ export class ClippedContentService {
     return shown;
   }
 
+  public withDetail(held: Message, detail: MessageDetail): Message {
+    const others = held.details.filter(t => t.sequence !== detail.sequence);
+    const next = held.withDetails([...others, detail].toSorted((a, b) => a.sequence - b.sequence), held.hasEarlierDetails);
+    if (![detail, ...held.details.filter(t => t.sequence === detail.sequence)].some(t => ClippedContentService.mayChangeFiles(t)))
+      return this.following(held, next.withFiles(held.files));
+    this.knownFiles.set(next, this.filesOf(this.withLoaded(held)).counts);
+    return next;
+  }
+
+  public following(held: Message, next: Message): Message {
+    const known = this.knownFiles.get(held);
+    if (!Object.isUndefined(known) && this.isUnread(this.withLoaded(held)))
+      this.knownFiles.set(next, known);
+    return next;
+  }
+
+  public filesOf(message: Message): ReplyFiles {
+    return this.isUnread(message) ? new ReplyFiles(message, this.knownFiles.get(message) ?? []) : ReplyFiles.of(message);
+  }
+
+  private isUnread(message: Message): boolean {
+    return Object.isNull(message.files) && (message.hasEarlierDetails || this.changesLeftOf(message).length > 0);
+  }
+
   private filled(message: Message, loaded: ReadonlyMap<string, LoadedDetail>): Message {
     const details = message.details.map(t => {
       const held = !t.isPartial ? undefined : loaded.get(Resources.formatClippedDetailKey(message.id, t.sequence));
       return !Object.isUndefined(held) && held.clips === ClippedContentService.clipsOf(t) ? held.detail : t;
     });
-    return details.every((t, index) => t === message.details[index]) ? message
-      : message.withDetails(details, message.hasEarlierDetails).withFiles(message.files);
+    if (details.every((t, index) => t === message.details[index]))
+      return message;
+    const filled = message.withDetails(details, message.hasEarlierDetails).withFiles(message.files);
+    const known = this.knownFiles.get(message);
+    if (!Object.isUndefined(known))
+      this.knownFiles.set(filled, known);
+    return filled;
   }
 
   public outputStateOf(messageId: string, sequence: number, others: readonly number[]): ToolCallOutputState {
@@ -97,6 +129,14 @@ export class ClippedContentService {
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
   }
 
+  public loadNew(message: Message, sequences: readonly number[]): void {
+    for (const detail of message.details.filter(t => sequences.includes(t.sequence) && t.isPartial)) {
+      const key = Resources.formatClippedDetailKey(message.id, detail.sequence);
+      if (!this.failedSignal().has(key) || this.requested.get(key) !== ClippedContentService.clipsOf(detail))
+        void this.loadDetailAsync(message.id, detail);
+    }
+  }
+
   public changesLeftOf(message: Message, path: string | null = null): readonly number[] {
     if (!message.details.some(t => t.isPartial))
       return [];
@@ -108,15 +148,21 @@ export class ClippedContentService {
 
   public loadShown(holder: object, message: Message, loadsChanges: boolean = true): void {
     const changes = loadsChanges ? this.changesLeftOf(message) : [];
-    const shown = message.details.filter(t => t.isPartial && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || changes.includes(t.sequence)
-      || ClippedContentService.showsImage(t)));
+    const shown = message.details.filter(t => t.isPartial && !changes.includes(t.sequence)
+      && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
     this.holders.set(holder, message.id);
+    this.loadNew(message, changes);
     for (const detail of shown)
       void this.loadDetailAsync(message.id, detail);
   }
 
+  public holdChanges(holder: object, messages: readonly Message[]): void {
+    this.changeHolders.set(holder, messages.map(t => t.id));
+  }
+
   public release(holder: object): void {
     this.holders.delete(holder);
+    this.changeHolders.delete(holder);
   }
 
   private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
@@ -225,7 +271,7 @@ export class ClippedContentService {
   }
 
   private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {
-    const held = new Set(this.holders.values());
+    const held = new Set([...this.holders.values(), ...[...this.changeHolders.values()].flat()]);
     let total = [...loaded.values()].reduce((sum, t) => sum + t.length, 0);
     for (const [key, detail] of loaded) {
       if (total <= Resources.loadedContentLength)
@@ -242,6 +288,11 @@ export class ClippedContentService {
     return JSON.stringify([...detail.clips, ...detail.cuts].map(t => t.toJson()));
   }
 
+  private static mayChangeFiles(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.FileChange || ClippedContentService.changes.mayChangeFiles(detail.payload)
+      || detail.cuts.some(t => t.path === ContentClip.pathOf([ProtocolResources.payloadField]));
+  }
+
   private static holdsChange(detail: MessageDetail): boolean {
     const patch = ContentClip.pathOf([ProtocolResources.payloadField, ProtocolResources.patchField]);
     return ClippedContentService.changes.sequencesOf([detail]).length > 0 || detail.clips.some(t => t.path === patch);
@@ -249,7 +300,7 @@ export class ClippedContentService {
 
   private static showsImage(detail: MessageDetail): boolean {
     const images = detail.clips.filter(t => ClippedContentService.isImage(t.segments()));
-    return detail.kind === DetailKind.Note ? images.length > 0 : images.length === detail.clips.length;
+    return images.length > 0 && (detail.kind === DetailKind.Note || images.length === detail.clips.length);
   }
 
   private static isImage(segments: readonly (string | number)[]): boolean {

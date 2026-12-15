@@ -65,6 +65,24 @@ export class FileChangeReader {
     return FileChangeReader.isJsonObject(detail.payload) ? detail.payload[field] : undefined;
   }
 
+  public isSameFile(path: string, other: string): boolean {
+    return FileChangeReader.keyOf(path) === FileChangeReader.keyOf(other);
+  }
+
+  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[] {
+    const files = new Map<string, T[]>();
+    for (const edit of edits) {
+      const key = FileChangeReader.keyOf(edit.path);
+      const known = files.get(key);
+      if (Object.isUndefined(known))
+        files.set(key, [edit]);
+      else
+        known.push(edit);
+    }
+
+    return [...files.values()];
+  }
+
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
     const edits: FileEdit[] = [];
     const compared = new Map<FileEdit, boolean>();

@@ -220,6 +220,7 @@ export { ReplySummary } from "../models/reply-summary.js";
 export { ReplyPage } from "../models/methods/reply-page.js";
 export { FileChangeReader } from "../services/file-change.reader.js";
 export { ReplyStartReader } from "../services/reply-start.reader.js";
+export { PlainReplyReader } from "../services/plain-reply.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
