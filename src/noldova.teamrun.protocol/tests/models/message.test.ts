@@ -11,7 +11,8 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  Chat, DetailKind, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, ObservedSettings, PlanStep, PlanStepStatus, Provenance, ReplyPlan,
+  Chat, DetailKind, FileChangeSummary, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, ObservedSettings,
+  PlanStep, PlanStepStatus, Provenance, ReplyPlan,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
 import { TeammateMention } from "@noldova/teamrun.protocol";
@@ -112,6 +113,22 @@ export class MessageTests {
     Assert.isFalse(whole.hasEarlierDetails);
     Assert.isFalse("hasEarlierDetails" in whole.toJson());
     Assert.isFalse(Message.fromJson(whole.toJson()).hasEarlierDetails);
+  }
+
+  @TestMethod
+  public carriesTheFilesTheWholeReplyChangedAcrossCopiesUntilItsDetailsAreReplaced(): void {
+    const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
+    const files = [new FileChangeSummary("a.ts", "update", 3, 1, true)];
+    const shortened = whole.withFiles(files);
+    files.pop();
+
+    for (const copy of [shortened, shortened.withStatus(MessageStatus.Completed, "end"), shortened.withMentions([]), Message.fromJson(shortened.toJson())])
+      Assert.areEqual("a.ts 3 1", copy.files?.map(t => `${t.path} ${String(t.additions)} ${String(t.deletions)}`).join());
+    Assert.isNull(shortened.withDetails(shortened.details).files);
+    Assert.isNull(shortened.withFiles(null).files);
+    Assert.isNull(whole.files);
+    Assert.isFalse("files" in whole.toJson());
+    Assert.isNull(Message.fromJson(whole.toJson()).files);
   }
 
   @TestMethod

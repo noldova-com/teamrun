@@ -11,6 +11,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { DetailKind } from "../enums/detail-kind.js";
 import { DiffLineKind } from "../enums/diff-line-kind.js";
 import { DiffLine } from "../models/diff-line.js";
+import { FileChangeSummary } from "../models/file-change-summary.js";
 import { FileEdit } from "../models/file-edit.js";
 import type { Message } from "../models/message.js";
 import type { MessageDetail } from "../models/message-detail.js";
@@ -30,8 +31,38 @@ export class FileChangeReader {
   }
 
   public commandOutputsOf(message: Message): readonly FileEdit[] {
-    const edited = new Set(this.editedFilesOf(message).map(t => FileChangeReader.keyOf(t.path)));
-    return this.editsOf(message).filter(t => !edited.has(FileChangeReader.keyOf(t.path)));
+    return FileChangeReader.outputsIn(message.details, this.editedFilesOf(message));
+  }
+
+  public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[] {
+    const edited = FileChangeReader.read(details, false);
+    return [...edited.map(t => FileChangeSummary.fromEdit(t)), ...FileChangeReader.outputsIn(details, edited).map(t => FileChangeSummary.fromEdit(t, true))];
+  }
+
+  public sequencesOf(details: readonly MessageDetail[], path: string | null = null): readonly number[] {
+    const key = Object.isNull(path) ? null : FileChangeReader.keyOf(path);
+    const editing = details.filter(t => this.editsIn([t]).some(u => Object.isNull(key) || FileChangeReader.keyOf(u.path) === key));
+    const calls = new Set(editing.map(t => FileChangeReader.fieldOf(t, Resources.toolUseIdField)).filter(t => Object.isString(t)));
+    const patches = details.filter(t => Object.isString(FileChangeReader.fieldOf(t, Resources.patchField))
+      && calls.has(String(FileChangeReader.fieldOf(t, Resources.toolUseIdField))));
+    return [...new Set([...editing, ...patches].map(t => t.sequence))].toSorted((a, b) => a - b);
+  }
+
+  public mayChangeFiles(payload: JsonValue): boolean {
+    if (!FileChangeReader.isJsonObject(payload))
+      return false;
+    const input = payload[Resources.inputField];
+    return [Resources.changesField, Resources.patchField].some(t => t in payload)
+      || FileChangeReader.isJsonObject(input) && [Resources.filePathField, Resources.notebookPathField].some(t => t in input);
+  }
+
+  private static outputsIn(details: readonly MessageDetail[], edited: readonly FileEdit[]): readonly FileEdit[] {
+    const keys = new Set(edited.map(t => FileChangeReader.keyOf(t.path)));
+    return FileChangeReader.read(details, true).filter(t => !keys.has(FileChangeReader.keyOf(t.path)));
+  }
+
+  private static fieldOf(detail: MessageDetail, field: string): JsonValue | undefined {
+    return FileChangeReader.isJsonObject(detail.payload) ? detail.payload[field] : undefined;
   }
 
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
