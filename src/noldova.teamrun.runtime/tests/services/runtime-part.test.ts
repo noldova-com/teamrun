@@ -9,7 +9,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { createServer } from "node:net";
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -188,6 +187,7 @@ import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 import { ReportingAdapter } from "../fixtures/reporting-adapter.fixture.js";
+import { ReservedPort } from "../fixtures/reserved-port.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -382,8 +382,8 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const settings = new DeclaredSettings();
-    const port = await RuntimePartTests.freePortAsync();
-    settings.write("teamrun.outsidePort", port);
+    await using reserved = await ReservedPort.takeAsync();
+    settings.write("teamrun.outsidePort", reserved.port);
     settings.write("teamrun.outsideSessions", true);
     context.settings = settings;
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
@@ -394,7 +394,7 @@ export class RuntimePartTests {
     await part.deactivateAsync();
 
     Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
-    Assert.isTrue(outside.url.includes(`:${port}`));
+    Assert.isTrue(outside.url.includes(`:${reserved.port}`));
     Assert.areEqual(401, refused);
   }
 
@@ -3102,18 +3102,6 @@ export class RuntimePartTests {
 
   private static grantsOf(value: unknown): readonly ComputerUseGrant[] {
     return JsonReader.fromValue({ grants: value }).readObjectArray("grants").map(t => ComputerUseGrant.fromJson(t.toJson()));
-  }
-
-  private static freePortAsync(): Promise<number> {
-    return new Promise((resolve, reject) => {
-      const server = createServer();
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        const port = typeof address === "object" && address !== null ? address.port : 0;
-        server.close(() => resolve(port));
-      });
-    });
   }
 
   private static statusOfAsync(url: string): Promise<number> {
