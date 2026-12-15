@@ -14,6 +14,8 @@ import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
+import { SentStepsCase } from "../../../fixtures/sent-steps-case.fixture";
+import { TextShownCase } from "../../../fixtures/text-shown-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { Resources } from "../../../../src/resources";
@@ -38,7 +40,7 @@ describe("HistoryComponent's steps that sent a message", () => {
 
   afterEach(() => feed.release());
 
-  describe.each([["every step folded", false], ["only the last text shown", true]])("with %s", (_, isLastTextOnly) => {
+  describe.each([new TextShownCase("every step folded", false), new TextShownCase("only the last text shown", true)])("with $name", ({ isLastTextOnly }) => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, isLastTextOnly));
 
     it("counts and lists a reply's other steps, not the one its To line shows", async () => {
@@ -62,7 +64,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       expect(feed.all(".activity-label").map(t => t.textContent.trim())).toEqual([Resources.formatWorkedFor("1s")]);
     });
 
-    it.each([["refused", refused], ["failed", failed]])("keeps a send that was %s as a step", async (_, details) => {
+    it.each([new SentStepsCase("refused", refused), new SentStepsCase("failed", failed)])("keeps a send that was $name as a step", async ({ details }) => {
       feed.put(1, "m0", [...details, SampleData.detail(4, DetailKind.Text, "It didn't go.")], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(toggles)).toHaveLength(1));
@@ -117,14 +119,17 @@ describe("HistoryComponent's steps that sent a message", () => {
       expect(outcomes).toEqual(["m3"]);
     });
 
-    it.each([["a step", [listed], 1], ["a text before its send", [SampleData.detail(0, DetailKind.Text, "Sending it on."), ...sent], 1], ["only a send", sent, 0]])(
-      "opens a group's line when an earlier reply in it has %s, if there is anything to open", async (_, details, count) => {
-        feed.put(1, "m0", [...details, SampleData.detail(5, DetailKind.Text, "First.")], ended, 0)
-          .put(2, "m1", [...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
-        await feed.openAsync();
-        await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
+    it.each([
+      new SentStepsCase("a step", [listed]),
+      new SentStepsCase("a text before its send", [SampleData.detail(0, DetailKind.Text, "Sending it on."), ...sent]),
+      new SentStepsCase("only a send", sent, 0)
+    ])("opens a group's line when an earlier reply in it has $name, if there is anything to open", async ({ details, lines: count }) => {
+      feed.put(1, "m0", [...details, SampleData.detail(5, DetailKind.Text, "First.")], ended, 0)
+        .put(2, "m1", [...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
 
-        expect(feed.all(".activity-toggle")).toHaveLength(Number(count));
-      });
+      expect(feed.all(".activity-toggle")).toHaveLength(count);
+    });
   });
 });

@@ -45,6 +45,7 @@ import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
+import { ShownSteps } from "../../fixtures/shown-steps.fixture";
 import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
@@ -870,16 +871,12 @@ describe("FormatterService", () => {
     const report = SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Check it" });
     const failed = detail(1, DetailKind.Note, "No chat c1.", { toolUseId: "tu-0", isError: true });
     const denied = detail(1, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-0", isError: true, denied: true });
-    const titles = (status: MessageStatus, details: readonly MessageDetail[]): readonly string[] => {
-      const message = reply(details, status);
-      return formatter().callsOf(message, formatter().activity(message), null).map(t => t.title);
-    };
 
-    expect([[call], [report]].flatMap(t => titles(MessageStatus.Running, t))).toEqual(["Sending a message", "Sending a message"]);
-    expect(titles(MessageStatus.Cancelled, [call])).toEqual(["Sending a message"]);
+    expect([[call], [report]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles())).toEqual(["Sending a message", "Sending a message"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Cancelled, [call]).titles()).toEqual(["Sending a message"]);
     expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
-      .flatMap(t => titles(MessageStatus.Completed, t))).toEqual(["Sent a message", "Sent a message"]);
-    expect([[call, failed], [call, denied], [report, failed]].flatMap(t => titles(MessageStatus.Completed, t)))
+      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message", "Sent a message"]);
+    expect([[call, failed], [call, denied], [report, failed]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles()))
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });
 
@@ -889,15 +886,10 @@ describe("FormatterService", () => {
     const sent = [call, SendSteps.answer(3, 2, sendResult)];
     const done = detail(0, DetailKind.Command, "> ls\nsrc", { tool: "Bash" });
     const open = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" });
-    const latest = (details: readonly MessageDetail[]): number | null => {
-      const message = reply(details, MessageStatus.Running);
-      const steps = formatter().segments(message).flatMap(t => formatter().stepsIn(message, t));
-      return formatter().latestStepOf(message, steps, null, false)?.sequence ?? null;
-    };
-
     const later = detail(4, DetailKind.Command, "> pwd", { tool: "Bash" });
 
-    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []].map(latest))
+    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).latest()))
       .toEqual([2, null, null, 1, 4, null]);
   });
 
