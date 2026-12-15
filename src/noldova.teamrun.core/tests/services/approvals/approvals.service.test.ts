@@ -20,6 +20,7 @@ import {
   ApprovalStatus,
   ChatIdParams,
   DetailKind,
+  HiddenRequest,
   Message,
   MessageAuthor,
   MessageDetail,
@@ -62,6 +63,27 @@ export class ApprovalsServiceTests {
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);
     Assert.areEqual(4, changes.length);
     Assert.areEqual(ChangeOperation.Update, changes.at(-1)?.operation);
+  }
+
+  @TestMethod
+  public async keepsTypedTextOnlyInARequestThatWaitsAndNeverInTheChangeFeed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const approval = new Approval("a1", "m1", ApprovalKind.Tool, "terminal_write", "Sends hunter2", { keys: "hunter2" }, [ApprovalsServiceTests.accept],
+      ApprovalStatus.Pending, null, "t", null, [], null, new HiddenRequest("terminal_write", { keys: "••••••••" }));
+
+    await host.approvals.insertAsync(approval);
+    const waiting = await host.approvals.findAsync("a1");
+    await host.approvals.updateAsync((waiting ?? approval).withCancellation("t2"));
+
+    const ended = await host.approvals.findAsync("a1");
+    const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);
+    Assert.areEqual(JSON.stringify({ keys: "hunter2" }), JSON.stringify(waiting?.payload));
+    Assert.areEqual(JSON.stringify(["terminal_write", { keys: "••••••••" }, "Cancelled"]),
+      JSON.stringify([ended?.summary, ended?.payload, ended?.status]));
+    Assert.areEqual(2, changes.length);
+    Assert.isFalse(JSON.stringify(changes).includes("hunter2"));
   }
 
   @TestMethod

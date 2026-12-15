@@ -7,7 +7,7 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyPlan } from "@noldova/teamrun.protocol";
@@ -431,6 +431,31 @@ export class CodexTurnTests {
     Assert.areEqual("accept:Approved:Once,acceptForSession:Approved:Session,decline:Denied:Once",
       listener.asks[1]?.options.map(t => [t.id, t.outcome, t.scope].join(":")).join(","));
     Assert.isTrue(listener.signals.every(t => t === signal));
+  }
+
+  @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForATeamRunCallThatTypesOrMayType(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const ask = async (server: string, input: JsonObject): Promise<void> => {
+      await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval(server, { tool_params: input }),
+        new AbortController().signal);
+    };
+    const item = { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", status: "inProgress" };
+    const keys = { terminal_id: "t1", keys: "hunter2" };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+    await ask("teamrun", keys);
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
+    await ask("teamrun", keys);
+    await ask("teamrun", { ...keys, extra: 1 });
+    await ask("teamrun", { url: "https://example.com" });
+    await ask("other", keys);
+
+    const masked = { summary: "terminal_write", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write",
+      arguments: { terminal_id: "t1", keys: "••••••••" } } };
+    const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null, arguments: null } };
+    Assert.areEqual(JSON.stringify([masked, masked, unnamed, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
   }
 
   @TestMethod

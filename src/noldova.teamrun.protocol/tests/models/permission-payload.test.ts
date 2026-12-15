@@ -107,4 +107,53 @@ export class PermissionPayloadTests {
       payload.isCallOf("computer_type", "sample-42")
     ]));
   }
+
+  @TestMethod
+  public hidesATerminalWritesKeysAndAnExplanationThatRepeatsThem(): void {
+    const ask = (explanation: string): PermissionPayload => new PermissionPayload("terminal", "t1", PermissionRisk.High, [
+      new PermissionDetail("Terminal", PermissionDetailKind.Text, "Tools"), new PermissionDetail("Keys", PermissionDetailKind.Code, "hunter2⏎"),
+      new PermissionDetail("Why", PermissionDetailKind.AgentText, explanation)],
+    { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2\r", explanation } });
+    const details = (payload: PermissionPayload): string => payload.details.map(t => `${t.label}=${t.value}`).join(",");
+
+    const told = ask("Signs in").withoutTypedText();
+    const repeated = ask("Sends hunter2").withoutTypedText();
+
+    Assert.areEqual("Terminal=Tools,Keys=null,Why=Signs in", details(told));
+    Assert.areEqual("Terminal=Tools,Keys=null,Why=null", details(repeated));
+    Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "••••••••", explanation: "Signs in" }), JSON.stringify(told.served?.input));
+    Assert.isFalse(JSON.stringify(repeated.toJson()).includes("hunter2"));
+    Assert.isTrue(told.isCallOf("terminal_write", { terminal_id: "t1", keys: "••••••••", explanation: "Signs in" }));
+  }
+
+  @TestMethod
+  public hidesTextTypedOnTheComputerAlsoInsideABatchAndTheFieldTextOfABrowserCallOnlyInItsInput(): void {
+    const batch = { actions: [{ action: "type", text: "hunter2" }, { action: "key", keys: "Enter" }], summary: "Signs in" };
+    const computer = new PermissionPayload("computer-use", null, PermissionRisk.High, [
+      new PermissionDetail("tool", PermissionDetailKind.Text, "computer_batch"),
+      new PermissionDetail("arguments", PermissionDetailKind.Code, JSON.stringify(batch))], { tool: "computer_batch", input: batch }).withoutTypedText();
+    const browser = new PermissionPayload("browser", "c1", PermissionRisk.High,
+      [new PermissionDetail("Text", PermissionDetailKind.Text, "7 characters, hidden")], { tool: "browser_type",
+        input: { reference: "e1", text: "hunter2" } }).withoutTypedText();
+
+    Assert.areEqual("computer_batch,", computer.details.map(t => t.value ?? "").join(","));
+    Assert.areEqual(JSON.stringify({ actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "Enter" }], summary: "Signs in" }),
+      JSON.stringify(computer.served?.input));
+    Assert.areEqual("7 characters, hidden", browser.details[0]?.value);
+    Assert.areEqual(JSON.stringify({ reference: "e1", text: "••••••••" }), JSON.stringify(browser.served?.input));
+  }
+
+  @TestMethod
+  public hidesTheKeysOfARequestWithoutItsCallAndLeavesEveryOtherRequestAsItIs(): void {
+    const keys = [new PermissionDetail("Keys", PermissionDetailKind.Code, "hunter2"), new PermissionDetail("Why", PermissionDetailKind.AgentText, "Signs in")];
+    const unserved = new PermissionPayload("terminal", "t1", PermissionRisk.High, keys).withoutTypedText();
+    const others = [new PermissionPayload("terminal", "t1", PermissionRisk.High, [new PermissionDetail("Command", PermissionDetailKind.Code, "npm test")]),
+      new PermissionPayload("notes", null, PermissionRisk.Low, keys),
+      new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool: "terminal_run", input: { command: "npm test" } })];
+
+    Assert.areEqual("null,null", unserved.details.map(t => String(t.value)).join(","));
+    Assert.isNull(unserved.served);
+    for (const payload of others)
+      Assert.areSame(payload, payload.withoutTypedText());
+  }
 }

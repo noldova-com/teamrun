@@ -34,6 +34,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import {
+  HiddenRequest,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -1752,7 +1753,8 @@ export class ChildRunsTests {
       const listener = other.lastListener;
       Assert.isNotNull(listener);
       await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
-        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow]));
+        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow],
+        new HiddenRequest("Run hidden", { command: null })));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -1762,6 +1764,9 @@ export class ChildRunsTests {
       await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
     await host.engine.waitForIdle();
 
+    const ended = await host.approvals.findAsync(pending[0]?.id ?? String.empty);
+    Assert.areEqual(JSON.stringify(["Run hidden", null, "Check the tests", "Dana"]), JSON.stringify([ended?.summary,
+      ...["command", "subAgent", "subAgentTeammate"].map(t => JsonReader.fromValue(ended?.payload).toJson()[t])]));
     const row = started[0];
     const child = other.requests[0];
     Assert.isDefined(row);

@@ -106,6 +106,32 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async showsAModulesTypedKeysWhileItsRequestWaitsAndHidesThemOnceItsAnswered(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
+    const ask = new PermissionAsk("terminal.write", "Send keys to a terminal", { module: "terminal", subject: "t1", risk: "High",
+      details: [{ label: "Terminal", kind: "Text", value: "Tools" }, { label: "Keys", kind: "Code", value: "hunter2" }],
+      servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "hunter2" } }, false);
+
+    const allowing = host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await allowing;
+    const ended = await host.approvals.findAsync(asked.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(ask.payload), JSON.stringify(asked.payload));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+    Assert.areEqual("Send keys to a terminal", ended?.summary);
+    Assert.areEqual(JSON.stringify({ module: "terminal", subject: "t1", risk: "High",
+      details: [{ label: "Terminal", kind: "Text", value: "Tools" }, { label: "Keys", kind: "Secret", value: null }],
+      servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" } }), JSON.stringify(ended?.payload));
+    Assert.isFalse(JSON.stringify([decided.toJson(), ended?.toJson()]).includes("hunter2"));
+  }
+
+  @TestMethod
   public async offersAllowInThisChatForAnAskTheBaseRemembersForTheChatAndAllowsOnlyOnIt(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     const chat = await host.createChatAsync();

@@ -18,6 +18,7 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  HiddenRequest,
   QuestionAnswer,
   QuestionOption
 } from "@noldova/teamrun.protocol";
@@ -61,6 +62,38 @@ export class ApprovalTests {
     options.push(ApprovalTests.acceptForSession);
 
     Assert.areEqual(2, approval.options.length);
+  }
+
+  @TestMethod
+  public replacesItsSummaryAndPayloadWithTheHiddenVersionHoweverItEnds(): void {
+    const hidden = new HiddenRequest("terminal_write", { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } });
+    const pending = Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+      { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, ApprovalTests.options,
+      ApprovalStatus.Pending, null, "t", null, [], null, hidden).toJson());
+
+    const recorded = pending.withoutTypedText();
+    const ended = [pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
+
+    Assert.isTrue(JSON.stringify(pending.payload).includes("hunter2"));
+    Assert.areEqual("Sends hunter2", pending.summary);
+    Assert.areEqual("Approved,Denied,Cancelled", ended.map(t => t.status).join(","));
+    Assert.areEqual(ApprovalStatus.Pending, recorded.status);
+    for (const approval of [recorded, ...ended]) {
+      Assert.areEqual(JSON.stringify([hidden.summary, hidden.payload]), JSON.stringify([approval.summary, approval.payload]));
+      Assert.isNull(approval.hidden);
+      Assert.isFalse(JSON.stringify(approval.toJson()).includes("hunter2"));
+    }
+  }
+
+  @TestMethod
+  public keepsItsSummaryAndPayloadWithoutAHiddenVersionAndHoldsOneOnlyWhilePending(): void {
+    const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
+
+    Assert.areSame(pending, pending.withoutTypedText());
+    Assert.areEqual(JSON.stringify([pending.summary, pending.payload]),
+      JSON.stringify([pending.withCancellation("t2").summary, pending.withCancellation("t2").payload]));
+    Assert.areEqual("hidden", Assert.throws(() => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", null, ApprovalTests.options,
+      ApprovalStatus.Cancelled, null, "t", "t2", [], null, new HiddenRequest("Run", null)), ArgumentException).parameterName);
   }
 
   @TestMethod

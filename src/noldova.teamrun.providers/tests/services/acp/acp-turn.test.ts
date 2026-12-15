@@ -417,6 +417,28 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForACallThatTypesAlsoWhenTheAgentDoesntNameIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const ask = async (title: string, rawInput: JsonObject): Promise<void> => {
+      await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: title, title, rawInput },
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+    };
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    turn.expectCalls();
+
+    await ask("Types hunter2", { reference: "e1", text: "hunter2" });
+    await ask("teamrun__terminal_write", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Looks up", { query: "parser" });
+
+    Assert.areEqual("Types hunter2", listener.asks[0]?.summary);
+    Assert.areEqual("browser_type,teamrun__terminal_write,", listener.asks.map(t => t.hidden?.summary ?? "").join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => t.hidden)).includes("hunter2"));
+    const typed = JsonReader.fromValue(listener.asks[0]?.hidden?.payload ?? null).readObject("toolCall").readObject("rawInput");
+    Assert.areEqual("••••••••", typed.readString("text"));
+  }
+
+  @TestMethod
   public async asksAPermissionRequestAlsoAfterItsTurnEndedUnlessASubAgentMadeItAndCancelsItOnceTheReplyTakesNoMore(): Promise<void> {
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
