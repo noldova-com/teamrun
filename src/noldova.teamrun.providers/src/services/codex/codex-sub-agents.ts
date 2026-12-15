@@ -409,7 +409,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private async nestAsync(entry: ICodexSubAgent, detail: TurnDetail | null): Promise<void> {
     if (!Object.isNull(detail))
       await this.listener.onDetailAsync(new TurnDetail(detail.kind === DetailKind.Text ? DetailKind.Note : detail.kind, detail.text, detail.payload, detail.providerItemId,
-        entry.itemId));
+        entry.itemId, detail.typed));
   }
 
   private async endAsync(entry: ICodexSubAgent, status: SubAgentStatus, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {
