@@ -1125,7 +1125,7 @@ export class HistoryMessageComponent implements OnInit {
       const path = reader.linkedPathOf(t, rootPath);
       return Object.isNull(path) ? [] : [{ target: t, path }];
     });
-    void this.store.linkedFoldersAsync(this.message(), located.map(t => t.path)).then(folders => {
+    void this.store.linkedFoldersAsync(this.message().chatId, located.map(t => t.path)).then(folders => {
       if (this.filePaths === targets)
         this.folderLinks.set(new Set(located.filter(t => folders.has(t.path)).map(t => t.target)));
     });

@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, ErrorCode, MethodName, QuestionOption }
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ErrorCode, MethodName, QuestionOption }
   from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -20,6 +20,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -39,6 +40,10 @@ describe("WaitingLineComponent", () => {
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
+  const asking = (text: string): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
+    [new ApprovalOption(Resources.answerOptionId, "Answer", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null,
+    [new ApprovalQuestion("unit", "Distance", text, [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)]);
   let part: WaitingLinePart;
 
   const wordsIn = (root: Element | null | undefined): string | undefined => {
@@ -175,11 +180,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("asks a question with Answer alone, which opens the question card, and answers through it", async () => {
-    const unit = new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false);
-    const question = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
-      [new ApprovalOption(Resources.answerOptionId, "Answer", ApprovalOutcome.Approved, ApprovalScope.Once),
-        new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], ApprovalStatus.Pending, null, at, null, [unit]);
-    part = await WaitingLinePart.createAsync(note, [question]);
+    part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
     await part.showAsync(1);
     const shown = [wordsOf(0), part.buttonsOf(0)];
     part.button(0, Resources.answerLineAnswer).click();
@@ -189,6 +190,35 @@ describe("WaitingLineComponent", () => {
 
     expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([`${Resources.answerLineClosedGlyph} Answer a question Which unit?`,
       [Resources.answerLineAnswer], { approvalId: "q1", optionId: Resources.skipOptionId }]);
+  });
+
+  it("sends the choice picked in the opened question card", async () => {
+    part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
+    await part.showAsync(1);
+    part.button(0, Resources.answerLineAnswer).click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-choice-row input")).not.toBeNull());
+    PartReads.one(part.root, ".nol-choice-row input").click();
+    await part.fixture.whenStable();
+    PartReads.one(part.root, ".nol-teamrun-question-card-submit").click();
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    expect([part.context.parametersOf(MethodName.ApprovalDecide), outcomeOf(0)]).toEqual([{ approvalId: "q1", optionId: Resources.answerOptionId,
+      answers: [{ questionId: "unit", choices: ["Kilometers"], text: null }] }, `${Resources.answerLineAllowedGlyph} Answered`]);
+  });
+
+  it("opens a chat link and a file link in a question's card as the teammate's own chat does, and leaves an unknown chat as written", async () => {
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", at, at);
+    const text = `Like chat ${release.id}, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read [the notes](src/notes.md).`;
+    part = await WaitingLinePart.createAsync(new WaitingNote("c1", "m2", "Bob", at), [asking(text)], [release]);
+    await part.showAsync(1);
+    part.button(0, Resources.answerLineAnswer).click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-question-text .nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
+    PartReads.one(part.root, ".nol-teamrun-question-text a.nol-markdown-link:not(.nol-markdown-file-link)").click();
+    PartReads.one(part.root, ".nol-teamrun-question-text a.nol-markdown-file-link").click();
+    await Wait.until(() => expect(part.context.openedFiles).toEqual(["D:\\repo\\src/notes.md"]));
+
+    expect([PartReads.labelsOf(part.root, ".nol-teamrun-question-text")[0], part.context.openedDocuments.at(-1)?.instance, part.context.links])
+      .toEqual(["Like chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read the notes.", release.id, []]);
   });
 
   it("gives only the oldest request buttons, names the next one, and moves the buttons on once the first is answered", async () => {
@@ -263,14 +293,46 @@ describe("WaitingLineComponent", () => {
   it("opens an answered request's card with its outcome and no buttons", async () => {
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later)]);
     await part.showAsync(2);
-    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
-    PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
-    await part.fixture.whenStable();
-    const cards = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-card")];
+    const cardsAfter = async (index: number): Promise<readonly (readonly [number, string | undefined])[]> => {
+      PartReads.one(part.rows()[index]!, ".nol-teamrun-answer-toggle").click();
+      await part.fixture.whenStable();
+      return [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-card")]
+        .map(t => [t.querySelectorAll("[data-nol-option]").length, PartReads.text(t, ".nol-permission-card-outcome-label")]);
+    };
 
-    expect([cards.length, cards.map(t => t.querySelectorAll("[data-nol-option]").length),
-      cards.map(t => PartReads.text(t, ".nol-permission-card-outcome-label"))])
-      .toEqual([1, [0], ["Withdrawn"]]);
+    expect([await cardsAfter(0), await cardsAfter(1), await cardsAfter(1)]).toEqual([[[0, "Allowed once"]], [[0, "Withdrawn"]], []]);
+  });
+
+  it("opens the card of a request from a chat deleted since", async () => {
+    part = await WaitingLinePart.createAsync(new WaitingNote("c-gone", "m2", "Bob", at), [command]);
+    await part.showAsync(1);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    await part.fixture.whenStable();
+
+    expect(part.root.querySelectorAll(".nol-teamrun-answer-card [data-nol-option]").length).toBe(3);
+  });
+
+  it.each([
+    ["Allow on the line", command, false, ".nol-teamrun-answer-buttons button:first-child"],
+    ["Deny on the line", command, false, ".nol-teamrun-answer-buttons button:last-child"],
+    ["the card's Allow", command, true, ".nol-teamrun-answer-card [data-nol-option='allow']"],
+    ["a question's Answer", asking("Which unit?"), true, ".nol-teamrun-question-card-submit"],
+    ["a question's Skip", asking("Which unit?"), true, ".nol-teamrun-question-card-skip"]
+  ])("sends nothing for %s pressed just after the request was withdrawn", async (_name, approval, isOpened, button) => {
+    part = await WaitingLinePart.createAsync(note, [approval]);
+    await part.showAsync(1);
+    if (isOpened) {
+      PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+      await Wait.until(() => expect(part.root.querySelector(button)).not.toBeNull());
+      part.root.querySelector<HTMLElement>(".nol-choice-row input")?.click();
+      await part.fixture.whenStable();
+    }
+    const pressed = PartReads.one(part.root, button);
+    part.emitApproval(approval.withCancellation(later));
+    pressed.click();
+    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`));
+
+    expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
   it("answers from the opened card and moves the focus back to the line after a keyboard answer", async () => {

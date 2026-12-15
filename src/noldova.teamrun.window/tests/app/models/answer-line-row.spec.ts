@@ -50,6 +50,13 @@ describe("AnswerLineRow", () => {
       ["allow", null, false], ["allow", "npm run build", false]]);
   });
 
+  it("has no way to deny when the request offers none once", () => {
+    const always = new ApprovalOption("never", "Never", ApprovalOutcome.Denied, ApprovalScope.Always);
+    const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "npm run build", null, [allow, always]));
+
+    expect([row.allow?.id, row.deny]).toEqual(["allow", null]);
+  });
+
   it("heads a tool by its kind in plain words and a permission request by its words alone, with its risk and no line", () => {
     const tool = new AnswerLineRow(ask("u", ApprovalKind.Tool, "Read the trail notes"));
     const permission = new AnswerLineRow(ask("w", ApprovalKind.Permission, "Type into a field",

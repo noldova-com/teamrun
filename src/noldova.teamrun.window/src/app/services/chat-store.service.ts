@@ -617,16 +617,16 @@ export class ChatStoreService {
     return LinkedFile.fromJson(await this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()));
   }
 
-  public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
-    return (await this.linkedFoldersAsync(message, [path], true)).has(path);
+  public async isLinkedFolderAsync(chatId: string, path: string): Promise<boolean> {
+    return (await this.linkedFoldersAsync(chatId, [path], true)).has(path);
   }
 
-  public async linkedFoldersAsync(message: Message, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
-    const known = this.linkedFolders.get(message.chatId) ?? new Map<string, Promise<boolean>>();
-    this.linkedFolders.set(message.chatId, known);
+  public async linkedFoldersAsync(chatId: string, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
+    const known = this.linkedFolders.get(chatId) ?? new Map<string, Promise<boolean>>();
+    this.linkedFolders.set(chatId, known);
     const unknown = [...new Set(paths.filter(t => !known.has(t)))];
     if (unknown.length > 0) {
-      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(message.chatId, unknown, clicked).toJson())
+      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(chatId, unknown, clicked).toJson())
         .then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
       for (const path of unknown)
         known.set(path, asked.then(t => {

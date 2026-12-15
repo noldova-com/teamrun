@@ -74,7 +74,7 @@ LICENSE file in the root directory of this source tree.
         <nol-permission-card [request]="request" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
       } @else {
         <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [chatTitleOf]="chatTitleOf"
-          (answered)="answer(row, $event)" (skipped)="skip(row)" />
+          [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       }
     </div>
   }

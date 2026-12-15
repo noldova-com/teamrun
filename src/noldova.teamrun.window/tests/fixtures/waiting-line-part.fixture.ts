@@ -10,7 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Approval, ApprovalDecideParams, ApprovalListParams, ApprovalStatus, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalDecideParams, ApprovalListParams, ApprovalStatus, type Chat, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { WaitingLineComponent } from "../../src/app/components/waiting-line/waiting-line.component";
 import type { WaitingNote } from "../../src/app/models/waiting-note";
@@ -39,10 +40,11 @@ export class WaitingLinePart {
     return PartReads.elementOf(this.fixture.nativeElement);
   }
 
-  public static async createAsync(note: WaitingNote, approvals: readonly Approval[] = [SampleData.approval]): Promise<WaitingLinePart> {
+  public static async createAsync(note: WaitingNote, approvals: readonly Approval[] = [SampleData.approval],
+    chats: readonly Chat[] = []): Promise<WaitingLinePart> {
     const context = SampleData.createContext();
     new TeammateFixture(context);
-    OrganizationChats.answer(context);
+    OrganizationChats.answer(context, chats);
     context.answer(MethodName.ApprovalListPending, () => approvals.filter(t => t.status === ApprovalStatus.Pending).map(t => t.toJson()));
     context.answer(MethodName.ApprovalList, t => {
       const params = ApprovalListParams.fromJson(t);
@@ -53,7 +55,7 @@ export class WaitingLinePart {
       const asked = approvals.find(u => u.id === approvalId) ?? SampleData.approval;
       return asked.withDecision(optionId, SampleData.timestamp).toJson();
     });
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider, provideMarkdown()] });
     const part = new WaitingLinePart(context, note);
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await part.fixture.whenStable();

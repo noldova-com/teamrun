@@ -15,7 +15,8 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, type QuestionAnswer } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, PermissionCardComponent, type PermissionRequest, PermissionStatus } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, type PermissionRequest, PermissionStatus }
+  from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { AnswerLineRow } from "../../models/answer-line-row";
@@ -27,12 +28,16 @@ import type { WaitingNote } from "../../models/waiting-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
   selector: "nol-teamrun-waiting-line",
   imports: [ButtonComponent, PermissionCardComponent, QuestionCardComponent],
+  providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./waiting-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "./waiting-line.component.css"],
   host: { class: "nol-teamrun-column" }
@@ -45,6 +50,7 @@ export class WaitingLineComponent {
   private readonly locale: string = inject(LOCALE_ID);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
@@ -81,6 +87,8 @@ export class WaitingLineComponent {
     const kind = this.store.providers().find(t => t.id === providerId)?.kind;
     return this.store.kinds().find(t => t.id === kind)?.displayName ?? null;
   });
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
 
   public constructor() {
@@ -135,12 +143,12 @@ export class WaitingLineComponent {
 
   protected answerOf(row: AnswerLineRow): ApprovalAnswer | null {
     const answer = this.store.answerOf(row.approval.id);
-    if (!Object.isNull(answer) || row.isPending || row.isQuestion)
+    const { decidedAt } = row.approval;
+    if (!Object.isNull(answer) || Object.isNull(decidedAt) || row.isQuestion)
       return answer;
-    const decidedAt = new Date(row.approval.decidedAt ?? row.approval.createdAt);
     const chosen = row.chosen;
-    return Object.isNull(chosen) ? new ApprovalAnswer(String.empty, PermissionStatus.Withdrawn, decidedAt)
-      : new ApprovalAnswer(chosen.id, PermissionStatus.Decided, decidedAt);
+    return Object.isNull(chosen) ? new ApprovalAnswer(String.empty, PermissionStatus.Withdrawn, new Date(decidedAt))
+      : new ApprovalAnswer(chosen.id, PermissionStatus.Decided, new Date(decidedAt));
   }
 
   protected requestOf(row: AnswerLineRow): PermissionRequest | null {
@@ -197,13 +205,20 @@ export class WaitingLineComponent {
     ConversationActions.open(this.context, this.store, chat);
   }
 
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture, this.store.folderOf(this.note().chatId));
+  }
+
+  protected openFile(target: string): void {
+    const { chatId } = this.note();
+    this.links.openChatFile(target, chatId, this.store.folderOf(chatId));
+  }
+
   private current(row: AnswerLineRow): AnswerLineRow | null {
     return this.rows().find(t => t.approval.id === row.approval.id && t.isPending) ?? null;
   }
 
   private send(row: AnswerLineRow, optionId: string, answers: readonly QuestionAnswer[] | null, event: Event | null): void {
-    if (this.isSending(row))
-      return;
     const isKeyboard = event instanceof MouseEvent && event.detail === 0;
     void this.store.decide(row.approval.id, optionId, answers).then(isSettled => {
       if (isSettled && isKeyboard)
