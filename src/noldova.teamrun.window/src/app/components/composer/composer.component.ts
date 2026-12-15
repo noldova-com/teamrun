@@ -861,8 +861,6 @@ export class ComposerComponent {
   }
 
   private reaches(flag: PersonFlag, text: string): boolean {
-    if (Object.isNull(flag.teammateId))
-      return true;
     const named = MentionResolver.resolve(text, this.teammateMentions());
     const editing = this.editing();
     const responderId = Object.isNull(editing) ? this.activeResponderId() : editing.message.responderTeammateId;

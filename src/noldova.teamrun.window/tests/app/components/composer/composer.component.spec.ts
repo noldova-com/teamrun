@@ -2165,6 +2165,19 @@ describe("ComposerComponent", () => {
           mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
       });
 
+      it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", null));
+        await fixture.whenStable();
+        await type("@Bob can do it.");
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+      });
+
       it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
         await click(button("answer"));
         const suggested = box().value;

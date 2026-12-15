@@ -58,9 +58,9 @@ test.describe("the composer", () => {
     const page = await app.openChatAsync();
     const field = page.getByRole("combobox", { name: "Message", exact: true });
     const selectedAsync = (): Promise<string> => field.evaluate(t => t instanceof HTMLTextAreaElement ? t.value.slice(t.selectionStart, t.selectionEnd) : "");
-    await app.sendAsync(`${CodexDouble.FLAG_PREFIX}${QUESTION}${CodexDouble.FLAG_ANSWER}${ANSWER}`);
+    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}${ANSWER}`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
-    await expect(page.getByText(`${CodexDouble.FLAG_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
 
     await answer.click();
     await expect(field).toHaveValue(`> ${QUESTION}\n\n${ANSWER}`);
@@ -89,9 +89,9 @@ test.describe("the composer", () => {
     await app.sendAsync(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} ${providerId} ${chatId}`);
     await page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
     await expect(page.getByText(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} added`, { exact: true })).toBeVisible({ timeout: 60_000 });
-    await app.sendAsync(`${CodexDouble.FLAG_PREFIX}${QUESTION}${CodexDouble.FLAG_ANSWER}@${TEAMMATE} can do it.`);
+    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}@${TEAMMATE} can do it.`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
-    await expect(page.getByText(`${CodexDouble.FLAG_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
     const replies = (): readonly number[] => {
       const messages = app.run(["teamrun", "list-messages", chatId, "--json"]);
       return [/"author":"Provider"/g, new RegExp(`"teammateName":"${TEAMMATE}"`, "g"), /"status":"(Pending|Running)"/g].map(t => [...messages.matchAll(t)].length);
