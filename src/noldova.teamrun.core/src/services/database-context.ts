@@ -28,6 +28,7 @@ import { MessageTable } from "./messages/message-table.js";
 import { PersonFlagStore } from "./person-flags/person-flag-store.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { NodeTimer } from "./node-timer.js";
+import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
@@ -41,6 +42,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatScratch: ChatScratchFolders;
   public readonly instructionEdits: InstructionEditStore;
   public readonly personFlags: PersonFlagStore;
+  public readonly branchPushes: BranchPushStore;
   public readonly messageTable: MessageTable;
   private readonly log: ILog | null;
   private readonly owedFile: string;
@@ -60,6 +62,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
+    this.branchPushes = new BranchPushStore(this);
     this.messageTable = new MessageTable(this, log);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);

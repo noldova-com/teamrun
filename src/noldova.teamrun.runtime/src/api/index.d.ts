@@ -85,7 +85,9 @@ import type {
   RequestDispatcher,
   SharedMcpAccess,
   TeammateCommand,
-  ToolCallRecord
+  ToolCallRecord,
+  IPushRemotes,
+  PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
@@ -686,6 +688,8 @@ export declare class Resources {
   public static readonly repositoryField: string;
   /** Name of the reference's number field: `number`. */
   public static readonly numberField: string;
+  /** How long reading the address of a pushed clone's remote may take: 30 seconds. */
+  public static readonly pushRemoteTimeout: number;
   /** Why an opened pull request's answer can't be read: it has no text. */
   public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
@@ -2528,7 +2532,7 @@ export declare class SendTool implements IToolHandler {
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
-   * @param text The text, which may mention teammates as `@<name>`.
+   * @param text The text, which starts the teammates it addresses with `@<name>` at its start or at the start of a line.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
@@ -2839,6 +2843,14 @@ export declare class InProcessCliContext implements ICliPartContext {
   public requestAsync(method: string, payload: JsonValue, signal: AbortSignal): Promise<JsonValue>;
 }
 
+/** Reads the address of a pushed clone's remote through the Git module. */
+export declare class PushRemotes implements IPushRemotes {
+  /** @param find Finds the Git module's repositories, or gives `null` while the module isn't running. */
+  public constructor(find: () => IGitRepositories | null);
+  public get isReady(): boolean;
+  public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}
+
 /**
  * Where `CreatedPullRequests` keeps a pull request a teammate opened; Core's chats are one.
  */
@@ -2846,13 +2858,14 @@ export interface ICreatedPullRequestStore {
   /**
    * Keeps the pull request once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate that opened it, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when it was already kept.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 }
 
 /**
- * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat whose session called it, and
+ * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat and teammate whose session called it, and
  * tells the windows about each new one with `PullRequestCreated`.
  */
 export declare class CreatedPullRequests {
@@ -2870,9 +2883,10 @@ export declare class CreatedPullRequests {
    * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
    * the log and never fail the call; one the chat already kept sends no event.
    * @param chatId The chat whose session called the tool.
+   * @param teammateId The teammate whose session called it, or `null` for the default teammate.
    * @param result The tool's answer.
    */
-  public keepAsync(chatId: string, result: ToolResult): Promise<void>;
+  public keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void>;
 }
 
 /**
@@ -3208,13 +3222,14 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -3367,7 +3382,9 @@ export declare class EventForwarder implements IEventListener {
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
  * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
  * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
- * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
+ * every message even with no details. A message whose details it clips, shortens or leaves out comes with `files`, what its whole details changed;
+ * a `MessageDetailsPage` or `MessageDetailsAfter` reply, which holds only part of them, never does, and the first has its steps' strings cut to
+ * `Resources.contentShortPreviewLength` (protocol) when its params set `shortensSteps`. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
  * approval it holds. A chat's waiting list keeps as many from its first, at least one, and sets `hasLater`.

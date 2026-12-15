@@ -152,6 +152,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
   templateUrl: "./composer.component.html",
   styleUrls: ["../column.css", "./composer.component.css"],
   host: {
+    "class": "nol-type-scope",
     "[class.nol-teamrun-composer-fan-out]": "isFanOut()"
   }
 })
@@ -203,9 +204,9 @@ export class ComposerComponent {
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly ownChoice: Signal<ComposerSettings | null>;
   private readonly keptChoice: Signal<ChatResponder | null | undefined>;
-  private catalogGeneration: number = 0;
   private readonly resynced: WritableSignal<number> = signal(0);
   private readonly catalogReads: CatalogReads = new CatalogReads();
+  private readonly chosenCatalogRead: CatalogReads = new CatalogReads();
   private catalogsResynced: number = 0;
   private reconcileProvider: string | null = null;
   private keptConversationId: string | null = null;
@@ -666,6 +667,8 @@ export class ComposerComponent {
     });
     inject(DestroyRef).onDestroy(() => {
       this.fitObserver.disconnect();
+      this.catalogReads.release();
+      this.chosenCatalogRead.release();
       status?.release(this.conversationId());
       globalThis.removeEventListener("focus", refocused);
       this.restorations++;
@@ -770,7 +773,8 @@ export class ComposerComponent {
     if (Object.isUndefined(delivery))
       return;
     event.preventDefault();
-    void this.send(delivery);
+    if (!event.repeat)
+      void this.send(delivery);
   }
 
   protected sendAs(delivery: MessageDelivery | null): Promise<void> {
@@ -1088,7 +1092,7 @@ export class ComposerComponent {
   }
 
   protected loadModels(refresh: boolean = false, quiet: boolean = false): void {
-    const generation = ++this.catalogGeneration;
+    this.chosenCatalogRead.release();
     const kind = this.chosenKind();
     const provider = this.chosenProvider();
     if (!refresh)
@@ -1099,15 +1103,14 @@ export class ComposerComponent {
     }
     if (!quiet)
       this.modelsLoading.set(true);
-    void this.store.modelCatalogs.load(kind, provider, refresh, this.catalogFolder()).then(t => {
-      if (generation !== this.catalogGeneration)
-        return;
+    const key = ComposerComponent.catalogKey(kind, provider);
+    this.chosenCatalogRead.follow(key, this.store.modelCatalogs.load(kind, provider, refresh, this.catalogFolder()), t => {
       this.modelsLoading.set(false);
       if (quiet && t.failed && this.catalog().knowsModels)
         return;
       this.catalog.set(t);
       if (!t.failed)
-        this.catalogs.update(u => new Map(u).set(ComposerComponent.catalogKey(kind, provider), t));
+        this.catalogs.update(u => new Map(u).set(key, t));
       if (!t.failed && Object.isNull(this.responder()) && this.reconcileProvider === this.selectedProvider()?.key) {
         const previous = this.model();
         const model = t.resolveModel(previous);

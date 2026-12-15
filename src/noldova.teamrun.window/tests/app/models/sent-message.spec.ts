@@ -19,13 +19,40 @@ describe("SentMessage", () => {
     vi.restoreAllMocks();
   });
 
-  const sendInput = { chat_id: "c1", text: "@Bob check this" };
+  const sendInput = { chat_id: "c1", text: "@Bob and @Carol check this" };
   const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob", "Carol"], ["Bob", null, "Dana"]).toJson());
 
-  it("reads a send's chat, its mentioned and answering teammates once each, and its text from the call and its result", () => {
+  it("reads a send's chat, its addressed and answering teammates once each, and its text from the call and its result", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", sendInput), SendSteps.answer(4, 3, sendResult)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob check this"));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
+  });
+
+  it("leaves out a teammate the text only names inside a sentence", () => {
+    const text = "I read both changes (@Bob's local commits) and found nothing.";
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], ["Carol"], []).toJson());
+
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
+
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Carol"], ["carol"], text));
+  });
+
+  it("names only who answers when the first word of an address fits two teammates and one of them is named later", () => {
+    const text = "@Code, look at what @Code Reviewer wrote.";
+    const result = JSON.stringify(SendSteps.result("c1", ["Code Reviewer"], ["Dan"], []).toJson());
+
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
+
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Dan"], ["dan"], text));
+  });
+
+  it("names every mention of a result from before it said whom the message addresses, when each of them was started", () => {
+    const text = "Ask @Bob about it.";
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], [], null).toJson());
+
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
+
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
   });
 
   it("reads a hand-off to a report from the result's inner send, and keeps the report's teammate", () => {
@@ -39,7 +66,15 @@ describe("SentMessage", () => {
 
   it("reads a Codex send from its one step, whose text carries the result under the call's line", () => {
     expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null))).toEqual(new SentMessage(2, "c1", null, ["Bob", "Carol", "Dana"],
-      ["bob", "carol", "dana"], "@Bob check this"));
+      ["bob", "carol", "dana"], "@Bob and @Carol check this"));
+  });
+
+  it("reads a Pi send from its one step, whose output carries the result", () => {
+    const payload = { tool: "mcp__teamrun__teamrun_send_message", servedTool: "teamrun_send_message", servedInput: sendInput, output: sendResult };
+    const step = new MessageDetail(3, DetailKind.Note, "mcp__teamrun__teamrun_send_message", payload, SampleData.timestamp);
+
+    expect(SentMessage.of(new ActivityEntry(step, null)))
+      .toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
   });
 
   it("falls back to the call's chat with no names while the result is missing or cut, and to no chat for a report", () => {
@@ -48,7 +83,7 @@ describe("SentMessage", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), SendSteps.answer(1, 0, cut))),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), null)),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Go" }), null))])
-      .toEqual([new SentMessage(0, "c1", null, [], [], "@Bob check this"), new SentMessage(0, "c1", null, [], [], "@Bob check this"),
+      .toEqual([new SentMessage(0, "c1", null, [], [], sendInput.text), new SentMessage(0, "c1", null, [], [], sendInput.text),
         new SentMessage(0, null, "bob", [], [], "Go")]);
   });
 

@@ -14,6 +14,7 @@ import { ApprovalQuestion, DetailKind, QuestionOption, Resources as ProtocolReso
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { TypedCall } from "../../models/typed-call.js";
 import { Resources } from "../../resources.js";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
 import { ImageDataReader } from "../image-data.reader.js";
@@ -24,6 +25,7 @@ import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleResources } from "../tool-title-resources.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class CodexItemReader {
@@ -249,13 +251,18 @@ export class CodexItemReader {
     }
     this.terminalSecrets.note(report);
 
-    const shown = text.slice(0, Resources.maximumToolResultLength);
-    const isKept = !Object.isNull(args) && JSON.stringify(args).length <= Resources.maximumItemJsonLength;
+    const isServed = server === ProtocolResources.mcpServerName;
+    const typed = isServed ? TypedCallReader.read(args, tool) : new TypedCall(null, args, null);
+    const output = Object.isNull(typed.text) ? TypedCallReader.outputOf(typed, text, status === Resources.failedItemStatus, denied) : text;
+    const shown = output.slice(0, Resources.maximumToolResultLength);
+    const input = typed.input;
+    const isKept = !Object.isNull(input) && JSON.stringify(input).length <= Resources.maximumItemJsonLength;
     const call = Resources.formatMcpToolCall(server, tool);
-    const served = server !== ProtocolResources.mcpServerName ? {}
-      : { [ProtocolResources.servedToolField]: tool, ...(isKept ? { [ProtocolResources.servedInputField]: args } : {}) };
+    const served = isServed && !TypedCallReader.isUnreadPage(typed) ? { [ProtocolResources.servedToolField]: tool,
+      ...(isKept ? { [ProtocolResources.servedInputField]: input } : {}) } : {};
     return new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(shown) ? call : `${call}${Resources.lineSeparator}${shown}`,
-      { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: args } : {}), ...deniedPayload, ...served }, id);
+      { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: input } : {}),
+        ...deniedPayload, ...served }, id, null, typed.text);
   }
 
   private static isTerminalStep(item: JsonReader): boolean {

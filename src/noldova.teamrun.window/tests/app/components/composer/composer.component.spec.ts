@@ -85,6 +85,7 @@ import { ComposerComponent } from "../../../../src/app/components/composer/compo
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { SendKey } from "../../../../src/app/enums/send-key";
+import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerAttachment } from "../../../../src/app/models/composer-attachment";
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
@@ -457,6 +458,21 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect([store.teammate("alice")?.providerId, store.teammate("alice")?.model]).toEqual(["a3", null]));
     expect([context.count(MethodName.TeammateUpdate), context.parametersOf(MethodName.TeammateUpdate)])
       .toEqual([1, { teammateId: "alice", providerId: "a3", model: null, effort: null, expectedProviderId: "a1" }]);
+  });
+
+  it("lets go of both its members' and its own model lists when it closes before they come", async () => {
+    const followed = vi.spyOn(CatalogReads.prototype, "follow");
+    const released = vi.spyOn(CatalogReads.prototype, "release");
+    new TeammateFixture(context);
+    context.answer(MethodName.ProviderModelCatalog, () => new DeferredResponse().promise);
+    await prepare();
+    await render();
+    await Wait.until(() => expect(new Set(followed.mock.contexts).size).toBe(2));
+    released.mockClear();
+
+    fixture.destroy();
+
+    expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
   });
 
   it("saves a named teammate's move once its new provider's models load, even when the person picks another responder meanwhile", async () => {
@@ -2716,6 +2732,19 @@ describe("ComposerComponent", () => {
     expect(drawnWidth()).toBeLessThan(0.5);
     expect(Math.abs(box().getBoundingClientRect().height - empty)).toBeLessThan(0.5);
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
+  });
+
+  it("sends nothing for an Enter held down since before the message box had the focus", async () => {
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Thanks");
+    await key("Enter", { repeat: true });
+    const held = [sent().length, box().value];
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect(held).toEqual([0, "Thanks"]);
   });
 
   it("keeps its text and mentions while a send runs, with Backspace by a mention and Enter or Tab on the list changing nothing", async () => {

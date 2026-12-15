@@ -23,7 +23,7 @@ export class MessageChangeIdsMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
 
-    Assert.areEqual("20261215060000_MessageChangeIds", migration.id);
+    Assert.areEqual("20261215190000_MessageChangeIds", migration.id);
     Assert.isTrue(migration.id > Resources.personFlagsMigrationId);
     Assert.areEqual(Resources.oweMessageChanges, builder.toOperations().map(t => t.render(new SQLiteDialect())).join("|"));
   }

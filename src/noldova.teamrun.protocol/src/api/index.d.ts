@@ -1011,7 +1011,7 @@ export declare enum MethodName {
   ChatTouch = "ChatTouch",
   /**
    * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
-   * answer a teammate's message that mentions no one, keeping the chat's update time. With `start`, it sets the responder
+   * answer a teammate's message that addresses no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
@@ -1148,6 +1148,17 @@ export declare enum MethodName {
    * first. Parameters: none. Result: `CreatedPullRequestList`.
    */
   CreatedPullRequestList = "CreatedPullRequestList",
+  /**
+   * Lists the repositories teammates pushed branches to, the one with the latest push first. Parameters: none. Result:
+   * `PushedRepositoryList`.
+   */
+  PushedRepositoryList = "PushedRepositoryList",
+  /**
+   * Takes open pull requests of a repository, as its host listed them, and keeps each for the teammates and chats that pushed its branch,
+   * once, so two windows may send the same ones. Publishes `PullRequestCreated` for each one new to a chat. Parameters:
+   * `PullRequestsMatchParams`. Result: `PullRequestsMatch`.
+   */
+  PullRequestsMatch = "PullRequestsMatch",
   /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
@@ -1553,10 +1564,18 @@ export declare enum EventName {
    */
   ChatDeleted = "ChatDeleted",
   /**
-   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, and the chat keeps it. Payload:
-   * `CreatedPullRequest`.
+   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, or one was found for a branch a teammate
+   * pushed, and the chat keeps it. Payload: `CreatedPullRequest`.
    */
   PullRequestCreated = "PullRequestCreated",
+  /**
+   * A chat no longer keeps a pull request found for a pushed branch, since the push turned out to be another chat's. Payload: `CreatedPullRequest`.
+   */
+  PullRequestReleased = "PullRequestReleased",
+  /**
+   * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
+   */
+  BranchPushed = "BranchPushed",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -1714,6 +1733,10 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly mentionedTeammateIdsField: string;
+  /**
+   * Name of a send result's addressed teammates field: `addressedTeammateIds`.
+   */
+  public static readonly addressedTeammateIdsField: string;
   /**
    * Participant send protocol literal.
    */
@@ -3163,6 +3186,20 @@ export declare class Resources {
    */
   public static readonly pullRequestsField: string;
   /**
+   * Name of the field listing pushed repositories: `repositories`.
+   */
+  public static readonly repositoriesField: string;
+  /**
+   * Name of the field listing the pushed branches no pull request was opened from: `unmatchedBranches`.
+   */
+  public static readonly unmatchedBranchesField: string;
+  /** JSON field: `undecided`. */
+  public static readonly undecidedField: string;
+  /** JSON field: `commitIds`. */
+  public static readonly commitIdsField: string;
+  /** JSON field: `isWhole`. */
+  public static readonly isWholeField: string;
+  /**
    * Name of a provenance's requested settings field: `requested`.
    */
   public static readonly requestedField: string;
@@ -3214,6 +3251,10 @@ export declare class Resources {
    * Name of an approval's summary field: `summary`.
    */
   public static readonly summaryField: string;
+  /**
+   * Name of the field saying that an approval's summary holds the whole request: `summaryWhole`.
+   */
+  public static readonly summaryWholeField: string;
   /**
    * Name of an approval's decision timestamp field: `decidedAt`.
    */
@@ -3386,6 +3427,7 @@ export declare class Resources {
    * Name of a search's limit: `limit`.
    */
   public static readonly limitField: string;
+  public static readonly shortensStepsField: string;
   /**
    * Name of a search result's hits: `hits`.
    */
@@ -3904,6 +3946,39 @@ export declare class Resources {
   public static readonly projectlessPageProfile: string;
   /** The name of TeamRun's MCP server, `teamrun`, under which each provider's configuration names it. */
   public static readonly mcpServerName: string;
+  /**
+   * Terminal's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly terminalTools: readonly string[];
+  /** Computer use's tool that types text, `computer_type`. */
+  public static readonly computerTypeTool: string;
+  /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
+  public static readonly computerBatchTool: string;
+  /** Computer use's tools that type text, whose steps hide it. */
+  public static readonly computerTypingTools: readonly string[];
+  /**
+   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `browser_type`,
+   * of `computer_type` and of the actions of `computer_batch`.
+   */
+  public static readonly hiddenInputFields: ReadonlyMap<string, string>;
+  /** The field of a typing tool's input in which the agent says what it does, by the tool: `explanation` of `terminal_write`, else `summary`. */
+  public static readonly typedSummaryFields: ReadonlyMap<string, string>;
+  /** Matches the spaces and control characters at a typed text's ends, which don't count when a summary is searched for the text. */
+  public static readonly typedTextEnds: RegExp;
+  /** What stands in place of a summary that repeats the typed text. */
+  public static readonly hiddenSummary: string;
+  /**
+   * Computer use's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly computerUseTools: readonly string[];
+  /**
+   * The Browser module's agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly browserTools: readonly string[];
+  /**
+   * The Git and GitHub modules' agent tools TeamRun's tool server offers beside its own.
+   */
+  public static readonly gitTools: readonly string[];
   public static readonly transportField: string;
   public static readonly variablesField: string;
   public static readonly headersField: string;
@@ -4511,6 +4586,12 @@ export declare class Approval {
    * otherwise. A secret question's answer is left out, since it is never stored.
    */
   public readonly answers: readonly QuestionAnswer[] | null;
+  /**
+   * Whether `summary` is recorded as holding the whole request, character for character: every input, line break, space and hidden
+   * character, and no reason, folder or sub-agent beside it. `false` whenever that isn't known, for a request stored before it was
+   * recorded, and for a payload with a part nested too deeply to keep.
+   */
+  public readonly isSummaryWhole: boolean;
 
   /**
    * Initializes the approval.
@@ -4533,6 +4614,8 @@ export declare class Approval {
    * kind; copied.
    * @param answers The person's answers to an approved `Question` approval; `null`, the default,
    * otherwise; copied.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't
+   * known.
    * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -4554,14 +4637,15 @@ export declare class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions?: readonly ApprovalQuestion[],
-    answers?: readonly QuestionAnswer[] | null);
+    answers?: readonly QuestionAnswer[] | null,
+    isSummaryWhole?: boolean);
 
   /**
    * Reads an approval from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `messageId`, `kind`, `nativeKind`,
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
-   * arrays, which only a `Question` approval carries.
+   * arrays, which only a `Question` approval carries, and `summaryWhole`, which is `false` when it's missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5016,7 +5100,8 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order; `false` otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide,
+   * and with a summary that repeats it hidden as the step hides it (`TypedSummary`); `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
@@ -5026,6 +5111,20 @@ export declare class PermissionPayload {
    * its call.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * Hides the summary an agent gives a call that types text, when it repeats that text.
+ */
+export declare class TypedSummary {
+  /**
+   * Hides the input's summary when it contains a text the call types, ignoring spaces and control characters at that text's ends.
+   * @param tool The tool's name, without the server's.
+   * @param input The call's input, with its typed text still in it.
+   * @returns The input with `Resources.hiddenSummary` as its summary; the same input when the summary repeats nothing, or when the tool types no
+   * text or takes no summary.
+   */
+  public static hideIn(tool: string, input: JsonObject): JsonObject;
 }
 
 /**
@@ -5229,7 +5328,7 @@ export declare class Chat {
    */
   public readonly forkedSession: ForkedSession | null;
   /**
-   * The responder chosen in the chat's composer to answer a teammate's message that mentions no one: a teammate, or
+   * The responder chosen in the chat's composer to answer a teammate's message that addresses no one: a teammate, or
    * the default teammate's provider, model, effort and provider. `null` when none is chosen. It may name a teammate
    * that has since been deleted or left the chat, or a provider since removed; a send then treats it as none.
    * Rows stored before it existed read as `null`.
@@ -5303,7 +5402,7 @@ export declare class Chat {
    * @param forkedSession The forked session a rewind left, or `null` (the default).
    * @param sessionReset Whether the next reply must start a fresh provider session fed with the transcript (set by a
    * rewind, cleared by the next send); `false` by default.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` (the default).
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` (the default).
    * @param edited Whether the chat was changed; `false` by default.
    * @param folder The chat's own folder, or `null` (the default).
    * @param planFirst Whether the chat plans first; `false` by default.
@@ -5376,7 +5475,7 @@ export declare class Chat {
   /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
    * the newest-first list.
-   * @param responder The responder chosen to answer a message that mentions no one, or `null` for none.
+   * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */
   public withResponder(responder: ChatResponder | null): Chat;
@@ -5585,6 +5684,11 @@ export declare class Message {
    */
   public readonly hasEarlierDetails: boolean;
   /**
+   * The files the whole reply changed, each with the lines it added and removed, on a message the runtime shortened or cut by its details,
+   * whose own details then no longer give them; `null` on every other message, and then omitted from JSON.
+   */
+  public readonly files: readonly FileChangeSummary[] | null;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5652,6 +5756,7 @@ export declare class Message {
    * @param endedAt ISO 8601 timestamp when the message reached an ended status, `null` while open.
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
+   * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5678,7 +5783,8 @@ export declare class Message {
     teammateName?: string | null,
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
-    hasEarlierDetails?: boolean);
+    hasEarlierDetails?: boolean,
+    files?: readonly FileChangeSummary[] | null);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5737,12 +5843,19 @@ export declare class Message {
   public withUsageHandOff(text: string, isHandedOff: boolean, endedAt: string): Message;
 
   /**
-   * A copy with these details in place of the message's own.
+   * A copy with these details in place of the message's own, without `files`, which were those of the details it had.
    * @param details The details.
    * @param hasEarlierDetails Whether details before these were cut off; false by default.
    * @returns The copy.
    */
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails?: boolean): Message;
+
+  /**
+   * A copy that carries the files the whole reply changed.
+   * @param files The files; `null` when the message's own details give them.
+   * @returns The copy.
+   */
+  public withFiles(files: readonly FileChangeSummary[] | null): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -5810,6 +5923,11 @@ export declare class MessageDetail {
    * full count of entries; `MessageCutRead` reads the rest. Empty when nothing was cut.
    */
   public readonly cuts: readonly ContentClip[];
+  /**
+   * ISO 8601 timestamp of when a command or a served tool call was first reported ended; `null` for any other detail, while it runs and
+   * for one saved before TeamRun kept it.
+   */
+  public readonly endedAt: string | null;
 
   /**
    * Initializes the detail.
@@ -5823,11 +5941,12 @@ export declare class MessageDetail {
    * detail of the reply itself.
    * @param clips The values cut to a preview, none by default.
    * @param cuts The arrays and objects cut from their ends, none by default.
-   * @throws ArgumentException when the creation timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
+   * @param endedAt When the command or served tool call ended; `null`, the default, when that isn't known.
+   * @throws ArgumentException when a timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
    * when the sequence is negative or not an integer, or the parent's sequence isn't a non-negative integer below it.
    */
   public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null,
-    clips?: readonly ContentClip[], cuts?: readonly ContentClip[]);
+    clips?: readonly ContentClip[], cuts?: readonly ContentClip[], endedAt?: string | null);
 
   /**
    * Whether the detail belongs to a sub-agent rather than to the reply itself.
@@ -9871,7 +9990,7 @@ export declare class ReadingPositionSaveParams {
 }
 
 /**
- * The responder a chat's composer chose to answer a teammate's message that mentions no one: either a teammate, or
+ * The responder a chat's composer chose to answer a teammate's message that addresses no one: either a teammate, or
  * the default teammate's settings with the provider it runs on.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10052,7 +10171,7 @@ export declare class ComposerDefaultSaveParams {
 
 /**
  * The parameters of `ChatResponderSet`: a chat and the responder its composer chose to answer a teammate's
- * message that mentions no one.
+ * message that addresses no one.
  */
 export declare class ChatResponderParams {
   /**
@@ -11497,10 +11616,11 @@ export declare class BackgroundTasksClearedPayload {
 }
 
 /**
- * Parameters of `ApprovalList`: a chat, and the last approval id a reader got, after which it reads on.
+ * Parameters of `ApprovalList`: a chat, the last approval id a reader got, after which it reads on, and an optional reply.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ * Without a reply, the list holds the chat's pending requests and its questions; with one, every request of that reply, answered or not.
  */
 export declare class ApprovalListParams {
   /** The `Chat` id. */
@@ -11509,17 +11629,21 @@ export declare class ApprovalListParams {
   /** The last approval id the reader got, or `null` to read from the first. */
   public readonly afterId: string | null;
 
+  /** The reply whose every request the list holds, or `null` for the chat's pending requests and its questions. */
+  public readonly messageId: string | null;
+
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param afterId The last approval id the reader got; `null` by default.
-   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   * @param messageId The reply whose every request the list holds; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId` or `messageId`, is blank.
    */
-  public constructor(chatId: string, afterId?: string | null);
+  public constructor(chatId: string, afterId?: string | null, messageId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param value The untrusted value, with `chatId` and an optional `afterId` and `messageId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type.
@@ -11529,7 +11653,7 @@ export declare class ApprovalListParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId` and `afterId`.
+   * @returns The object with `chatId`, `afterId` and `messageId`.
    */
   public toJson(): JsonObject;
 }
@@ -11623,17 +11747,23 @@ export declare class MessageDetailsPageParams {
   public readonly beforeSequence: number | null;
 
   /**
+   * Whether the steps' long strings are shortened, each named in its detail's `clips`, so one page carries more steps; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
+
+  /**
    * Initializes the parameters.
    * @param messageId The `Message` id.
    * @param beforeSequence The first detail sequence the reader holds, or `null`.
+   * @param shortensSteps Whether the steps' long strings are shortened.
    * @throws ArgumentException when `messageId` is blank.
    * @throws ArgumentOutOfRangeException when `beforeSequence` is not null and not a non-negative integer.
    */
-  public constructor(messageId: string, beforeSequence: number | null);
+  public constructor(messageId: string, beforeSequence: number | null, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `messageId` and `beforeSequence`.
+   * @param value The untrusted value, expected to carry `messageId`, `beforeSequence`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type; the exception names the
@@ -12103,6 +12233,11 @@ export declare class MessagePageParams {
    * How many messages at most; 1 through 500.
    */
   public readonly limit: number;
+  /**
+   * Whether a page over the frame's share is made to fit by shortening the long strings of its steps, each named in its detail's `clips`,
+   * before any message is left out; `false` by default.
+   */
+  public readonly shortensSteps: boolean;
 
   /**
    * Initializes the parameters.
@@ -12110,16 +12245,17 @@ export declare class MessagePageParams {
    * @param beforeSequence Return the messages before this sequence, or `null`.
    * @param afterSequence Return the messages after this sequence, or `null`.
    * @param limit How many messages at most; 1 through 500.
+   * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
    * @throws ArgumentException when `chatId` is blank or both cursors are given;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
    */
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number);
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `chatId`, the nullable
-   * `beforeSequence` and `afterSequence`, `limit`.
+   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` when it's set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12160,7 +12296,8 @@ export declare class MessageSendParams {
   /**
    * The teammates `text` names, in the order they first appear there: exactly what `MentionResolver.resolve` finds in `text`
    * among the current teammates, or `MentionResolver.resolveTeammateText` for a send with a sender token; a repeated identity runs once.
-   * Core refuses any other list with `Conflict`.
+   * Core refuses any other list with `Conflict`. Each of them answers the person's message; a send with a sender token starts only those that
+   * `MentionResolver.resolveAddressed` finds.
    */
   public readonly mentionedTeammateIds: readonly string[];
   /**
@@ -12206,7 +12343,7 @@ export declare class MessageSendParams {
    * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
    * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` is `true` without `senderToken`, or when an answered flag's id is blank or
-   * comes with `senderToken`; a send with `senderToken` may name none, and its chat's chosen responder answers it.
+   * comes with `senderToken`; a send with `senderToken` may address none, and its chat's chosen responder answers it.
    */
   public constructor(chatId: string, text: string, requested: RequestedSettings | null, providerId: string | null,
     attachments?: readonly AttachmentInput[],
@@ -12257,15 +12394,21 @@ export declare class MessageSendResult {
    * `null`.
    */
   public readonly wakeId: string | null;
+  /**
+   * The teammates a teammate's message addresses, as Core read them against every teammate when it was sent, without its sender, or
+   * `null` for a person's or an outside agent's message and for a result from before this field. Omitted from JSON when `null`.
+   */
+  public readonly addressedTeammateIds: readonly string[] | null;
 
   /**
    * Initializes the result.
    * @param sent The user's message as stored.
    * @param replies The pending replies in responder order, empty when all responders are unavailable.
    * @param wakeId The recorded wake's id, or `null`; defaults to `null`.
+   * @param addressedTeammateIds The teammates a teammate's message addresses, or `null`; defaults to `null`.
    * @throws ArgumentException when `wakeId` is present but blank.
    */
-  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null);
+  public constructor(sent: Message, replies: readonly Message[], wakeId?: string | null, addressedTeammateIds?: readonly string[] | null);
 
   /**
    * Reads the result from untrusted JSON.
@@ -13438,6 +13581,25 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Counts the changes a reply's edited-files card lists.
+   * @param details The reply's whole recorded details, in order.
+   * @returns The files `editedFilesOf` gives, then those `commandOutputsOf` gives, which are marked as command output.
+   */
+  public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[];
+  /**
+   * Finds the details a reply's changes are read from: the steps that changed a file, and the results that hold their patches.
+   * @param details The recorded details, in order.
+   * @param path The file whose changes to find; `null`, the default, for every file.
+   * @returns The details' sequence numbers, in order.
+   */
+  public sequencesOf(details: readonly MessageDetail[], path?: string | null): readonly number[];
+  /**
+   * Tells the details a reply's changes can be read from by their payload's fields alone, so the others needn't be read.
+   * @param payload A recorded detail's payload.
+   * @returns Whether it lists changes, holds a patch, or is a tool's call on a file.
+   */
+  public mayChangeFiles(payload: JsonValue): boolean;
 }
 
 /**
@@ -17012,6 +17174,279 @@ export declare class CreatedPullRequestList {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `pullRequests`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A repository teammates pushed branches to, and the payload of `BranchPushed`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PushedRepository {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+
+  /**
+   * Initializes it.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(host: string, path: string);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PushedRepository;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PushedRepository;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An open pull request as a host lists it: its number, the branch it was opened from and its page.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestHead {
+  /** The pull request's number. */
+  public readonly number: number;
+  /** The branch it was opened from, in the repository itself. */
+  public readonly branch: string;
+  /** The pull request's page. */
+  public readonly url: string;
+
+  /**
+   * Initializes it.
+   * @param number The pull request's number.
+   * @param branch The branch it was opened from, in the repository itself.
+   * @param url The pull request's page.
+   * @throws ArgumentException when a text is blank.
+   * @throws ArgumentOutOfRangeException when the number isn't a whole number of 1 or more.
+   */
+  public constructor(number: number, branch: string, url: string);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestHead;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PullRequestHead;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An open pull request with the ids of the commits it holds, as far as they are known.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestCommits {
+  /** The number, branch and page; `toJson` writes them beside the other fields. */
+  public readonly head: PullRequestHead;
+  /** The full hashes of commits it holds, such as only its last one. */
+  public readonly commitIds: readonly string[];
+  /** Whether the ids are all the commits it holds. */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes it.
+   * @param head The number, branch and page.
+   * @param commitIds The full hashes of commits it holds, such as only its last one.
+   * @param isWhole Whether the ids are all the commits it holds.
+   */
+  public constructor(head: PullRequestHead, commitIds: readonly string[], isWhole: boolean);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestCommits;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PullRequestCommits;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A pull request of a teammate, opened from a branch the teammate pushed or through the GitHub module's tool. It stays with the teammate when its chat is deleted.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammatePullRequest {
+  /** The teammate's id. */
+  public readonly teammateId: string;
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+  /** The number, branch and page; `toJson` writes them beside the other fields. */
+  public readonly head: PullRequestHead;
+  /** ISO 8601 timestamp of when it was first seen. */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate's id.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @param head The number, branch and page; `toJson` writes them beside the other fields.
+   * @param createdAt ISO 8601 timestamp of when it was first seen.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(teammateId: string, host: string, path: string, head: PullRequestHead, createdAt: string);
+
+  /** The pull request's page. */
+  public get url(): string;
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): TeammatePullRequest;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): TeammatePullRequest;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `PushedRepositoryList`: the repositories teammates pushed branches to, the one with the latest push first.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PushedRepositoryList {
+  /** The repositories. */
+  public readonly repositories: readonly PushedRepository[];
+
+  /**
+   * Initializes it.
+   * @param repositories The repositories.
+   */
+  public constructor(repositories: readonly PushedRepository[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PushedRepositoryList;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestsMatch`: open pull requests of one repository, as its host listed them.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestsMatchParams {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+  /** The open pull requests whose branch is in the repository itself, with the commits known of each. */
+  public readonly pullRequests: readonly PullRequestCommits[];
+  /** The branch last asked about, after which the answer's unmatched branches go on, or `null` to start with the first. */
+  public readonly afterBranch: string | null;
+
+  /**
+   * Initializes it.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @param pullRequests The open pull requests whose branch is in the repository itself, with the commits known of each.
+   * @param afterBranch The branch last asked about, after which the answer's unmatched branches go on; `null`, the default, starts with the first.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(host: string, path: string, pullRequests: readonly PullRequestCommits[], afterBranch?: string | null);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsMatchParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `PullRequestsMatch`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestsMatch {
+  /**
+   * The pushed branches no given pull request was opened from, at most 20, for asking by branch when the host had more than it listed. They are in the
+   * order of their names, start after the branch the parameters give and go on with the first ones at the end, so each read can reach the next ones.
+   */
+  public readonly unmatchedBranches: readonly string[];
+  /**
+   * The pages of the given pull requests whose branch somebody pushed none of the given commits to, while more commits may follow. All their
+   * commits decide whether that pusher has them.
+   */
+  public readonly undecided: readonly string[];
+
+  /**
+   * Initializes it.
+   * @param unmatchedBranches The pushed branches no given pull request was opened from, at most 20.
+   * @param undecided The pages of the given pull requests that need all their commits.
+   */
+  public constructor(unmatchedBranches: readonly string[], undecided: readonly string[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsMatch;
+
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

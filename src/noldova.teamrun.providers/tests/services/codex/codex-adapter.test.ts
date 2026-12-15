@@ -3811,6 +3811,7 @@ export class CodexAdapterTests {
     try {
       held = (await adapter.runTurn(CodexAdapterTests.toolRequest(host, "background", null, first), listener, new AbortController().signal)).nativeSessionId;
       await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      tokens.close("turn-1");
       now += 13 * 60 * 60 * 1000;
       await adapter.runTurn(CodexAdapterTests.toolRequest(host, "role-payload", held, second), later, new AbortController().signal);
       await adapter.runTurn(CodexAdapterTests.toolRequest(host, "role-payload", held, third), last, new AbortController().signal);

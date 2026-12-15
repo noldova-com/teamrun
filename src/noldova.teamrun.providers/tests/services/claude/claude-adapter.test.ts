@@ -7,13 +7,13 @@
  */
 
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 
 import type {
-  AccountInfo, ApiKeySource, EffortLevel, HookJSONOutput, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage
+  AccountInfo, ApiKeySource, EffortLevel, HookJSONOutput, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 
 import { JsonReader } from "@noldova/context.json";
@@ -43,6 +43,7 @@ import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
@@ -65,6 +66,8 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 
 @TestClass
 export class ClaudeAdapterTests {
+  private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
+
   @TestMethod
   public async turnsItsOwnSubAgentToolsOffForATurnThatDelegatesNothingAndLeavesThemOnOtherwise(): Promise<void> {
     using host = new ClaudeTestHost();
@@ -829,9 +832,9 @@ export class ClaudeAdapterTests {
     await adapter.shutdown();
 
     const folder = join(own, "projects", name, "memory");
-    Assert.areEqual(JSON.stringify({ fastMode: false, autoMemoryDirectory: folder }), JSON.stringify(chat));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS, autoMemoryDirectory: folder }), JSON.stringify(chat));
     Assert.areEqual("- [Tabs](tabs.md)\n", readFileSync(join(folder, "MEMORY.md"), "utf8"));
-    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(title));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(title));
   }
 
   @TestMethod
@@ -857,8 +860,9 @@ export class ClaudeAdapterTests {
     writeFileSync(join(usual, "settings.json"), "{");
     const unread = await run();
 
-    Assert.areEqual(JSON.stringify({ fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }), JSON.stringify(shared));
-    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(unread));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS, autoMemoryDirectory: join(usual, "projects", name, "memory") }),
+      JSON.stringify(shared));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(unread));
     const note = Resources.formatClaudeMemoryUnplaced(Resources.formatClaudeSettingsUnreadable(join(usual, "settings.json")));
     Assert.areEqual(1, log.lines.filter(t => t === note).length, JSON.stringify(log.lines));
     Assert.areEqual(1, listener.texts.filter(t => t === note).length, JSON.stringify(listener.texts));
@@ -888,7 +892,8 @@ export class ClaudeAdapterTests {
 
       Assert.areEqual(TurnOutcome.Completed, second.outcome);
       Assert.areEqual(2, host.factory.queries.length);
-      Assert.areEqual(JSON.stringify([{ fastMode: false }, { fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }]),
+      Assert.areEqual(JSON.stringify([{ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS },
+        { fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS, autoMemoryDirectory: join(usual, "projects", name, "memory") }]),
         JSON.stringify(host.factory.optionsList.map(t => t.settings)));
     }
     finally { await adapter.shutdown(); }
@@ -1417,6 +1422,7 @@ export class ClaudeAdapterTests {
     try {
       await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, new RecordingMcpEndpoint(tokens, "turn-1")), new RecordingTurnListener(),
         new AbortController().signal);
+      tokens.close("turn-1");
       now = CoreResources.sessionTokenLifetime;
       const listener = new RecordingTurnListener();
       listener.refusedDetail = Resources.claudeChatEndedForTools;
@@ -1490,6 +1496,56 @@ export class ClaudeAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual("1,0", [turn.issued.length, wake.issued.length].join(","));
     Assert.areEqual("wake", during);
+  }
+
+  @TestMethod
+  public async keepsAChatItsTokenAndItsBackgroundTasksForAMessageMoreThanTheTokensLifetimeAfterItsIssueWhenAWakeUsedItSince(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const wake = new RecordingMcpEndpoint(tokens, "wake");
+    const next = new RecordingMcpEndpoint(tokens, "next");
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-long", "none", null, []),
+      SdkMessages.taskStarted("s-long", "server", undefined, true, "npm start"),
+      SdkMessages.taskStarted("s-long", "watcher", undefined, true, "npm run watch"),
+      new StampedStep(SdkMessages.success("s-long", "Started")),
+      SdkMessages.taskNotification("s-long", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-long", "Stopped"),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-long", "Next")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    await woken;
+    now = CoreResources.sessionTokenLifetime - 1;
+    tokens.close("wake");
+    now += CoreResources.sessionTokenLifetime - 1;
+    const again = new RecordingTurnListener();
+    const result = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Next", "s-long", next), again, new AbortController().signal);
+    const during = tokens.find(turn.lastIssued);
+    const stopped = open.stoppedTasks.join(",");
+    await adapter.shutdown();
+    const closed = tokens.ownerOf(turn.lastIssued);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(1, host.factory.queries.length);
+    Assert.areEqual("1,0,0", [turn, wake, next].map(t => t.issued.length).join(","));
+    Assert.areEqual("next", during);
+    Assert.areEqual(String.empty, stopped);
+    Assert.areEqual(String.empty, again.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.isNull(closed);
   }
 
   @TestMethod
@@ -1841,6 +1897,7 @@ export class ClaudeAdapterTests {
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
 
     await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
     if (expired)
       now = CoreResources.sessionTokenLifetime;
     await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
@@ -1882,6 +1939,7 @@ export class ClaudeAdapterTests {
     ]));
 
     await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, first), new RecordingTurnListener(), new AbortController().signal);
+    tokens.close("turn-1");
     now = CoreResources.sessionTokenLifetime;
     const again = new RecordingTurnListener();
     const result = await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Again", "s-expired", second), again, new AbortController().signal);
@@ -4050,14 +4108,14 @@ export class ClaudeAdapterTests {
     Assert.areEqual("standard:Standard+fast:Fast||", listed.map(t => t.speeds.map(u => `${u.id}:${String(u.name)}`).join("+")).join("|"));
     Assert.areEqual("standard|null|null", listed.map(t => String(t.defaultSpeed)).join("|"));
     const served = await run("fast", { fast_mode_state: "on" }, { fast_mode_state: "cooldown" });
-    Assert.areEqual(JSON.stringify({ fastMode: true }), JSON.stringify(host.factory.lastOptions?.settings));
+    Assert.areEqual(JSON.stringify({ fastMode: true, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(host.factory.lastOptions?.settings));
     Assert.areEqual("fast/null,null/cooldown", speeds(served));
     const refused = await run("fast", { fast_mode_state: "off", fast_mode_disabled_reason: "extra_usage_disabled" }, {});
     Assert.areEqual("null/extra_usage_disabled,null/extra_usage_disabled", speeds(refused));
     await run(null, {}, {});
-    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(host.factory.lastOptions?.settings));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(host.factory.lastOptions?.settings));
     await run("standard", {}, {});
-    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(host.factory.lastOptions?.settings));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(host.factory.lastOptions?.settings));
   }
 
   @TestMethod
@@ -4845,9 +4903,9 @@ export class ClaudeAdapterTests {
       return JSON.stringify(host.factory.lastOptions?.settings);
     };
 
-    Assert.areEqual(JSON.stringify({ fastMode: false }), await run("sonnet"));
-    Assert.areEqual(JSON.stringify({ fastMode: true }), await run("opus"));
-    Assert.areEqual(JSON.stringify({ fastMode: false }), await run("unlisted"));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("sonnet"));
+    Assert.areEqual(JSON.stringify({ fastMode: true, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("opus"));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("unlisted"));
     Assert.areEqual(4, host.factory.queries.length);
   }
 
@@ -4864,7 +4922,7 @@ export class ClaudeAdapterTests {
       new AbortController().signal);
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(host.factory.lastOptions?.settings));
+    Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), JSON.stringify(host.factory.lastOptions?.settings));
   }
 
   @TestMethod
@@ -5347,8 +5405,8 @@ export class ClaudeAdapterTests {
       new WaitForCloseStep()
     ]);
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-window", "none", null, []), SdkMessages.success("s-window", "Again")]));
-    const settings = (window: number | null): string => Object.isNull(window) ? `{"fastMode":false}`
-      : `{"fastMode":false,"autoCompactWindow":${window},"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"${window}"}}`;
+    const settings = (window: number | null): string => JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS,
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(window) } } });
 
     await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, null, first), new RecordingTurnListener(), new AbortController().signal);
     const result = await adapter.runTurn(host.createRequest("Again", null, "s-window", null, null, null, null, second), new RecordingTurnListener(),
@@ -5944,6 +6002,37 @@ export class ClaudeAdapterTests {
     Assert.isFalse(sent.includes("marker"), sent);
     Assert.isFalse(sent.includes("x-api-key"), sent);
     Assert.isTrue(server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/")).every(t => t.authorization === "Bearer local"), sent);
+  }
+
+  @TestMethod
+  public async looksForNoRunningEditorsInARealClaudeCodeTurnSoNothingItLeavesHoldsTheChatsFolderAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    model.answer = () => [{ type: "text", text: "Done." }];
+    const tools = host.directory.resolve("tools");
+    const listings = host.directory.resolve("listings.txt");
+    mkdirSync(tools);
+    writeFileSync(listings, String.empty);
+    if (process.platform === "win32")
+      writeFileSync(join(tools, "tasklist.cmd"), `@echo listed %*>>"${listings}"\r\n`);
+    else {
+      writeFileSync(join(tools, "ps"), `#!/bin/sh\necho "listed $*" >> "${listings}"\n`);
+      chmodSync(join(tools, "ps"), 0o755);
+    }
+    const environment = { ...IsolatedPath.environment([tools, String(process.env["PATH"])].join(delimiter)), TERM_PROGRAM: String.empty };
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
+      host.runner, host.versionReader, host.timings);
+
+    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768), new RecordingTurnListener(),
+      AbortSignal.timeout(20_000));
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
+    Assert.areEqual(String.empty, readFileSync(listings, "utf8").split(/\r?\n/).filter(t => t === "listed aux" || t.trim() === "listed").join("|"));
   }
 
   @TestMethod

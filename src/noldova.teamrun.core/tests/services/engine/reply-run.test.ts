@@ -35,6 +35,7 @@ import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
 import { ScriptedLaunchGate } from "../../fixtures/scripted-launch-gate.fixture.js";
 import { ToolCall } from "../../fixtures/tool-call.fixture.js";
 
@@ -2121,6 +2122,20 @@ export class ReplyRunTests {
     return { run, active, executed, approval };
   }
 
+  @TestMethod
+  public async storesWhetherARequestsSummaryHoldsAllOfItAsTheProviderRecordedIt(): Promise<void> {
+    for (const isWhole of [true, false]) {
+      await using host = await CoreHost.createAsync();
+      const { summary, options } = ReplyRunTests.ask("npm test");
+      const ask = new ApprovalAsk(summary, ApprovalKind.Command, "command", summary, null, options, isWhole);
+      const { executed, approval } = await ReplyRunTests.decidedAsync(host, ask, new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null));
+      await executed;
+
+      Assert.areEqual(isWhole, approval.isSummaryWhole);
+      Assert.areEqual(isWhole, (await host.approvals.findAsync(approval.id))?.isSummaryWhole);
+    }
+  }
+
   private static allowedAsync(): Promise<void> {
     return Promise.resolve();
   }
@@ -2563,6 +2578,36 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public pairsAStepByTheTextItTypedAndShowsThatTextOnlyOnceItsRecordSaysItsFieldIsntSecret(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const typedInto = (reference: string): JsonObject => ({ input: { reference, text: Resources.maskedSecret }, servedTool: "browser_type",
+        servedInput: { reference, text: Resources.maskedSecret } });
+      const recordOf = (reference: string, text: string, isSecret: boolean): ToolCallRecord =>
+        new ToolCallRecord("browser_type", { reference, text }, { element: { name: "Field", isSecret } });
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type", { tool: "browser_type", output: "The call failed." }, "t0"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd" }, "t1", null, "pw"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e2"), output: "Typed Ada" }, "t2", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e3"), output: "Typed Eve" }, "t3", null, "Eve"),
+        () => tools.records[0]?.(recordOf("e2", "Ada", false)),
+        () => tools.records[0]?.(recordOf("e1", "pw", true)),
+        new TurnDetail(DetailKind.Note, "Type", { ...typedInto("e1"), output: "Typed pw into pwd again" }, "t1", null, "pw")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const mask = Resources.maskedSecret;
+      Assert.areEqual(JSON.stringify([
+        { tool: "browser_type", output: "The call failed." },
+        { ...typedInto("e1"), output: `Typed ${mask} into ${mask}d again`, element: { name: "Field", isSecret: true } },
+        { input: { reference: "e2", text: "Ada" }, servedTool: "browser_type", servedInput: { reference: "e2", text: "Ada" }, output: "Typed Ada",
+          element: { name: "Field", isSecret: false } },
+        { ...typedInto("e3"), output: `Typed ${mask}` }
+      ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
   public keepsARecordWhoseStepHasntComeForItAndPairsAStepThatKeptNoInputByItsTool(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       host.adapter.steps = [
@@ -2581,6 +2626,26 @@ export class ReplyRunTests {
         { servedTool: "browser_screenshot", page: ReplyRunTests.cart },
         { servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.paid }
       ]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData("Pi")
+  @TestData("Model server")
+  public addsTheRecordToTheOneStepThatProviderStoresOfItsCall(provider: string): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const element = { role: "button", name: "Pay", isSecret: false };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.started(provider), "c1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", RecordedClicks.input, { page: ReplyRunTests.cart, element }, null,
+          new ToolCallPermission("request-1", "Low", "AllowedOnce", false))),
+        new TurnDetail(DetailKind.Note, "browser_click", RecordedClicks.ended(provider), "c1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...RecordedClicks.ended(provider), page: ReplyRunTests.cart, element,
+        permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
     });
   }
 

@@ -1017,9 +1017,29 @@ export declare class UnsupportedServerRequestException extends ProvidersExceptio
 }
 
 /**
+ * The frame Claude Code says a message's state with, which the Agent SDK passes on without declaring it, so its fields are read before use.
+ */
+export interface IClaudeMessageStateFrame {
+  /**
+   * The frame's type.
+   */
+  readonly type: "command_lifecycle";
+
+  /**
+   * The message's uuid.
+   */
+  readonly command_uuid?: unknown;
+
+  /**
+   * The message's state, such as `queued`, `started` or `cancelled`.
+   */
+  readonly state?: unknown;
+}
+
+/**
  * One Claude Code session started through the Agent SDK: the message stream plus its controls.
  */
-export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
+export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageStateFrame> {
   /**
    * Asks Claude Code to stop the current turn.
    * @returns Resolves when the interrupt was delivered.
@@ -4185,6 +4205,10 @@ export declare class Resources {
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
   public static readonly claudeStampingVersion: string;
+  /**
+   * The first Claude Code version that says when it queued, started and completed each message.
+   */
+  public static readonly claudeMessageStatesVersion: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -4245,6 +4269,8 @@ export declare class Resources {
   public static readonly claudeFastSpeed: string;
   /** The name of `claudeFastSpeed`: Fast. */
   public static readonly claudeFastSpeedName: string;
+  /** The one spinner tip a Claude Code session gets, which TeamRun never shows: without its own tips, Claude Code doesn't look for running editors. */
+  public static readonly claudeOnlyTip: string;
   /** The speed id TeamRun gives Claude's standard speed, which a model with fast mode offers beside it and runs at by default: `standard`. */
   public static readonly claudeStandardSpeed: string;
   /** The name of `claudeStandardSpeed`: Standard. */
@@ -5207,6 +5233,18 @@ export declare class Resources {
    * The session state of Claude Code once no turn runs and nothing is queued: `idle`.
    */
   public static readonly idleSessionState: string;
+  /**
+   * The type of the frame Claude Code says a message's state with: `command_lifecycle`.
+   */
+  public static readonly claudeMessageStateType: "command_lifecycle";
+  /**
+   * The state of a message a Claude Code turn took: `started`.
+   */
+  public static readonly claudeMessageStartedState: string;
+  /**
+   * The states of a message Claude Code won't answer: cancelled, discarded and refused.
+   */
+  public static readonly claudeMessageDroppedStates: readonly string[];
   /**
    * The type of a Claude Code task that runs a shell command: `local_bash`.
    */
@@ -6358,6 +6396,19 @@ export declare class Resources {
    */
   public static readonly acpCommandFields: readonly string[];
   /**
+   * The fields of an ACP permission request that leave nothing out of a command's summary: `sessionId`, `toolCall` and `options`.
+   */
+  public static readonly acpPermissionFields: readonly string[];
+  /**
+   * The fields of an ACP permission request's tool call that its command's summary holds or that say nothing of the command.
+   */
+  public static readonly acpCommandCallFields: readonly string[];
+  /**
+   * The fields of a Codex command request that its summary holds or that say nothing of the command. Any other field with a value, such as
+   * `cwd` or `reason`, leaves the summary short of the whole request.
+   */
+  public static readonly codexCommandRequestFields: readonly string[];
+  /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
    */
@@ -6415,6 +6466,7 @@ export declare class Resources {
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
+  public static readonly claudeBashTool: string;
   public static readonly claudePowerShellTool: string;
   public static readonly claudeReadTool: string;
   public static readonly claudeReadPathField: string;
@@ -6423,6 +6475,8 @@ export declare class Resources {
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
+  /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
+  public static readonly sendTools: readonly string[];
   /**
    * Terminal's agent tool that runs a command: `terminal_run`.
    */
@@ -6441,13 +6495,48 @@ export declare class Resources {
   public static readonly browserTypeTool: string;
   /**
    * TeamRun's tools whose input can carry a secret, such as a password typed into a field or a terminal, so a summary shows their input's keys
-   * without values: `browser_type` and `terminal_write`.
+   * without values: `browser_type`, `terminal_write`, `computer_type` and `computer_batch`.
    */
   public static readonly secretInputTools: readonly string[];
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
+  /** The end of what a step says when a call that types text was denied. */
+  public static readonly typedCallDenied: string;
+  /** What a `terminal_write` step says in place of its result, with Terminal's known reasons. */
+  public static readonly terminalKeysWords: TypedToolWords;
+  /** The pattern of how an error of Computer Use's starts: its code, and for a batch which of its actions failed. */
+  public static readonly computerFailureStart: string;
+  /** Computer Use's known reasons for typing nothing, each with the pattern that matches the whole error. */
+  public static readonly computerReasons: ReadonlyMap<string, RegExp>;
+  /** Terminal's tool that types keys, by its input's fields. */
+  public static readonly typedTerminalTool: TypedTool;
+  /** Computer Use's tool that types text, `computer_type`, by its input's fields. */
+  public static readonly typedComputerTool: TypedTool;
+  /** The actions a `computer_batch` takes, by their fields. */
+  public static readonly typedComputerActions: readonly TypedAction[];
+  /** Computer Use's tool that takes several actions, `computer_batch`. */
+  public static readonly typedBatchTool: TypedBatchTool;
+  /** Browser's tool that types text into a page, by its input's fields. */
+  public static readonly typedPageTool: TypedTool;
+  /** The typing tools whose result a step never keeps: every one but `browser_type`. */
+  public static readonly typedWordedTools: readonly ITypedTool[];
+  /**
+   * Matches one of the typing tools' whole names at a text's start, up to the text's end, a space, a colon or a bracket: as an MCP tool of the server
+   * `teamrun`, whatever follows, or alone, unless what follows names another MCP server.
+   */
+  public static readonly typedToolNamePattern: RegExp;
+  /** What a `browser_type` step keeps of its output when no typed text is at hand to hide in it. */
+  public static readonly typedCallDone: string;
+  /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
+  public static readonly typedCallFailed: string;
+  /** The MCP server of TeamRun's tools, `teamrun`. */
+  public static readonly typedServer: string;
+  /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
+  public static readonly typedDispatchers: readonly TypedDispatcher[];
+  /** The fields beside a typing call's input that may hold a copy of it. */
+  public static readonly typedInputFields: readonly string[];
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -6860,6 +6949,18 @@ export declare class Resources {
    * The note on a reply whose message Claude Code answered inside a turn it started itself.
    */
   public static readonly claudeAnsweredInOwnTurn: string;
+  /**
+   * Why a reply failed whose message Claude Code says it cancelled, discarded or refused.
+   */
+  public static readonly claudeMessageDropped: string;
+  /**
+   * Why a reply failed whose message Claude Code had read and then stayed idle without starting on.
+   */
+  public static readonly claudeMessageNotTaken: string;
+  /**
+   * Why a reply failed when a Claude Code that doesn't say which messages it took went idle after an empty turn that had another cause.
+   */
+  public static readonly claudeMessageUnclear: string;
   public static readonly claudeWakeRanNoTurn: string;
   public static readonly claudeWakeWentIdle: string;
   public static readonly claudeWakeUnanswered: string;
@@ -10477,8 +10578,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
   /**
    * Queues a message, unless the input ended.
    * @param message The message.
+   * @param onWritten Called once the message's reader asks for the next one, as the Agent SDK does after it wrote the message to Claude Code.
    */
-  public push(message: SDKUserMessage): void;
+  public push(message: SDKUserMessage, onWritten?: () => void): void;
 
   /**
    * Ends the input after the queued messages, which closes Claude Code's standard input.
@@ -10498,7 +10600,9 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. A Claude Code that its init
  * frame shows stamps (`claudeStampingVersion` or later) counts as stamping from that frame on, so on a query that resumes a session after a restart,
  * the turn Claude Code first runs itself for the turn the restart cut, whose frames name no turn, gets a wake reply of its own, and the waiting turn's
- * reply stays the one that answers its message. Such a turn asks the last
+ * reply stays the one that answers its message. A message counts as answered inside a turn of Claude Code's own only once Claude Code says it
+ * started on it; when it goes idle before that, the chat asks it for its settings, which it answers only after it has read the message, and the
+ * reply fails when it is still idle then. Such a turn asks the last
  * turn's listener for a wake reply (`onWake`), marked with the task that ended, and reports to it, with the tasks it starts; a wake reply that plans first
  * finds the query back in its plan mode, since the adapter returns it there as soon as the chat plans first again (`plansFirst`), and otherwise returns
  * it there before the turn goes on, or stops the turn if Claude Code refuses or doesn't answer in time; either way, the person's approval of the wake's
@@ -10775,10 +10879,17 @@ export declare class ClaudeChat {
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
-   * Code runs a turn of its own first, once this turn's reply begins; with `perTaskStopAffordance` declared, the tasks keep running.
+   * Code runs a turn of its own first or hasn't said whose turn it runs, once this turn's reply begins; with `perTaskStopAffordance` declared, the
+   * tasks keep running.
    * @param turn The turn to stop.
    */
   public interrupt(turn: ClaudeTurn): void;
+
+  /**
+   * Aborts Claude Code's process for a stopped turn that didn't end in time, unless Claude Code runs another turn, which nobody stopped.
+   * @param turn The stopped turn.
+   */
+  public abortStopped(turn: ClaudeTurn): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
@@ -12741,14 +12852,17 @@ export declare class TerminalToolResult {
    * Whether the call failed.
    */
   public readonly isError: boolean;
+  /** Whether the call was refused before it ran, also when no person was asked, as in a read-only chat. */
+  public readonly isDenied: boolean;
 
   /**
    * Creates a result.
    * @param report Terminal's structured report, or `null`.
    * @param text The result's text.
    * @param isError Whether the call failed.
+   * @param isDenied Whether the call was refused before it ran; `false` when left out.
    */
-  public constructor(report: JsonObject | null, text: string, isError: boolean);
+  public constructor(report: JsonObject | null, text: string, isError: boolean, isDenied?: boolean);
 }
 
 /**
@@ -12773,6 +12887,213 @@ export declare class TerminalSecrets {
   public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
 }
 
+/** What a step says in place of the result of a typing call, whose result may repeat the typed text. */
+export declare class TypedToolWords {
+  /** What it says when the call ended well. */
+  public readonly done: string;
+  /** What it says when the call failed for a reason TeamRun doesn't know. */
+  public readonly failed: string;
+  /** How it starts when TeamRun knows why nothing was typed, followed by `denied` or one of the reasons. */
+  public readonly refused: string;
+  public readonly denied: string;
+  /** The tool's known reasons, each with the pattern that matches the whole error. */
+  public readonly reasons: ReadonlyMap<string, RegExp>;
+
+  public constructor(done: string, failed: string, refused: string, denied: string, reasons: ReadonlyMap<string, RegExp>);
+
+  /** What to say of a failed call: that it was denied, a known reason, or only that it failed. */
+  public failureOf(text: string, isDenied: boolean): string;
+}
+
+/** One of TeamRun's tools that types text, by its input's structure. */
+export interface ITypedTool {
+  /** The tool's name, without the server's. */
+  readonly name: string;
+  /** The fields that may repeat the input beside it, such as in a call's metadata. */
+  readonly copies: readonly string[];
+  /** What the step says in place of the result, or `null` when the step may keep the result. */
+  readonly words: TypedToolWords | null;
+
+  /** Whether the input has the tool's fields and no others, each of its type. */
+  isWhole(input: JsonObject): boolean;
+
+  /** Whether a whole input types any text. */
+  isTyping(input: JsonObject): boolean;
+
+  /** The input with `••••••••` in place of the typed text. */
+  hide(input: JsonObject): JsonObject;
+
+  /** The typed text to keep in memory, or `null` when the tool's text is never shown again. */
+  textOf(input: JsonObject): string | null;
+}
+
+/** A tool that types one text: `terminal_write`, `browser_type` or `computer_type`. */
+export declare class TypedTool implements ITypedTool {
+  public readonly name: string;
+  /** The field that must stand beside the typed text, such as `terminal_id`. */
+  public readonly target: string;
+  /** The field that holds the typed text, such as `keys`. */
+  public readonly typed: string;
+  /** The input's other fields that hold text, but no typed text. */
+  public readonly texts: readonly string[];
+  /** The input's other fields that are `true` or `false`. */
+  public readonly flags: readonly string[];
+  public readonly words: TypedToolWords | null;
+
+  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
+
+  public get copies(): readonly string[];
+
+  public isWhole(input: JsonObject): boolean;
+
+  public isTyping(): boolean;
+
+  public hide(input: JsonObject): JsonObject;
+
+  public textOf(input: JsonObject): string | null;
+}
+
+/** One kind of action in a `computer_batch`, by its fields beside `action`, which names it. */
+export declare class TypedAction {
+  public readonly name: string;
+  /** The field that holds the typed text, or `null` when the action types none. */
+  public readonly typed: string | null;
+  /** The other fields that hold text. */
+  public readonly texts: readonly string[];
+  /** The fields that hold a whole number. */
+  public readonly integers: readonly string[];
+  /** The fields that hold a point, as two whole numbers, or a control's name. */
+  public readonly places: readonly string[];
+  /** The fields the action must have. */
+  public readonly required: readonly string[];
+
+  public constructor(name: string, typed: string | null, texts: readonly string[], integers: readonly string[], places: readonly string[],
+    required: readonly string[]);
+
+  /** Whether this is such an action, with its fields and no others, each of its type. */
+  public isWhole(action: JsonObject): boolean;
+
+  /** Whether this is such an action and it types text. */
+  public isTyping(action: JsonObject): boolean;
+
+  /** The action with `••••••••` in place of its typed text; any other action as it came. */
+  public hide(action: JsonObject): JsonObject;
+}
+
+/** A tool that takes a list of actions, of which some type text: `computer_batch`. */
+export declare class TypedBatchTool implements ITypedTool {
+  public readonly name: string;
+  /** The field that holds the actions. */
+  public readonly list: string;
+  /** The field that says what the batch does. */
+  public readonly summary: string;
+  public readonly actions: readonly TypedAction[];
+  public readonly words: TypedToolWords;
+
+  public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
+
+  public get copies(): readonly string[];
+
+  public isWhole(input: JsonObject): boolean;
+
+  public isTyping(input: JsonObject): boolean;
+
+  public hide(input: JsonObject): JsonObject;
+
+  /** Always `null`: a batch's typed text is never shown again. */
+  public textOf(): string | null;
+}
+
+/** An agent's own tool that calls MCP tools, by its name and the fields of its input. */
+export declare class TypedDispatcher {
+  /** The agent's tool, such as `use_tool`. */
+  public readonly tool: string;
+  /** The field that names the MCP server, or `null` when only the tool's name says it. */
+  public readonly server: string | null;
+  /** The field that names the MCP tool. */
+  public readonly name: string;
+  /** The field that holds the MCP tool's input. */
+  public readonly input: string;
+
+  public constructor(tool: string, server: string | null, name: string, input: string);
+}
+
+/** A tool call as TeamRun may keep it: without the text it types. */
+export declare class TypedCall {
+  /** The typing tool as the call names it, such as `teamrun__terminal_write`, or `null` for any other call. */
+  public readonly name: string | null;
+  /** The input to keep: as it came for any other call, with the typed text hidden, or `null` when a typing call's input can't be read. */
+  public readonly input: JsonValue;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+
+  public constructor(name: string | null, input: JsonValue, text: string | null);
+
+  /** Whether the call types text with one of TeamRun's tools. */
+  public get isTyped(): boolean;
+}
+
+/**
+ * Takes the typed text out of a call where a provider first reads it, before anything is cut, written as text, noted or stored.
+ * It reads the input's structure, an object or a text of JSON, also inside a call of one of `Resources.typedDispatchers`.
+ * A call that names a typing tool of TeamRun's and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
+ * A `computer_batch` without a `type` action types nothing, so it's like any other call.
+ */
+export declare class TypedCallReader {
+  /**
+   * @param input The call's input as the provider sent it.
+   * @param tool The tool's name or the call's title, or `null` when the provider gives none.
+   * @param via The agent's own tool that the call went through, or may have; `tool` when left out.
+   * @returns The call to keep; `input` unchanged when it isn't a typing call.
+   */
+  public static read(input: JsonValue, tool?: string | null, via?: string | null): TypedCall;
+
+  /** The name of a typing tool of TeamRun's that a text starts with, as the text writes it, or `null`. */
+  public static nameIn(text: string): string | null;
+
+  /**
+   * What to keep of a call's output. Any other call's stays as it came. A call of one of `Resources.typedWordedTools` keeps none of its result,
+   * only TeamRun's own words for whether the text was typed. A `browser_type` keeps that it failed, or its output, but when its input
+   * wasn't the tool's only TeamRun's words.
+   */
+  public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string;
+
+  /** Whether a step may keep the call's result: for any other call, and for a `browser_type` whose typed text is at hand to hide in it. */
+  public static keepsOutput(call: TypedCall): boolean;
+
+  /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
+  public static isUnreadPage(call: TypedCall): boolean;
+
+  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
+  public static withoutCopies(value: JsonValue, name: string): JsonValue;
+
+  /** Whether a JSON value is an object, not an array. */
+  public static isJsonObject(value: JsonValue): value is JsonObject;
+}
+
+/**
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
+ */
+export declare class AcpTypedCall {
+  /** The call to keep: its tool's name as title, and its output only once it ended. */
+  public readonly tool: JsonObject;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+  /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
+  public readonly isUnread: boolean;
+
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
+
+  /**
+   * @param tool The call's merged updates, or a request's tool call.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before, whose title names the tool when a later title doesn't.
+   * @param isDenied Whether the call was denied, which its step then says.
+   */
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
+}
+
 /**
  * Reads a call of Terminal's `terminal_run` or `terminal_write` into a command step that names the terminal, for every provider that names the tool it called.
  */
@@ -12784,9 +13105,19 @@ export declare class TerminalToolReader {
    */
   public static isStepTool(tool: string): boolean;
 
+  /** Whether a tool is `terminal_write`, by its own name or with its server's before it. */
+  public static isWrite(tool: string): boolean;
+
   /**
-   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code and the output from Terminal's
-   * report, a status of `inProgress` until the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
+   * What a step says of a failed `terminal_write`: one of Terminal's known reasons, matched as a whole, that the call was denied,
+   * or that it failed, in TeamRun's words.
+   */
+  public static writeFailureOf(text: string, isDenied: boolean): string;
+
+  /**
+   * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
+   * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
+   * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
    * {@link Resources.formatTerminalStepTitle} gives.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.
@@ -12797,6 +13128,18 @@ export declare class TerminalToolReader {
    * @returns The detail.
    */
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
+}
+
+/** Shortens the result of a tool call for its step, but keeps what a sent message's step reads from it. */
+export declare class SendResultText {
+  /**
+   * Cuts a result to a length. A longer result of one of `Resources.sendTools` stays whole JSON, so the step can name who got the message:
+   * it only loses the messages' own `details`, whose text the step's input already holds.
+   * @param tool The tool of TeamRun's that gave the result, or `null` for any other tool.
+   * @param text The result.
+   * @param length The length to cut any other result to.
+   */
+  public static cut(tool: string | null, text: string, length: number): string;
 }
 
 /**
@@ -12826,6 +13169,61 @@ export declare class SummaryText {
    * @returns Whether its input can carry a secret.
    */
   public static isSecretTool(tool: string): boolean;
+
+  /**
+   * Writes an input's value as a summary shows it, before any cut: text as it is, anything else as JSON.
+   * @param value The value.
+   * @returns The text.
+   */
+  public static textOf(value: JsonValue): string;
+}
+
+/**
+ * The summary of a provider's request, and whether it holds the whole request, character for character. What isn't known to be whole isn't.
+ */
+export declare class RequestSummary {
+  /**
+   * The summary, cut to `Resources.maximumSummaryLength` with the mark.
+   */
+  public readonly text: string;
+  /**
+   * Whether the summary holds every input of the request, with every line break, space and hidden character; never when it was cut.
+   */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes the summary, cutting a long one.
+   * @param text The summary before any cut.
+   * @param isWhole Whether that text holds the whole request.
+   */
+  public constructor(text: string, isWhole: boolean);
+
+  /**
+   * Summarizes a tool by its command or its path.
+   * @param tool The tool's name.
+   * @param target The command or the path.
+   * @param input The tool's input.
+   * @returns The summary, whole only when the target is the input's only value.
+   */
+  public static ofTarget(tool: string, target: string, input: JsonValue): RequestSummary;
+
+  /**
+   * Summarizes a tool by the list {@link SummaryText.ofValues} makes of its input.
+   * @param name The tool's name, or the provider's words for the request.
+   * @param input The tool's input.
+   * @param isSecret Whether the input can carry a secret, so the list shows its keys alone.
+   * @returns The summary, whole only when the list shows every value uncut and none holds the list's own separator; an input with no
+   * keys gives the name alone, whole.
+   */
+  public static ofInputs(name: string, input: JsonReader, isSecret: boolean): RequestSummary;
+
+  /**
+   * Tells whether a text is all a tool's input holds.
+   * @param input The tool's input.
+   * @param target The text shown for it, or `null` when none is.
+   * @returns Whether the input is an object whose only value is the text, or one with no values when the text is `null`.
+   */
+  public static holdsAll(input: JsonValue, target: string | null): boolean;
 }
 
 /**

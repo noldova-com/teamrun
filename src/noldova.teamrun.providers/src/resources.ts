@@ -14,6 +14,7 @@ import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as Prot
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
 import { WriteKind } from "./enums/write-kind.js";
+import type { ITypedTool } from "./interfaces/i-typed-tool.js";
 import { CmdletParameters } from "./models/cmdlet-parameters.js";
 import { CodexChildAnswer } from "./models/codex-child-answer.js";
 import { CommandFlags } from "./models/command-flags.js";
@@ -21,6 +22,11 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { TypedAction } from "./models/typed-action.js";
+import { TypedBatchTool } from "./models/typed-batch-tool.js";
+import { TypedDispatcher } from "./models/typed-dispatcher.js";
+import { TypedToolWords } from "./models/typed-tool-words.js";
+import { TypedTool } from "./models/typed-tool.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 import { ApiKeyResources } from "./services/keys/api-key-resources.js";
 
@@ -968,6 +974,7 @@ export class Resources {
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
   public static readonly claudeStampingVersion: string = "2.1.246";
+  public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
@@ -984,6 +991,7 @@ export class Resources {
   public static readonly claudeKindId: string = "claude";
   public static readonly claudeFastSpeed: string = "fast";
   public static readonly claudeFastSpeedName: string = "Fast";
+  public static readonly claudeOnlyTip: string = "TeamRun";
   public static readonly claudeStandardSpeed: string = "standard";
   public static readonly claudeStandardSpeedName: string = "Standard";
   public static readonly claudeFastModeOn: string = "on";
@@ -2007,6 +2015,10 @@ export class Resources {
   public static readonly cmdSwitchPattern: RegExp = /^\/[A-Za-z?-]+$/u;
   public static readonly acpRawInputField: string = "rawInput";
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
+  public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
+  public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
+  public static readonly codexCommandRequestFields: readonly string[] =
+    ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "command", "commandActions", "availableDecisions"];
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -2475,6 +2487,7 @@ export class Resources {
 
   public static readonly claudeAllowDecision: string = "allow";
   public static readonly claudeDenyDecision: string = "deny";
+  public static readonly claudeBashTool: string = "Bash";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
   public static readonly claudeReadTool: string = "Read";
@@ -2493,14 +2506,82 @@ export class Resources {
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
+  public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
   public static readonly browserTypeTool: string = "browser_type";
-  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool];
+  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool,
+    ...ProtocolResources.computerTypingTools];
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly typedCallDenied: string = "the call was denied.";
+  public static readonly terminalKeysWords: TypedToolWords = new TypedToolWords("The keys were sent.", "The call failed, so the keys may not have been sent.",
+    "The keys weren't sent: ", Resources.typedCallDenied, new Map([
+      ["the terminal waits for a password or another secret, which only the person types.",
+        /^[A-Za-z]+ \(terminal\.awaitingSecret\): Terminal \S+ waits for a password or another secret\. Only the person types it; ask them to\.$/u],
+      ["the terminal's line wasn't empty.", new RegExp("^[A-Za-z]+ \\(terminal\\.lineInUse\\): Terminal \\S+ has text on its line, "
+        + "or the person just typed in it, so the keys would join their line and nothing was sent\\. Read it with terminal_read, and write once its line "
+        + "is empty\\.$", "u")],
+      ["the terminal has ended.", /^[A-Za-z]+ \(terminal\.ended\): Terminal \S+ has ended\.$/u],
+      ["there's no such terminal.",
+        /^[A-Za-z]+ \(terminal\.notFound\): No terminal \S+ that this session opened or that the person shared with it\. terminal_list lists them\.$/u],
+      ["the terminal changed after the person allowed the call.",
+        /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
+    ]));
+  public static readonly computerFailureStart: string = "^[A-Za-z]+(?: \\(computer-use\\.[A-Za-z]+\\))?: "
+    + "(?:[0-9]+ of [0-9]+ actions ran; action [0-9]+ \\([a-z]+\\) failed: )?";
+  public static readonly computerReasons: ReadonlyMap<string, RegExp> = new Map([
+    ["the focused field is a password field, or may be one.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the focused field is a password field, or may be one, as after a Tab or Enter\\.$", "u")],
+    ["the focused field couldn't be identified, and it may be a password field.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the focused field couldn't be identified, and it may be a password field\\. "
+      + "Click the field and try again, or ask the person\\.$", "u")],
+    ["an app has secure keyboard entry on.",
+      new RegExp(`${Resources.computerFailureStart}The input was refused: an app has secure keyboard entry on\\.$`, "u")],
+    ["the window isn't in front.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the target window isn't in front\\. Nothing was sent\\. Take a new screenshot before acting again\\.$", "u")],
+    ["the keyboard focus is outside the window.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the keyboard focus is outside the target window\\. Nothing was sent\\. Take a new screenshot before acting again\\.$", "u")],
+    ["the person didn't allow the input.",
+      new RegExp(`${Resources.computerFailureStart}The person didn't allow this input\\. Nothing was sent\\.$`, "u")],
+    ["the person stopped control.", new RegExp(`${Resources.computerFailureStart}`
+      + "The person stopped control before any input was sent\\. Wait for the person to resume it, and don't retry\\.$", "u")],
+    ["the person used the pointer or the keyboard.", new RegExp(`${Resources.computerFailureStart}`
+      + "The person used the pointer or the keyboard\\. Nothing was sent\\. Wait for the person to resume control, and don't retry\\.$", "u")]
+  ]);
+  public static readonly typedTerminalTool: TypedTool =
+    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], [], Resources.terminalKeysWords);
+  public static readonly typedComputerTool: TypedTool = new TypedTool(ProtocolResources.computerTypeTool, Resources.summaryField, Resources.textField, [], [],
+    new TypedToolWords("The text was typed.", "The call failed, so the text may not have been typed.", "The text wasn't typed: ", Resources.typedCallDenied,
+      Resources.computerReasons));
+  public static readonly typedComputerActions: readonly TypedAction[] = [
+    new TypedAction("click", null, ["control", "button", "modifiers"], ["x", "y", "count"], [], []),
+    new TypedAction("scroll", null, ["control", "direction"], ["x", "y", "amount"], [], ["direction", "amount"]),
+    new TypedAction("move", null, ["control"], ["x", "y"], [], []),
+    new TypedAction("drag", null, ["button", "modifiers"], [], ["from", "to"], ["to"]),
+    new TypedAction("type", Resources.textField, [], [], [], [Resources.textField]),
+    new TypedAction("key", null, ["keys"], ["repeat"], [], ["keys"])
+  ];
+  public static readonly typedBatchTool: TypedBatchTool = new TypedBatchTool(ProtocolResources.computerBatchTool, "actions", Resources.summaryField,
+    Resources.typedComputerActions, new TypedToolWords("The actions ran.", "The call failed, so some of the actions may not have run.",
+      "The batch stopped: ", Resources.typedCallDenied, Resources.computerReasons));
+  public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", Resources.textField, ["tab"], ["submit"]);
+  public static readonly typedWordedTools: readonly ITypedTool[] = [Resources.typedTerminalTool, Resources.typedComputerTool, Resources.typedBatchTool];
+  public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3}"
+    + "|(?!\\S+ \\((?!teamrun )[^)]* MCP Server\\)))"
+    + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?=$|[\\s:([{])`, "u");
+  public static readonly typedCallDone: string = "Done.";
+  public static readonly typedCallFailed: string = "The call failed.";
+  public static readonly typedServer: string = ProtocolResources.mcpServerName;
+  public static readonly typedDispatchers: readonly TypedDispatcher[] = [
+    new TypedDispatcher(Resources.grokRoutedMcpTool, null, Resources.useToolNameField, Resources.useToolInputField),
+    new TypedDispatcher(Resources.antigravityMcpToolName, Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
+      Resources.antigravityMcpArgumentsField),
+    new TypedDispatcher("mcp", "server", "tool", "args")
+  ];
+  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -2754,6 +2835,9 @@ export class Resources {
   public static readonly commandsChangedSubtype: "commands_changed" = "commands_changed";
   public static readonly runningSessionState: string = "running";
   public static readonly idleSessionState: string = "idle";
+  public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
+  public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
   public static readonly claudeTaskStatuses: Readonly<Record<"completed" | "failed" | "stopped", BackgroundTaskStatus>> = {
@@ -2896,6 +2980,9 @@ export class Resources {
   public static readonly acpClientNotStarted: string = "The ACP turn has no agent client yet, so it can't answer its agent.";
   public static readonly claudeMessageWithoutId: string = "A message sent to Claude Code needs an id, which its turn's replies are matched by.";
   public static readonly claudeAnsweredInOwnTurn: string = "Claude Code answered this message inside a turn of its own, the one it started when a background task ended.";
+  public static readonly claudeMessageDropped: string = "Claude Code dropped this message without answering it. Send it again.";
+  public static readonly claudeMessageNotTaken: string = "Claude Code stopped without answering this message. Send it again.";
+  public static readonly claudeMessageUnclear: string = "TeamRun can't tell whether Claude Code read this message, and nothing answered it. Send it again.";
   public static readonly claudeWakeRanNoTurn: string = "Claude Code didn't answer this: its reply went to the message that was waiting.";
   public static readonly claudeWakeWentIdle: string = "Nothing more answered this: Claude Code stopped without finishing it.";
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";

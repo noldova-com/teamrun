@@ -65,6 +65,7 @@ import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HandoverSummaryRow } from "../../fixtures/handover-summary-row.fixture.js";
 import { HeldCopy } from "../../fixtures/held-copy.fixture.js";
+import { PushRecording } from "../../fixtures/push-recording.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
@@ -1208,10 +1209,10 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const kept = await host.createChatAsync();
-    const first = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T08:00:00.000Z"));
-    const again = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T09:00:00.000Z"));
-    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(kept.id, 7, "2026-12-11T08:30:00.000Z"));
-    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 8, "2026-12-11T10:00:00.000Z"));
+    const first = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T08:00:00.000Z"), null);
+    const again = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T09:00:00.000Z"), null);
+    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(kept.id, 7, "2026-12-11T08:30:00.000Z"), null);
+    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 8, "2026-12-11T10:00:00.000Z"), null);
     const listed = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => `${t.chatId === chat.id ? "chat" : "kept"}#${t.number}@${t.createdAt}`);
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
@@ -1219,6 +1220,19 @@ export class ChatsServiceTests {
     Assert.isFalse(again);
     Assert.areEqual(["chat#8@2026-12-11T10:00:00.000Z", "kept#7@2026-12-11T08:30:00.000Z", "chat#7@2026-12-11T08:00:00.000Z"].join(), listed.join());
     Assert.areEqual([kept.id].join(), (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.chatId).join());
+  }
+
+  @TestMethod
+  public async givesAPullRequestToTheTeammateWhoseToolOpenedItAndNotToAnotherOfTheSameChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const [bob, alice] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Alice")];
+
+    await Promise.all([host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T08:00:00.000Z"), bob.id),
+      host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 8, "2026-12-11T08:00:00.000Z"), alice.id)]);
+
+    const numbers = await Promise.all([bob, alice].map(async t => (await host.context.branchPushes.listOfTeammateAsync(t.id)).map(p => p.head.number).join("+")));
+    Assert.areEqual("7,8", numbers.join());
   }
 
   @TestMethod

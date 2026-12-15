@@ -5,17 +5,23 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { DatePattern } from "@noldova/desktop.protocol";
+import { TimeFormats } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
+import { FooterTimeCase } from "../../../fixtures/footer-time-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -371,6 +377,77 @@ describe("HistoryComponent with messages from other chats", () => {
     AppearanceFixture.expectPixels(time.bottom, probe.getBoundingClientRect().bottom);
   });
 
+  it.each([
+    new FooterTimeCase(12, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(13, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(18, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
+    new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
+    new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
+  ])("shows a continued row's time $shown on its footer's line after the last button, in a narrow gutter, with Message text size $size", async ({ size, format, shown }) => {
+    feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55).replyWithStep("Third.", 55);
+    SizedChat.paint(TextSizeCase.default.withMessage(size));
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
+    const history = feed.view.element().getBoundingClientRect();
+    const row = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m3]")[0]);
+    const label = Required.of(row.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    const footer = Required.of(row.querySelector<HTMLElement>(".nol-message-footer"));
+    const buttons = [...footer.querySelectorAll<HTMLElement>("button")].map(t => t.getBoundingClientRect());
+    const last = Required.of(buttons.at(-1));
+    const work = Required.of(footer.querySelector<HTMLElement>(".activity-label")).getBoundingClientRect();
+    const time = label.getBoundingClientRect();
+    const footerLook = getComputedStyle(footer);
+    const look = getComputedStyle(label);
+
+    expect([label.textContent?.trim(), look.visibility, look.whiteSpace]).toEqual([shown, "visible", "nowrap"]);
+    expect([look.fontSize, look.color]).toEqual([footerLook.fontSize, footerLook.color]);
+    expect(time.right).toBeLessThanOrEqual(history.right);
+    AppearanceFixture.expectPixels(time.left - last.right, MessageGlyphs.lookIn(feed.view.element(), "space-2"));
+    expect(time.top).toBeCloseTo(work.top, 1);
+    expect(time.bottom).toBeCloseTo(work.bottom, 1);
+  });
+
+  it("hides a continued row's time where neither the gutter nor a footer holds it", async () => {
+    feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm a")))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55).reply("Third.", 55);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
+    const rows = ["m2", "m3"].map(t => Required.of(feed.all(`nol-teamrun-history-message[data-message-id=${t}]`)[0]));
+
+    expect(rows.map(t => t.querySelector(".nol-message-footer") !== null)).toEqual([false, true]);
+    expect(rows.map(t => getComputedStyle(Required.of(t.querySelector(".nol-message-gutter > .nol-message-time"))).visibility)).toEqual(["hidden", "visible"]);
+  });
+
+  it("hides a continued row's time where its footer's line has too little room left for it", async () => {
+    feed = new OtherChatsFeed("250px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm:ss a")))
+      .own("Go.", 55).reply("First.", 55).replyWithStep("Second.", 55);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
+    const row = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+
+    expect(row.querySelectorAll(".nol-message-footer button").length).toBeGreaterThan(0);
+    expect(getComputedStyle(Required.of(row.querySelector(".nol-message-gutter > .nol-message-time"))).visibility).toBe("hidden");
+  });
+
+  it("puts a continued row's time a space-3 before its text where the gutter holds it, also after a narrow history grows wide again", async () => {
+    feed = new OtherChatsFeed("1200px", "Second", false, new TimeFormats(t => DatePattern.format(t, "h:mm:ss a")))
+      .own("Go.", 55).reply("First.", 55).reply("Second.", 55);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
+    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+    const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    const text = Required.of(continued.querySelector<HTMLElement>(".nol-message-part-run"));
+    const gap = AppearanceFixture.measureLook("space-3");
+
+    AppearanceFixture.expectPixels(text.getBoundingClientRect().left - time.getBoundingClientRect().right, gap);
+    feed.view.element().style.width = "600px";
+    await Wait.until(() => expect(time.getBoundingClientRect().top).toBeGreaterThan(text.getBoundingClientRect().bottom));
+    feed.view.element().style.width = "1200px";
+    await Wait.until(() => AppearanceFixture.expectPixels(text.getBoundingClientRect().left - time.getBoundingClientRect().right, gap));
+  });
+
   it("keeps one column of times and one of checks for every From line, in groups too, wherever its sender's name ends", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "a", 2).reply(".", 2).own("b", 3)
       .from("Alexandria", "c", 4).reply(".", 4).from("Al", "d", 10).reply("Yes", 10);
@@ -659,5 +736,21 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.readEarlierAsync();
 
     await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["3 messages from Bob, Alice · 12:01 PM–12:03 PM"]));
+  });
+
+  it("takes the listed last text out of a reply with a step once the message it answers is read", async () => {
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
+    for (let index = 0; index < 99; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "Is it done?", 1).thought(".", 2, [step]);
+    for (let index = 0; index < 49; index++)
+      feed.own("After.", 4);
+    feed.view.element().style.height = "6000px";
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.outline()[0]).toBe("Lead | 12:02 PM | ."), MarkdownWait.coldImport);
+    await feed.readEarlierAsync();
+
+    await Wait.until(() => expect(feed.outline().filter(t => !t.startsWith("no name"))).toEqual(["From Bob | 12:01 PM", "Lead | 12:02 PM"]));
   });
 });

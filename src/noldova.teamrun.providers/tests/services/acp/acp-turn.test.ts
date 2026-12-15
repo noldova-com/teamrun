@@ -12,10 +12,10 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
-  SavedImage, StartedProcess } from "@noldova/teamrun.providers";
+  SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
@@ -284,6 +284,24 @@ export class AcpTurnTests {
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", {}, "teamrun_list_pages", {}, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", "list", "teamrun_list_pages", "list", false]
     ]), JSON.stringify(listener.details.map(t => AcpTurnTests.servedOf(t.kind, t.payload))));
+  }
+
+  @TestMethod
+  public async servesNoCallOfAnotherToolOfARoutingAgentThatOnlyMentionsATeamRunTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, "use_tool");
+    const rawInput = { tool_name: "teamrun__terminal_write" };
+    const metaOf = (name: string): JsonObject => ({ "x.ai/tool": { name } });
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    for (const call of [{ title: "Search", _meta: metaOf("search_tool") }, { title: "use_tool", _meta: metaOf("search_tool") }, { title: "Search" }, {},
+      { title: "Lists pages", rawInput: { tool_name: "teamrun__teamrun_list_pages" }, _meta: metaOf("use_tool") },
+      { title: "teamrun__teamrun_list_pages", rawInput: { tool_name: "teamrun__teamrun_list_pages", tool_input: { page: 1 } } }])
+      await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call",
+        toolCallId: `c${String(listener.details.length)}`, status: "completed", rawInput, rawOutput: "Found it.", ...call } }));
+
+    Assert.areEqual(JSON.stringify([[null, null], [null, null], [null, null], [null, null], ["teamrun_list_pages", {}], ["teamrun_list_pages", { page: 1 }]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isTrue(listener.details.every(t => UsageValues.fieldOf(t.payload, "rawOutput") === "Found it."));
   }
 
   @TestMethod
@@ -1290,6 +1308,96 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  @TestData("teamrun__terminal_write", "{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}")
+  @TestData("teamrun-terminal_write: {\"keys\":\"hunter2\"}", "\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunt\\\\\\\"er2\\\"}\"")
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__terminal_write\",\"tool_input\":{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}}")
+  @TestData("teamrun__terminal_write", "{\"terminal_id\":\"t1\",\"key\":\"hunter2\"}")
+  @TestData("Types hunter2", "{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}")
+  public async keepsTypedKeysOutOfItsStepsAndOfEveryRefusalsNote(title: string, rawInput: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: false,
+      read: () => new AcpPlan("Fix the bug", []), reply: (_params, approved) => ({ approved }) };
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined, undefined, null,
+      plans, undefined, [], undefined, () => Promise.resolve([]), false, false, null, true, new GrokToolGate());
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    await turn.onRequest("7", "plan/review", JsonReader.fromValue({ sessionId: "s" }));
+    const call = { toolCallId: "use", title, kind: "other", status: "pending", rawInput: JSON.parse(rawInput) as JsonValue };
+    const ask = (toolCall: JsonObject): Promise<JsonValue> => turn.onRequest("id", "session/request_permission", JsonReader.fromValue({
+      sessionId: "s", toolCall, options: [{ optionId: "reject_once", kind: "reject_once", name: "Deny" }] }));
+
+    await ask({ ...call, toolCallId: "first" });
+    await ask({ title, rawInput: call.rawInput });
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", ...call } }));
+    await turn.onRequest("9", "x.ai/hooks/run", AcpTurnTests.hookOf("use", "teamrun__terminal_write"));
+    await ask({ toolCallId: "use", title: "Types hunter2", kind: "other", status: "pending" });
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: {
+      sessionUpdate: "tool_call_update", toolCallId: "use", status: "failed", rawOutput: "Bad input: hunter2" } }));
+
+    const notes = listener.texts.filter(t => t.startsWith("TeamRun refused"));
+    Assert.areEqual(4, notes.length);
+    Assert.isTrue(notes.every(t => t.includes("terminal_write")), JSON.stringify(notes));
+    Assert.isFalse(/hunt|er2/u.test(JSON.stringify(listener.details.map(t => [t.text, t.payload, t.typed]))), JSON.stringify(listener.details));
+  }
+
+  @TestMethod
+  public async hidesTypedTextLongerThanAStepKeepsAndGivesAPagesTextApartOnEachUpdate(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const updates: readonly JsonObject[] = [
+      { sessionUpdate: "tool_call", toolCallId: "a", title: "terminal_write", rawInput: JSON.stringify({ terminal_id: "t1", keys: "hunter2".repeat(1000) }) },
+      { sessionUpdate: "tool_call", toolCallId: "b", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "Ada" } },
+      { sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", rawOutput: "Typed Ada." },
+      { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed", rawOutput: "Sent hunter2.", content: [] },
+      { sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "••••••••" } },
+      { sessionUpdate: "tool_call", toolCallId: "d", title: "teamrun__browser_type", status: "failed", rawInput: { reference: "e1", text: "hunter2", also: 1 },
+        rawOutput: "Bad input: hunter2" }
+    ];
+    for (const update of updates)
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
+
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+    const input = { reference: "e1", text: "••••••••" };
+    Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input], [null, null]]),
+      JSON.stringify(listener.details.map(t => [t.typed, JsonReader.fromValue(t.payload).toJson()["servedInput"] ?? null])));
+    const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
+    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The call failed."]),
+      JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
+  }
+
+  @TestMethod
+  @TestData("teamrun__computer_type", "{\"text\":\"hunter&<2>\\\"'\\\\é\",\"summary\":\"Types it\"}", "{\"text\":\"••••••••\",\"summary\":\"Types it\"}")
+  @TestData("teamrun-computer_type: hunter", "\"{\\\"text\\\":\\\"hunter\\\\u0026\\\\u003c2\\\\u003e\\\\\\\"é\\\",\\\"summary\\\":\\\"Types it\\\"}\"",
+    "{\"text\":\"••••••••\",\"summary\":\"Types it\"}")
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__computer_batch\",\"tool_input\":{\"actions\":[{\"action\":\"type\",\"text\":\"hunter&<2>\\\"'\\\\é\"},"
+    + "{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}}",
+    "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"},{\"action\":\"key\",\"keys\":\"enter\"}],\"summary\":\"Signs in\"}")
+  @TestData("teamrun__computer_batch", "{\"actions\":[{\"action\":\"type\",\"value\":\"hunter2\"}],\"summary\":\"Signs in\"}", null)
+  @TestData("teamrun__computer_type (text, summary)", "{\"text\":\"hunter2\",\"summary\":\"Enter hunter2\"}",
+    "{\"text\":\"••••••••\",\"summary\":\"Hidden, because it repeats the typed text.\"}")
+  @TestData("teamrun-computer_batch (actions, summary)", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Enter hunter2\"}",
+    "{\"actions\":[{\"action\":\"type\",\"text\":\"••••••••\"}],\"summary\":\"Hidden, because it repeats the typed text.\"}")
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(title: string, rawInput: string, expected: string | null): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const call = { toolCallId: "a", title, kind: "other", status: "pending", rawInput: JSON.parse(rawInput) as JsonValue };
+    for (const update of [{ sessionUpdate: "tool_call", ...call }, { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed",
+      rawOutput: "Typed hunter2", content: [{ type: "content", content: { type: "text", text: "Typed hunter2" } }] },
+    { sessionUpdate: "tool_call", ...call, toolCallId: "b", status: "failed", rawOutput: "Bad input: hunter2" }])
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
+
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload, t.typed]));
+    Assert.isFalse(shown.includes("hunter"), shown);
+    Assert.areEqual(!Object.isNull(expected), shown.includes(CoreResources.maskedSecret));
+    Assert.isTrue(Object.isNull(expected) || shown.includes(expected) || shown.includes(JSON.stringify(expected).slice(1, -1)), shown);
+    Assert.areEqual(JSON.stringify(title.includes("computer_type") ? ["The text was typed.", "The call failed, so the text may not have been typed."]
+      : ["The actions ran.", "The call failed, so some of the actions may not have run."]),
+      JSON.stringify(listener.details.slice(1).map(t => JsonReader.fromValue(t.payload).toJson()["rawOutput"])));
+  }
+
+  @TestMethod
   public async cleansAndCapsTheToolsTitleInTheNoteOfARequestAReadOnlyChatRefusesOnceItsPlanIsApproved(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push(Resources.acpApprovePlanOption);
@@ -1790,5 +1898,38 @@ export class AcpTurnTests {
     }
     await turn.onResponseAsync(Resources.acpSessionPrompt);
     return replies;
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const askOf = async (toolCall: JsonObject, fields: JsonObject = {}): Promise<boolean> => {
+      await turn.onRequest("p", "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: "p", kind: "execute", ...toolCall }, options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject], ...fields }));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const launchedOf = async (command: string, directory: string, variables: Readonly<Record<string, string>> = {}): Promise<boolean> => {
+      await turn.authorizeTerminalAsync("t", AcpTurnTests.launchOf(command, directory, variables));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    listener.defaultDecision = "no";
+
+    const whole = [await askOf({ title: "npm test", rawInput: { command: "npm test" } }),
+      await askOf({ title: "Run tests", rawInput: { command: "npm test" } }),
+      await askOf({ rawInput: { CommandLine: "npm test" } }), await askOf({ title: "Execute `npm test`", rawInput: { command: "npm test" } }),
+      await launchedOf("npm test", "/w")];
+    const short = [await askOf({ title: "npm test", rawInput: { command: "npm test\nnpm run lint" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test " } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test", cwd: "/w" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" }, content: [] }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" } }, { _meta: { note: "x" } }), await askOf({ title: "Run", rawInput: {} }),
+      await askOf({ title: "Run", rawInput: { command: "x".repeat(600) } }), await askOf({ title: "Read a.ts", kind: "read", rawInput: { path: "a.ts" } }),
+      await askOf({ title: "Use", kind: "other", rawInput: { tool_name: "docs__search", tool_input: { query: "x" } } }),
+      await launchedOf("npm test", "/w\na"), await launchedOf("npm test", "/w", { PATH: "/tmp" })];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
   }
 }

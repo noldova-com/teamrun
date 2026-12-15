@@ -20,6 +20,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { userEvent } from "vitest/browser";
 
 import { TeammatesViewComponent } from "../../../../src/app/components/teammates-view/teammates-view.component";
+import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
@@ -87,6 +88,7 @@ describe("TeammatesViewComponent", () => {
   };
 
   afterEach(() => {
+    vi.restoreAllMocks();
     park?.remove();
     park = null;
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
@@ -103,6 +105,18 @@ describe("TeammatesViewComponent", () => {
     });
 
     await Wait.until(() => expect(texts(".nol-teamrun-effort")).toEqual(["Extra high"]));
+  });
+
+  it("lets go of its teammates' model lists when it closes before they come", async () => {
+    const followed = vi.spyOn(CatalogReads.prototype, "follow");
+    const released = vi.spyOn(CatalogReads.prototype, "release");
+    await create(t => t.answer(MethodName.ProviderModelCatalog, () => new DeferredResponse().promise));
+    await Wait.until(() => expect(new Set(followed.mock.contexts).size).toBe(1));
+    released.mockClear();
+
+    fixture.destroy();
+
+    expect(followed.mock.contexts.filter(t => !released.mock.contexts.includes(t))).toEqual([]);
   });
 
   it("lists the teammates with their provider, model and effort, in the window's own store", async () => {
