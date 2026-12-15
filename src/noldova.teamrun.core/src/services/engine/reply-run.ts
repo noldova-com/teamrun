@@ -161,6 +161,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
@@ -372,7 +373,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (!Object.isNull(ReplyRun.replyToOf(approval)) || !ReplyRun.offersGrant(approval) || !this.run.hasDecision(approval.id))
         continue;
       const verdict = await this.decisionVerdictAsync(approval);
-      if ((Object.isNull(verdict.refusal) && !(!Object.isNull(reads) && ReplyRun.isRefusedReading(approval, reads))) || !this.run.hasDecision(approval.id))
+      if ((Object.isNull(verdict.refusal) && !(!Object.isNull(reads) && !this.readOnlyAsks.has(approval.id) && ReplyRun.isRefusedReading(approval, reads)))
+        || !this.run.hasDecision(approval.id))
         continue;
       const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
       if (Object.isUndefined(denial))
@@ -554,22 +556,27 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return approval.kind === ApprovalKind.Question && Object.isString(replyTo) ? replyTo : null;
   }
 
-  public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
-    const answer = await this.decideAsync(ask, signal);
+  public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal, readsOnly: boolean = false): Promise<PermissionAnswer> {
+    const answer = await this.decideAsync(ask, signal, readsOnly);
     return Object.isNull(answer) ? PermissionAnswer.Denied : answer;
   }
 
-  public async decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null> {
+  public async decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly: boolean = false): Promise<PermissionAnswer | null> {
     if (signal.aborted)
       return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
+    if (readsOnly)
+      this.readOnlyAsks.add(approval.id);
     try {
       return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
       return null;
+    }
+    finally {
+      this.readOnlyAsks.delete(approval.id);
     }
   }
 

@@ -195,7 +195,8 @@ export class PermissionAsks {
       new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, ask.folder),
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
-    if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended) !== PermissionAnswer.AllowedOnce
+    if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended, mode?.readOnly === true)
+      !== PermissionAnswer.AllowedOnce
       || (mode?.readOnly !== true && (await this.toolModeOfAsync(open))?.readOnly === true))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     return ask.binding;

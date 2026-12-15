@@ -13358,7 +13358,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Withdraws each card of the reply that still waits and offers an Allow the reply's mode now refuses, so no late answer can grant it: a card the
    * gate refuses as {@link decisionVerdictAsync} would, or, while the reply's tools read only, a card of one of TeamRun's tools that isn't a read, which a
-   * new call would be refused for; the GitHub account's card stays. The card is
+   * new call would be refused for; the GitHub account's card stays, and so does one asked while the tools already read only, such as a message to
+   * another chat. The card is
    * saved as its Deny option, or cancelled when it has none, its update is published, its waiting call gets that answer, and the reply stops when
    * the gate's refusal stops it. Questions and cards answered by a later message are left alone.
    * @param reads The names of the tools the reply keeps while its tools read only, or `null` while they don't.
@@ -13518,20 +13519,22 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * session, Deny, and the module's take-over label if it gives one, denied for the session; and waits for the person's answer from the window.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted, at the request's expiry or withdrawal; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, so {@link withdrawRefusedAsync} leaves the card; `false` by default.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `Denied` when they denied it, the signal aborted, or
    * the reply ended.
    */
-  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer>;
   public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 
   /**
    * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, as for `onPermissionRequested`.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
    * ended, the approval couldn't be saved, or the option is one the map doesn't know.
    */
-  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
