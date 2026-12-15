@@ -16,26 +16,33 @@ import {
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
+import { SentRecipient } from "./sent-recipient";
 import type { StepRoster } from "./step-roster";
 
 export class SentMessage {
   public readonly sequence: number;
   public readonly chatId: string | null;
   public readonly teammateId: string | null;
-  public readonly names: readonly string[];
-  public readonly teammateIds: readonly string[];
+  public readonly recipients: readonly SentRecipient[] | null;
   public readonly text: string;
   public readonly isReply: boolean;
 
-  public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
+  public constructor(sequence: number, chatId: string | null, teammateId: string | null, recipients: readonly SentRecipient[] | null,
     text: string, isReply: boolean = false) {
     this.sequence = sequence;
     this.chatId = chatId;
     this.teammateId = teammateId;
-    this.names = names;
-    this.teammateIds = teammateIds;
+    this.recipients = recipients;
     this.text = text;
     this.isReply = isReply;
+  }
+
+  public get names(): readonly string[] {
+    return [...new Set((this.recipients ?? []).map(t => t.name))];
+  }
+
+  public get teammateIds(): readonly string[] {
+    return (this.recipients ?? []).flatMap(t => Object.isNull(t.teammateId) ? [] : [t.teammateId]);
   }
 
   public recipientsIn(teammates: readonly Teammate[]): readonly string[] {
@@ -45,9 +52,10 @@ export class SentMessage {
 
   public stepNamesIn(roster: StepRoster): readonly string[] {
     const { teammates, senderId } = roster;
-    if (this.teammateIds.length > 0)
-      return this.teammateIds.map((id, index) => teammates.find(t => t.id === id)?.name ?? this.names[index]!);
-    const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);
+    if (!Object.isNull(this.recipients) && this.recipients.length > 0)
+      return this.recipients.map(t => t.nameIn(teammates));
+    const addressed = Object.isNull(this.recipients)
+      ? MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId) : [];
     return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
   }
 
@@ -62,7 +70,7 @@ export class SentMessage {
       return null;
     try {
       const sender = MessageSender.fromJson(fields.readValue(ProtocolResources.replyToField));
-      return new SentMessage(answer.sequence, sender.chatId, sender.teammateId, [sender.name], [], answer.text, true);
+      return new SentMessage(answer.sequence, sender.chatId, sender.teammateId, [new SentRecipient(null, sender.name)], answer.text, true);
     }
     catch (error) {
       if (!(error instanceof JsonException || error instanceof ArgumentException))
@@ -86,18 +94,14 @@ export class SentMessage {
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
-      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
-      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text);
+      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? null : SentMessage.recipientsOf(result), text);
   }
 
-  private static namesOf(result: MessageSendResult): readonly string[] {
-    const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [t.teammateName]);
-    return [...new Set([...SentMessage.addressedOf(result).map(t => t.name), ...replied])];
-  }
-
-  private static teammateIdsOf(result: MessageSendResult): readonly string[] {
-    const replied = result.replies.flatMap(t => Object.isNull(t.teammateId) ? [] : [t.teammateId]);
-    return [...new Set([...SentMessage.addressedOf(result).map(t => t.teammateId), ...replied])];
+  private static recipientsOf(result: MessageSendResult): readonly SentRecipient[] {
+    const addressed = SentMessage.addressedOf(result).map(t => new SentRecipient(t.teammateId, t.name));
+    const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [new SentRecipient(t.teammateId, t.teammateName)]);
+    return [...addressed, ...replied].filter((t, index, all) =>
+      all.findIndex(u => u.teammateId === t.teammateId && (!Object.isNull(t.teammateId) || u.name === t.name)) === index);
   }
 
   private static addressedOf(result: MessageSendResult): readonly TeammateMention[] {

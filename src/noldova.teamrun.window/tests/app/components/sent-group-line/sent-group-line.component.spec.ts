@@ -18,6 +18,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { Resources } from "../../../../src/resources";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 
 describe("SentGroupLineComponent", () => {
   it("counts its messages, names each teammate once, says whether it's open, and toggles from its words and its chevron", () => {
@@ -25,7 +26,8 @@ describe("SentGroupLineComponent", () => {
     const fixture = TestBed.createComponent(SentGroupLineComponent);
     const toggled = vi.fn();
     fixture.componentInstance.toggled.subscribe(toggled);
-    fixture.componentRef.setInput("group", new SentGroup(["Bob", "Alice", "Bob"].map((t, index) => new SentMessage(index, "c2", null, [t], [t], "Hi"))));
+    const messages = ["Bob", "Alice", "Bob"].map((t, index) => new SentMessage(index, "c2", null, SendSteps.recipients(t), "Hi"));
+    fixture.componentRef.setInput("group", new SentGroup(messages));
     fixture.componentRef.setInput("isOpen", false);
     fixture.detectChanges();
     const root = PartReads.elementOf(fixture.nativeElement);
