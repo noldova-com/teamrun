@@ -252,6 +252,8 @@ The line shows above the message box:
 - **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+  A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
+  Press Enter to send it, or type to replace it; nothing is sent by itself, and Undo takes it out again.
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 

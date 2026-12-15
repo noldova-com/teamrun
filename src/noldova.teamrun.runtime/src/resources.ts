@@ -551,9 +551,13 @@ export class Resources {
   public static readonly flagTitle: string = "Flag something for the person";
   public static readonly flagDescription: string = "Puts one line in front of the person, for something to decide or look at that can wait: it shows on your "
     + "status, the chat's row, and above the message box, until the person is done with it or you remove it. Use it only for that, never for a report, "
-    + "and never for a question you can't go on without. You can have 5 open flags. It answers with the flag and its id.";
+    + "and never for a question you can't go on without. When you recommend an answer, give it as suggested_answer, and then don't write \"Write \u2026 to \u2026\" in the line. "
+    + "You can have 5 open flags. It answers with the flag and its id.";
   public static readonly lineArgument: string = "line";
   public static readonly flagLineDescription: string = "What to decide or look at, in one line of at most 200 characters.";
+  public static readonly suggestedAnswerArgument: string = "suggested_answer";
+  public static readonly suggestedAnswerDescription: string = "The answer you recommend, in the person's words, in one line of at most 200 characters: "
+    + "the person's Answer puts it into their message box, selected, and nothing is sent until they send it. Leave it out when no answer is clear.";
   public static readonly removeFlagTool: string = "teamrun_remove_flag";
   public static readonly removeFlagTitle: string = "Remove a flag";
   public static readonly removeFlagDescription: string = "Removes one of your open flags for the person, once the person answered it or it no longer matters.";

@@ -20,6 +20,9 @@ declare global {
 
 const LINES: number = 12;
 const SENDS: number = 3;
+const QUESTION: string = "Release 1.2 today?";
+const ANSWER: string = "Yes, release it today.";
+const DRAFT: string = "Fix the link in the notes first.";
 
 test.describe("the composer", () => {
   test("sends tall messages one after another, its field shrinking each time, with no ResizeObserver loop error in the window", async ({ app }) => {
@@ -47,6 +50,31 @@ test.describe("the composer", () => {
     await expect.poll(() => page.evaluate(() => globalThis.composerFieldHeight), TeamRunApp.pollOf()).toBe(emptyHeight);
 
     expect(await page.evaluate(() => globalThis.composerErrors)).toEqual([]);
+    expect(app.unexpectedFailures).toEqual([]);
+  });
+
+  test("puts the answer a teammate suggests for its flag under the draft, selected, takes it out on Undo, and sends it on Enter", async ({ app }) => {
+    const page = await app.openChatAsync();
+    const field = page.getByRole("combobox", { name: "Message", exact: true });
+    const selectedAsync = (): Promise<string> => field.evaluate(t => t instanceof HTMLTextAreaElement ? t.value.slice(t.selectionStart, t.selectionEnd) : "");
+    await app.sendAsync(`${CodexDouble.FLAG_PREFIX}${QUESTION}${CodexDouble.FLAG_ANSWER}${ANSWER}`);
+    const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
+    await expect(page.getByText(`${CodexDouble.FLAG_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
+
+    await answer.click();
+    await expect(field).toHaveValue(`> ${QUESTION}\n\n${ANSWER}`);
+    expect(await selectedAsync()).toBe(ANSWER);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(field).toHaveValue("");
+
+    await field.fill(DRAFT);
+    await answer.click();
+    await expect(field).toHaveValue(`${DRAFT}\n\n> ${QUESTION}\n\n${ANSWER}`);
+    expect(await selectedAsync()).toBe(ANSWER);
+    await page.keyboard.press("Enter");
+
+    await expect(field).toHaveValue("");
+    await expect(answer).toBeHidden({ timeout: 60_000 });
     expect(app.unexpectedFailures).toEqual([]);
   });
 });

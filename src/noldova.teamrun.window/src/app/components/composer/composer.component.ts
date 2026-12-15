@@ -804,15 +804,35 @@ export class ComposerComponent {
   protected answerFlag(flag: PersonFlag): void {
     const text = this.text();
     const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
-    if (this.flags.answer(flag, text))
-      this.fill(this.flagAnswerOf(flag, tracked, text));
+    const isNew = this.flags.answer(flag, text);
     this.box().nativeElement.focus();
+    if (!isNew)
+      return;
+    if (Object.isNull(flag.suggestedAnswer))
+      this.fill(this.flagAnswerOf(flag, tracked, text));
+    else
+      this.suggest(Resources.formatSuggestedAnswerStart(text, flag, this.flaggerToNameIn(text, flag)), flag.suggestedAnswer);
+  }
+
+  private suggest(start: string, answer: string): void {
+    const box = this.box().nativeElement;
+    box.setSelectionRange(box.value.length, box.value.length);
+    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, start + answer)) {
+      box.setRangeText(start + answer, box.value.length, box.value.length, Resources.selectionEnd);
+      box.dispatchEvent(new Event(Resources.inputEvent, { bubbles: true }));
+    }
+    box.setSelectionRange(box.value.length - answer.length, box.value.length);
+    box.dispatchEvent(new KeyboardEvent(Resources.keyUpEvent));
+  }
+
+  private flaggerToNameIn(text: string, flag: PersonFlag): string | undefined {
+    const isNamed = flag.teammateId === this.activeResponderId()
+      || MentionResolver.resolve(text, this.teammateMentions()).some(t => t.teammateId === flag.teammateId);
+    return isNamed ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
   }
 
   private flagAnswerOf(flag: PersonFlag, tracked: readonly string[], text: string): string {
-    const isNamed = flag.teammateId === this.activeResponderId()
-      || MentionResolver.resolve(text, this.teammateMentions()).some(t => t.teammateId === flag.teammateId);
-    const name = isNamed ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    const name = this.flaggerToNameIn(text, flag);
     const lines = text.split(Resources.lineSeparator);
     let end = 0;
     for (const [index, line] of lines.entries()) {

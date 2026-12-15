@@ -34,7 +34,7 @@ export class PersonFlagsServiceTests {
         return;
       tokens.push(token);
       raised.push(PersonFlag.fromJson((await PersonFlagsServiceTests.dispatchAsync(host, MethodName.PersonFlagAdd,
-        new PersonFlagAddParams(token, "Which name do you prefer?").toJson())).payload));
+        new PersonFlagAddParams(token, "Which name do you prefer?", "The first").toJson())).payload));
     };
 
     await PersonFlagsServiceTests.askAsync(host, chat, "@Bob name it", bob);
@@ -50,6 +50,7 @@ export class PersonFlagsServiceTests {
     Assert.areEqual(`${chat.id} ${bob.id} ${await PersonFlagsServiceTests.replyIdOfAsync(host, chat, 0)} Which name do you prefer?`,
       `${flag.chatId} ${flag.teammateId} ${flag.messageId} ${flag.line}`);
     Assert.areEqual(JSON.stringify([flag.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
+    Assert.areEqual("The first", flag.suggestedAnswer);
     const prompts = host.adapter.requests.map(t => t.prompt);
     Assert.isFalse(Listed.at(prompts, 0).includes("Your open flags"));
     Assert.isTrue(Listed.at(prompts, 1).endsWith(`take the first\n\n${Resources.formatOpenPersonFlags([flag])}`), prompts[1]);

@@ -128,6 +128,7 @@ import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -2031,6 +2032,96 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+    });
+
+    describe("with a suggested answer", () => {
+      const release = SampleFlags.suggesting("f7", "Release today?", "Yes, release it.");
+      const quote = `> ${release.line}\n\n@Alice\n\n`;
+      const selected = (): string => box().value.slice(box().selectionStart, box().selectionEnd);
+
+      beforeEach(async () => {
+        SampleFlags.listIn(context, release);
+        await prepare();
+        await render();
+      });
+
+      it.each([
+        new SuggestedAnswerDraftCase("is empty", "", ""),
+        new SuggestedAnswerDraftCase("has text", "Fix the link first.", "\n\n"),
+        new SuggestedAnswerDraftCase("ends with a line break", "Fix the link first.\n", "\n"),
+        new SuggestedAnswerDraftCase("ends with an empty line", "Fix the link first.\n\n", "")
+      ])("puts the quote and the answer under a draft that $kind, selects only the answer, and sends nothing", async ({ draft, gap }) => {
+        await type(draft);
+
+        await click(button("answer"));
+
+        expect([box().value, selected(), document.activeElement === box(), sent().length])
+          .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("sends the answer with the flag's id on Enter", async () => {
+        await click(button("answer"));
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect(sent()[0]?.text).toBe(`${quote}Yes, release it.`);
+      });
+
+      it("lets typing replace the answer, and Undo brings back first the answer and then the draft as it was", async () => {
+        await type("Fix the link first.");
+        await click(button("answer"));
+        const suggested = box().value;
+
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+
+        expect([typed, undone, box().value]).toEqual([`Fix the link first.\n\n${quote}Tomorrow.`, suggested, "Fix the link first."]);
+      });
+
+      it("puts the answer in again after it was undone, and only once when Answer is pressed twice", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        await click(button("answer"));
+        await click(button("answer"));
+
+        expect([undone, box().value]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("opens no name list for an answer that ends with a name, so Enter sends it as it is", async () => {
+        const named = SampleFlags.suggesting("f8", "Who reviews it?", "/review by @Bob");
+        SampleFlags.emitIn(context, "c1", named);
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const before = [box().getAttribute("aria-expanded"), sent().length];
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([before, sent()[0]?.text]).toEqual([["false", 0], "> Who reviews it?\n\n@Alice\n\n/review by @Bob"]);
+      });
+
+      it("puts the answer in also where the browser runs no edit command", async () => {
+        const command = vi.spyOn(document, "execCommand").mockReturnValue(false);
+        try {
+          await type("Fix the link first.");
+          await click(button("answer"));
+
+          expect([box().value, selected()]).toEqual([`Fix the link first.\n\n${quote}Yes, release it.`, "Yes, release it."]);
+        }
+        finally {
+          command.mockRestore();
+        }
+      });
     });
 
     it("gives the box the focus when the person is done with a flag", async () => {

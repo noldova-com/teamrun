@@ -1701,10 +1701,16 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
-  /** The most characters a flag's line has. */
+  /** The most characters a flag's line has, and a suggested answer. */
   public static readonly maximumPersonFlagLength: number;
   /** The most flags one teammate has open at a time. */
   public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's suggested answer. */
+  public static readonly suggestedAnswerField: string;
+  /** Finds what a person can't see in a text: a control, line break or invisible character, other than the joiners and variation selectors of words and emoji. */
+  public static readonly unseenTextPattern: RegExp;
+  /** The refusal of a suggested answer that isn't one plain line. */
+  public static readonly suggestedAnswerNotOneLine: string;
   /** The wire name of a flag's line. */
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
@@ -16827,6 +16833,11 @@ export declare class PersonFlag {
   public readonly createdAt: string;
 
   /**
+   * The answer the teammate suggests, which **Answer** puts into the message box, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param id The flag's id.
    * @param chatId The id of the chat it was raised in.
@@ -16835,11 +16846,12 @@ export declare class PersonFlag {
    * @param messageSequence The sequence of that reply in its chat.
    * @param line The flag's one line, at most 200 characters.
    * @param createdAt ISO 8601 timestamp of when it was raised.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters.
    * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, messageId: string, messageSequence: number, line: string,
-    createdAt: string);
+    createdAt: string, suggestedAnswer?: string | null);
 
   /**
    * Checks a flag's line.
@@ -16847,6 +16859,13 @@ export declare class PersonFlag {
    * @throws ArgumentException when it is blank, longer than 200 characters or holds a line break.
    */
   public static requireLine(line: string): void;
+
+  /**
+   * Checks a suggested answer.
+   * @param answer The answer, or `null` for none.
+   * @throws ArgumentException when it is blank, longer than 200 characters, or holds a line break or a control or invisible character.
+   */
+  public static requireSuggestedAnswer(answer: string | null): void;
 
   /**
    * Reads the value from untrusted JSON.
@@ -16968,12 +16987,18 @@ export declare class PersonFlagAddParams {
   public readonly line: string;
 
   /**
+   * The answer the teammate suggests, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param senderToken The sender token of the running turn.
    * @param line The flag's one line, at most 200 characters.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters.
    */
-  public constructor(senderToken: string, line: string);
+  public constructor(senderToken: string, line: string, suggestedAnswer?: string | null);
 
   /**
    * Reads the value from untrusted JSON.
