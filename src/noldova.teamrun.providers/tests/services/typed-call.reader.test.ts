@@ -51,6 +51,7 @@ export class TypedCallReaderTests {
   @TestData("{\"terminal_id\":\"t1\",\"keys\":482913}")
   @TestData("{\"terminal_id\":\"t1\",\"keys\":\"a\",\"also\":\"hunter2\"}")
   @TestData("{\"terminal_id\":\"t1\",\"keys\":\"a\",\"explanation\":{\"hunter2\":1}}")
+  @TestData("{\"terminal_id\":\"t1\",\"keys\":\"a\",\"explanation\":482913}")
   @TestData("{\"\":\"hunter2\"}")
   @TestData("[\"hunter2\"]")
   @TestData("\"hunter2\"")
@@ -69,9 +70,18 @@ export class TypedCallReaderTests {
     const cut = JSON.stringify({ terminal_id: "t1", keys: "hunter2".repeat(1000) }).slice(0, 6000);
 
     Assert.isNull(TypedCallReader.read(cut, "terminal_write").input);
-    Assert.isNull(TypedCallReader.read(cut).input);
-    Assert.areEqual("terminal_write", TypedCallReader.read(cut).name);
-    Assert.areEqual("{\"args\":null}", JSON.stringify(TypedCallReader.read({ args: cut }).input));
+    Assert.areEqual(cut, TypedCallReader.read(cut).input);
+  }
+
+  @TestMethod
+  @TestData("{\"reference\":\"e1\",\"text\":\"hunter2\",\"submit\":\"hunter2\"}")
+  @TestData("{\"reference\":\"e1\",\"text\":\"hunter2\",\"tab\":true}")
+  @TestData("{\"ref\":\"e1\",\"text\":\"hunter2\"}")
+  public keepsNothingOfAPagesUnreadInputButGivesItsTextApart(json: string): void {
+    const call = TypedCallReader.read(JSON.parse(json) as JsonValue, "browser_type");
+
+    Assert.isNull(call.input);
+    Assert.areEqual("hunter2", call.text);
   }
 
   @TestMethod
@@ -83,11 +93,7 @@ export class TypedCallReaderTests {
     "{\"ServerName\":\"teamrun\",\"ToolName\":\"terminal_write\"}")
   @TestData("{\"tool\":\"teamrun_terminal_write\",\"args\":\"{\\\"terminal_id\\\":\\\"t1\\\",\\\"keys\\\":\\\"hunt\",\"note\":\"hunter2\"}",
     "{\"tool\":\"teamrun_terminal_write\"}")
-  @TestData("{\"tool_name\":\"terminal_write\",\"tool_input_file\":\"/tmp/hunter2\"}", "{\"tool_name\":\"terminal_write\"}")
-  @TestData("{\"calls\":[{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"},{\"path\":\"a\"}]}",
-    "{\"calls\":[{\"terminal_id\":\"t1\",\"keys\":\"••••••••\"},{\"path\":\"a\"}]}")
-  @TestData("{\"terminal_id\":\"t1\",\"keys\":\"hunter2\",\"other\":true}", "{\"terminal_id\":\"t1\",\"keys\":\"••••••••\",\"other\":true}")
-  @TestData("{\"terminal_id\":\"t1\",\"keys\":5}", "null")
+  @TestData("{\"tool_name\":\"teamrun__terminal_write\",\"tool_input_file\":\"/tmp/hunter2\"}", "{\"tool_name\":\"teamrun__terminal_write\"}")
   public readsACallWrappedAsAgentsWrapIt(json: string, expected: string): void {
     const call = TypedCallReader.read(JSON.parse(json) as JsonValue, "mcp");
 
@@ -105,6 +111,11 @@ export class TypedCallReaderTests {
   @TestData("{\"terminal_id\":\"t1\",\"command\":\"npm test\"}", "terminal_run")
   @TestData("{\"args\":\"not json\",\"n\":null,\"list\":[1,\"a\",{\"b\":false}]}", "other")
   @TestData("\"plain\"", "terminal_writes")
+  @TestData("{\"input\":\"Compare this text with the API reference\"}", "other")
+  @TestData("{\"params\":\"{\\\"reference\\\": \\\"e1\\\", \\\"text\\\": \\\"cut\"}", "other")
+  @TestData("{\"reference\":\"RFC 1\",\"text\":\"Ada\"}", "other")
+  @TestData("{\"name\":\"terminal_write\",\"description\":\"Types keys\"}", "search")
+  @TestData("{\"calls\":[{\"terminal_id\":\"t1\",\"keys\":\"x\"}]}", "other")
   @TestData("[{\"a\":1}]", "other")
   public leavesEveryOtherCallAsItCame(json: string, tool: string): void {
     const input = JSON.parse(json) as JsonValue;
@@ -130,11 +141,25 @@ export class TypedCallReaderTests {
   }
 
   @TestMethod
-  @TestData("Unavailable (terminal.lineInUse): Terminal t1 is busy.\nhunter2", "Unavailable (terminal.lineInUse): Terminal t1 is busy.")
-  @TestData("Refused (terminal.invalidInput): hunter2", "The call failed.")
-  @TestData("Invalid arguments: {\"keys\":\"hunter2\"}", "The call failed.")
-  @TestData("", "The call failed.")
-  public keepsOnlyAModulesOwnRefusalOfAFailure(text: string, expected: string): void {
-    Assert.areEqual(expected, TypedCallReader.failureOf(text));
+  public keepsAnOutputOnlyOfACallWhoseTypedTextIsAtHand(): void {
+    const keys = TypedCallReader.read({ terminal_id: "t1", keys: "hunter2" }, "terminal_write");
+    const page = TypedCallReader.read({ reference: "e1", text: "Ada" }, "browser_type");
+    const unread = TypedCallReader.read({ reference: "e1", value: "Ada" }, "browser_type");
+    const other = TypedCallReader.read({ path: "a" }, "read");
+
+    Assert.areEqual(JSON.stringify(["The keys were sent.", "Typed Ada.", "Done.", "Typed Ada."]),
+      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Typed Ada.", false))));
+    Assert.areEqual(JSON.stringify(["The call failed, so the keys may not have been sent.", "The call failed.", "The call failed.", "Bad Ada."]),
+      JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true))));
+    Assert.areEqual(JSON.stringify(["", "", ""]), JSON.stringify([keys, page, unread].map(t => TypedCallReader.outputOf(t, "", false))));
+  }
+
+  @TestMethod
+  public leavesOutWhatMayRepeatTheInputBesideIt(): void {
+    const meta = { mcp: { server: "teamrun", keys: "hunter2", args: { key: "hunter2" } }, list: [{ keys: "hunter2", text: "kept" }, "a", 1] };
+
+    Assert.areEqual(JSON.stringify({ mcp: { server: "teamrun" }, list: [{ text: "kept" }, "a", 1] }),
+      JSON.stringify(TypedCallReader.withoutCopies(meta, "teamrun__terminal_write")));
+    Assert.areEqual(JSON.stringify({ keys: "kept" }), JSON.stringify(TypedCallReader.withoutCopies({ keys: "kept", text: "Ada" }, "browser_type")));
   }
 }

@@ -78,6 +78,7 @@ export class ClaudeTurn {
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
+  private readonly unreadCalls: Map<string, TypedCall> = new Map();
   private streamOrdinal: number = 0;
   private deliveredBlocks: number = 0;
   private readonly roleApplied: RoleApplication | null;
@@ -436,6 +437,8 @@ export class ClaudeTurn {
       }
       const served = ClaudeTurn.servedToolOf(block.name);
       const call = Object.isNull(served) ? new TypedCall(null, input, null) : TypedCallReader.read(input, served);
+      if (call.isTyped && Object.isNull(call.text))
+        this.unreadCalls.set(block.id, call);
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
@@ -490,7 +493,10 @@ export class ClaudeTurn {
       return;
     }
 
-    const result = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
+    const decoded = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
+    const unread = this.unreadCalls.get(block.tool_use_id);
+    this.unreadCalls.delete(block.tool_use_id);
+    const result = Object.isUndefined(unread) ? decoded : TypedCallReader.outputOf(unread, decoded, block.is_error ?? false);
     await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);

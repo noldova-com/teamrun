@@ -14,32 +14,23 @@ export class TypedTool {
   public readonly name: string;
   public readonly target: string;
   public readonly typed: string;
-  public readonly others: readonly string[];
+  public readonly texts: readonly string[];
+  public readonly flags: readonly string[];
   public readonly isRestorable: boolean;
 
-  public constructor(name: string, target: string, typed: string, others: readonly string[], isRestorable: boolean) {
+  public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], isRestorable: boolean) {
     this.name = name;
     this.target = target;
     this.typed = typed;
-    this.others = others;
+    this.texts = texts;
+    this.flags = flags;
     this.isRestorable = isRestorable;
   }
 
-  public isIn(input: JsonObject): boolean {
-    return Object.hasOwn(input, this.target) && Object.hasOwn(input, this.typed);
-  }
-
-  public isNamedIn(text: string): boolean {
-    return text.includes(this.target) && text.includes(this.typed);
-  }
-
-  public isReadable(input: JsonObject): boolean {
-    return Object.isString(input[this.target]) && Object.isString(input[this.typed]);
-  }
-
   public isWhole(input: JsonObject): boolean {
-    return this.isReadable(input) && Object.entries(input).every(([field, value]) => field === this.target || field === this.typed
-      || this.others.includes(field) && !Object.isObject(value));
+    return Object.isString(input[this.target]) && Object.isString(input[this.typed])
+      && Object.entries(input).every(([field, value]) => field === this.target || field === this.typed
+      || this.texts.includes(field) && Object.isString(value) || this.flags.includes(field) && Object.isBoolean(value));
   }
 
   public hide(input: JsonObject): JsonObject {

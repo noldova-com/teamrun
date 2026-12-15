@@ -699,12 +699,14 @@ export class PiTurnTests {
     PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp", args },
       { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp", isError: true, result: { content: [{ type: "text", text: "Bad: hunter\\\"2" }] } },
       { type: "tool_execution_start", toolCallId: "c2", toolName: "terminal_write", args: { path: "hunter2" } },
-      { type: "tool_execution_end", toolCallId: "c2", toolName: "terminal_write", isError: false, result: { content: [{ type: "text", text: "Sent." }] } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "terminal_write", isError: false,
+        result: { content: [{ type: "text", text: "Sent hunter2." }] } },
       { type: "tool_execution_start", toolCallId: "c3", toolName: "teamrun_browser_type", args: { reference: "e1", text: "hunter2" } });
     await turn.drainAsync();
 
     const input = { tool: "teamrun_terminal_write", args: JSON.stringify({ terminal_id: "t1", keys: CoreResources.maskedSecret }) };
-    Assert.areEqual(JSON.stringify([["mcp", input, null], ["mcp", input, "The call failed."], ["terminal_write", null, null], ["terminal_write", null, "Sent."],
+    Assert.areEqual(JSON.stringify([["mcp", input, null], ["mcp", input, "The call failed, so the keys may not have been sent."],
+      ["terminal_write", null, null], ["terminal_write", null, "The keys were sent."],
       ["teamrun_browser_type", { reference: "e1", text: CoreResources.maskedSecret }, null]]),
     JSON.stringify(listener.details.map(t => [t.text, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "output") ?? null])));
     Assert.areEqual("hunter2", listener.details.at(-1)?.typed);

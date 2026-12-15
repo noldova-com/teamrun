@@ -350,13 +350,14 @@ export class PiTurn {
     else
       this.toolCalls.set(toolCallId, call);
     const isError = event.hasField(Resources.piIsErrorField) && event.readValue(Resources.piIsErrorField) === true;
-    const text = isError && call.isTyped ? TypedCallReader.failureOf(PiTurn.resultTextOf(result)) : PiTurn.resultTextOf(result);
+    const text = PiTurn.resultTextOf(result);
     const served = PiTurn.servedToolOf(tool);
     if (!Object.isNull(served) && TerminalToolReader.isStepTool(served))
       return TerminalToolReader.read(served, input, isEnd ? new TerminalToolResult(null, text, isError) : null, { toolUseId: toolCallId }, toolCallId);
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
-    const ended = Object.isNull(result) ? {} : { output: text.slice(0, Resources.maximumToolOutputLength), isError };
+    const ended = Object.isNull(result) ? {}
+      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,

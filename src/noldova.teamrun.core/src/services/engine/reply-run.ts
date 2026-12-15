@@ -790,7 +790,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
     const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
-    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(detail) : secret;
+    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(detail, reported) : secret;
     const payload = Object.isUndefined(fields) ? reported : { ...Object.isUndefined(secret) ? ReplyRun.restoredOf(detail, reported) : reported, ...fields };
     if (Object.isUndefined(mask))
       return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
@@ -807,10 +807,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return names;
   }
 
-  private static typedTextOf(detail: TurnDetail): SecretMask | undefined {
+  private static typedTextOf(detail: TurnDetail, payload: JsonObject): SecretMask | undefined {
     if (!Object.isNull(detail.typed))
       return new SecretMask([detail.typed]);
-    const payload = ReplyRun.isJsonObject(detail.payload) ? detail.payload : {};
     const input = payload[ProtocolResources.servedInputField];
     const text = ReplyRun.isJsonObject(input) ? input[Resources.browserTextField] : undefined;
     return payload[ProtocolResources.servedToolField] === Resources.browserTypeTool && Object.isString(text) ? new SecretMask([text]) : undefined;

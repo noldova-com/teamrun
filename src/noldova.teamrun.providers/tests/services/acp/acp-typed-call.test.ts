@@ -18,28 +18,42 @@ export class AcpTypedCallTests {
   private static readonly HIDDEN: JsonObject = { terminal_id: "t1", keys: CoreResources.maskedSecret };
 
   @TestMethod
-  public namesTheCallByItsToolAndKeepsAnOutputOnlyOfACallThatEnded(): void {
-    const call = { status: "pending", title: "Type hunter2", rawInput: AcpTypedCallTests.INPUT, content: [{ text: "hunter2" }],
+  public namesTheCallByItsToolAndKeepsNoOutputOfATerminalWrite(): void {
+    const call = { status: "pending", title: "terminal_write: hunter2", rawInput: AcpTypedCallTests.INPUT, content: [{ text: "hunter2" }],
       _meta: { mcp: AcpTypedCallTests.INPUT } };
     const pending = AcpTypedCall.read(call, null, undefined);
     const done = AcpTypedCall.read({ ...call, status: "completed", rawOutput: "Sent." }, null, undefined);
 
     Assert.areEqual(JSON.stringify({ status: "pending", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN,
-      _meta: { mcp: AcpTypedCallTests.HIDDEN } }), JSON.stringify(pending.tool));
-    Assert.areEqual(JSON.stringify({ status: "completed", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN, content: [{ text: "hunter2" }],
-      _meta: { mcp: AcpTypedCallTests.HIDDEN }, rawOutput: "Sent." }), JSON.stringify(done.tool));
+      _meta: { mcp: { terminal_id: "t1" } } }), JSON.stringify(pending.tool));
+    Assert.areEqual(JSON.stringify({ status: "completed", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN,
+      _meta: { mcp: { terminal_id: "t1" } }, rawOutput: "The keys were sent." }), JSON.stringify(done.tool));
+  }
+
+  @TestMethod
+  public keepsAPagesOutputOnlyOnceTheCallEndedAndItsTextIsAtHand(): void {
+    const call = { status: "pending", title: "browser_type", rawInput: { reference: "e1", text: "Ada" }, content: [{ text: "Typed." }], rawOutput: ["Typed."] };
+    const unread = { ...call, status: "completed", rawInput: { reference: "e1", value: "Ada" } };
+
+    Assert.isFalse(JSON.stringify(AcpTypedCall.read(call, null, undefined).tool).includes("Typed."));
+    Assert.areEqual(JSON.stringify([call.content, call.rawOutput]), JSON.stringify(["content", "rawOutput"].map(t =>
+      AcpTypedCall.read({ ...call, status: "completed" }, null, undefined).tool[t])));
+    Assert.areEqual(JSON.stringify({ status: "completed", title: "browser_type", rawOutput: "Done." }),
+      JSON.stringify(AcpTypedCall.read(unread, null, undefined).tool));
   }
 
   @TestMethod
   public keepsOnlyAModulesRefusalOfAFailedCall(): void {
     const call = { status: "failed", title: "teamrun-terminal_write", rawInput: "{\"terminal_id\":\"t1\",\"keys\":\"hunt" };
     const refused = AcpTypedCall.read({ ...call, rawOutput: { code: 1 },
-      content: [{ text: "Refused (terminal.ended): Terminal t1 ended." }] }, null, undefined);
+      content: [{ text: "Refused (terminal.ended): Terminal t1 has ended." }] }, null, undefined);
     const broken = AcpTypedCall.read({ ...call, rawOutput: "Bad input: hunter2" }, null, undefined);
 
-    Assert.areEqual(JSON.stringify({ status: "failed", title: "teamrun-terminal_write", rawOutput: "Refused (terminal.ended): Terminal t1 ended." }),
+    Assert.areEqual(JSON.stringify({ status: "failed", title: "teamrun-terminal_write",
+      rawOutput: "The keys weren't sent: the terminal has ended." }),
       JSON.stringify(refused.tool));
-    Assert.areEqual(JSON.stringify({ status: "failed", title: "teamrun-terminal_write", rawOutput: "The call failed." }), JSON.stringify(broken.tool));
+    Assert.areEqual(JSON.stringify({ status: "failed", title: "teamrun-terminal_write",
+      rawOutput: "The call failed, so the keys may not have been sent." }), JSON.stringify(broken.tool));
   }
 
   @TestMethod
@@ -55,8 +69,24 @@ export class AcpTypedCallTests {
   }
 
   @TestMethod
+  public knowsAnUnnamedCallOnlyByTheTerminalsOwnFieldsAtItsInputsTop(): void {
+    const call = { status: "pending", title: "Types hunter2" };
+    const keys = AcpTypedCall.read({ ...call, rawInput: AcpTypedCallTests.INPUT }, null, undefined);
+    const misread = AcpTypedCall.read({ ...call, rawInput: { terminal_id: "t1", keys: ["hunter2"] } }, null, undefined);
+
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "terminal_write", rawInput: AcpTypedCallTests.HIDDEN }), JSON.stringify(keys.tool));
+    Assert.areEqual(JSON.stringify({ status: "pending", title: "terminal_write" }), JSON.stringify(misread.tool));
+    for (const rawInput of [JSON.stringify(AcpTypedCallTests.INPUT), { call: AcpTypedCallTests.INPUT }, [AcpTypedCallTests.INPUT],
+      { terminal_id: "t1" }, { keys: "a" }, { reference: "e1", text: "Ada" }])
+      Assert.areEqual(JSON.stringify({ ...call, rawInput }), JSON.stringify(AcpTypedCall.read({ ...call, rawInput }, null, undefined).tool));
+    Assert.areEqual(JSON.stringify({ ...call, rawInput: AcpTypedCallTests.INPUT }),
+      JSON.stringify(AcpTypedCall.read({ ...call, rawInput: AcpTypedCallTests.INPUT }, new AcpMcpTool("tmux", "send_keys"), undefined).tool));
+  }
+
+  @TestMethod
   public leavesACallWithoutATitleOrInputAsItCame(): void {
     Assert.areEqual(JSON.stringify({ status: "pending" }), JSON.stringify(AcpTypedCall.read({ status: "pending" }, null, undefined).tool));
-    Assert.areEqual("Ada", AcpTypedCall.read({ rawInput: { reference: "e1", text: "Ada" } }, null, undefined).text);
+    Assert.areEqual(JSON.stringify({ rawInput: { reference: "e1", text: "Ada" } }),
+      JSON.stringify(AcpTypedCall.read({ rawInput: { reference: "e1", text: "Ada" } }, null, undefined).tool));
   }
 }

@@ -1183,7 +1183,7 @@ export class LocalAdapterTests {
       JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "servedInput"), UsageValues.fieldOf(t.payload, "output") ?? null])));
     const written = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "terminal_write");
     Assert.areEqual(JSON.stringify(["t1", "t1", "t2", "t2", null, null]), JSON.stringify(written.map(t => UsageValues.fieldOf(t.payload, "terminalId"))));
-    Assert.areEqual(3, written.filter(t => t.kind === DetailKind.Command && t.text.includes("The call failed.")).length);
+    Assert.areEqual(3, written.filter(t => t.kind === DetailKind.Command && t.text.includes("The call failed, so the keys may not have been sent.")).length);
     Assert.isFalse(JSON.stringify(steps).includes("hunter2"));
     Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "hunter2" }), host.inputs[0]);
     Assert.isTrue(JSON.stringify(turn.server.messages(1)).includes("Bad input"));
@@ -1199,6 +1199,19 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([["teamrun_send", { text: "Hi" }], ["teamrun_send", { text: "Hi" }], [null, null], [null, null]]),
       JSON.stringify(steps.map(t => [UsageValues.fieldOf(t.payload, "servedTool") ?? null, UsageValues.fieldOf(t.payload, "servedInput") ?? null])));
     Assert.areEqual("teamrun_send ran", UsageValues.fieldOf(steps[1]?.payload, "output"));
+  }
+
+  @TestMethod
+  public async keepsNothingOfWhatATerminalWriteThatRanAnswersAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const [, ran] = turn.listener.details.filter(t => t.kind === DetailKind.Command);
+    Assert.areEqual("$ ••••••••\n", ran?.text);
+    Assert.isFalse(JSON.stringify(turn.listener.details).includes("hunter2"));
   }
 
   @TestMethod

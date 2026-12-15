@@ -792,6 +792,8 @@ export class ClaudeTurnTests {
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
         SdkMessages.toolUse("tu-1", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2" }),
         SdkMessages.toolUse("tu-2", "mcp__teamrun__browser_type", { reference: "e1", value: "hunter2" })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Typed.", false),
+        SdkMessages.toolResult("tu-2", "Bad input: hunter2", true)]),
       SdkMessages.success("s-9", "Done.")
     ]));
 
@@ -799,6 +801,8 @@ export class ClaudeTurnTests {
     const input = { reference: "e1", text: CoreResources.maskedSecret };
     Assert.areEqual(JSON.stringify([["hunter2", input, input], [null, null, null]]),
       JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "servedInput")])));
+    Assert.areEqual(JSON.stringify(["Typed.", "The call failed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
   }
 
@@ -868,7 +872,7 @@ export class ClaudeTurnTests {
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
     Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
       exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
-    Assert.areEqual("$ y\\r\nDenied by the TeamRun user.", write.at(-1)?.text);
+    Assert.areEqual("$ y\\r\nThe call failed, so the keys may not have been sent.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
     Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));

@@ -188,9 +188,9 @@ export class LocalTurn {
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
     const result = await this.resultAsync(call, input, own, kind, summary);
     const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
-    const output = result.isError && typed.isTyped && !isOwn ? TypedCallReader.failureOf(result.output) : result.output;
+    const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError);
     await this.listener.onDetailAsync(isTerminal
-      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, output, result.isError), { toolUseId: call.id }, itemId)
+      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError), { toolUseId: call.id }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output, isError: result.isError },
         itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
