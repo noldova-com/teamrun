@@ -181,6 +181,35 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async dropsTheCopiesOfEveryLostSteerOfAnEditedMessageOnceTheChatIsIdle(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const steers: TurnSteer[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      steers.push(t);
+      return Promise.reject(new Error("The answer came too late"));
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Unanswered", prepared), MessageDelivery.Steer));
+    await host.until("the first uncertain steer", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages[0]?.failure === Resources.steerUncertain);
+    const again = host.engine.prepareAttachment(new AttachmentInput("b.txt", "text/plain", "Yg==", null));
+
+    await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id, await WaitingSendsTests.withFileAsync(host, chat.id, "Edited", again)));
+    await host.until("the second uncertain steer", async () => steers.length === 2
+      && (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages[0]?.failure === Resources.steerUncertain);
+    const copies = steers.map(t => t.attachments[0]?.path ?? "");
+    const readable = copies.map(t => existsSync(t)).join();
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(2, new Set(copies).size);
+    Assert.areEqual("true,true", readable);
+    Assert.areEqual("false,false", copies.map(t => existsSync(t)).join());
+  }
+
+  @TestMethod
   public async keepsASteerTheReplyNeverAnsweredForThePersonAndNeverSendsItByItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

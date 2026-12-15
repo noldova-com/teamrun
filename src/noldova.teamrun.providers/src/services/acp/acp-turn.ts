@@ -77,6 +77,7 @@ export class AcpTurn implements IAcpClientListener {
   private readonly planMode: string | null;
   private refusesWrites: boolean = false;
   private restarting: boolean = false;
+  private updated: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly asking: Map<string, AbortController> = new Map();
   private readonly cancelled: Set<string> = new Set();
   private readonly grants: AcpTerminalGrant[] = [];
@@ -152,6 +153,11 @@ export class AcpTurn implements IAcpClientListener {
 
   public restartAfterCancel(): void {
     this.restarting = true;
+  }
+
+  public whenUpdated(): Promise<void> {
+    this.updated = Promise.withResolvers<void>();
+    return this.updated.promise;
   }
 
   public switchingMode(settled: Promise<string | null>): void {
@@ -306,6 +312,7 @@ export class AcpTurn implements IAcpClientListener {
         await this.onChildUpdateAsync(child, params.readObject(Resources.acpUpdateField));
       return;
     }
+    this.updated.resolve(undefined);
     const update = params.readObject(Resources.acpUpdateField);
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
     const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;

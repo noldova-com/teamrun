@@ -563,10 +563,11 @@ export class AcpAdapter implements IProviderAdapter {
           if (!signal.aborted && result.readNonBlankString(Resources.acpStopReasonField) === Resources.acpCancelled) {
             const approved = CoreResources.formatInstruction(InstructionKey.PlanApproved, request.instructionEdits);
             turn.noteSent(approved);
-            const sending = [...held];
+            const sending = held.splice(0);
+            const updated = turn.whenUpdated();
             const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: await this.restartBlocksOf(approved, sending) }, null);
             restarts.delete(sessionId);
-            void answer.then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));
+            void Promise.race([updated, answer]).then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));
             result = JsonReader.fromValue(await answer);
           }
         }

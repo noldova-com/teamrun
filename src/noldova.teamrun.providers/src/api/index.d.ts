@@ -19435,6 +19435,12 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
+   * Resolves at the next `session/update` for the turn's own session after this call, so the adapter can count steers held for a restarted
+   * prompt as taken once the agent has begun answering it; each call starts a new wait.
+   */
+  public whenUpdated(): Promise<void>;
+
+  /**
    * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,
    * so each hook is denied with it and each ask is cancelled.
    * @param settled Settles, never rejecting, once the switch is answered or given up: `null` when the session is in the wake's mode, or why the turn

@@ -49,7 +49,7 @@ export class WaitingSends {
   private readonly steering: Set<string> = new Set();
   private readonly held: Set<string> = new Set();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
-  private readonly uncertainCopies: Map<string, HandedSteer> = new Map();
+  private uncertainCopies: readonly HandedSteer[] = [];
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
   private lastWaitingTime: number = 0;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
@@ -263,10 +263,10 @@ export class WaitingSends {
   }
 
   private discardUncertainCopies(chatId: string): void {
-    for (const steer of [...this.uncertainCopies.values()].filter(t => t.chatId === chatId)) {
-      this.uncertainCopies.delete(steer.waiting.id);
+    const discarded = this.uncertainCopies.filter(t => t.chatId === chatId);
+    this.uncertainCopies = this.uncertainCopies.filter(t => t.chatId !== chatId);
+    for (const steer of discarded)
       this.removeWaitingFiles(steer.waiting.id, () => this.attachments.discard(steer.attachments));
-    }
   }
 
   private removeWaitingFiles(waitingId: string, remove: () => void): void {
@@ -391,7 +391,7 @@ export class WaitingSends {
     }
     finally {
       if (outcome === SteerOutcome.Unknown) {
-        this.uncertainCopies.set(waiting.id, new HandedSteer(waiting, reply.id, saved, false, new Date().toISOString()));
+        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, saved, false, new Date().toISOString())];
         this.held.delete(waiting.id);
         await this.showWaitingAsync(waiting.chatId);
       }

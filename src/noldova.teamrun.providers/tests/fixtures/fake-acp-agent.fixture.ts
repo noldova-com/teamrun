@@ -573,6 +573,14 @@ export class FakeAcpAgent {
         if (parts.some(t => t.toJson()["text"] === "Answer never"))
           process.exit(0);
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ restarted: parts.map(t => t.toJson()["text"] ?? null), sets: this.sets }) } });
+        if (parts.some(t => t.toJson()["text"] === "Answer later")) {
+          const released = setInterval(() => {
+            if (!existsSync(join(process.cwd(), "restart-released.txt"))) return;
+            clearInterval(released);
+            this.respond(id, { stopReason: "end_turn" });
+          }, 10);
+          return;
+        }
         this.respond(id, { stopReason: "end_turn" });
         return;
       }

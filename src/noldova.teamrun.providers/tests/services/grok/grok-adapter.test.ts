@@ -682,6 +682,34 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async countsAHeldSteerAsTakenAtGrokFirstUpdateForTheRestartedPromptBeforeItsTurnEnds(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    let ended = false;
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal).finally(() => {
+      ended = true;
+    });
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    let early: boolean | null = null;
+    void (offers.at(-1)?.(new TurnSteer("Answer later", [])) ?? Promise.resolve(null)).then(t => {
+      early = t;
+    });
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => !Object.isNull(early), "The held steer was not taken before the restarted prompt's turn ended.");
+    const endedEarly = ended;
+    writeFileSync(host.directory.resolve("restart-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`true false ${TurnOutcome.Completed}`, [early, endedEarly, turn.outcome].join(" "));
+  }
+
+  @TestMethod
   public async leavesAHeldSteerUnknownWhenGrokExitsBeforeItAnswersTheRestartedPrompt(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });
