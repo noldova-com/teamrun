@@ -9,12 +9,13 @@
 :host {
   display: block;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .flags {
   box-sizing: border-box;
   max-width: var(--nol-teamrun-column-width);
-  margin-inline: auto;
+  margin-inline-start: max(var(--nol-teamrun-composer-shift, 0px), calc((100cqw - var(--nol-teamrun-column-width)) / 2));
   margin-block-end: var(--nol-message-block-gap);
   padding-inline-start: var(--nol-teamrun-gutter-inset);
   color: var(--nol-text);
@@ -26,15 +27,25 @@
 }
 
 .row {
+  --nol-teamrun-note-line: max(var(--nol-button-height), calc(var(--nol-text-message) * var(--nol-line-message)));
+
   display: flex;
   gap: var(--nol-space-2);
-  align-items: center;
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: calc(var(--nol-space-2) + var(--nol-button-padding));
   min-width: 0;
 }
 
 .line {
   flex: 0 1 auto;
   min-width: 0;
+  min-height: var(--nol-teamrun-note-line);
   margin-inline-end: auto;
   overflow: hidden;
   padding: 0;
@@ -50,11 +61,26 @@
   cursor: pointer;
 }
 
-nol-teamrun-teammate-status,
-.more,
-.answer,
-.done {
+nol-teamrun-teammate-status {
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-spinner);
+  height: var(--nol-teamrun-note-line);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--nol-space-2);
+  align-items: center;
+  margin-inline-start: calc(-1 * var(--nol-button-padding));
+}
+
+.actions > :first-child .label {
+  display: inline-block;
+  min-width: calc(4rem * var(--nol-type-scale) - 2 * var(--nol-button-padding));
+  text-align: start;
 }
 
 .line:hover {

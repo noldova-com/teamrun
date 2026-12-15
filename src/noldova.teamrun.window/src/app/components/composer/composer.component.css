@@ -21,7 +21,12 @@
 }
 
 .nol-teamrun-composer-panel {
-  padding: var(--nol-space-4) var(--nol-space-3) var(--nol-space-3);
+  padding: var(--nol-space-4) var(--nol-teamrun-avatar-gap) var(--nol-space-3);
+}
+
+.nol-teamrun-composer-tight,
+.nol-teamrun-composer-panel {
+  --nol-teamrun-composer-shift: calc(var(--nol-teamrun-column-min-side) - var(--nol-teamrun-avatar-gap));
 }
 
 .nol-teamrun-composer-card {
