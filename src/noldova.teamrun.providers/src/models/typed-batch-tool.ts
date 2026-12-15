@@ -39,6 +39,10 @@ export class TypedBatchTool implements ITypedTool {
       && Object.isString(input[this.summary]) && Object.keys(input).every(t => t === this.list || t === this.summary);
   }
 
+  public isFitting(input: JsonObject): boolean {
+    return Object.hasOwn(input, this.list) && Object.hasOwn(input, this.summary) && this.mayCarry(input);
+  }
+
   public isTyping(input: JsonObject): boolean {
     return this.itemsOf(input).some(t => this.actions.some(action => action.isTyping(t)));
   }

@@ -1412,6 +1412,41 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  @TestData("browser_type", "{\"reference\":\"e1\",\"text\":\"hunter2\"}")
+  @TestData("browser_type", "{\"reference\":\"e1\",\"text\":\"hunter2\",\"element\":\"Password\"}")
+  @TestData("browser_type", "{\"reference\":1,\"text\":\"hunter2\"}")
+  @TestData("terminal_write", "{\"terminal_id\":\"t1\",\"keys\":\"hunter2\"}")
+  @TestData("terminal_write", "{\"terminal_id\":\"t1\",\"keys\":[\"hunter2\"],\"wait\":1}")
+  @TestData("computer_type", "{\"text\":\"hunter2\",\"summary\":\"Signs in\"}")
+  @TestData("computer_type", "{\"text\":\"hunter2\",\"summary\":\"Signs in\",\"app\":\"Notes\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Signs in\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}],\"summary\":\"Signs in\",\"app\":\"Notes\"}")
+  @TestData("computer_batch", "{\"actions\":\"hunter2\",\"summary\":\"Signs in\"}")
+  public async hidesAHeldCallInEveryStoredStepHoweverItsHoldEndsButGivesAnothersBackOnce(name: string, json: string): Promise<void> {
+    const input = JSON.parse(json) as JsonObject;
+    for (const rawInput of [input, json, { args: input }, { args: json }])
+      for (const end of ["served", "completed", "failed", "denied", "dropped", "ended", "open"]) {
+        const listener = new RecordingTurnListener();
+        const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+        const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
+        turn.followCalls(tools);
+        await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+        await AcpTurnTests.sendCall(turn, "a", { sessionUpdate: "tool_call", title: "Types hunter2", status: "pending", rawInput });
+        const first = listener.details.length;
+        if (end === "served")
+          tools.noteCall(name, input);
+        await AcpTurnTests.endHold(end, turn, listener);
+
+        const steps = listener.details.filter(t => t.providerItemId === "agent-tool-a");
+        const readable = listener.details.filter(t => JSON.stringify([t.text, t.payload]).includes("hunter2"));
+        Assert.areEqual(1, first);
+        Assert.areEqual(end === "completed" ? 1 : 0, readable.length, `${end} ${JSON.stringify(rawInput)}`);
+        Assert.areEqual(end === "completed" ? "Types hunter2" : end === "served" ? `teamrun__${name}` : name,
+          steps.at(-1)?.text);
+      }
+  }
+
+  @TestMethod
   public async hidesAnUnnamedTypingCallFromItsFirstStepAndFromARefusalsNoteAndNamesItOnceTeamRunServesIt(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push(Resources.acpApprovePlanOption);
@@ -1945,6 +1980,28 @@ export class AcpTurnTests {
     }
     await turn.onResponseAsync(Resources.acpSessionPrompt);
     return replies;
+  }
+
+  private static sendCall(turn: AcpTurn, id: string, update: JsonObject): Promise<void> {
+    return turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { toolCallId: id, ...update } }));
+  }
+
+  private static async endHold(end: string, turn: AcpTurn, listener: RecordingTurnListener): Promise<void> {
+    if (end === "open")
+      return;
+    if (end === "ended")
+      await turn.finishAsync();
+    if (end === "denied") {
+      listener.decisions.push("no");
+      await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title: "Types hunter2" },
+        options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
+    }
+    if (end === "dropped")
+      for (let index = 0; index < Resources.acpMaximumPending; index++)
+        await AcpTurnTests.sendCall(turn, `other-${index}`, { sessionUpdate: "tool_call", title: "Reads", status: "pending" });
+    const update = { sessionUpdate: "tool_call_update", title: "Typed hunter2" };
+    await AcpTurnTests.sendCall(turn, "a", end === "failed" ? { ...update, status: "failed", rawOutput: "Couldn't type hunter2" }
+      : { ...update, title: "Types hunter2", status: "completed", rawOutput: end === "served" ? "Typed." : "Typed hunter2" });
   }
 
   private static grokSelected(optionId: string): JsonObject {

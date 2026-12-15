@@ -3885,6 +3885,10 @@ export declare class Resources {
   public static readonly keepPlanningLabel: string;
   public static readonly acpJsonRpcVersion: string;
   public static readonly acpMaximumPending: number;
+  /** The title of a step whose first updates the turn dropped, so that it can't tell whether the step types text. */
+  public static readonly acpLateStepTitle: string;
+  /** The fields such a step keeps. */
+  public static readonly acpLateStepFields: readonly string[];
   public static readonly acpMaximumBufferedCharacters: number;
   public static readonly rpcMaximumBufferedCharacters: number;
   public static readonly acpKillWait: number;
@@ -12850,6 +12854,9 @@ export interface ITypedTool {
   /** Whether the input has the tool's fields and no others, each of its type. */
   isWhole(input: JsonObject): boolean;
 
+  /** Whether the input has at least the fields the tool requires, of any type, and may hold typed text. */
+  isFitting(input: JsonObject): boolean;
+
   /** Whether a whole input types any text. */
   isTyping(input: JsonObject): boolean;
 
@@ -12881,6 +12888,8 @@ export declare class TypedTool implements ITypedTool {
   public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
+
+  public isFitting(input: JsonObject): boolean;
 
   public isTyping(): boolean;
 
@@ -12933,6 +12942,8 @@ export declare class TypedBatchTool implements ITypedTool {
   public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
+
+  public isFitting(input: JsonObject): boolean;
 
   public isTyping(input: JsonObject): boolean;
 
@@ -12995,11 +13006,14 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
-   * The typing tool of TeamRun's whose fields an input has, every required one and no other, whatever the call is named.
+   * The typing tool of TeamRun's whose required fields an input has at least, whatever the call is named and whatever other fields it has.
    * @param input The input, an object or a text of JSON.
    * @returns The tool's name, or `null`, also for a `computer_batch` that types nothing.
    */
   public static nameFitting(input: JsonValue): string | null;
+
+  /** Whether an input has the fields of the typing tool named and no others, each of its type. */
+  public static isWhole(name: string, input: JsonObject): boolean;
 
   /**
    * Whether a call's input may hold typed text, also when it isn't whole.
@@ -13056,6 +13070,9 @@ export declare class AcpTypedCall {
    * @param readsFields Whether `terminal_id` and `keys` alone name a `terminal_write`; `true` by default.
    */
   public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean, readsFields?: boolean): AcpTypedCall;
+
+  /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
+  public static late(tool: JsonObject): AcpTypedCall;
 }
 
 /** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
@@ -13064,14 +13081,18 @@ export declare class AcpHeldCall {
   public readonly id: string;
   /** The call's merged updates as they came. */
   public readonly tool: JsonObject;
+  /** The typing tool whose fields the input has, or `null` for a step that stays readable until TeamRun serves its call. */
+  public readonly name: string | null;
 
-  public constructor(id: string, tool: JsonObject);
+  public constructor(id: string, tool: JsonObject, name: string | null);
 }
 
 /**
  * Tells which of a turn's ACP tool calls typed through TeamRun's own tools when the agent doesn't name the tool. TeamRun serves those tools, so
- * a step whose input is that of a call it served is that call. Until a call arrives, a step with exactly a typing tool's fields is on hold, its
- * text hidden; it's shown as it came only once it completed without one. Everything is kept in memory, up to `Resources.acpMaximumPending` each.
+ * a step whose input is that of a call it served is that call. Until a call arrives, a step with at least a typing tool's required fields is on
+ * hold, its text hidden. A hold ends in one of three ways: TeamRun serves the call, and the step is named after it; the step completes without
+ * one, and it's given back once as it came; or it stays hidden, when it fails, is denied, is dropped at the limit or the turn ends. Everything is
+ * kept in memory for the turn, up to `Resources.acpMaximumPending` each.
  */
 export declare class AcpServedCalls {
   /** Starts holding steps, since the turn's agent can reach TeamRun's tools. Without it every call is read as `AcpTypedCall` does. */
@@ -13105,10 +13126,10 @@ export declare class AcpServedCalls {
   /** Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped. */
   public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
-  /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. */
+  /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
   public forget(id: string): void;
 
-  /** Drops everything that is kept; each step on hold stays hidden. */
+  /** Drops everything that is kept; each step on hold stays hidden, and so does a later update of a step nothing is known about. */
   public clear(): void;
 }
 

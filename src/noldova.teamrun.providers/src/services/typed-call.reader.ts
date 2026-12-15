@@ -38,7 +38,11 @@ export class TypedCallReader {
     const value = TypedCallReader.parsed(input);
     if (!TypedCallReader.isJsonObject(value))
       return null;
-    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => t.isWhole(value) && t.isTyping(value))?.name ?? null;
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => t.isFitting(value))?.name ?? null;
+  }
+
+  public static isWhole(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).isWhole(input);
   }
 
   public static mayCarry(name: string, input: JsonObject): boolean {
