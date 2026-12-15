@@ -18,7 +18,7 @@ export class PageCheckTests {
   @TestMethod
   public async leavesAViewThatIsStillOpeningAloneForTenSecondsAndThenReportsItWhenItsPageNeverLoads(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.webViews.raiseViewEvent(PagePingRounds.openedOf("v1", id));
@@ -43,7 +43,7 @@ export class PageCheckTests {
   @TestMethod
   public async startsAgainWhenThePageLoadsAgainOrMovesToAnotherAddressAndNotForAFragment(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.webViews.relay.answer("sendAsync", () => Promise.resolve(1));
@@ -68,7 +68,7 @@ export class PageCheckTests {
   @TestMethod
   public async reportsAMissOnceUntilThePageLoadsAgainAndCountsTheSilenceFromTheFirstMiss(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);

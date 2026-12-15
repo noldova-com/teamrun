@@ -14,13 +14,23 @@ import type { PagesHarness } from "./pages-harness.fixture.js";
 import { PagesServing } from "./pages-serving.fixture.js";
 
 export class PagePingRounds {
-  public static async serveAsync(harness: PagesHarness): Promise<readonly [PagesServing, ManualTimer, string]> {
+  public readonly serving: PagesServing;
+  public readonly timer: ManualTimer;
+  public readonly id: string;
+
+  public constructor(serving: PagesServing, timer: ManualTimer, id: string) {
+    this.serving = serving;
+    this.timer = timer;
+    this.id = id;
+  }
+
+  public static async serveAsync(harness: PagesHarness): Promise<PagePingRounds> {
     harness.file("a.html", "<p>a</p>");
     const id = await harness.showAsync();
     const serving = new PagesServing();
     const timer = new ManualTimer();
     await harness.pages.serveAsync(serving, timer);
-    return [serving, timer, id];
+    return new PagePingRounds(serving, timer, id);
   }
 
   public static openedOf(id: string, instance: string): WebViewEvent {

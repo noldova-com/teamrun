@@ -183,7 +183,7 @@ export class PagePingTests {
   @TestMethod
   public async pingsAViewThatWasOpenBeforeTheRuntimeStartedTenSecondsAfterItFirstSeesIt(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.webViews.relay.answer("sendAsync", () => Promise.resolve(1));
@@ -203,7 +203,7 @@ export class PagePingTests {
   @TestMethod
   public async ignoresAMissedAnswerWhenThePageBeganToLoadAgainMeanwhile(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -225,7 +225,7 @@ export class PagePingTests {
   @TestMethod
   public async sendsPageAnsweredOnceAStoppedPageAnswersAndLogsHowLongItTook(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -250,7 +250,7 @@ export class PagePingTests {
   @TestMethod
   public async sendsPageAnsweredOnTheNextAnswerWhenTheFirstCouldNotBeSent(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -273,9 +273,37 @@ export class PagePingTests {
   }
 
   @TestMethod
+  public async keepsThePageStoppedWhenItCantBeFoundOnItsFirstAnswerAndSendsPageAnsweredOnTheNext(): Promise<void> {
+    using harness = new PagesHarness();
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
+    try {
+      serving.views = [PagesServing.viewOf("v1", id)];
+      serving.load("v1", false);
+      const answers = [false, true, true, true];
+      serving.webViews.relay.answer("sendAsync", () => answers.shift() === true ? Promise.resolve(1) : Promise.reject(PagesServing.timedOut()));
+      const sent: string[] = [];
+      for (let round = 0; round < 4; round++) {
+        if (round === 1)
+          harness.database.run("UPDATE pages SET json = '[' || json || ']' WHERE id = ?", id);
+        if (round === 2)
+          harness.database.run("UPDATE pages SET json = substr(json, 2, length(json) - 2) WHERE id = ?", id);
+        await PagePingRounds.roundAsync(timer);
+        sent.push(PagePingRounds.sentOf(serving));
+      }
+
+      Assert.areEqual("1/0,1/0,1/1,1/1", sent.join(","));
+      Assert.areEqual(id, Page.fromJson(serving.publishedOf("teamrun.pageAnswered")[0]).id);
+      Assert.areEqual(1, harness.lines.filter(t => t.startsWith("The PageAnswered event could not be sent (")).length);
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
   public async reportsAStoppedPageAgainWhenItHangsAfterItLoadedAgain(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       serving.views = [PagesServing.viewOf("v1", id)];
       serving.load("v1", false);
@@ -295,7 +323,7 @@ export class PagePingTests {
   @TestMethod
   public async sendsPageAnsweredOnlyWhenNoneOfThePagesViewsIsStuckAnyMore(): Promise<void> {
     using harness = new PagesHarness();
-    const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+    const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
     try {
       const stuck = new Set<string>(["v1", "v2"]);
       serving.views = [PagesServing.viewOf("v1", id), PagesServing.viewOf("v2", id), PagesServing.viewOf("v3", "other")];
@@ -320,7 +348,7 @@ export class PagePingTests {
   public async sendsPageAnsweredWhenTheStuckViewClosesOrCrashesAndThePagesOtherViewAnswers(): Promise<void> {
     for (const ending of ["closes", "crashes"]) {
       using harness = new PagesHarness();
-      const [serving, timer, id] = await PagePingRounds.serveAsync(harness);
+      const { serving, timer, id } = await PagePingRounds.serveAsync(harness);
       try {
         const working = PagesServing.viewOf("v2", id);
         serving.views = [PagesServing.viewOf("v1", id), working];
