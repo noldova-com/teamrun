@@ -61,6 +61,8 @@ import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
 export class MessagesServiceTests {
+  private static readonly step: string = JSON.stringify(new MessageDetail(7, DetailKind.Text, "More", null, "t").toJson());
+
   @TestMethod
   public async pagesMatchingRepliesWithSmallSummariesAndExclusiveCursors(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -551,28 +553,73 @@ export class MessagesServiceTests {
 
   @TestMethod
   @TestData("{\"id\":")
+  @TestData("")
+  @TestData("null")
+  @TestData("5")
+  @TestData("\"oops\"")
+  @TestData("[]")
   @TestData("{}")
+  @TestData("{\"id\":5}")
   @TestData("{\"id\":\"another\"}")
+  @TestData("{\"id\":\"ID\"}")
+  @TestData("{\"id\":\"ID\",\"details\":[]}")
+  @TestData("{\"id\":\"ID\",\"details\":[\"oops\"]}")
   public async listsAPageWhoseUnreadableReplyHasStepsWaitingAndKeepsThoseSteps(json: string): Promise<void> {
+    await MessagesServiceTests.assertKeepsUnreadableAsync(t => json.replace("ID", t.id), 7, MessagesServiceTests.step);
+  }
+
+  @TestMethod
+  @TestData("\"oops\"")
+  @TestData("null")
+  @TestData("5")
+  @TestData("{}")
+  @TestData("{\"a\":{}}")
+  @TestData("[\"oops\"]")
+  @TestData("[null]")
+  @TestData("[5]")
+  @TestData("[[]]")
+  @TestData("[{}]")
+  @TestData("[{\"sequence\":0}]")
+  public async listsAPageWhoseReplyHasUnreadableStepsAndKeepsTheStepsWaiting(details: string): Promise<void> {
+    await MessagesServiceTests.assertKeepsUnreadableAsync(t => JSON.stringify(t.withDetails([]).toJson()).replace("\"details\":[]", `"details":${details}`), 7, MessagesServiceTests.step);
+  }
+
+  @TestMethod
+  @TestData(7, "{\"id\":")
+  @TestData(7, "")
+  @TestData(7, "null")
+  @TestData(7, "5")
+  @TestData(7, "\"oops\"")
+  @TestData(7, "[]")
+  @TestData(7, "{}")
+  @TestData(7, "{\"id\":\"another\"}")
+  @TestData(-1, "{\"id\":")
+  @TestData(-1, "")
+  @TestData(-1, "null")
+  @TestData(-1, "5")
+  @TestData(-1, "\"oops\"")
+  @TestData(-1, "[]")
+  @TestData(-1, "{}")
+  @TestData(-1, "{\"id\":\"another\"}")
+  public async listsAPageWhoseWaitingStepIsUnreadableAndKeepsIt(position: number, step: string): Promise<void> {
+    await MessagesServiceTests.assertKeepsUnreadableAsync(t => JSON.stringify(t.toJson()), position, step);
+  }
+
+  @TestMethod
+  public async aReplyAPageCouldNotReadKeepsItsStepsForTheNextRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const connection = host.context.database.connection;
     const reply = await OpenReply.createAsync(host);
     const grown = OpenReply.withText(reply, "Grown");
     await host.messages.updateAsync(grown);
-    const broken = MessagesServiceTests.userMessage(reply.chatId, 5, "Good");
-    const copy = JSON.stringify(broken.toJson());
-    await host.messages.insertAsync(broken);
-    await connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, broken.id]));
-    await connection.executeAsync(new SqlQuery("DROP TRIGGER messageTextUpdate"));
-    await connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [json, broken.id]));
-    await connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [7, "{}", "t", broken.id]));
+    const stored = await OpenReply.readStoredAsync(host.context);
+    const update = "UPDATE messages SET json = ? WHERE id = ?";
+    await connection.executeAsync(new SqlQuery(update, [JSON.stringify({ ...reply.toJson(), details: ["oops"] }), reply.id]));
 
-    const changes = await host.messages.listChangesAsync(0, 1000);
+    await host.messages.listChangesAsync(0, 1000);
+    await connection.executeAsync(new SqlQuery(update, [stored, reply.id]));
 
-    Assert.areEqual(JSON.stringify(grown.toJson()), changes.filter(t => t.entityId === reply.id).at(-1)?.payload);
-    Assert.areEqual(copy, changes.filter(t => t.entityId === broken.id).at(-1)?.payload);
-    Assert.areEqual("7", await OpenReply.readRowsAsync(host.context));
-    Assert.areEqual(json, await OpenReply.readStoredAsync(host.context, broken.id));
+    Assert.areEqual(JSON.stringify(grown.toJson()), JSON.stringify((await host.messages.findAsync(reply.id))?.toJson()));
   }
 
   @TestMethod
@@ -1132,6 +1179,29 @@ export class MessagesServiceTests {
 
     Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("chatId=? AND sequence<?")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  private static async assertKeepsUnreadableAsync(change: (message: Message) => string, position: number, step: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+    const reply = await OpenReply.createAsync(host);
+    const grown = OpenReply.withText(reply, "Grown");
+    await host.messages.updateAsync(grown);
+    const broken = MessagesServiceTests.userMessage(reply.chatId, 5, "Good");
+    const copy = JSON.stringify(broken.toJson());
+    const json = change(broken);
+    await host.messages.insertAsync(broken);
+    await connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, broken.id]));
+    await connection.executeAsync(new SqlQuery("DROP TRIGGER messageTextUpdate"));
+    await connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [json, broken.id]));
+    await connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [position, step, "t", broken.id]));
+
+    const changes = await host.messages.listChangesAsync(0, 1000);
+
+    Assert.areEqual(JSON.stringify(grown.toJson()), changes.filter(t => t.entityId === reply.id).at(-1)?.payload);
+    Assert.areEqual(copy, changes.filter(t => t.entityId === broken.id).at(-1)?.payload);
+    Assert.areEqual(`${position}`, await OpenReply.readRowsAsync(host.context));
+    Assert.areEqual(json, await OpenReply.readStoredAsync(host.context, broken.id));
   }
 
   private static refused(reason: string): MessageDetail {

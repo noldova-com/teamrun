@@ -11,7 +11,7 @@ import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
-import { Message } from "@noldova/teamrun.protocol";
+import { Message, MessageDetail } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { SteppedWork } from "./stepped-work.js";
@@ -24,15 +24,15 @@ export class MessageChangeCut extends SteppedWork {
   }
 
   public static isReadable(record: DataRecord): boolean {
-    try {
-      const message = Message.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
-      return message.id === record.readString(Resources.idColumn);
-    }
-    catch (error) {
-      if (error instanceof JsonException || error instanceof ArgumentException)
-        return false;
-      throw error;
-    }
+    const id = record.readString(Resources.idColumn);
+    return MessageChangeCut.reads(record, t => Message.fromJson(t.toJson()).id === id);
+  }
+
+  public static isReadableStep(record: DataRecord): boolean {
+    return MessageChangeCut.reads(record, t => {
+      MessageDetail.fromJson(t.toJson());
+      return true;
+    });
   }
 
   protected override async stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean> {
@@ -57,5 +57,17 @@ export class MessageChangeCut extends SteppedWork {
     }
     await transaction.executeAsync(new SqlQuery(Resources.advanceMessageChanges, [end]));
     return true;
+  }
+
+  private static reads(record: DataRecord, read: (json: JsonReader) => boolean): boolean {
+    const json = record.readString(Resources.jsonColumn);
+    try {
+      return read(JsonReader.parse(json));
+    }
+    catch (error) {
+      if (error instanceof JsonException || error instanceof ArgumentException)
+        return false;
+      throw error;
+    }
   }
 }

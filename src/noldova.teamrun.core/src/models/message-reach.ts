@@ -16,11 +16,13 @@ export class MessageReach {
   public static readonly all: MessageReach = new MessageReach(new SqlQuery(Resources.selectUnjoinedReplies), null, null);
 
   public readonly unjoined: SqlQuery | null;
+  public readonly skipsUnreadable: boolean;
   private readonly messageIds: readonly string[] | null;
   private readonly chatId: string | null;
 
-  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null) {
+  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null, skipsUnreadable: boolean = false) {
     this.unjoined = unjoined;
+    this.skipsUnreadable = skipsUnreadable;
     this.messageIds = messageIds;
     this.chatId = chatId;
   }
@@ -33,8 +35,12 @@ export class MessageReach {
     return new MessageReach(new SqlQuery(Resources.selectUnjoinedReplyById, [messageId]), [messageId], null);
   }
 
-  public static ofMessages(messageIds: readonly string[]): MessageReach {
-    return new MessageReach(new SqlQuery(Resources.selectUnjoinedRepliesByIds, [JSON.stringify(messageIds)]), messageIds, null);
+  public static ofReadable(messageIds: readonly string[]): MessageReach {
+    return new MessageReach(new SqlQuery(Resources.selectUnjoinedRepliesByIds, [JSON.stringify(messageIds)]), messageIds, null, true);
+  }
+
+  public without(skipped: readonly string[]): MessageReach {
+    return new MessageReach(this.unjoined, this.messageIds?.filter(t => !skipped.includes(t)) ?? null, this.chatId, this.skipsUnreadable);
   }
 
   public includes(reply: SteppedReply): boolean {

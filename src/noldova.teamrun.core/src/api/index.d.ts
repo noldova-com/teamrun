@@ -4231,8 +4231,10 @@ export declare class Resources {
   public static readonly selectUnjoinedRepliesByChat: string;
   /** Selects a message's id when it has rows in `openReplySteps`, by its id. */
   public static readonly selectUnjoinedReplyById: string;
-  /** The replies with rows in `openReplySteps` among a JSON array of ids, without those whose stored JSON is malformed or another message's. */
+  /** Selects the ids of the messages that have rows in `openReplySteps`, among a JSON array of ids. */
   public static readonly selectUnjoinedRepliesByIds: string;
+  /** Selects a message's stored JSON, at `headerPosition`, and its rows of `openReplySteps`, each as it is, by its id given twice. */
+  public static readonly selectOpenReplyParts: string;
   /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
   public static readonly upsertOpenReplyStep: string;
   /**
@@ -9586,6 +9588,13 @@ export declare class MessageChangeCut extends SteppedWork {
    * @returns Whether it is.
    */
   public static isReadable(record: DataRecord): boolean;
+
+  /**
+   * Reads whether a row of `openReplySteps` holds a step: its JSON decodes as one.
+   * @param record The row's JSON.
+   * @returns Whether it does.
+   */
+  public static isReadableStep(record: DataRecord): boolean;
 
   /**
    * Reads `Resources.selectOwedMessageChanges`, takes the next changes with `Resources.selectMessageChangeStepRows`, at least one and as many as
@@ -16049,13 +16058,17 @@ export declare class MessageReach {
   public static readonly all: MessageReach;
   /** The query of the ids of the replies to write whole, or null for none. */
   public readonly unjoined: SqlQuery | null;
-  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null);
+  /** Whether a reply that can't be read is left as it is, with its steps waiting, instead of failing the read. */
+  public readonly skipsUnreadable: boolean;
+  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null, skipsUnreadable?: boolean);
   /** The open replies of one chat. */
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
-  /** Some messages, without joining the steps of one whose stored JSON is malformed or another message's, so it doesn't fail the read of the others. */
-  public static ofMessages(messageIds: readonly string[]): MessageReach;
+  /** Some messages, leaving as it is any reply whose stored JSON or waiting steps can't be read, so it doesn't fail the read of the others. */
+  public static ofReadable(messageIds: readonly string[]): MessageReach;
+  /** The same reach without some of its messages. */
+  public without(skipped: readonly string[]): MessageReach;
   /** Whether the statement can meet this reply. */
   public includes(reply: SteppedReply): boolean;
 }

@@ -18,6 +18,7 @@ import { SavedReply } from "../../models/saved-reply.js";
 import { SteppedReply } from "../../models/stepped-reply.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { MessageChangeCut } from "../message-change-cut.js";
 
 export class MessageTable {
   private readonly context: DatabaseContext;
@@ -135,11 +136,21 @@ export class MessageTable {
   private async joinAsync(reach: MessageReach, transaction: SqlTransaction): Promise<void> {
     if (Object.isNull(reach.unjoined))
       return;
+    const skipped: string[] = [];
     for (const record of await transaction.queryAsync(reach.unjoined)) {
       const messageId = record.readString(Resources.idColumn);
+      if (reach.skipsUnreadable && !await this.isReadableAsync(messageId, transaction)) {
+        skipped.push(messageId);
+        continue;
+      }
       await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
     }
-    this.written.get(transaction)?.push(reach);
+    this.written.get(transaction)?.push(skipped.length === 0 ? reach : reach.without(skipped));
+  }
+
+  private async isReadableAsync(messageId: string, transaction: SqlTransaction): Promise<boolean> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyParts, [messageId, messageId])))
+      .every(t => t.readInteger(Resources.positionColumn) === Resources.headerPosition ? MessageChangeCut.isReadable(t) : MessageChangeCut.isReadableStep(t));
   }
 }

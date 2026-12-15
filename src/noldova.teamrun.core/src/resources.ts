@@ -588,8 +588,9 @@ export class Resources {
     `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
   public static readonly selectUnjoinedRepliesByIds: string =
-    "SELECT id FROM messages WHERE id IN (SELECT messageId FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))) "
-    + "AND CASE WHEN json_valid(json) THEN json_extract(json, '$.id') = id END";
+    "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyParts: string =
+    `SELECT id, json, ${Resources.headerPosition} AS position FROM messages WHERE id = ? UNION ALL SELECT messageId, json, position FROM openReplySteps WHERE messageId = ?`;
   public static readonly upsertOpenReplyStep: string =
     "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";

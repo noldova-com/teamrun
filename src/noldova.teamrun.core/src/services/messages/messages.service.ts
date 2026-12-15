@@ -352,7 +352,7 @@ export class MessagesService implements IMessagesService {
     const changed = [...new Set(changes.filter(t => MessagesService.holdsMessage(t)).map(t => t.entityId))];
     if (changed.length === 0)
       return changes;
-    const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByIds, [JSON.stringify(changed)], MessageReach.ofMessages(changed)), transaction);
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessagesByIds, [JSON.stringify(changed)], MessageReach.ofReadable(changed)), transaction);
     const messages = new Map(records.filter(t => MessageChangeCut.isReadable(t)).map(t => [t.readString(Resources.idColumn), t.readString(Resources.jsonColumn)]));
     return changes.map(t => MessagesService.holdsMessage(t)
       ? new Change(t.sequence, t.entity, t.entityId, t.operation, messages.get(t.entityId) ?? t.payload, t.createdAt) : t);
