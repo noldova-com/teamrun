@@ -15,7 +15,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
-  SavedImage, StartedProcess } from "@noldova/teamrun.providers";
+  SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
@@ -284,6 +284,24 @@ export class AcpTurnTests {
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", {}, "teamrun_list_pages", {}, false],
       [DetailKind.Note, "mcp__teamrun__teamrun_list_pages", "list", "teamrun_list_pages", "list", false]
     ]), JSON.stringify(listener.details.map(t => AcpTurnTests.servedOf(t.kind, t.payload))));
+  }
+
+  @TestMethod
+  public async servesNoCallOfAnotherToolOfARoutingAgentThatOnlyMentionsATeamRunTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, "use_tool");
+    const rawInput = { tool_name: "teamrun__terminal_write" };
+    const metaOf = (name: string): JsonObject => ({ "x.ai/tool": { name } });
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    for (const call of [{ title: "Search", _meta: metaOf("search_tool") }, { title: "use_tool", _meta: metaOf("search_tool") }, { title: "Search" }, {},
+      { title: "Lists pages", rawInput: { tool_name: "teamrun__teamrun_list_pages" }, _meta: metaOf("use_tool") },
+      { title: "teamrun__teamrun_list_pages", rawInput: { tool_name: "teamrun__teamrun_list_pages", tool_input: { page: 1 } } }])
+      await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call",
+        toolCallId: `c${String(listener.details.length)}`, status: "completed", rawInput, rawOutput: "Found it.", ...call } }));
+
+    Assert.areEqual(JSON.stringify([[null, null], [null, null], [null, null], [null, null], ["teamrun_list_pages", {}], ["teamrun_list_pages", { page: 1 }]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isTrue(listener.details.every(t => UsageValues.fieldOf(t.payload, "rawOutput") === "Found it."));
   }
 
   @TestMethod
@@ -1344,7 +1362,7 @@ export class AcpTurnTests {
     Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input], [null, null]]),
       JSON.stringify(listener.details.map(t => [t.typed, JsonReader.fromValue(t.payload).toJson()["servedInput"] ?? null])));
     const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
-    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The page refused the text."]),
+    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The call failed."]),
       JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
   }
 
@@ -1849,5 +1867,38 @@ export class AcpTurnTests {
     }
     await turn.onResponseAsync(Resources.acpSessionPrompt);
     return replies;
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const askOf = async (toolCall: JsonObject, fields: JsonObject = {}): Promise<boolean> => {
+      await turn.onRequest("p", "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: "p", kind: "execute", ...toolCall }, options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject], ...fields }));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const launchedOf = async (command: string, directory: string, variables: Readonly<Record<string, string>> = {}): Promise<boolean> => {
+      await turn.authorizeTerminalAsync("t", AcpTurnTests.launchOf(command, directory, variables));
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    listener.defaultDecision = "no";
+
+    const whole = [await askOf({ title: "npm test", rawInput: { command: "npm test" } }),
+      await askOf({ title: "Run tests", rawInput: { command: "npm test" } }),
+      await askOf({ rawInput: { CommandLine: "npm test" } }), await askOf({ title: "Execute `npm test`", rawInput: { command: "npm test" } }),
+      await launchedOf("npm test", "/w")];
+    const short = [await askOf({ title: "npm test", rawInput: { command: "npm test\nnpm run lint" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test " } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test", cwd: "/w" } }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" }, content: [] }),
+      await askOf({ title: "Run", rawInput: { command: "npm test" } }, { _meta: { note: "x" } }), await askOf({ title: "Run", rawInput: {} }),
+      await askOf({ title: "Run", rawInput: { command: "x".repeat(600) } }), await askOf({ title: "Read a.ts", kind: "read", rawInput: { path: "a.ts" } }),
+      await askOf({ title: "Use", kind: "other", rawInput: { tool_name: "docs__search", tool_input: { query: "x" } } }),
+      await launchedOf("npm test", "/w\na"), await launchedOf("npm test", "/w", { PATH: "/tmp" })];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
   }
 }

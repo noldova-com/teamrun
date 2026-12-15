@@ -503,7 +503,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
-      ApprovalStatus.Pending, null, ReplyRun.now(), null);
+      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;

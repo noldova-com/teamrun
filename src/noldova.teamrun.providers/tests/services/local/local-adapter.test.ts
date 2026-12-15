@@ -20,6 +20,8 @@ import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } f
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
+import { RecordedSends } from "../../fixtures/recorded-sends.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TrackedProcessStarter } from "../../fixtures/tracked-process-starter.fixture.js";
@@ -1169,20 +1171,100 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ calls: [
       { name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } },
       { name: "terminal_write", arguments: { terminal_id: "t2", keys: "hunter2" } },
-      { name: "browser_type", arguments: { reference: "e1", text: "hunter2" } }, { name: "terminal_write", arguments: { path: "hunter2" } }] });
+      { name: "browser_type", arguments: { reference: "e1", text: "hunter2" } }, { name: "terminal_write", arguments: { path: "hunter2" } },
+      { name: "browser_type", arguments: { reference: "e1", text: "hunter2", also: 1 } }] });
     const host = new LocalToolHost();
     host.tools.push({ name: "terminal_write" }, { name: "browser_type" });
     host.echoes = true;
 
     await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
 
-    const steps = turn.listener.details.filter(t => t.kind === DetailKind.Note);
-    const keys = "The call failed, so the keys may not have been sent.";
-    Assert.areEqual(JSON.stringify([keys, keys, "The call failed.", keys]),
-      JSON.stringify(steps.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t))));
+    const steps = turn.listener.details.filter(t => t.kind !== DetailKind.Text);
+    const typed = steps.filter(t => UsageValues.fieldOf(t.payload, "servedTool") === "browser_type");
+    const input = { reference: "e1", text: "••••••••" };
+    Assert.areEqual(JSON.stringify([["hunter2", input, null], ["hunter2", input, "The call failed."]]),
+      JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "servedInput"), UsageValues.fieldOf(t.payload, "output") ?? null])));
+    const refused = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "browser_type" && !typed.includes(t));
+    Assert.areEqual(JSON.stringify([[null, null], [null, "The call failed."]]),
+      JSON.stringify(refused.map(t => ["servedTool", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    const written = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "terminal_write");
+    Assert.areEqual(JSON.stringify(["t1", "t1", "t2", "t2", null, null]), JSON.stringify(written.map(t => UsageValues.fieldOf(t.payload, "terminalId"))));
+    Assert.areEqual(3, written.filter(t => t.kind === DetailKind.Command && t.text.includes("The call failed, so the keys may not have been sent.")).length);
     Assert.isFalse(JSON.stringify(steps).includes("hunter2"));
     Assert.areEqual(JSON.stringify({ terminal_id: "t1", keys: "hunter2" }), host.inputs[0]);
     Assert.isTrue(JSON.stringify(turn.server.messages(1)).includes("Bad input"));
+  }
+
+  @TestMethod
+  public async namesTheTeamRunToolItsStepsServedAndNoneForItsOwnToolsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send", arguments: { text: "Hi" } }, { name: "list_files", arguments: {} }] });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(new LocalToolHost(), []) });
+
+    const steps = turn.listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId")));
+    Assert.areEqual(JSON.stringify([["teamrun_send", { text: "Hi" }], ["teamrun_send", { text: "Hi" }], [null, null], [null, null]]),
+      JSON.stringify(steps.map(t => [UsageValues.fieldOf(t.payload, "servedTool") ?? null, UsageValues.fieldOf(t.payload, "servedInput") ?? null])));
+    Assert.areEqual("teamrun_send ran", UsageValues.fieldOf(steps[1]?.payload, "output"));
+  }
+
+  @TestMethod
+  public async storesAClicksStepsAsTheRecordPairsWithThemAndTheWindowReadsThemAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "browser_click", arguments: RecordedClicks.input }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "browser_click" });
+    host.results.set("browser_click", { content: [{ type: "text", text: "Clicked." }], isError: false });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    Assert.areEqual(RecordedClicks.of("Model server"),
+      JSON.stringify(turn.listener.details.filter(t => UsageValues.fieldOf(t.payload, "servedTool") === "browser_click").map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async keepsWhoGotALongMessageAsTheWindowsSpecsReadItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send_message", arguments: RecordedSends.input }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "teamrun_send_message" });
+    host.results.set("teamrun_send_message", { content: [{ type: "text", text: RecordedSends.result }], isError: false });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const [, ended] = turn.listener.details.filter(t => UsageValues.fieldOf(t.payload, "servedTool") === "teamrun_send_message");
+    Assert.areEqual(RecordedSends.of("Model server"), JSON.stringify(ended?.payload));
+  }
+
+  @TestMethod
+  public async namesTheToolATerminalStepServedAndMarksEveryStepThePersonDeniedAsync(): Promise<void> {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const click = { reference: "e1" };
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_run", arguments: run }, { name: "browser_click", arguments: click },
+      { name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_run" }, { name: "browser_click" }, { name: "terminal_write" });
+    turn.listener.decisions.push("allow", "deny", "deny");
+
+    await turn.runAsync({ tools: new TurnTools(host, []) });
+
+    const write = { terminal_id: "t1", keys: "••••••••" };
+    Assert.areEqual(JSON.stringify([["terminal_run", run, null], ["terminal_run", run, null], ["browser_click", click, null], ["browser_click", click, true],
+      ["terminal_write", write, null], ["terminal_write", write, true]]),
+      JSON.stringify(turn.listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId"))).map(t =>
+        ["servedTool", "servedInput", "denied"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+  }
+
+  @TestMethod
+  public async marksNoStepDeniedWhoseToolOnlyAnswersWithTheWordsOfADenialAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_run", arguments: { terminal_id: "t1", command: "cat notes.txt" } },
+      { name: "browser_click", arguments: { reference: "e1" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_run" }, { name: "browser_click" });
+    host.results.set("terminal_run", { content: [{ type: "text", text: "The person denied this." }], isError: false });
+    host.results.set("browser_click", { content: [{ type: "text", text: "The person denied this." }], isError: true });
+
+    await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
+
+    const steps = turn.listener.details.filter(t => Object.isString(UsageValues.fieldOf(t.payload, "toolUseId")));
+    Assert.areEqual(JSON.stringify([null, null, null, null]), JSON.stringify(steps.map(t => UsageValues.fieldOf(t.payload, "denied") ?? null)));
   }
 
   @TestMethod
@@ -1193,8 +1275,24 @@ export class LocalAdapterTests {
 
     await turn.runAsync({ mode: "allow-all", tools: new TurnTools(host, []) });
 
-    const outputs = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
-    Assert.areEqual(JSON.stringify(["The keys were sent."]), JSON.stringify(outputs));
+    const [, ran] = turn.listener.details.filter(t => t.kind === DetailKind.Command);
+    Assert.areEqual("$ ••••••••\n", ran?.text);
+    Assert.isFalse(JSON.stringify(turn.listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async saysThatTheKeysOfADeniedTerminalWriteWerentSentAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+    turn.listener.decisions.push("deny");
+
+    await turn.runAsync({ tools: new TurnTools(host, []) });
+
+    const [, denied] = turn.listener.details.filter(t => t.kind === DetailKind.Command);
+    Assert.areEqual("$ ••••••••\nThe keys weren't sent: the call was denied.", denied?.text);
+    Assert.isTrue(UsageValues.fieldOf(denied?.payload, "denied") === true);
+    Assert.areEqual(0, host.inputs.length);
   }
 
   @TestMethod
@@ -1337,6 +1435,22 @@ export class LocalAdapterTests {
     const bytes = Buffer.alloc(8);
     bytes.writeBigInt64LE(BigInt(value));
     return bytes;
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({
+      calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } },
+        { name: "run_command", arguments: { command: LocalAdapterTests.MAKE, note: "x" } },
+        { name: "run_command", arguments: { command: "x".repeat(600) } }, { name: "write_file", arguments: { path: LocalAdapterTests.MADE, content: "made" } },
+        { name: "teamrun_rename", arguments: {} }, { name: "teamrun_send", arguments: { text: "hi" } }]
+    });
+    turn.listener.decisions.push("deny", "deny", "deny", "deny", "deny", "deny");
+
+    await turn.runAsync({ tools: new TurnTools(new LocalToolHost(), []) });
+
+    Assert.areEqual(JSON.stringify([["run_command", true], ["run_command", false], ["run_command", false], ["write_file", false], ["teamrun_rename", true],
+      ["teamrun_send", false]]), JSON.stringify(turn.listener.asks.map(t => [t.nativeKind, t.isSummaryWhole])));
   }
 }
 

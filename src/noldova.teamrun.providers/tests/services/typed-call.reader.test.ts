@@ -156,10 +156,10 @@ export class TypedCallReaderTests {
 
     Assert.areEqual(JSON.stringify(["The keys were sent.", "Typed Ada.", "Done.", "Typed Ada."]),
       JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Typed Ada.", false, false))));
-    Assert.areEqual(JSON.stringify(["The call failed, so the keys may not have been sent.", "The call failed.", "The page refused the text.", "Bad Ada."]),
+    Assert.areEqual(JSON.stringify(["The call failed, so the keys may not have been sent.", "The call failed.", "The call failed.", "Bad Ada."]),
       JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true, false))));
     Assert.areEqual(JSON.stringify(["The keys weren't sent: the call was denied.", "The call failed.",
-      "The text wasn't typed: the call was denied.", "Bad Ada."]),
+      "The call failed.", "Bad Ada."]),
       JSON.stringify([keys, page, unread, other].map(t => TypedCallReader.outputOf(t, "Bad Ada.", true, true))));
     Assert.areEqual(JSON.stringify(["", "", ""]), JSON.stringify([keys, page, unread].map(t => TypedCallReader.outputOf(t, "", false, false))));
   }

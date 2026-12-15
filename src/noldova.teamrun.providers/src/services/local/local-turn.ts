@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, type IMcpToolHost } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, type IMcpToolHost,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import type { LocalChatAnswer } from "../../models/local-chat-answer.js";
@@ -24,8 +25,12 @@ import { LocalHostTool } from "../../models/local-host-tool.js";
 import { LocalInstructions } from "../../models/local-instructions.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { RequestSummary } from "../../models/request-summary.js";
+import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { Resources } from "../../resources.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
 import { LocalChatStream } from "./local-chat-stream.js";
@@ -177,24 +182,35 @@ export class LocalTurn {
     const path = LocalTurn.textOf(reader, LocalTools.pathField);
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell },
-      itemId, null, typed.text));
-    const result = await this.resultAsync(call, input, own, kind, summary);
-    const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
+    const isServed = !own && this.tools.some(t => t.name === call.name);
+    const isTerminal = isServed && TerminalToolReader.isStepTool(call.name);
+    const served = !isServed || Object.isNull(typed.input) ? {}
+      : { [ProtocolResources.servedToolField]: call.name, [ProtocolResources.servedInputField]: typed.input };
+    await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id, ...served }, itemId)
+      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
+    const asked = new RequestSummary(summary, target.length <= LocalResources.summaryLength
+      && RequestSummary.holdsAll(input, target.length === 0 && Object.isNull(command) ? null : target));
+    const result = await this.resultAsync(call, input, own, kind, asked);
+    const isOwn = result.isDenied || result.output === LocalResources.formatNoTool(call.name);
     const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
-      { tool: call.name, input: shown, toolUseId: call.id, ...shell, output, isError: result.isError }, itemId, null, typed.text));
+    const denied = result.isDenied ? { [Resources.deniedField]: true } : {};
+    await this.listener.onDetailAsync(isTerminal
+      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError, result.isDenied),
+        { toolUseId: call.id, ...served, ...denied }, itemId)
+      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
+        isError: result.isError, ...denied }, itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
     return result.images;
   }
 
-  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
+  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null,
+    summary: RequestSummary): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
     const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
       this.otherFolders);
     const askKind = !offered ? null : outside ? ApprovalKind.Tool : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
     if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
-      return LocalToolResult.failed(LocalResources.deniedOutput);
+      return LocalToolResult.denied(LocalResources.deniedOutput);
     if (own)
       return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
         { ...this.sources.environment, ...this.request.environment });
@@ -210,10 +226,10 @@ export class LocalTurn {
     }
   }
 
-  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
-    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: RequestSummary, input: JsonObject): Promise<boolean> {
+    const ask = new ApprovalAsk(id, kind, tool, summary.text, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }
 

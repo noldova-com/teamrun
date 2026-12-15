@@ -476,6 +476,7 @@ export class Resources {
   public static readonly startedAtField: string = "startedAt";
   public static readonly endedAtField: string = "endedAt";
   public static readonly summaryField: string = "summary";
+  public static readonly summaryWholeField: string = "summaryWhole";
   public static readonly decidedAtField: string = "decidedAt";
   public static readonly nativeKindField: string = "nativeKind";
   public static readonly optionsField: string = "options";
@@ -822,6 +823,8 @@ export class Resources {
   public static readonly mcpServerName: string = "teamrun";
   public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
     "terminal_interrupt", "terminal_close"];
+  public static readonly hiddenInputFields: ReadonlyMap<string, string> = new Map([["terminal_write", "keys"],
+    ["browser_type", Resources.textField]]);
   public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
     "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type",
     "computer_key", "computer_batch"];

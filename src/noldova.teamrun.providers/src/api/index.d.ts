@@ -6396,6 +6396,19 @@ export declare class Resources {
    */
   public static readonly acpCommandFields: readonly string[];
   /**
+   * The fields of an ACP permission request that leave nothing out of a command's summary: `sessionId`, `toolCall` and `options`.
+   */
+  public static readonly acpPermissionFields: readonly string[];
+  /**
+   * The fields of an ACP permission request's tool call that its command's summary holds or that say nothing of the command.
+   */
+  public static readonly acpCommandCallFields: readonly string[];
+  /**
+   * The fields of a Codex command request that its summary holds or that say nothing of the command. Any other field with a value, such as
+   * `cwd` or `reason`, leaves the summary short of the whole request.
+   */
+  public static readonly codexCommandRequestFields: readonly string[];
+  /**
    * The fields of the raw input of Grok's `use_tool`, which calls an MCP tool by its `<server>__<tool>` name: `tool_name`, `tool_input`
    * with the tool's arguments, `variant`, which Grok's permission requests add, and the fields it may hold, which also take `tool_input_file`.
    */
@@ -6453,6 +6466,7 @@ export declare class Resources {
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
   public static readonly claudeCommandTools: readonly string[];
+  public static readonly claudeBashTool: string;
   public static readonly claudePowerShellTool: string;
   public static readonly claudeReadTool: string;
   public static readonly claudeReadPathField: string;
@@ -6461,6 +6475,8 @@ export declare class Resources {
   public static readonly claudeMcpToolPattern: string;
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
+  /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
+  public static readonly sendTools: readonly string[];
   /**
    * Terminal's agent tool that runs a command: `terminal_run`.
    */
@@ -6504,10 +6520,6 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
-  /** What a denied `browser_type` whose input wasn't the tool's says. */
-  public static readonly typedPageDenied: string;
-  /** What a `browser_type` step says when the call failed and its input wasn't the tool's. */
-  public static readonly typedPageRefused: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
@@ -12829,14 +12841,17 @@ export declare class TerminalToolResult {
    * Whether the call failed.
    */
   public readonly isError: boolean;
+  /** Whether the call was refused before it ran, also when no person was asked, as in a read-only chat. */
+  public readonly isDenied: boolean;
 
   /**
    * Creates a result.
    * @param report Terminal's structured report, or `null`.
    * @param text The result's text.
    * @param isError Whether the call failed.
+   * @param isDenied Whether the call was refused before it ran; `false` when left out.
    */
-  public constructor(report: JsonObject | null, text: string, isError: boolean);
+  public constructor(report: JsonObject | null, text: string, isError: boolean, isDenied?: boolean);
 }
 
 /**
@@ -12968,11 +12983,9 @@ export declare class AcpTypedCall {
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
-   * @param routed The agent's own tool that calls MCP tools, when its calls' titles don't name it, or `null`.
    * @param isDenied Whether the call was denied, which its step then says.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, routed?: string | null,
-    isDenied?: boolean): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
 }
 
 /**
@@ -13011,6 +13024,18 @@ export declare class TerminalToolReader {
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
 }
 
+/** Shortens the result of a tool call for its step, but keeps what a sent message's step reads from it. */
+export declare class SendResultText {
+  /**
+   * Cuts a result to a length. A longer result of one of `Resources.sendTools` stays whole JSON, so the step can name who got the message:
+   * it only loses the messages' own `details`, whose text the step's input already holds.
+   * @param tool The tool of TeamRun's that gave the result, or `null` for any other tool.
+   * @param text The result.
+   * @param length The length to cut any other result to.
+   */
+  public static cut(tool: string | null, text: string, length: number): string;
+}
+
 /**
  * Shortens the text of a provider's tool summary, marking every cut with `Resources.ellipsis`.
  */
@@ -13038,6 +13063,61 @@ export declare class SummaryText {
    * @returns Whether its input can carry a secret.
    */
   public static isSecretTool(tool: string): boolean;
+
+  /**
+   * Writes an input's value as a summary shows it, before any cut: text as it is, anything else as JSON.
+   * @param value The value.
+   * @returns The text.
+   */
+  public static textOf(value: JsonValue): string;
+}
+
+/**
+ * The summary of a provider's request, and whether it holds the whole request, character for character. What isn't known to be whole isn't.
+ */
+export declare class RequestSummary {
+  /**
+   * The summary, cut to `Resources.maximumSummaryLength` with the mark.
+   */
+  public readonly text: string;
+  /**
+   * Whether the summary holds every input of the request, with every line break, space and hidden character; never when it was cut.
+   */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes the summary, cutting a long one.
+   * @param text The summary before any cut.
+   * @param isWhole Whether that text holds the whole request.
+   */
+  public constructor(text: string, isWhole: boolean);
+
+  /**
+   * Summarizes a tool by its command or its path.
+   * @param tool The tool's name.
+   * @param target The command or the path.
+   * @param input The tool's input.
+   * @returns The summary, whole only when the target is the input's only value.
+   */
+  public static ofTarget(tool: string, target: string, input: JsonValue): RequestSummary;
+
+  /**
+   * Summarizes a tool by the list {@link SummaryText.ofValues} makes of its input.
+   * @param name The tool's name, or the provider's words for the request.
+   * @param input The tool's input.
+   * @param isSecret Whether the input can carry a secret, so the list shows its keys alone.
+   * @returns The summary, whole only when the list shows every value uncut and none holds the list's own separator; an input with no
+   * keys gives the name alone, whole.
+   */
+  public static ofInputs(name: string, input: JsonReader, isSecret: boolean): RequestSummary;
+
+  /**
+   * Tells whether a text is all a tool's input holds.
+   * @param input The tool's input.
+   * @param target The text shown for it, or `null` when none is.
+   * @returns Whether the input is an object whose only value is the text, or one with no values when the text is `null`.
+   */
+  public static holdsAll(input: JsonValue, target: string | null): boolean;
 }
 
 /**

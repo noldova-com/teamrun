@@ -8,6 +8,7 @@
 
 import { MessageStatus } from "@noldova/teamrun.protocol";
 
+import { RecordedSends } from "../../fixtures/recorded-sends.fixture";
 import { RecordedToolSteps } from "../../fixtures/recorded-tool-steps.fixture";
 import { SendStepCase } from "../../fixtures/send-step-case.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
@@ -118,6 +119,16 @@ describe("the titles of steps that call TeamRun's own tools", () => {
     expect(new Set(own.flat()).size, own.join(" | ")).toBe(1);
     expect(own[0]?.[0]).not.toContain(tool);
     expect(foreign).toEqual([`Used mcp__other__${tool}`, `Used ${tool}`]);
+  });
+
+  it.each(RecordedSends.providers)("names the teammates in the step %s stores of a long message it sent", provider => {
+    expect(titles.shown([RecordedSends.of(provider)], MessageStatus.Completed)[0]).toBe("Sent a message to Bob and Carol");
+  });
+
+  it("keeps the terminal's own title of a step that names the tool it served", () => {
+    const step = ToolStepTitles.note(0, "$ npm test", { tool: "terminal_run", title: "Run in Tools", status: "completed", servedTool: "terminal_run" });
+
+    expect(titles.shown([step], MessageStatus.Completed)[0]).toBe("Run in Tools");
   });
 
   it.each(RecordedToolSteps.providers)("keeps the terminal's name in the steps %s stores of a command and of keys sent to it", provider => {

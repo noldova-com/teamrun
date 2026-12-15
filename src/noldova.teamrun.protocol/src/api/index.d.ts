@@ -3252,6 +3252,10 @@ export declare class Resources {
    */
   public static readonly summaryField: string;
   /**
+   * Name of the field saying that an approval's summary holds the whole request: `summaryWhole`.
+   */
+  public static readonly summaryWholeField: string;
+  /**
    * Name of an approval's decision timestamp field: `decidedAt`.
    */
   public static readonly decidedAtField: string;
@@ -3946,6 +3950,8 @@ export declare class Resources {
    * Terminal's agent tools TeamRun's tool server offers beside its own.
    */
   public static readonly terminalTools: readonly string[];
+  /** The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`. */
+  public static readonly hiddenInputFields: ReadonlyMap<string, string>;
   /**
    * Computer use's agent tools TeamRun's tool server offers beside its own.
    */
@@ -4565,6 +4571,12 @@ export declare class Approval {
    * otherwise. A secret question's answer is left out, since it is never stored.
    */
   public readonly answers: readonly QuestionAnswer[] | null;
+  /**
+   * Whether `summary` is recorded as holding the whole request, character for character: every input, line break, space and hidden
+   * character, and no reason, folder or sub-agent beside it. `false` whenever that isn't known, for a request stored before it was
+   * recorded, and for a payload with a part nested too deeply to keep.
+   */
+  public readonly isSummaryWhole: boolean;
 
   /**
    * Initializes the approval.
@@ -4587,6 +4599,8 @@ export declare class Approval {
    * kind; copied.
    * @param answers The person's answers to an approved `Question` approval; `null`, the default,
    * otherwise; copied.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't
+   * known.
    * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -4608,14 +4622,15 @@ export declare class Approval {
     createdAt: string,
     decidedAt: string | null,
     questions?: readonly ApprovalQuestion[],
-    answers?: readonly QuestionAnswer[] | null);
+    answers?: readonly QuestionAnswer[] | null,
+    isSummaryWhole?: boolean);
 
   /**
    * Reads an approval from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `messageId`, `kind`, `nativeKind`,
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
-   * arrays, which only a `Question` approval carries.
+   * arrays, which only a `Question` approval carries, and `summaryWhole`, which is `false` when it's missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5070,7 +5085,7 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order; `false` otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide; `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
@@ -11571,10 +11586,11 @@ export declare class BackgroundTasksClearedPayload {
 }
 
 /**
- * Parameters of `ApprovalList`: a chat, and the last approval id a reader got, after which it reads on.
+ * Parameters of `ApprovalList`: a chat, the last approval id a reader got, after which it reads on, and an optional reply.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape. A payload of `ChatIdParams`, with no `afterId`, reads from the first.
+ * Without a reply, the list holds the chat's pending requests and its questions; with one, every request of that reply, answered or not.
  */
 export declare class ApprovalListParams {
   /** The `Chat` id. */
@@ -11583,17 +11599,21 @@ export declare class ApprovalListParams {
   /** The last approval id the reader got, or `null` to read from the first. */
   public readonly afterId: string | null;
 
+  /** The reply whose every request the list holds, or `null` for the chat's pending requests and its questions. */
+  public readonly messageId: string | null;
+
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param afterId The last approval id the reader got; `null` by default.
-   * @throws ArgumentException when `chatId`, or a given `afterId`, is blank.
+   * @param messageId The reply whose every request the list holds; `null` by default.
+   * @throws ArgumentException when `chatId`, or a given `afterId` or `messageId`, is blank.
    */
-  public constructor(chatId: string, afterId?: string | null);
+  public constructor(chatId: string, afterId?: string | null, messageId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, with `chatId` and an optional `afterId`.
+   * @param value The untrusted value, with `chatId` and an optional `afterId` and `messageId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of the wrong type.
@@ -11603,7 +11623,7 @@ export declare class ApprovalListParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId` and `afterId`.
+   * @returns The object with `chatId`, `afterId` and `messageId`.
    */
   public toJson(): JsonObject;
 }
