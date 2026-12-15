@@ -14,7 +14,7 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
   listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
-  readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange>;
+  readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
   listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]>;
   insertAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;

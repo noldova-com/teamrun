@@ -675,8 +675,6 @@ export class Resources {
   public static readonly permissionWaitMilliseconds: number = 300_000;
   public static readonly secretDetailValue: string = "hidden";
   public static readonly windowsLineBreak: RegExp = /\r\n/gu;
-  public static readonly fileIndent: RegExp = /^[ \t]+(?=\S)/u;
-  public static readonly diffIndent: RegExp = /^[-+ ]?[ \t]+(?=\S)/u;
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
@@ -687,7 +685,12 @@ export class Resources {
     /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
     new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
+  public static readonly tabCharacter: string = "\t";
   public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
+  public static readonly literalCodes: RegExp = new RegExp(`\\\\+(?=u\\{[0-9A-F]{4,6}\\}|${Resources.unseenCharacters.source})`, "gu");
+  public static readonly literalNames: RegExp = new RegExp(`\\\\+(?=[tr])|${Resources.literalCodes.source}`, "gu");
+  public static readonly literalLineBreaks: RegExp = /\\+(?=[n\n])/gu;
+  public static readonly windowsPath: RegExp = /^(?:[A-Za-z]:[\\\t\r]|\\\\[^\\rtu])[^\n]*$/u;
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -1044,7 +1047,11 @@ export class Resources {
   public static readonly approvalArgumentsField: string = "arguments";
   public static readonly approvalOtherFieldsField: string = "otherFields";
   public static readonly approvalCodexCommandKind: string = "commandExecution";
-  public static readonly approvalSummaryPrefixes: readonly string[] = ["Run command: ", "Apply file changes: "];
+  public static readonly approvalFileChangeKind: string = "fileChange";
+  public static readonly approvalUnnamedProvider: string = "The provider";
+  public static readonly approvalSummaryPrefixes: ReadonlyMap<string, string> =
+    new Map([["command", "Run command: "], ["reason", "Apply file changes: "]]);
+  public static readonly folderInCommand: RegExp = / in (?:[/\\~]|[A-Za-z]:[/\\])/u;
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
   public static readonly approvalCwdField: string = "cwd";
@@ -1058,12 +1065,14 @@ export class Resources {
   public static readonly approvalChangeVerbs: ReadonlyMap<string, string> =
     new Map([["add", "Add"], ["delete", "Delete"], ["update", "Edit"], ["move", "Move"]]);
   public static readonly approvalOtherChangeVerb: string = "Change";
-  public static readonly approvalWholeFileChanges: readonly string[] = ["add", "delete"];
   public static readonly approvalFileTextLabels: ReadonlyMap<string, string> = new Map([["content", "Content"],
     ["oldText", "Old text"], ["newText", "New text"], ["old_text", "Old text"], ["new_text", "New text"],
     ["old_string", "Old text"], ["new_string", "New text"]]);
   public static readonly approvalInputLabels: ReadonlyMap<string, string> = new Map([...Resources.approvalFileTextLabels,
-    ["terminalId", "Terminal"], ["text", "Text"]]);
+    ["terminal_id", "Terminal"], ["text", "Text"]]);
+  public static readonly approvalTypedLabel: string = "Text";
+  public static readonly approvalTerminalIdField: string = "terminal_id";
+  public static readonly approvalKeysField: string = "keys";
   public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
   public static readonly approvalTimeLimitField: string = "timeout";
   public static readonly approvalTimeLimitLabel: string = "Time limit";
@@ -1085,12 +1094,22 @@ export class Resources {
     description: "Description",
     reason: "Reason"
   };
-  public static readonly approvalCallFields: readonly string[] = ["toolCallId", "kind", "status", Resources.approvalRawInputField, "_meta"];
+  public static readonly approvalPlumbingFields: readonly string[] = ["toolCallId", "sessionUpdate", "_meta"];
+  public static readonly approvalCallFields: readonly string[] = [...Resources.approvalPlumbingFields, "kind", "status", Resources.approvalRawInputField];
+  public static readonly approvalCallArgumentsField: string = "args";
   public static readonly approvalCallTitleField: string = "title";
-  public static readonly approvalCallContentFields: readonly string[] = ["content", "locations"];
+  public static readonly approvalCallContentField: string = "content";
+  public static readonly approvalCallLocationsField: string = "locations";
+  public static readonly approvalContentTypeField: string = "type";
+  public static readonly approvalContentDiffType: string = "diff";
+  public static readonly approvalContentTextField: string = "text";
+  public static readonly approvalContentOldTextField: string = "oldText";
+  public static readonly approvalContentNewTextField: string = "newText";
+  public static readonly approvalUpdateChangeKind: string = "update";
   public static readonly approvalKnownFields: readonly string[] = [...Object.keys(Resources.approvalNameLabels), Resources.approvalInputField,
     Resources.approvalArgumentsField, Resources.approvalOtherFieldsField, Resources.askReasonField, Resources.subAgentField, Resources.subAgentTeammateField,
-    Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options", "_meta"];
+    Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
+    ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalTerminalFields: readonly string[] = [Resources.approvalCommandField, Resources.approvalCwdField, Resources.approvalEnvField];
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
@@ -2702,6 +2721,18 @@ export class Resources {
     const minutes = Math.floor(seconds / 60);
     return [minutes > 0 ? Resources.formatCount(minutes, "minute", "minutes") : String.empty,
       seconds % 60 > 0 ? Resources.formatCount(seconds % 60, "second", "seconds") : String.empty].filter(t => !String.isNullOrEmpty(t)).join(" ");
+  }
+
+  public static formatApprovalServerName(server: string): string {
+    return `the ${server} MCP server`;
+  }
+
+  public static formatApprovalToolName(tool: string): string {
+    return `tool "${tool}"`;
+  }
+
+  public static formatApprovalFilesUnnamed(provider: string): string {
+    return `${provider} didn't say which files it wants to change. If you allow this, it can change any of them.`;
   }
 
   public static formatApprovalTarget(tool: string): string {

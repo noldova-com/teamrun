@@ -284,13 +284,16 @@ If you allow it, the tool gets all of it, so deny it when you want to know first
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 A provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
-It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex is about to change with their diffs, whenever the provider gives them.
+It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex or an ACP agent is about to change with their diffs, whenever the provider gives them.
+An ACP agent's diff is left out only when its inputs already show the same file and text.
 Inputs TeamRun knows have plain names, such as **Time limit** for Claude Code's `timeout`, **Old text** and **New text**; any other input keeps the name the tool gives it.
 When Claude Code asks to use one of TeamRun's tools, the card says what the tool does, such as **Send keys to a terminal**, and its **Kind** line gives the tool's name.
 A value of several lines has its name on a line of its own, and each of its lines starts with a bar, `│`.
-In a file's text and its diffs a tab at the start of a line shows as indentation; a tab anywhere else shows as `\t`.
+In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
 When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
-A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+When an input of a provider's request holds such a code itself, the card doubles its backslash, as in `\\t`, so the two never look the same; in a Windows path, the backslashes stay as they are and a hidden tab shows as `\u{0009}`.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
 A secret keeps its label and shows as hidden.
 

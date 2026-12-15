@@ -23,6 +23,7 @@ export class ApprovalInputs {
   private readonly kind: ApprovalKind;
   private readonly nativeKind: string;
   private readonly tool: JsonValue;
+  private readonly isTyping: boolean;
 
   public constructor(approval: Approval, summary: string, holdsTerminal: boolean) {
     const payload = approval.payload;
@@ -40,23 +41,26 @@ export class ApprovalInputs {
     this.heading = ApprovalInputs.wordedOf(this.headingOf(request, inputs, summary));
     this.title = this.titleOf(this.heading);
 
+    this.isTyping = Object.hasOwn(inputs, Resources.approvalTerminalIdField);
     const isDescribed = Object.keys(inputs).length > 0;
     const known = [...Resources.approvalKnownFields, ...holdsTerminal ? Resources.approvalTerminalFields : [],
       ...Object.keys(toolCall).length > 0 ? [Resources.approvalToolCallField] : []];
-    const names = Object.entries(Resources.approvalNameLabels).map(([key, label]) => this.nameOf(label, request[key]));
+    const names = Object.entries(Resources.approvalNameLabels).map(([key, label]) => this.nameOf(key, label, request[key]));
     const call = Object.entries(toolCall).filter(([key, value]) => !Resources.approvalCallFields.includes(key)
+      && !(key === Resources.approvalCallArgumentsField && ApprovalInputs.isSame(value, toolCall[Resources.approvalRawInputField]))
       && !(key === Resources.approvalCallTitleField && Object.isString(value) && summary.startsWith(value))
-      && !(isDescribed && Resources.approvalCallContentFields.includes(key)));
+      && key !== Resources.approvalCallContentField && !(isDescribed && key === Resources.approvalCallLocationsField));
     const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key));
     this.details = [
       ...names,
-      ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => known.includes(key) ? null : this.detailOf(label, labelled[key] ?? null)),
+      ...Object.entries(Resources.approvalFieldLabels).map(([key, label]) => known.includes(key) ? null : this.detailOf(key, label, labelled[key] ?? null)),
       ...ApprovalInputs.changesOf(request[Resources.approvalChangesField]),
+      ...this.contentOf(toolCall[Resources.approvalCallContentField], ApprovalInputs.textsIn(inputs)),
       ...[...Object.entries(ApprovalInputs.objectIn(request, Resources.approvalOtherFieldsField)), ...others, ...call]
         .map(([key, value]) => ApprovalInputs.isNetworkOnly(key, value)
-          ? new ApprovalDetail(Resources.approvalFurtherPermissionsLabel, Resources.approvalNetworkAccess) : this.detailOf(key, value)),
+          ? new ApprovalDetail(Resources.approvalFurtherPermissionsLabel, Resources.approvalNetworkAccess) : this.detailOf(key, key, value)),
       ...this.inputsOf(inputs),
-      ...ApprovalInputs.isObject(payload) || Object.isNull(payload) ? [] : [this.detailOf(Resources.approvalInputLabel, payload)]
+      ...ApprovalInputs.isObject(payload) || Object.isNull(payload) ? [] : [new ApprovalDetail(Resources.approvalInputLabel, payload)]
     ].filter(t => !Object.isNull(t));
   }
 
@@ -73,13 +77,24 @@ export class ApprovalInputs {
     return isNamed ? ToolStepWords.capitalised(heading) : heading;
   }
 
-  private nameOf(label: string, value: JsonValue | undefined): ApprovalDetail | null {
-    return !Object.isString(value) || value === this.nativeKind || this.heading.includes(value) ? null
-      : this.detailOf(label, value);
+  private nameOf(key: string, label: string, value: JsonValue | undefined): ApprovalDetail | null {
+    return !Object.isString(value) || this.isNameTold(key, value) ? null : new ApprovalDetail(label, value);
+  }
+
+  private isNameTold(key: string, value: string): boolean {
+    switch (key) {
+      case Resources.approvalServerField:
+        return this.heading.includes(Resources.formatApprovalServerName(value));
+      case Resources.approvalToolField:
+        return value === this.nativeKind || this.heading === value || this.heading.startsWith(Resources.formatApprovalTarget(value))
+          || this.heading.includes(Resources.formatApprovalToolName(value));
+      default:
+        return this.heading === value;
+    }
   }
 
   private inputsOf(inputs: JsonObject): readonly ApprovalDetail[] {
-    const held = Object.entries(inputs).filter(([, value]) => this.isHeading(value)).map(([key]) => key);
+    const held = Object.entries(inputs).filter(([key, value]) => this.isTarget(value) || this.isTold(key, value)).map(([key]) => key);
     return Object.entries(inputs).filter(([key]) => held.length !== 1 || held[0] !== key)
       .map(([key, value]) => this.inputOf(key, value));
   }
@@ -89,17 +104,62 @@ export class ApprovalInputs {
       && Number(value) % Resources.secondMilliseconds === 0)
       return new ApprovalDetail(Resources.approvalTimeLimitLabel, Resources.formatTimeLimit(Number(value)));
     const isFileText = this.kind === ApprovalKind.FileChange && Resources.approvalFileTextLabels.has(key) && Object.isString(value);
-    return new ApprovalDetail(Object.isString(value) ? Resources.approvalInputLabels.get(key) ?? key : key, value,
+    const label = this.isTyping && key === Resources.approvalKeysField ? Resources.approvalTypedLabel : Resources.approvalInputLabels.get(key) ?? key;
+    return new ApprovalDetail(Object.isString(value) ? label : key, value,
       isFileText ? ApprovalTextForm.FileText : ApprovalTextForm.Value);
   }
 
-  private detailOf(label: string, value: JsonValue): ApprovalDetail | null {
-    return Object.isNull(value) || this.isHeading(value) ? null : new ApprovalDetail(label, value);
+  private detailOf(key: string, label: string, value: JsonValue): ApprovalDetail | null {
+    return Object.isNull(value) || this.isTold(key, value) ? null : new ApprovalDetail(label, value);
   }
 
-  private isHeading(value: JsonValue): boolean {
-    const prefixes = [...Resources.approvalSummaryPrefixes, ...Object.isString(this.tool) ? [Resources.formatApprovalTarget(this.tool)] : []];
-    return Object.isString(value) && (this.heading === value || prefixes.some(t => this.heading === `${t}${value}`));
+  private isTarget(value: JsonValue): boolean {
+    return Object.isString(value) && Object.isString(this.tool) && this.heading === `${Resources.formatApprovalTarget(this.tool)}${value}`;
+  }
+
+  private isTold(key: string, value: JsonValue): boolean {
+    const prefix = Resources.approvalSummaryPrefixes.get(key);
+    return Object.isString(value) && (!Object.isUndefined(prefix) && this.heading === `${prefix}${value}`
+      || Resources.approvalRawCommandFields.includes(key) && this.heading === value && this.tool !== value);
+  }
+
+  private contentOf(content: JsonValue | undefined, told: readonly string[]): readonly ApprovalDetail[] {
+    const listed: readonly JsonValue[] = Array.isArray(content) ? content : Object.isNullOrUndefined(content) ? [] : [content];
+    return listed.flatMap(t => {
+      const change = ApprovalInputs.contentChangeOf(t, told);
+      if (!Object.isNull(change))
+        return ApprovalInputs.changesOf(change);
+      const text = ApprovalInputs.isObject(t) ? ApprovalInputs.objectIn(t, Resources.approvalCallContentField)[Resources.approvalContentTextField] ?? t : t;
+      return Object.isString(text) && (text === this.heading || told.includes(text)) ? [] : [new ApprovalDetail(Resources.approvalCallContentField, text)];
+    });
+  }
+
+  private static contentChangeOf(content: JsonValue, told: readonly string[]): readonly JsonValue[] | null {
+    if (!ApprovalInputs.isObject(content) || content[Resources.approvalContentTypeField] !== Resources.approvalContentDiffType)
+      return null;
+    const path = content[Resources.approvalPathField];
+    const before = content[Resources.approvalContentOldTextField] ?? String.empty;
+    const after = content[Resources.approvalContentNewTextField];
+    if (!Object.isString(path) || !Object.isString(before) || !Object.isString(after))
+      return null;
+    const isNew = before === String.empty;
+    if ([path, after, ...isNew ? [] : [before]].every(t => told.includes(t)))
+      return [];
+    const diff = isNew ? after : [...ApprovalInputs.marked(before, Resources.diffRemovedPrefix), ...ApprovalInputs.marked(after, Resources.diffAddedPrefix)]
+      .join(Resources.lineBreak);
+    return [{
+      [Resources.approvalPathField]: path,
+      [Resources.approvalChangeKindField]: isNew ? Resources.addedChangeKind : Resources.approvalUpdateChangeKind,
+      [Resources.approvalDiffField]: diff
+    }];
+  }
+
+  private static marked(text: string, mark: string): readonly string[] {
+    return text === String.empty ? [] : text.split(Resources.lineBreak).map(t => `${mark}${t}`);
+  }
+
+  private static textsIn(value: JsonValue): readonly string[] {
+    return Object.isString(value) ? [value] : Object.isObject(value) ? Object.values(value).flatMap(t => ApprovalInputs.textsIn(t)) : [];
   }
 
   private static wordedOf(heading: string): string {
@@ -116,8 +176,7 @@ export class ApprovalInputs {
       if (!Object.isString(path) || !Object.isString(kind))
         return new ApprovalDetail(Resources.approvalOtherChangeVerb, t);
       return Object.isNull(diff) ? new ApprovalDetail(Resources.formatApprovalChange(kind, String.empty).trim(), path)
-        : new ApprovalDetail(Resources.formatApprovalChange(kind, path), diff,
-          Resources.approvalWholeFileChanges.includes(kind) ? ApprovalTextForm.FileText : ApprovalTextForm.Diff, true);
+        : new ApprovalDetail(Resources.formatApprovalChange(kind, path), diff, ApprovalTextForm.FileText, true);
     });
   }
 
@@ -129,6 +188,15 @@ export class ApprovalInputs {
 
   private static holdsOnly(value: JsonValue | undefined, field: string): value is JsonObject {
     return ApprovalInputs.isObject(value) && Object.entries(value).filter(([, t]) => !Object.isNull(t)).every(([name]) => name === field);
+  }
+
+  private static isSame(value: JsonValue, other: JsonValue | undefined): boolean {
+    return !Object.isUndefined(other) && ApprovalInputs.sorted(value) === ApprovalInputs.sorted(other);
+  }
+
+  private static sorted(value: JsonValue): string {
+    return JSON.stringify(value, (_, entry: JsonValue) => ApprovalInputs.isObject(entry)
+      ? Object.fromEntries(Object.entries(entry).toSorted(([a], [b]) => a.localeCompare(b))) : entry);
   }
 
   private static objectIn(request: JsonObject, field: string): JsonObject {

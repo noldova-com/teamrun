@@ -8,6 +8,5 @@
 
 export enum ApprovalTextForm {
   Value = "Value",
-  FileText = "FileText",
-  Diff = "Diff"
+  FileText = "FileText"
 }

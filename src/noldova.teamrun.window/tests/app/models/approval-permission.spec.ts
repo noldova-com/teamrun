@@ -59,7 +59,8 @@ describe("ApprovalPermission", () => {
     expect(requests.map(t => t.kind)).toEqual(["Codex · command", "Codex · file change", "Codex · tool", "Claude Code · command", "Claude Code · file change",
       "Claude Code · tool", "Pi · command", "Pi · file change", "Copilot · command", "Antigravity · tool"]);
     expect(requests.map(t => [t.details, t.description])).toEqual(asks
-      .map(t => [["commandExecution", "fileChange", "elicitation", "execute"].includes(t.nativeKind) ? "summary" : `summary\nKind: ${t.nativeKind}`, null]));
+      .map(t => [["commandExecution", "fileChange", "elicitation", "execute"].includes(t.nativeKind) ? "summary" : `summary\nKind: ${t.nativeKind}`,
+        t.nativeKind === "fileChange" ? Resources.formatApprovalFilesUnnamed("Codex") : null]));
   });
 
   it("leaves the kind line out for a permission request no served call made, whose title says what it does, or without a provider's name", () => {
@@ -280,6 +281,15 @@ describe("ApprovalPermission", () => {
       ["deny", PermissionEffect.Deny, PermissionScope.Once]]);
   });
 
+  it("says above a permission request's details that a part isn't shown until every cut detail is whole", () => {
+    const whole = permission(RequestRisk.Medium, [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The whole message")]);
+    const clip = new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000);
+    const cut = new Approval("ap1", "m2", ApprovalKind.Permission, whole.nativeKind, whole.summary, whole.payload, whole.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null, [], null, false, [clip]);
+
+    expect([cut, whole].map(t => ApprovalPermission.toRequest(t, "Alice", null).description)).toEqual([Resources.approvalPartialNote, null]);
+  });
+
   it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
       new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
@@ -367,6 +377,28 @@ describe("ApprovalPermission", () => {
 
     expect(shown.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
     expect(hidden.map(t => ApprovalPermission.lineOf(t, "/w"))).toEqual(hidden.map(() => null));
+  });
+
+  it("gives no line to a Codex command whose own text could read as another command and its folder", () => {
+    const line = (command: string, cwd: string | null): string | null => ApprovalPermission.lineOf(new Approval("ap1", "m2", ApprovalKind.Command,
+      "commandExecution", `Run command: ${command}`, { command, cwd }, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null,
+      [], null, true), "/work");
+
+    expect([line("ls", "/tmp"), line("ls in /tmp", "/work"), line("ls in ~/a", null), line("ls in D:\\a", "/work"), line("echo in short", "/work")])
+      .toEqual(["Run command: ls in /tmp", null, null, null, "Run command: echo in short"]);
+  });
+
+  it("says when a Codex file change names no files, and nothing of it when it does or for another request", () => {
+    const note = " didn't say which files it wants to change. If you allow this, it can change any of them.";
+    const described = (kind: string, payload: JsonValue, provider: string | null): string | null => ApprovalPermission.toRequest(
+      new Approval("ap1", "m2", ApprovalKind.FileChange, kind, "Apply file changes", payload, SampleData.approval.options, ApprovalStatus.Pending, null,
+        SampleData.timestamp, null), "Alice", null, provider).description;
+
+    expect([{ reason: "apply" }, { changes: [] }, null].map(t => described("fileChange", t, "Codex")))
+      .toEqual([`Codex${note}`, `Codex${note}`, `Codex${note}`]);
+    expect([null, " "].map(t => described("fileChange", {}, t))).toEqual([`The provider${note}`, `The provider${note}`]);
+    expect([described("fileChange", { changes: [{ path: "a.ts", kind: "add", diff: "a" }] }, "Codex"), described("fileChange", { changes: "a.ts" }, "Codex"),
+      described("Write", {}, "Codex")]).toEqual([null, null, null]);
   });
 
   it("names a request by its whole command, also when its summary is cut, and a permission request by its title", () => {

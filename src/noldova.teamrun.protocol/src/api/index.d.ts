@@ -830,7 +830,8 @@ export declare enum MethodName {
    */
   ApprovalListPending = "ApprovalListPending",
   /**
-   * Reads on in a string of an approval that its `clips` name, with `ApprovalContentReadParams`; answers a `ContentRange`.
+   * Reads on in strings of an approval that its `clips` name, with `ApprovalContentReadParams`; answers a list with a `ContentRange` for each path in turn,
+   * as many as fit in `Resources.contentRangeLength` characters together, so a reader asks again from where the last one stopped.
    */
   ApprovalContentRead = "ApprovalContentRead",
   /**
@@ -11721,42 +11722,42 @@ export declare class WaitingListParams {
 }
 
 /**
- * Parameters of `ApprovalContentRead`: which string of an approval to read, and from where.
+ * Parameters of `ApprovalContentRead`: which strings of an approval to read, and from where in the first.
  * @remarks
  * Instances are immutable.
  */
 export declare class ApprovalContentReadParams {
   /** The approval's id. */
   public readonly approvalId: string;
-  /** The string's path in the approval, as a `ContentClip` names it. */
-  public readonly path: string;
-  /** The character to read from, from 0. */
+  /** The strings' paths in the approval, as a `ContentClip` names each. */
+  public readonly paths: readonly string[];
+  /** The character to read the first string from, from 0; the others are read from their start. */
   public readonly offset: number;
 
   /**
    * Initializes the parameters.
    * @param approvalId The approval's id.
-   * @param path The string's path in the approval.
-   * @param offset The character to read from.
-   * @throws ArgumentException when the id is blank or the path isn't a content path.
+   * @param paths The strings' paths in the approval, at least one.
+   * @param offset The character to read the first string from.
+   * @throws ArgumentException when the id is blank, there is no path, or one isn't a content path.
    * @throws ArgumentOutOfRangeException when the offset isn't a whole number from 0.
    */
-  public constructor(approvalId: string, path: string, offset: number);
+  public constructor(approvalId: string, paths: readonly string[], offset: number);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, with `approvalId`, `path` and `offset`.
+   * @param value The untrusted value, with `approvalId`, `paths` and `offset`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or of another type.
-   * @throws ArgumentException when the path isn't a content path.
+   * @throws ArgumentException when there is no path or one isn't a content path.
    * @throws ArgumentOutOfRangeException when the offset is below 0.
    */
   public static fromJson(value: unknown, path?: string): ApprovalContentReadParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `approvalId`, `path` and `offset`.
+   * @returns The object with `approvalId`, `paths` and `offset`.
    */
   public toJson(): JsonObject;
 }

@@ -1232,9 +1232,10 @@ export class RequestDispatcherTests {
     await host.approvals.insertAsync(new Approval("a1", "asking", ApprovalKind.Command, "commandExecution", "Run", { command: "npm test" },
       [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
 
-    const read = await RequestDispatcherTests.succeed(host, MethodName.ApprovalContentRead, { approvalId: "a1", path: "$.\"payload\".\"command\"", offset: 4 });
+    const read = await RequestDispatcherTests.succeed(host, MethodName.ApprovalContentRead,
+      { approvalId: "a1", paths: ["$.\"payload\".\"command\""], offset: 4 });
 
-    Assert.areEqual(JSON.stringify({ text: "test", next: 8, isEnd: true }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify([{ text: "test", next: 8, isEnd: true }]), JSON.stringify(read));
   }
 
   @TestMethod

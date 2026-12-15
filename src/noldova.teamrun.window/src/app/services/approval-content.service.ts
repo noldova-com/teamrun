@@ -15,6 +15,7 @@ import { Approval, ApprovalContentReadParams, type ContentClip, ContentRange, Er
 
 import { Resources } from "../../resources";
 import { ContentReadStalledException } from "../exceptions/content-read-stalled.exception";
+import { ListNotArrayException } from "../exceptions/list-not-array.exception";
 
 export class ApprovalContentService {
   public static readonly provider: FactoryProvider = {
@@ -58,39 +59,55 @@ export class ApprovalContentService {
   }
 
   public async readAsync(approval: Approval): Promise<void> {
-    await Promise.all(approval.clips.filter(t => t.length <= Resources.outputShownLength).map(t => this.readClipAsync(approval, t)));
-  }
-
-  private async readClipAsync(approval: Approval, clip: ContentClip): Promise<void> {
-    const key = ApprovalContentService.keyOf(approval, clip);
-    if (this.reading.has(key) || this.readSignal().has(key))
-      return;
-    this.reading.add(key);
+    const clips = approval.clips.filter(t => t.length <= Resources.outputShownLength && !this.isKnown(ApprovalContentService.keyOf(approval, t)));
+    const keys = clips.map(t => ApprovalContentService.keyOf(approval, t));
+    keys.forEach(t => this.reading.add(t));
     try {
-      const text = await this.readTextAsync(approval.id, clip);
-      this.readSignal.update(t => ApprovalContentService.kept(new Map(t).set(key, text)));
-    }
-    catch (error) {
-      this.log(clip.path, error);
+      await this.readClipsAsync(approval, clips);
     }
     finally {
-      this.reading.delete(key);
+      keys.forEach(t => this.reading.delete(t));
     }
   }
 
-  private async readTextAsync(approvalId: string, clip: ContentClip): Promise<string> {
+  private isKnown(key: string): boolean {
+    return this.reading.has(key) || this.readSignal().has(key);
+  }
+
+  private async readClipsAsync(approval: Approval, clips: readonly ContentClip[]): Promise<void> {
+    const ranges: ContentRange[] = [];
+    for (const [index, clip] of clips.entries())
+      try {
+        const text = await this.readTextAsync(approval.id, clips.slice(index), clip.path, ranges);
+        this.readSignal.update(t => ApprovalContentService.kept(new Map(t).set(ApprovalContentService.keyOf(approval, clip), text)));
+      }
+      catch (error) {
+        this.log(clip.path, error);
+        return;
+      }
+  }
+
+  private async readTextAsync(approvalId: string, clips: readonly ContentClip[], path: string, ranges: ContentRange[]): Promise<string> {
     const parts: string[] = [];
     let offset = 0;
     for (;;) {
-      const range = ContentRange.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ApprovalContentRead),
-        new ApprovalContentReadParams(approvalId, clip.path, offset).toJson()));
+      if (ranges.length === 0)
+        ranges.push(...await this.readRangesAsync(new ApprovalContentReadParams(approvalId, clips.map(t => t.path), offset)));
+      const range = ranges.shift();
+      if (Object.isUndefined(range) || !range.isEnd && range.next <= offset)
+        throw new ContentReadStalledException(path, offset);
       parts.push(range.text);
       if (range.isEnd)
         return parts.join(String.empty);
-      if (range.next <= offset)
-        throw new ContentReadStalledException(clip.path, offset);
       offset = range.next;
     }
+  }
+
+  private async readRangesAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]> {
+    const read = await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ApprovalContentRead), params.toJson());
+    if (!Array.isArray(read))
+      throw new ListNotArrayException(Resources.formatValueKind(read));
+    return read.map(t => ContentRange.fromJson(t));
   }
 
   private log(path: string, error: unknown): void {

@@ -182,6 +182,15 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     }
   }
 
+  public keepFileChange(item: JsonReader): void {
+    if (item.readNonBlankString(Resources.typeField) === Resources.fileChangeItemType && item.hasField(Resources.changesField))
+      this.fileChanges.set(item.readNonBlankString(Resources.idField), CodexItemReader.changesOf(item));
+  }
+
+  public dropFileChange(item: JsonReader): void {
+    this.fileChanges.delete(item.readNonBlankString(Resources.idField));
+  }
+
   public hasDeclined(itemId: string): boolean {
     return this.declined.has(itemId);
   }
@@ -212,8 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       this.toolCalls.set(item.readNonBlankString(Resources.idField), item.readString(Resources.serverField));
       this.toolNames.set(item.readNonBlankString(Resources.idField), item.readString(Resources.toolField));
     }
-    if (type === Resources.fileChangeItemType && item.hasField(Resources.changesField))
-      this.fileChanges.set(item.readNonBlankString(Resources.idField), CodexItemReader.changesOf(item));
+    this.keepFileChange(item);
     if (type === Resources.reasoningItemType)
       this.listener.onThinking();
     else if (type === Resources.contextCompactionItemType)
@@ -225,7 +233,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private async handleCompletedItemAsync(item: JsonReader): Promise<void> {
     this.toolCalls.delete(item.readNonBlankString(Resources.idField));
     this.toolNames.delete(item.readNonBlankString(Resources.idField));
-    this.fileChanges.delete(item.readNonBlankString(Resources.idField));
+    this.dropFileChange(item);
     await this.reportAsync(this.itemReader.readCompleted(item, this.declined.has(item.readNonBlankString(Resources.idField))));
     const posted = await this.readPostedQuestionsAsync(item);
     if (posted.length > 0)

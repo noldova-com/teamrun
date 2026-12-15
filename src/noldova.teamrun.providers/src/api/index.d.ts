@@ -11729,6 +11729,31 @@ export declare class CodexLogin implements INotificationHandler, IExitHandler {
   public handleExitAsync(): Promise<void>;
 }
 
+/** What a Codex file change item does to one file. */
+export declare class CodexFileChange {
+  public readonly path: string;
+  /** Codex's kind, such as `add`, or `move` for an update that also moves the file. */
+  public readonly kind: string;
+  /** Where the file goes, or `null` when it stays. */
+  public readonly movePath: string | null;
+  /** The diff, or `null` when Codex gives none. */
+  public readonly diff: string | null;
+
+  public constructor(path: string, kind: string, movePath: string | null, diff: string | null);
+
+  /** The path, with the new one for a moved file. */
+  public get name(): string;
+
+  /**
+   * Reads one change of an item.
+   * @throws JsonException when it has no path.
+   */
+  public static fromReader(change: JsonReader): CodexFileChange;
+
+  /** The change as a request's card reads it: `path`, which is the name, `kind` and `diff`. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Converts Codex thread items into turn details.
  */
@@ -12243,6 +12268,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @throws UnsupportedServerRequestException for any other method.
    */
   public ask(method: string, params: JsonReader, signal: AbortSignal, subAgent: string | null): Promise<JsonValue>;
+
+  /**
+   * Keeps what a started file change item does to its files, the turn's own or a sub-agent's, for the request that asks about it. Any other item is ignored.
+   * @param item The item.
+   */
+  public keepFileChange(item: JsonReader): void;
+
+  /**
+   * Forgets the files of an item that has ended.
+   * @param item The item.
+   */
+  public dropFileChange(item: JsonReader): void;
 
   /**
    * Whether the person denied an approval for the item, the turn's own or a sub-agent's.

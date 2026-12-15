@@ -2405,12 +2405,12 @@ export interface IApprovalsService {
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
 
   /**
-   * Reads a range of a string in an approval, such as an input a window got cut short.
-   * @param params The approval, the string's path in it and where to read from.
-   * @returns The range.
-   * @throws ServiceException with `NotFound` when the approval doesn't exist or holds no text at the path.
+   * Reads ranges of strings in an approval, such as inputs a window got cut short, and loads the approval once for all of them.
+   * @param params The approval, the strings' paths in it and where to read the first from.
+   * @returns A range for each path in turn, as many as fit in `Resources.contentRangeLength` characters together.
+   * @throws ServiceException with `NotFound` when the approval doesn't exist or holds no text at a path it gets to.
    */
-  readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange>;
+  readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
 
   /**
    * Lists a message's pending approvals, oldest first.
@@ -11700,7 +11700,7 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange>;
+  public readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
 
   /**
    * @inheritdoc

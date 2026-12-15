@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
 import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
-  ContentRange, ErrorCode, MethodName, QuestionOption }
+  ContentRange, ErrorCode, MethodName, PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption }
   from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -145,10 +145,32 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
     const card = (): string | undefined => PartReads.text(part.root, "nol-permission-card");
     const waiting = [card()?.includes(Resources.approvalPartialNote), card()?.includes("Text: abc…")];
-    held.resolve(new ContentRange("abc and the rest", 9_000, true).toJson());
+    held.resolve([new ContentRange("abc and the rest", 9_000, true).toJson()]);
     await Wait.until(() => expect(card()).toContain("Text: abc and the rest"));
 
     expect([before, ...waiting, card()?.includes(Resources.approvalPartialNote)]).toEqual([0, true, true, false]);
+  });
+
+  it("says in the opened card that a long message to another chat isn't whole, while it is read and when it can't be", async () => {
+    const cut = new Approval("a1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      options, ApprovalStatus.Pending, null, at, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    const held = new DeferredResponse();
+    part = await WaitingLinePart.createAsync(note, [cut]);
+    part.context.answer(MethodName.ApprovalContentRead, () => held.promise);
+    await part.showAsync(1);
+    part.button(0, "Review").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ApprovalContentRead)).toBe(1));
+    await part.fixture.whenStable();
+    const isSaid = (): boolean | undefined => PartReads.text(part.root, "nol-permission-card")?.includes(Resources.approvalPartialNote);
+    const waiting = isSaid();
+    held.resolve(null);
+    await Wait.until(() => expect(part.context.lines.some(t => t.includes(MethodName.ApprovalContentRead))).toBe(true));
+    await part.fixture.whenStable();
+
+    expect([waiting, isSaid()]).toEqual([true, true]);
   });
 
   it("shows only the time of a decision made today, as the card does", async () => {

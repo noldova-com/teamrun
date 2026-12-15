@@ -16,10 +16,24 @@ export class UnseenCharacters {
       .replaceAll(Resources.unseenCharacters, t => Resources.unseenCharacterNames.get(t) ?? Resources.formatUnseenCharacter(Number(t.codePointAt(0))));
   }
 
-  public static escapeIndented(text: string, indent: RegExp): string {
-    return text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak).split(Resources.lineBreak).map(t => {
-      const kept = indent.exec(t)?.[0] ?? String.empty;
-      return `${kept}${UnseenCharacters.escape(t.slice(kept.length))}`;
-    }).join(Resources.lineBreak);
+  public static escapeExactly(text: string): string {
+    const shown = text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak);
+    return Resources.windowsPath.test(shown) ? UnseenCharacters.escapeByCode(shown)
+      : UnseenCharacters.escape(shown.replaceAll(Resources.literalNames, t => `${t}${t}`));
+  }
+
+  public static escapeName(name: string): string {
+    return UnseenCharacters.escapeExactly(name.replaceAll(Resources.windowsLineBreak, Resources.lineBreak)
+      .replaceAll(Resources.literalLineBreaks, t => `${t}${t}`)).replaceAll(Resources.lineBreak, Resources.approvalLineBreakText);
+  }
+
+  public static escapeFileText(text: string): string {
+    return text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak).split(Resources.tabCharacter).map(t => UnseenCharacters.escapeByCode(t))
+      .join(Resources.tabCharacter);
+  }
+
+  private static escapeByCode(text: string): string {
+    return text.replaceAll(Resources.literalCodes, t => `${t}${t}`)
+      .replaceAll(Resources.unseenCharacters, t => Resources.formatUnseenCharacter(Number(t.codePointAt(0))));
   }
 }

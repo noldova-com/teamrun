@@ -67,6 +67,7 @@ export class ApprovalPermission {
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
     const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
+      ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
@@ -78,9 +79,9 @@ export class ApprovalPermission {
   }
 
   public static lineOf(approval: Approval, chatFolder: string | null): string | null {
-    const folder = approval.nativeKind === Resources.approvalCodexCommandKind && ApprovalPermission.isJsonObject(approval.payload)
-      ? approval.payload[Resources.approvalCwdField] ?? null : null;
-    if (!Object.isNull(folder) && (!Object.isString(folder) || Object.isNull(chatFolder)))
+    const isCodexCommand = approval.nativeKind === Resources.approvalCodexCommandKind;
+    const folder = isCodexCommand && ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalCwdField] ?? null : null;
+    if (!Object.isNull(folder) && (!Object.isString(folder) || Object.isNull(chatFolder)) || isCodexCommand && Resources.folderInCommand.test(approval.summary))
       return null;
     const line = Object.isNull(folder) || folder === chatFolder ? approval.summary : Resources.formatApprovalTerminalLine(approval.summary, folder, []);
     const isShown = !line.includes(Resources.lineBreak) && UnseenCharacters.escape(line) === line && line.trim() === line;
@@ -97,6 +98,16 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static filesUnnamedOf(providerName: string | null): string {
+    return Resources.formatApprovalFilesUnnamed(Object.isNull(providerName) || String.isNullOrWhitespace(providerName)
+      ? Resources.approvalUnnamedProvider : providerName);
+  }
+
+  private static isWithoutFiles(approval: Approval): boolean {
+    const changes = ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalChangesField] : undefined;
+    return approval.nativeKind === Resources.approvalFileChangeKind && (Object.isUndefined(changes) || Array.isArray(changes) && changes.length === 0);
   }
 
   private static subAgentAsksOf(approval: Approval, subAgent: string): string {
@@ -141,6 +152,7 @@ export class ApprovalPermission {
     return new PermissionRequest(approval.id, requester, UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chat) },
       ...details.length > 0 ? { details: details.join(separator) } : {},
+      ...approval.isPartial ? { description: Resources.approvalPartialNote } : {},
       options,
       expiresAt: new Date(Date.parse(approval.createdAt) + Resources.permissionWaitMilliseconds),
       ...ApprovalPermission.state(answer)

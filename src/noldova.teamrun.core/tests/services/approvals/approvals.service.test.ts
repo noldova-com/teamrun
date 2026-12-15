@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -148,17 +150,38 @@ export class ApprovalsServiceTests {
       [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
     const path = "$.\"payload\".\"input\".\"text\"";
     const failureOf = async (id: string, at: string): Promise<string | undefined> => {
-      const error = await Assert.throwsAsync(() => host.approvals.readContentAsync(new ApprovalContentReadParams(id, at, 0)), ServiceException);
+      const error = await Assert.throwsAsync(() => host.approvals.readContentAsync(new ApprovalContentReadParams(id, [at], 0)), ServiceException);
       return error.info.name;
     };
 
-    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", path, 0));
-    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", path, first.next));
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path, "$.\"payload\".\"input\".\"count\""], 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path], first.reduce((_, t) => t.next, 0)));
 
-    Assert.isTrue(first.text + last.text === text);
-    Assert.areEqual("false,true", [first.isEnd, last.isEnd].join(","));
+    Assert.isTrue([...first, ...last].map(t => t.text).join("") === text);
+    Assert.areEqual("false,true", [...first, ...last].map(t => t.isEnd).join(","));
     Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound].join(","),
       [await failureOf("gone", path), await failureOf("a1", "$.\"payload\".\"input\".\"count\"")].join(","));
+  }
+
+  @TestMethod
+  public async readsManyInputsWithOneLoadAsFarAsOneAnswerHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const half = ProtocolResources.contentRangeLength / 2;
+    const texts = ["", "a".repeat(half), "b".repeat(half + 1), "c", "d"];
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.FileChange, "fileChange", "Apply file changes", { changes: texts },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const paths = texts.map((_, index) => `$.\"payload\".\"changes\"[${String(index)}]`);
+    const find = mock.method(host.approvals, "findAsync");
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths, 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths.slice(2), half));
+
+    Assert.areEqual(`0:true,${String(half)}:true,${String(half)}:false`, first.map(t => `${String(t.next)}:${String(t.isEnd)}`).join(","));
+    Assert.areEqual("b,c,d", last.map(t => t.text).join(","));
+    Assert.areEqual(2, find.mock.callCount());
+    find.mock.restore();
   }
 
   private static async listChatsAsync(host: CoreHost): Promise<string> {

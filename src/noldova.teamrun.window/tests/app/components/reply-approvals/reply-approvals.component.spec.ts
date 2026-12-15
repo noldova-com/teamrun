@@ -31,6 +31,10 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PermissionDetail,
+  PermissionDetailKind,
+  PermissionPayload,
+  PermissionRisk,
   Provenance,
   QuestionOption,
   RequestedSettings
@@ -127,11 +131,44 @@ describe("ReplyApprovalsComponent", () => {
     const cut = new Approval("ap1", "m2", ApprovalKind.Tool, "write", "write", { tool: "write", input: { text: "abc…" } }, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"input\".\"text\"", 9_000)]);
     context.answer(MethodName.ApprovalList, () => [cut.toJson()])
-      .answer(MethodName.ApprovalContentRead, () => new ContentRange("abc and the rest", 9_000, true).toJson());
+      .answer(MethodName.ApprovalContentRead, () => [new ContentRange("abc and the rest", 9_000, true).toJson()]);
     await render();
     await Wait.until(() => expect(cards()[0]?.textContent).toContain("Text: abc and the rest"));
 
     expect(cards()[0]?.textContent).not.toContain(Resources.approvalPartialNote);
+  });
+
+  it("says a long message to another chat isn't whole while it is read, and not once it is whole", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    const held = new DeferredResponse();
+    const shown = (): readonly (boolean | undefined)[] => [cards()[0]?.textContent.includes(Resources.approvalPartialNote),
+      cards()[0]?.textContent.includes("The first part and the rest")];
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()]).answer(MethodName.ApprovalContentRead, () => held.promise);
+    await render();
+    await Wait.until(() => expect(context.count(MethodName.ApprovalContentRead)).toBe(1));
+    const waiting = shown();
+    held.resolve([new ContentRange("The first part and the rest", 5_000, true).toJson()]);
+    await Wait.until(() => expect(shown()).toEqual([false, true]));
+
+    expect(waiting).toEqual([true, false]);
+  });
+
+  it("keeps saying a long message to another chat isn't whole when it can't be read", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()]).answer(MethodName.ApprovalContentRead, () => Promise.reject(new TypeError("Broken.")));
+    await render();
+    await Wait.until(() => expect(context.lines.some(t => t.includes(MethodName.ApprovalContentRead))).toBe(true));
+    fixture.detectChanges();
+
+    expect(cards()[0]?.textContent).toContain(Resources.approvalPartialNote);
   });
 
   it("shows a pending approval in its reply with what the teammate asks to do", async () => {

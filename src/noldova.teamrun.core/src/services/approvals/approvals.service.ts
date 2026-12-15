@@ -51,15 +51,26 @@ export class ApprovalsService implements IApprovalsService {
     return this.context.messageTable.reader.readApproval(record);
   }
 
-  public async readContentAsync(params: ApprovalContentReadParams): Promise<ContentRange> {
+  public async readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]> {
     const approval = await this.findAsync(params.approvalId);
     if (Object.isNull(approval))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalNotFound(params.approvalId), [params.approvalId]);
-    const value = new ContentClip(params.path, 0).valueIn(approval.toJson());
-    if (!Object.isString(value))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalContentNotFound(params.approvalId, params.path), [params.approvalId]);
-    const next = Math.min(value.length, params.offset + ProtocolResources.contentRangeLength);
-    return new ContentRange(value.slice(params.offset, next), next, next >= value.length);
+    const stored = approval.toJson();
+    const ranges: ContentRange[] = [];
+    let left = ProtocolResources.contentRangeLength;
+    for (const path of params.paths) {
+      if (left === 0)
+        break;
+      const value = new ContentClip(path, 0).valueIn(stored);
+      if (!Object.isString(value))
+        throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalContentNotFound(params.approvalId, path), [params.approvalId]);
+      const offset = ranges.length === 0 ? params.offset : 0;
+      const next = Math.min(value.length, offset + left);
+      const text = value.slice(offset, next);
+      ranges.push(new ContentRange(text, next, next >= value.length));
+      left -= text.length;
+    }
+    return ranges;
   }
 
   public async listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]> {

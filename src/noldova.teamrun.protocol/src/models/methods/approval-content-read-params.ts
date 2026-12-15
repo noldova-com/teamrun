@@ -15,31 +15,31 @@ import { ContentClip } from "../content-clip.js";
 
 export class ApprovalContentReadParams {
   public readonly approvalId: string;
-  public readonly path: string;
+  public readonly paths: readonly string[];
   public readonly offset: number;
 
-  public constructor(approvalId: string, path: string, offset: number) {
+  public constructor(approvalId: string, paths: readonly string[], offset: number) {
     ArgumentException.throwIfNullOrWhitespace(approvalId, Resources.approvalIdField);
-    if (!ContentClip.isPath(path))
-      throw new ArgumentException(Resources.invalidContentPath, Resources.pathField);
+    if (paths.length === 0 || !paths.every(t => ContentClip.isPath(t)))
+      throw new ArgumentException(Resources.invalidContentPath, Resources.pathsField);
     if (!Number.isInteger(offset) || offset < 0)
       throw new ArgumentOutOfRangeException(Resources.offsetField, offset);
 
     this.approvalId = approvalId;
-    this.path = path;
+    this.paths = [...paths];
     this.offset = offset;
   }
 
   public static fromJson(value: unknown, path?: string): ApprovalContentReadParams {
     const reader = JsonReader.fromValue(value, path);
-    return new ApprovalContentReadParams(reader.readNonBlankString(Resources.approvalIdField), reader.readString(Resources.pathField),
+    return new ApprovalContentReadParams(reader.readNonBlankString(Resources.approvalIdField), reader.readStringArray(Resources.pathsField),
       reader.readInteger(Resources.offsetField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.approvalIdField]: this.approvalId,
-      [Resources.pathField]: this.path,
+      [Resources.pathsField]: [...this.paths],
       [Resources.offsetField]: this.offset
     };
   }
