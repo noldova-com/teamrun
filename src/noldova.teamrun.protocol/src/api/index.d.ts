@@ -2063,6 +2063,10 @@ export declare class Resources {
    */
   public static readonly filesField: string;
   /**
+   * The emptyTextsField protocol value.
+   */
+  public static readonly emptyTextsField: string;
+  /**
    * The repliesField protocol value.
    */
   public static readonly repliesField: string;
@@ -2110,6 +2114,14 @@ export declare class Resources {
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
+  /**
+   * The wakeSource protocol value: the `source` of the note at the top of a reply that the end of a background task started.
+   */
+  public static readonly wakeSource: string;
+  /**
+   * The paragraphSeparator protocol value: what stands between the texts of one reply joined into one.
+   */
+  public static readonly paragraphSeparator: string;
   /**
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
@@ -10907,19 +10919,33 @@ export declare class ChatRewindParams {
    * Whether to restore the project's files to the snapshot taken before the removed reply started.
    */
   public readonly restoreFiles: boolean;
+  /**
+   * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
+   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   */
+  public readonly emptyTexts: readonly string[] | null;
+  /**
+   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
+   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
+   */
+  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
+   * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
+   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
+    askingReplyIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
+   * `askingReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10995,7 +11021,8 @@ export declare class ChatRewindResult {
 }
 
 /**
- * Result of `ChatRewindScope`: why a rewind with Restore files would put back the whole folder, as it was before the first removed
+ * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows, and
+ * why one with Restore files would put back the whole folder, as it was before the first removed
  * reply, rather than only the files the removed replies changed.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -11007,16 +11034,21 @@ export declare class ChatRewindScope {
    * files aren't all known; `null` when it would restore only the removed replies' files, none, or refuse.
    */
   public readonly wholeFolderReason: string | null;
+  /**
+   * How many replies the rewind removes, without those of wakes the chat doesn't show; `null` from a runtime part that doesn't count them.
+   */
+  public readonly replies: number | null;
 
   /**
    * Initializes the scope.
    * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
+   * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
    */
-  public constructor(wholeFolderReason: string | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -13407,6 +13439,35 @@ export declare class ReplyPage {
 }
 
 /**
+ * Reads a finished reply that holds nothing but text and thinking, to tell a background task's reply that says nothing.
+ */
+export declare class PlainReplyReader {
+  /**
+   * Reads the text of a reply that has nothing else to show: no steps, files, attachments or notes a person reads.
+   * @param message The recorded reply.
+   * @returns Its texts joined, without the space around them, empty when it has none; `null` when it isn't such a reply or didn't complete.
+   */
+  public textOf(message: Message): string | null;
+  /**
+   * Tells whether a reply says nothing and has nothing else to show.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold: a question, a permission or a message sent
+   * into it.
+   * @returns Whether it says nothing; `false` when `hasMore` is `true`.
+   */
+  public saysNothing(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
+  /**
+   * Tells whether the end of a background task started the reply and it says nothing, so the chat doesn't show it.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold, as for `saysNothing`.
+   * @returns Whether it is such a reply; `false` for one whose note names what the task sent, since that shows.
+   */
+  public isQuietWake(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
+}
+
+/**
  * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
  * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
  * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
@@ -13581,6 +13642,20 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Gathers the edits of one file, or their counts, as for a card that lists the files of several replies.
+   * @param edits The edits of the replies, or their counts, in the order the replies came.
+   * @returns One list per file in first-seen order, each with that file's edits in their order; paths are the same file as in `editsOf`, so a
+   * Windows path matches in any case and with either separator.
+   */
+  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[];
+  /**
+   * Tells whether two paths name the same file.
+   * @param path A changed file's path.
+   * @param other Another changed file's path.
+   * @returns Whether they are the same file as in `editsOf`, so a Windows path matches in any case and with either separator.
+   */
+  public isSameFile(path: string, other: string): boolean;
   /**
    * Counts the changes a reply's edited-files card lists.
    * @param details The reply's whole recorded details, in order.

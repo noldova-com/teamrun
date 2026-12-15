@@ -700,7 +700,7 @@ describe("ChatStoreService", () => {
     expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
   });
 
-  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when one of its steps changes", async () => {
+  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when a step that edits files comes, not a text", async () => {
     const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const cut = whole.withDetails(details.slice(-1), true).withFiles([new FileChangeSummary("a.ts", "update", 3, 1, true)]);
@@ -714,9 +714,12 @@ describe("ChatStoreService", () => {
     const updated = messages().at(-1)?.files?.map(t => t.path);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(3, DetailKind.Text, "part 3")).toJson());
-
-    expect([completed, updated]).toEqual([["a.ts"], ["a.ts"]]);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3]"));
+    const said = messages().at(-1)?.files?.map(t => t.path);
+    context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(4, DetailKind.FileChange, "Changed files")).toJson());
+
+    expect([completed, updated, said]).toEqual([["a.ts"], ["a.ts"], ["a.ts"]]);
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3,4]"));
     expect(messages().at(-1)?.files).toBeNull();
   });
 
