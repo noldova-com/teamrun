@@ -25,6 +25,7 @@ import { Guid } from "../../models/guid.js";
 import { HandedSteer } from "../../models/handed-steer.js";
 import { KeptWaitingFiles } from "../../models/kept-waiting-files.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { SteeredMessage } from "../../models/steered-message.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
@@ -281,7 +282,7 @@ export class WaitingSends {
   private keepWaitingFiles(id: string, message: MessageSendParams): KeptWaitingFiles {
     const kept = this.attachments.saveWaiting(message.chatId, id, message.attachments);
     return new KeptWaitingFiles(new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, kept.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path)),
-      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone), kept);
+      message.mentionedTeammateIds, message.responderTeammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds), kept);
   }
 
   private async fitWaitingAsync(message: MessageSendParams, chat: Chat, transaction?: SqlTransaction): Promise<MessageSendParams> {
@@ -289,7 +290,7 @@ export class WaitingSends {
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [], message.responderTeammateId,
-        message.senderToken, message.wakeWhenDone);
+        message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);
@@ -383,20 +384,23 @@ export class WaitingSends {
     try {
       await this.showWaitingAsync(waiting.chatId);
       saved = this.attachments.save(waiting.message.attachments);
+      const flags = Resources.slashCommandPattern.test(waiting.message.text.trim()) ? String.empty
+        : await this.context.personFlags.promptOfAsync(waiting.chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
+          waiting.message.answeredFlagIds);
       outcome = SteerOutcome.Unknown;
-      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved), saved));
+      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved));
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(waiting.chatId, Resources.formatFailureKind(error)));
     }
     finally {
       if (outcome === SteerOutcome.Unknown) {
-        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, saved, false, new Date().toISOString())];
+        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, reply.teammateId, saved, false, new Date().toISOString())];
         this.held.delete(waiting.id);
         await this.showWaitingAsync(waiting.chatId);
       }
       else
-        await this.settleSteerAsync(new HandedSteer(waiting, reply.id, saved, outcome === SteerOutcome.Accepted, new Date().toISOString()));
+        await this.settleSteerAsync(new HandedSteer(waiting, reply.id, reply.teammateId, saved, outcome === SteerOutcome.Accepted, new Date().toISOString()));
     }
   }
 
@@ -420,9 +424,9 @@ export class WaitingSends {
 
   private async settleSteerAsync(steer: HandedSteer): Promise<void> {
     const { chatId, waiting } = steer;
-    let message: Message | null;
+    let steered: SteeredMessage | null;
     try {
-      message = await this.storeSteerAsync(steer);
+      steered = await this.storeSteerAsync(steer);
     }
     catch (error) {
       this.unsettled.set(waiting.id, steer);
@@ -431,16 +435,18 @@ export class WaitingSends {
       throw error;
     }
     this.held.delete(waiting.id);
-    if (Object.isNull(message))
+    if (Object.isNull(steered))
       this.removeWaitingFiles(waiting.id, () => this.attachments.discard(steer.attachments));
     else {
       this.removeWaitingFiles(waiting.id, () => this.attachments.removeWaitingFiles(chatId, waiting.id));
-      this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
+      this.events.publish(new Event(EventName.MessageCreated, steered.message.toJson()));
+      if (!Object.isNull(steered.flags))
+        this.events.publish(new Event(EventName.PersonFlagsChanged, steered.flags.toJson()));
     }
     await this.showWaitingAsync(chatId);
   }
 
-  private async storeSteerAsync(steer: HandedSteer): Promise<Message | null> {
+  private async storeSteerAsync(steer: HandedSteer): Promise<SteeredMessage | null> {
     const { chatId, waiting } = steer;
     const params = waiting.message;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -456,7 +462,8 @@ export class WaitingSends {
         steer.answeredAt, null, steer.answeredAt, steer.attachments, null, null, mentions, null);
       await this.waiting.removeAsync(waiting.id, transaction);
       await this.messages.insertAsync(message, transaction);
-      return message;
+      return new SteeredMessage(message,
+        await this.context.personFlags.removeAnsweredAsync(chatId, params.answeredFlagIds, [steer.replyTeammateId], transaction));
     });
   }
 

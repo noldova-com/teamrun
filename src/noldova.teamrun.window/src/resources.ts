@@ -10,8 +10,8 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -22,6 +22,7 @@ import { ImageOpenMode } from "./app/enums/image-open-mode";
 import { OrganizationCardField } from "./app/enums/organization-card-field";
 import { StepCategory } from "./app/enums/step-category";
 import { TeammateStatus } from "./app/enums/teammate-status";
+import { TeammateStopReason } from "./app/enums/teammate-stop-reason";
 import { BrowserStepWords } from "./app/models/browser-step-words";
 import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
@@ -35,6 +36,7 @@ export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
@@ -1473,6 +1475,7 @@ export class Resources {
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
+    [ChatAction.EndFlag]: "Couldn't end the flag",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
@@ -1535,8 +1538,8 @@ export class Resources {
   public static readonly organizationChatButton: string = "Chat";
   public static readonly organizationChatIcon: IconName = "forum";
   public static readonly organizationStatusKeyLabel: string = "Status key";
-  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.Idle,
-    TeammateStatus.Stopped];
+  public static readonly organizationStatusKey: readonly TeammateStatus[] = [TeammateStatus.Working, TeammateStatus.WaitingForYou, TeammateStatus.ForYou,
+    TeammateStatus.Idle, TeammateStatus.CannotWork, TeammateStatus.UsageLimit];
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
@@ -1622,16 +1625,18 @@ export class Resources {
   public static readonly teammateStatusLabels: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "Working",
     [TeammateStatus.WaitingForYou]: "Waiting for you",
+    [TeammateStatus.ForYou]: "For you, no rush",
     [TeammateStatus.Idle]: "Idle",
-    [TeammateStatus.UsageLimit]: "Usage limit",
-    [TeammateStatus.Stopped]: "Stopped"
+    [TeammateStatus.CannotWork]: "Can't work",
+    [TeammateStatus.UsageLimit]: "Usage limit"
   };
   public static readonly teammateStatusTones: Readonly<Record<TeammateStatus, string>> = {
     [TeammateStatus.Working]: "working",
     [TeammateStatus.WaitingForYou]: "waiting",
+    [TeammateStatus.ForYou]: "for-you",
     [TeammateStatus.Idle]: "idle",
-    [TeammateStatus.UsageLimit]: "waiting",
-    [TeammateStatus.Stopped]: "stopped"
+    [TeammateStatus.CannotWork]: "stopped",
+    [TeammateStatus.UsageLimit]: "stopped"
   };
   public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
   public static readonly defaultTeammateHint: string = "The provider, model and effort a new chat starts with. Chats you already have keep their own.";
@@ -1696,6 +1701,12 @@ export class Resources {
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
+  public static readonly answerFlagLabel: string = "Answer";
+  public static readonly showFlagLabel: string = "Show what's for you";
+  public static readonly showFlagIcon: IconName = "chat";
+  public static readonly imageRole: string = "img";
+  public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
+  public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
   public static readonly notAddedLabel: string = "Not added";
   public static readonly addFoundLabel: string = "Add";
@@ -2251,6 +2262,39 @@ export class Resources {
 
   public static formatMoveDown(entry: string): string {
     return `Move ${entry} down`;
+  }
+
+  public static formatFlagQuote(flag: PersonFlag): string {
+    return `${Resources.flagQuoteStart}${flag.line}`;
+  }
+
+  public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
+    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
+  }
+
+  public static formatMoreFlags(count: number): string {
+    return `${count} more`;
+  }
+
+  public static formatFlagStatus(label: string, works: boolean, lines: string | null): string {
+    return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
+  }
+
+  public static formatUsageLimitUntil(time: string): string {
+    return `Usage limit until ${time}`;
+  }
+
+  public static formatStopReason(reason: TeammateStopReason, provider: string): string {
+    switch (reason) {
+      case TeammateStopReason.ProviderDeleted:
+        return "Its provider was deleted";
+      case TeammateStopReason.ProviderTurnedOff:
+        return `${provider} is turned off`;
+      case TeammateStopReason.SignedOut:
+        return `${provider} is signed out`;
+      default:
+        return `TeamRun doesn't know ${provider}'s kind of provider`;
+    }
   }
 
   public static formatOrganizationHeadcount(teammates: number, departments: number): string {

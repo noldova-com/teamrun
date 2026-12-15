@@ -28,6 +28,7 @@ import {
   PlacementNameOrderMigration,
   RemovedApiKeyDigestsMigration,
   ReplyPanelIndexesMigration,
+  PersonFlagsMigration,
   Resources,
   TeammatePlacementsMigration,
   UniqueIndexNamesMigration
@@ -36,28 +37,29 @@ import {
 @TestClass
 export class MigrationCatalogTests {
   @TestMethod
-  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToTheOpenReplySteps(): void {
-    Assert.areEqual(50, MigrationCatalog.all.length);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-1), OpenReplyStepsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-2), HistoryIndexesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-3), CoalescedChangesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-4), OwedReclaimsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-5), InstructionEditsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-6), NodeTypeColorsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-7), RemovedApiKeyDigestsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-8), ListedApprovalsIndexMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-9), CreatedPullRequestsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-10), PlanRepliesIndexMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-11), OrganizationChatTitlesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-12), ReplyPanelIndexesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-13), ApiKeysMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-14), PlacementNameOrderMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-15), ClearedPlansMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-16), NodeTypesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-17), UniqueIndexNamesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-18), OrganizationsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-19), OrganizationMessagesDropMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-20), TeammatePlacementsMigration);
+  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToThePersonFlags(): void {
+    Assert.areEqual(51, MigrationCatalog.all.length);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-1), PersonFlagsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-2), OpenReplyStepsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-3), HistoryIndexesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-4), CoalescedChangesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-5), OwedReclaimsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-6), InstructionEditsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-7), NodeTypeColorsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-8), RemovedApiKeyDigestsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-9), ListedApprovalsIndexMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-10), CreatedPullRequestsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-11), PlanRepliesIndexMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-12), OrganizationChatTitlesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-13), ReplyPanelIndexesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-14), ApiKeysMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-15), PlacementNameOrderMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-16), ClearedPlansMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-17), NodeTypesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-18), UniqueIndexNamesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-19), OrganizationsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-20), OrganizationMessagesDropMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-21), TeammatePlacementsMigration);
     Assert.isInstanceOf(MigrationCatalog.all[0], InitialMigration);
     Assert.areEqual(Resources.initialMigrationId, MigrationCatalog.all[0]?.id);
   }
