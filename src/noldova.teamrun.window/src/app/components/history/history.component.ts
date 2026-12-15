@@ -20,8 +20,10 @@ import {
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
+import { HeaderGroups } from "../../models/header-groups";
 import { MemberSettingsNote } from "../../models/member-settings-note";
 import type { MessageFocus } from "../../models/message-focus";
+import { MessageHeaders } from "../../models/message-headers";
 import { NoteRows } from "../../models/note-rows";
 import { ReadingPosition } from "../../models/reading-position";
 import { ReplyGroups } from "../../models/reply-groups";
@@ -119,6 +121,8 @@ export class HistoryComponent implements IRowReveal {
   protected readonly waitingOf: (item: Message) => WaitingNote | null = (item: Message): WaitingNote | null => WaitingNote.of(item);
   protected readonly otherNoteOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.teamRunNoteOf(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
+  protected readonly headerGroups: WritableSignal<HeaderGroups | null> = signal(null);
+  protected readonly groupActivity: GroupActivityService = inject(GroupActivityService);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));
   protected readonly offersFolder: Signal<boolean> = computed(() => this.store.loaded() && this.store.projects().length === 0
@@ -185,6 +189,13 @@ export class HistoryComponent implements IRowReveal {
 
   public holdPart(index: number, part: Element): void {
     this.list()?.hold(index, part);
+  }
+
+  protected approach(approached: WritableSignal<string | null>, target: EventTarget | null): void {
+    let message = target instanceof Element ? target.closest(Resources.messageIdSelector) : null;
+    for (let around = message; !Object.isNull(around); around = around.parentElement?.closest(Resources.messageIdSelector) ?? null)
+      message = around;
+    approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
   }
 
   protected openFolder(): Promise<void> {
@@ -294,9 +305,11 @@ export class HistoryComponent implements IRowReveal {
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    this.groups.set(new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isEmptyWake(t)
+    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isEmptyWake(t)
       || !Object.isNull(this.replyBefore(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status]), t => rows.isQuietWake(t)));
+      t => Object.isNull(Resources.messageStatusLabels[t.status]), t => rows.isQuietWake(t));
+    this.groups.set(groups);
+    this.headerGroups.set(new HeaderGroups(rows, groups, new MessageHeaders(this.store, this.formatter, this.tasks), this.formatter, this.isHidden));
     this.source.set(source);
   }
 

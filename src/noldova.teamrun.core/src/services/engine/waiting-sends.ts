@@ -50,6 +50,7 @@ export class WaitingSends {
   private readonly steering: Set<string> = new Set();
   private readonly held: Set<string> = new Set();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
+  private uncertainCopies: readonly HandedSteer[] = [];
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
   private lastWaitingTime: number = 0;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
@@ -168,6 +169,8 @@ export class WaitingSends {
     try {
       await this.settleAgainAsync(t => t.chatId === chatId);
       idle = await this.isIdleAsync(chatId, true);
+      if (idle)
+        this.discardUncertainCopies(chatId);
       if (idle && !this.state.closing && !this.steering.has(chatId))
         taken = await this.takeAsync(transaction => this.findNextAsync(chatId, transaction));
       if (!Object.isNull(taken))
@@ -258,6 +261,13 @@ export class WaitingSends {
 
   private async listShownAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
     return (await this.waiting.listAsync(chatId, transaction)).filter(t => !this.held.has(t.id));
+  }
+
+  private discardUncertainCopies(chatId: string): void {
+    const discarded = this.uncertainCopies.filter(t => t.chatId === chatId);
+    this.uncertainCopies = this.uncertainCopies.filter(t => t.chatId !== chatId);
+    for (const steer of discarded)
+      this.removeWaitingFiles(steer.waiting.id, () => this.attachments.discard(steer.attachments));
   }
 
   private removeWaitingFiles(waitingId: string, remove: () => void): void {
@@ -377,6 +387,7 @@ export class WaitingSends {
       const flags = Resources.slashCommandPattern.test(waiting.message.text.trim()) ? String.empty
         : await this.context.personFlags.promptOfAsync(waiting.chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
           waiting.message.answeredFlagIds);
+      outcome = SteerOutcome.Unknown;
       outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved));
     }
     catch (error) {
@@ -384,6 +395,7 @@ export class WaitingSends {
     }
     finally {
       if (outcome === SteerOutcome.Unknown) {
+        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, reply.teammateId, saved, false, new Date().toISOString())];
         this.held.delete(waiting.id);
         await this.showWaitingAsync(waiting.chatId);
       }

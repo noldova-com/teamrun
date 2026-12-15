@@ -36,6 +36,7 @@ import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
+import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -906,8 +907,8 @@ export class CodexAdapterTests {
   public async startsItsAppServerForTheProviderItServes(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
-      host.timer);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer));
 
     await adapter.checkSignIn(host.createProvider());
     await adapter.listModels(null);
@@ -920,8 +921,9 @@ export class CodexAdapterTests {
   public async checksAFoundFolderThroughLoginStatusAndNeverStartsItsAppServer(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const adapterOf = (account: string, command: ProcessCommand | null = host.command): CodexAdapter => new CodexAdapter(command,
-      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader, host.timer);
+    const adapterOf = (account: string, command: ProcessCommand | null = host.command): CodexAdapter => host.keepAdapter(new CodexAdapter(command,
+      { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      host.timer));
 
     const checks = [await adapterOf("chatgpt").checkFoundSignIn(host.createProvider()), await adapterOf("none").checkFoundSignIn(host.createProvider()),
       await adapterOf("error").checkFoundSignIn(host.createProvider()), await adapterOf("chatgpt", null).checkFoundSignIn(host.createProvider())];
@@ -937,8 +939,8 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
     starter.current = { TEAMRUN_TEST_SET_SINCE: "before" };
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
-      host.timer);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer));
     const provider = host.createProvider();
 
     await adapter.checkSignIn(provider);
@@ -1028,8 +1030,8 @@ export class CodexAdapterTests {
   public async refusesAKeyedProviderWithoutAKeyStoreOrWithAnEmptyKeyBeforeCodexStartsAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const storeless = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
-      host.timer, undefined, null, null, undefined, undefined, host.idleTimer, null, null);
+    const storeless = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer, undefined, null, null, undefined, undefined, host.idleTimer, null, null));
     const keys = new NamedApiKeys();
     keys.blank.add("k1");
     const empty = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(starter));
@@ -1100,8 +1102,9 @@ export class CodexAdapterTests {
     const log = new RecordingLog();
     const errors: (string | null)[] = [];
     for (const mode of ["echo", "exit"]) {
-      const adapter = new CodexAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: mode }, host.clientInfo,
-        host.programs.wrap(host.starter), host.timings, host.versionReader, host.timer, undefined, null, log, undefined, undefined, host.idleTimer, null, keys);
+      const adapter = host.keepAdapter(new CodexAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: mode }, host.clientInfo,
+        host.programs.wrap(host.starter), host.timings, host.versionReader, host.timer, undefined, null, log, undefined, undefined, host.idleTimer,
+        null, keys));
       try {
         errors.push((await adapter.checkSignIn(keyed)).error);
         const turn = await adapter.runTurn(host.createRequest("echo", keyed), new RecordingTurnListener(), new AbortController().signal);
@@ -1122,9 +1125,9 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "refuse", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     try {
       const check = await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
       await host.programs.endedAt(1);
@@ -1407,10 +1410,10 @@ export class CodexAdapterTests {
   @TestMethod
   public async keepsAReleasedKeyedAppServerWhoseStopsFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     const keyed = host.createProvider().withApiKey("k1");
     try {
       await adapter.checkSignIn(keyed);
@@ -1590,10 +1593,10 @@ export class CodexAdapterTests {
   public async keepsAKeyedAppServerWhoseIdleStopFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     const keyed = host.createProvider().withApiKey("k1");
     try {
       await adapter.checkSignIn(keyed);
@@ -1633,10 +1636,10 @@ export class CodexAdapterTests {
   @TestMethod
   public async keepsAKeyedAppServerThatOutgrewTheMessageLimitDuringItsLoginUntilShutdownStopsItAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "flood", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "flood", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     const check = await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
     const kept = adapter.clientCount;
     await adapter.shutdown();
@@ -1977,12 +1980,12 @@ export class CodexAdapterTests {
   @TestMethod
   public async releasesAProviderWithoutWaitingForAnotherProvidersStopAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 0);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     try {
       await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
       host.idleTimer.advance(Resources.idleLimit);
@@ -2005,12 +2008,12 @@ export class CodexAdapterTests {
   public async waitsAtShutdownForAnIdleStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
     host.idleTimer.advance(Resources.idleLimit);
     await Wait.until(() => starter.stopsAsked === 1, "The idle stop did not begin.");
@@ -2026,14 +2029,36 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async showsTheErrorOfATestThatFailsWhileItHoldsAStopAsync(): Promise<void> {
+    const recorders: ProgramRecorder[] = [];
+
+    const failure = await Assert.throwsAsync(async () => {
+      await using host = new CodexTestHost();
+      recorders.push(host.programs);
+      using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
+      starter.holding = Promise.withResolvers<void>().promise;
+      const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+        new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+        undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
+      await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
+      host.idleTimer.advance(Resources.idleLimit);
+      await Wait.until(() => starter.stopsAsked === 1, "The idle stop did not begin.");
+      throw new Error("The test failed early.");
+    }, Error);
+
+    Assert.areEqual("The test failed early.", failure.message);
+    Assert.areEqual("true true", recorders.map(t => `${t.started.length > 0} ${t.started.length === t.closed.length}`).join(","));
+  }
+
+  @TestMethod
   public async waitsAtShutdownForAReleasesStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
     const held = Promise.withResolvers<void>();
     starter.holding = held.promise;
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     const keyed = host.createProvider().withApiKey("k1");
     await adapter.checkSignIn(keyed);
     const releasing = adapter.releaseProviderAsync(keyed);
@@ -2487,8 +2512,8 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_INIT: "fail", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
-      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log));
     try {
       const failure = await adapter.listModels(host.createProvider()).then(() => null, (error: unknown) => error);
       await host.programs.endedAt(1);
@@ -2503,8 +2528,8 @@ export class CodexAdapterTests {
   public async stopsEveryAppServerWhenOneStopFailsAndThenReportsIt(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_INIT: "hang", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
-      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader));
     await adapter.listModels(null);
     const listing = adapter.listModels(host.createProvider()).then(() => null, (error: unknown) => error);
     await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "initialize-held")), listing);
@@ -4497,8 +4522,8 @@ export class CodexAdapterTests {
     for (const [prompt, kept] of [["streamFlood", false], ["floodOnStart", true]] as const) {
       await using host = new CodexTestHost();
       const starter = host.programs.wrap(kept ? new KeptRunningStarter(host.starter) : host.starter);
-      const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
-        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader, host.timer);
+      const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, starter,
+        new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20), host.versionReader, host.timer));
 
       const flooded = await adapter.runTurn(host.createRequest(prompt), new RecordingTurnListener(), new AbortController().signal);
       const next = new RecordingTurnListener();
@@ -4709,8 +4734,8 @@ export class CodexAdapterTests {
     const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
     const held = Promise.withResolvers<void>();
     program.holding = held.promise;
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings, host.versionReader,
-      host.timer, undefined, null, null, undefined, undefined, host.idleTimer, program, new NamedApiKeys());
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(host.starter), host.timings,
+      host.versionReader, host.timer, undefined, null, null, undefined, undefined, host.idleTimer, program, new NamedApiKeys()));
     const keyed = host.createProvider().withApiKey("k1");
     const stop = new AbortController();
     try {
@@ -5164,8 +5189,8 @@ export class CodexAdapterTests {
   public async showsTheAppServerAmongTheRunningProgramsDuringAndAfterATurnUntilShutdown(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new RunningProgramsStarter();
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
-      host.timer);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer));
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
 
@@ -5496,12 +5521,12 @@ export class CodexAdapterTests {
   private static async releaseRetiredAndReplacementWithOneStopHeldAsync(heldStop: number): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 3);
     const held = Promise.withResolvers<void>();
     starter.holds.set(heldStop, held.promise);
-    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
-      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys()));
     const keyed = host.createProvider().withApiKey("k1");
     await adapter.checkSignIn(keyed);
     host.idleTimer.advance(Resources.idleLimit);
@@ -5566,8 +5591,8 @@ export class CodexAdapterTests {
 
   private static keyedAdapter(host: CodexTestHost, keys: IProviderApiKeys, environment: NodeJS.ProcessEnv, starter: IProcessStarter,
     command: ProcessCommand | null = host.command, timings: ProviderTimings = host.timings): CodexAdapter {
-    return new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, host.timer, undefined, null, null, undefined,
-      undefined, host.idleTimer, null, keys);
+    return host.keepAdapter(new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, host.timer, undefined, null, null,
+      undefined, undefined, host.idleTimer, null, keys));
   }
 
   private static senderToken(listener: RecordingTurnListener): string | null {
