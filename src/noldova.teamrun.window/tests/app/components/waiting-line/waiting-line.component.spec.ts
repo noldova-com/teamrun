@@ -387,6 +387,19 @@ describe("WaitingLineComponent", () => {
       .toEqual([false, false, true, true, true]);
   });
 
+  it("moves the focus from an answered request's open card to the next request", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file]);
+    await part.showAsync(2);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-answer-card [data-nol-option='deny']")).not.toBeNull());
+    PartReads.one(part.root, ".nol-teamrun-answer-card [data-nol-option='deny']").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle")));
+    expect(part.context.parametersOf(MethodName.ApprovalDecide)).toEqual({ approvalId: "a1", optionId: "deny" });
+  });
+
   it("moves the focus to another waiting line in the chat once this one has nothing left to answer", async () => {
     part = await WaitingLinePart.createAsync(note, [command]);
     await part.showAsync(1);
