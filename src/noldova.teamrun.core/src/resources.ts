@@ -295,7 +295,7 @@ export class Resources {
   public static readonly deleteOtherPushes: string =
     "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
   public static readonly selectPushedRepositories: string =
-    "SELECT host, path, folder, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+    "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectBranchPushers: string = "SELECT DISTINCT branch, chatId, teammateId FROM branchPushes WHERE host = ? AND path = ?";
   public static readonly selectPushedBranches: string =
     "SELECT branch, max(pushedAt) AS pushedAt FROM branchPushes WHERE host = ? AND path = ? GROUP BY branch ORDER BY pushedAt DESC, branch";

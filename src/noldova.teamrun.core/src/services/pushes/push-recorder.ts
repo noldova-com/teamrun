@@ -88,7 +88,7 @@ export class PushRecorder implements IEventListener {
     const found = await this.pushesOfAsync(reply, [...matched], own?.gitFolder ?? null);
     const added = await this.saveAsync(reply, pushes, found);
     for (const repository of new Map(added.map(t => [JSON.stringify([t.host, t.path]), t])).values())
-      this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path, repository.folder).toJson()));
+      this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
   }
 
   private noteStep(messageId: string, detail: MessageDetail): void {

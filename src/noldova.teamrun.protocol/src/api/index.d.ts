@@ -17066,17 +17066,14 @@ export declare class PushedRepository {
   public readonly host: string;
   /** The repository's path on the host, as `owner/repository`. */
   public readonly path: string;
-  /** The folder of a clone the last push came from, in which a host can be asked for the repository. */
-  public readonly folder: string;
 
   /**
    * Initializes it.
    * @param host The host's name, such as `github.com`.
    * @param path The repository's path on the host, as `owner/repository`.
-   * @param folder The folder of a clone the last push came from, in which a host can be asked for the repository.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(host: string, path: string, folder: string);
+  public constructor(host: string, path: string);
 
   /**
    * Reads it from untrusted JSON.

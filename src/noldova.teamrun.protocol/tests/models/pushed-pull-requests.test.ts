@@ -17,7 +17,7 @@ export class PushedPullRequestsTests {
 
   @TestMethod
   public readsEachModelBackAsItWasWritten(): void {
-    const repositories = new PushedRepositoryList([new PushedRepository("github.com", "noldova-com/app", "/work/app")]);
+    const repositories = new PushedRepositoryList([new PushedRepository("github.com", "noldova-com/app")]);
     const params = new PullRequestsMatchParams("github.com", "noldova-com/app", [PushedPullRequestsTests.head]);
     const match = new PullRequestsMatch(["left"]);
     const own = new TeammatePullRequest("t1", "github.com", "noldova-com/app", PushedPullRequestsTests.head, "2026-12-15T08:00:00.000Z");
@@ -27,15 +27,14 @@ export class PushedPullRequestsTests {
     Assert.areEqual('{"unmatchedBranches":["left"]}', JSON.stringify(PullRequestsMatch.fromJson(match.toJson()).toJson()));
     Assert.areEqual(JSON.stringify(own.toJson()), JSON.stringify(TeammatePullRequest.fromJson(own.toJson()).toJson()));
     Assert.areEqual("https://github.com/noldova-com/app/pull/7", own.url);
-    Assert.areEqual("/work/app", PushedRepository.fromJson({ host: "github.com", path: "noldova-com/app", folder: "/work/app" }).folder);
+    Assert.areEqual("noldova-com/app", PushedRepository.fromJson({ host: "github.com", path: "noldova-com/app" }).path);
     Assert.areEqual(7, PullRequestHead.fromJson(PushedPullRequestsTests.head.toJson()).number);
   }
 
   @TestMethod
   public refusesABlankTextAndANumberThatIsNone(): void {
-    Assert.throws(() => new PushedRepository(" ", "o/r", "/a"), ArgumentException);
-    Assert.throws(() => new PushedRepository("h", " ", "/a"), ArgumentException);
-    Assert.throws(() => new PushedRepository("h", "o/r", " "), ArgumentException);
+    Assert.throws(() => new PushedRepository(" ", "o/r"), ArgumentException);
+    Assert.throws(() => new PushedRepository("h", " "), ArgumentException);
     Assert.throws(() => new PullRequestHead(0, "b", "u"), ArgumentOutOfRangeException);
     Assert.throws(() => new PullRequestHead(1, " ", "u"), ArgumentException);
     Assert.throws(() => new PullRequestHead(1, "b", " "), ArgumentException);

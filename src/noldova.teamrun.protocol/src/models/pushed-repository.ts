@@ -14,16 +14,13 @@ import { Resources } from "../resources.js";
 export class PushedRepository {
   public readonly host: string;
   public readonly path: string;
-  public readonly folder: string;
 
-  public constructor(host: string, path: string, folder: string) {
+  public constructor(host: string, path: string) {
     ArgumentException.throwIfNullOrWhitespace(host, Resources.hostField);
     ArgumentException.throwIfNullOrWhitespace(path, Resources.pathField);
-    ArgumentException.throwIfNullOrWhitespace(folder, Resources.folderField);
 
     this.host = host;
     this.path = path;
-    this.folder = folder;
   }
 
   public static fromJson(value: unknown, path?: string): PushedRepository {
@@ -31,11 +28,10 @@ export class PushedRepository {
   }
 
   public static fromReader(reader: JsonReader): PushedRepository {
-    return new PushedRepository(reader.readNonBlankString(Resources.hostField), reader.readNonBlankString(Resources.pathField),
-      reader.readNonBlankString(Resources.folderField));
+    return new PushedRepository(reader.readNonBlankString(Resources.hostField), reader.readNonBlankString(Resources.pathField));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.hostField]: this.host, [Resources.pathField]: this.path, [Resources.folderField]: this.folder };
+    return { [Resources.hostField]: this.host, [Resources.pathField]: this.path };
   }
 }

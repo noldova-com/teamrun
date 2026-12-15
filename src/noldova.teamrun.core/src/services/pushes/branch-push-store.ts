@@ -35,7 +35,7 @@ export class BranchPushStore {
 
   public async listRepositoriesAsync(): Promise<readonly PushedRepository[]> {
     return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPushedRepositories)))
-      .map(t => new PushedRepository(t.readString(Resources.hostColumn), t.readString(Resources.pathColumn), t.readString(Resources.folderColumn)));
+      .map(t => new PushedRepository(t.readString(Resources.hostColumn), t.readString(Resources.pathColumn)));
   }
 
   public async matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
