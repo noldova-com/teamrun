@@ -123,7 +123,7 @@ import { SentGroup } from "../../models/sent-group";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
-import { StepRoster } from "../../models/step-roster";
+import type { StepRoster } from "../../models/step-roster";
 import { TimeSpan } from "../../models/time-span";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
@@ -985,7 +985,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private rosterOf(message: Message): StepRoster {
-    return new StepRoster(this.store.teammates(), message.teammateId);
+    return this.formatter.rosterOf(message, this.store.teammates());
   }
 
   protected stepTitleOf(step: ActivityStep): string {

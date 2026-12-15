@@ -8,8 +8,9 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { Page } from "@noldova/teamrun.protocol";
+import { Page, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../../resources";
 import { ChatPagesResources } from "../../services/pages/chat-pages-resources";
 
 export class PageStep {
@@ -28,8 +29,9 @@ export class PageStep {
   public static of(payload: JsonValue, text: string, result: string | null): PageStep | null {
     const fields = PageStep.objectOf(payload);
     const tool = fields?.[ChatPagesResources.toolField];
-    const name = Object.isString(tool) ? ChatPagesResources.toolNameEnd.exec(tool)?.[1] ?? String.empty : String.empty;
-    const labels = ChatPagesResources.stepLabels.get(name);
+    const name = Object.isString(tool) ? ChatPagesResources.toolName.exec(tool)?.[1] ?? String.empty : String.empty;
+    const server = fields?.[Resources.mcpServerField];
+    const labels = Object.isString(server) && server !== ProtocolResources.mcpServerName ? undefined : ChatPagesResources.stepLabels.get(name);
     if (Object.isUndefined(labels) || Object.isNull(fields))
       return null;
     const input = PageStep.objectOf(fields[ChatPagesResources.inputField] ?? fields[ChatPagesResources.argumentsField] ?? null);

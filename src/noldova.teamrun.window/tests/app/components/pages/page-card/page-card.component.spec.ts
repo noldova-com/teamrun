@@ -197,6 +197,7 @@ describe("PageCardComponent", () => {
     it.each([
       { name: "another tool", payload: { tool: "teamrun_list_pages", input: { page_id: "p1" } }, result: JSON.stringify(shown.toJson()) },
       { name: "a tool named like one", payload: { tool: "teamrun_show_pages" }, result: JSON.stringify(shown.toJson()) },
+      { name: "another server's tool", payload: { tool: "teamrun_show_page", server: "other" }, result: JSON.stringify(shown.toJson()) },
       { name: "no payload", payload: null, result: JSON.stringify(shown.toJson()) },
       { name: "a failed show", payload: { tool: "teamrun_show_page", input: { page_id: "p1" } }, result: "The page is too large." },
       { name: "an edit with no page id", payload: { tool: "teamrun_edit_page", input: { page_id: " " } }, result: null },

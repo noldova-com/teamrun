@@ -2963,7 +2963,7 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector("nol-teamrun-sent-message"), element().querySelector(".sent-line")]).toEqual([null, null]);
   });
 
-  it("names the teammates a message goes to in the running step's line, the steps' list and the last step, and follows a renamed one", async () => {
+  it("names the teammates a message goes to in the running step's line, and follows a renamed one, but not in a step that ended without saying whom", async () => {
     const bob = (name: string): JsonValue => new Teammate("bob", name, null, "a1", Harness.Provider, null, null, "t", "t").toJson();
     const call = SendSteps.call(1, "teamrun_message_report", { teammate_id: "bob", text: "Check the release" });
     const failed = detail(2, DetailKind.Note, "No chat c1.", { toolUseId: "tu-1", isError: true });
@@ -2984,9 +2984,9 @@ describe("HistoryMessageComponent", () => {
 
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));
-    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message to Robert"]));
+    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message"]));
     await click(one(".activity-toggle, .run-toggle"));
-    await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message to Robert"]));
+    await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message"]));
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {

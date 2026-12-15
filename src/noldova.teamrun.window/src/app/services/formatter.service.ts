@@ -100,6 +100,10 @@ export class FormatterService {
     return message.status === MessageStatus.Pending || message.status === MessageStatus.Running || message.status === MessageStatus.AwaitingApproval;
   }
 
+  public rosterOf(message: Message, teammates: readonly Teammate[]): StepRoster {
+    return this.isActive(message) ? new StepRoster(teammates, message.teammateId) : StepRoster.none;
+  }
+
   public canStop(message: Message): boolean {
     return this.isActive(message) || message.details.some(t => this.subAgentOf(t)?.isRunning === true);
   }
@@ -923,7 +927,7 @@ export class FormatterService {
       return null;
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
-    return Object.isNull(sent) ? title : Resources.formatSendStep(title, sent.stepNamesIn(roster));
+    return Object.isNull(sent) ? title : Resources.formatSendStep(title, this.hasEnded(entry) ? sent.names : sent.addressedIn(roster));
   }
 
   private wordsOf(words: ToolStepWords, entry: ActivityEntry, status: ToolCallStatus): string {
