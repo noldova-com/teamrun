@@ -12,7 +12,17 @@ import { Resources } from "../../resources";
 
 export class UnseenCharacters {
   public static escape(text: string): string {
-    return text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak)
-      .replaceAll(Resources.unseenCharacters, t => Resources.unseenCharacterNames.get(t) ?? Resources.formatUnseenCharacter(Number(t.codePointAt(0))));
+    return text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak).replaceAll(Resources.literalCodes, t => `${t}${t}`)
+      .replaceAll(Resources.unseenCharacters, t => Resources.formatUnseenCharacter(Number(t.codePointAt(0))));
+  }
+
+  public static escapeName(name: string): string {
+    return UnseenCharacters.escape(name.replaceAll(Resources.windowsLineBreak, Resources.lineBreak)
+      .replaceAll(Resources.backslashesBeforeLineBreak, t => `${t}${t}`)).replaceAll(Resources.lineBreak, Resources.approvalLineBreakText);
+  }
+
+  public static escapeFileText(text: string): string {
+    return text.replaceAll(Resources.windowsLineBreak, Resources.lineBreak).split(Resources.tabCharacter).map(t => UnseenCharacters.escape(t))
+      .join(Resources.tabCharacter);
   }
 }

@@ -533,6 +533,44 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async namesTheFilesOfAFileChangeRequestFromItsItemUntilTheItemEnds(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const item = { id: "f1", type: "fileChange", status: "inProgress", changes: [{ path: "/w/a.ts", kind: { type: "update", move_path: null }, diff: "-a\n+b" },
+      { path: "/w/b.ts", kind: { type: "update", move_path: "/w/c.ts" } }] };
+    const askAsync = async (): Promise<string> => {
+      await turn.handleServerRequest("item/fileChange/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "f1" }), new AbortController().signal);
+      return JSON.stringify(listener.asks.at(-1)!.payload);
+    };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+    const during = await askAsync();
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
+    const after = await askAsync();
+
+    Assert.areEqual(JSON.stringify({ reason: null, grantRoot: null, changes: [{ path: "/w/a.ts", kind: "update", diff: "-a\n+b" },
+      { path: "/w/b.ts to /w/c.ts", kind: "move", diff: null }] }), during);
+    Assert.areEqual(JSON.stringify({ reason: null, grantRoot: null }), after);
+  }
+
+  @TestMethod
+  public async keepsTheFieldsOfACommandOrFileChangeRequestItHasNoNameForApartFromItsOwn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const signal = new AbortController().signal;
+    const plumbing = { threadId: "t-1", turnId: "u-1", approvalId: "a-1", startedAtMs: 1, availableDecisions: ["accept"] };
+
+    await turn.handleServerRequest("item/commandExecution/requestApproval", JsonReader.fromValue({ ...plumbing, itemId: "c1", command: "npm i", cwd: "/w",
+      reason: null, commandActions: [], additionalPermissions: { network: true }, proposedRule: null, subAgent: "Explore" }), signal);
+    await turn.handleServerRequest("item/fileChange/requestApproval",
+      JsonReader.fromValue({ ...plumbing, itemId: "f1", reason: "apply", risk: "low" }), signal);
+
+    Assert.areEqual(JSON.stringify([
+      { command: "npm i", cwd: "/w", reason: null, otherFields: { additionalPermissions: { network: true }, subAgent: "Explore" } },
+      { reason: "apply", grantRoot: null, otherFields: { risk: "low" } }]), JSON.stringify(listener.asks.map(t => t.payload)));
+  }
+
+  @TestMethod
   public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = CodexTurnTests.createTurn(listener);
@@ -554,8 +592,9 @@ export class CodexTurnTests {
     await callOf("call-2", "notes", "look");
 
     const whole = [await commandOf({ command: "npm test" }), await commandOf({ command: "npm test", cwd: null, reason: null, commandActions: [] }),
-      await toolOf({ tool_params: { query: "trail" } }), await toolOf({ tool_params: {}, tool_title: "lookup" })];
-    const short = [await commandOf({}), await commandOf({ command: "npm test", cwd: "/w" }), await commandOf({ command: "npm test", reason: "To check" }),
+      await commandOf({ command: "npm test", cwd: "/w" }), await toolOf({ tool_params: { query: "trail" } }),
+      await toolOf({ tool_params: {}, tool_title: "lookup" })];
+    const short = [await commandOf({}), await commandOf({ command: "npm test", reason: "To check" }),
       await commandOf({ command: "npm test", additionalPermissions: { network: true } }), await commandOf({ command: "x".repeat(600) }),
       await changeOf({}), await changeOf({ reason: "apply", grantRoot: "/w" }), await toolOf({}), await toolOf({ tool_params: { query: "q".repeat(300) } }),
       await toolOf({ tool_params: { query: "trail" }, tool_title: "Search the docs" }), await toolOf({ tool_params: { query: "trail" }, tool_title: 7 }),

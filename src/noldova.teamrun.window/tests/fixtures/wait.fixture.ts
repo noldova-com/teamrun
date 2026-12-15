@@ -15,6 +15,16 @@ export class Wait {
     return vi.waitFor(check, { timeout: options.timeout ?? Wait.TIMEOUT, interval: Wait.POLL_INTERVAL });
   }
 
+  public static async grown(read: () => string | null | undefined, words: string): Promise<void> {
+    for (let length = 1; length <= words.length; length++)
+      await Wait.until(() => expect(read()).toContain(words.slice(0, length)));
+  }
+
+  public static async typed(read: () => string | null | undefined, words: string): Promise<void> {
+    await Wait.grown(read, words);
+    await Wait.until(() => expect(read()).toBe(words));
+  }
+
   public static async settled<T>(work: Promise<T>, what: string, options: { readonly timeout?: number } = {}): Promise<T> {
     const timeout = options.timeout ?? Wait.SETTLE_TIMEOUT;
     const failure = new Error(`${what} did not happen within ${timeout} ms.`);

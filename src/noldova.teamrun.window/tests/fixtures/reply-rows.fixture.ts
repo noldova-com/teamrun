@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import type { HistoryView } from "./history-view.fixture";
+import { Wait } from "./wait.fixture";
 
 export class ReplyRows {
   private readonly view: HistoryView;
@@ -74,6 +75,10 @@ export class ReplyRows {
 
   public lastRow(): HTMLElement | undefined {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1);
+  }
+
+  public titledAsync(title: string): Promise<void> {
+    return Wait.typed(() => this.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim(), title);
   }
 
   public shownOf(text: string, last: string): HTMLElement | undefined {
