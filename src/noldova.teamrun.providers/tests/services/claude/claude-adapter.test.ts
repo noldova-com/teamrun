@@ -456,7 +456,7 @@ export class ClaudeAdapterTests {
   @TestData(false)
   public async startsNoClaudeCodeForAMessageStoppedWhileAnOpenOneSwitchesItsMode(refuses: boolean): Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 60_000, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-mode", "none", null, []),
@@ -474,12 +474,12 @@ export class ClaudeAdapterTests {
     const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
     const stop = new AbortController();
     const listener = new RecordingTurnListener();
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
 
     try {
       await adapter.runTurn(host.createRequest("First"), first, new AbortController().signal);
       await woken;
-      const asked = Promise.withResolvers<void>();
-      const answer = Promise.withResolvers<void>();
       query.setPermissionMode = () => {
         asked.resolve();
         return answer.promise;
@@ -494,7 +494,10 @@ export class ClaudeAdapterTests {
       Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, false, 1, !refuses, 0]), JSON.stringify([stopped.outcome, stopped.isSent, host.factory.queries.length,
         query.options?.abortController?.signal.aborted, listener.details.length]));
     }
-    finally { await adapter.shutdown(); }
+    finally {
+      answer.resolve();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
