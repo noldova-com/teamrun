@@ -6,10 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-
 import "@noldova/context.core";
 
+import type { IClaudeMessageStateFrame } from "../interfaces/i-claude-message-state-frame.js";
 import { Resources } from "../resources.js";
 
 export class ClaudeMessageState {
@@ -29,9 +28,7 @@ export class ClaudeMessageState {
     return Resources.claudeMessageDroppedStates.includes(this.state);
   }
 
-  public static of(message: SDKMessage): ClaudeMessageState | null {
-    const frame: { readonly type: string; readonly command_uuid?: unknown; readonly state?: unknown } = message;
-    return frame.type === Resources.claudeMessageStateType && Object.isString(frame.command_uuid) && Object.isString(frame.state)
-      ? new ClaudeMessageState(frame.command_uuid, frame.state) : null;
+  public static of(frame: IClaudeMessageStateFrame): ClaudeMessageState | null {
+    return Object.isString(frame.command_uuid) && Object.isString(frame.state) ? new ClaudeMessageState(frame.command_uuid, frame.state) : null;
   }
 }

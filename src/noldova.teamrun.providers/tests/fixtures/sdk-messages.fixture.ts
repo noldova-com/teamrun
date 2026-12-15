@@ -15,7 +15,6 @@ import type {
   SDKBackgroundTasksChangedMessage,
   SDKCommandsChangedMessage,
   SDKCompactBoundaryMessage,
-  SDKMessage,
   SDKPartialAssistantMessage,
   SDKRateLimitEvent,
   SDKRateLimitInfo,
@@ -41,6 +40,8 @@ import type {
   BetaUsage
 } from "@anthropic-ai/sdk/resources/beta/messages/messages.mjs";
 import type { ContentBlockParam, ImageBlockParam, TextBlockParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources";
+
+import type { IClaudeMessageStateFrame } from "@noldova/teamrun.providers";
 
 type Uuid = SDKAssistantMessage["uuid"];
 type ResultUsage = SDKResultMessage["usage"];
@@ -203,8 +204,8 @@ export class SdkMessages {
     return { type: "system", subtype: "session_state_changed", state, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
   }
 
-  public static messageState(uuid: string, state: string): SDKMessage {
-    return { type: "command_lifecycle", command_uuid: uuid, state, uuid: SdkMessages.ZERO_UUID, session_id: "s" } as unknown as SDKMessage;
+  public static messageState(uuid: unknown, state: unknown): IClaudeMessageStateFrame {
+    return { type: "command_lifecycle", command_uuid: uuid, state };
   }
 
   public static status(sessionId: string, status: SDKStatusMessage["status"] = "compacting"): SDKStatusMessage {

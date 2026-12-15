@@ -10,7 +10,7 @@ import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import type { IClaudeQuery } from "@noldova/teamrun.providers";
+import type { IClaudeMessageStateFrame, IClaudeQuery } from "@noldova/teamrun.providers";
 
 import { FailureStep } from "./failure-step.fixture.js";
 import { GateStep } from "./gate-step.fixture.js";
@@ -93,7 +93,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
     this.steps = steps;
   }
 
-  public async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
+  public async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage | IClaudeMessageStateFrame> {
     for (const line of this.stderrLines)
       this.options?.stderr?.(line);
     if (!Object.isNull(this.prompt) && !Object.isString(this.prompt))
@@ -106,6 +106,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
         continue;
       }
       if (step instanceof GateStep) {
+        step.arrive();
         await step.opened;
         continue;
       }

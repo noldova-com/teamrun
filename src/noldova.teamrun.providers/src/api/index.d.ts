@@ -1017,9 +1017,29 @@ export declare class UnsupportedServerRequestException extends ProvidersExceptio
 }
 
 /**
+ * The frame Claude Code says a message's state with, which the Agent SDK passes on without declaring it, so its fields are read before use.
+ */
+export interface IClaudeMessageStateFrame {
+  /**
+   * The frame's type.
+   */
+  readonly type: "command_lifecycle";
+
+  /**
+   * The message's uuid.
+   */
+  readonly command_uuid?: unknown;
+
+  /**
+   * The message's state, such as `queued`, `started` or `cancelled`.
+   */
+  readonly state?: unknown;
+}
+
+/**
  * One Claude Code session started through the Agent SDK: the message stream plus its controls.
  */
-export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
+export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageStateFrame> {
   /**
    * Asks Claude Code to stop the current turn.
    * @returns Resolves when the interrupt was delivered.
@@ -5214,7 +5234,7 @@ export declare class Resources {
   /**
    * The type of the frame Claude Code says a message's state with: `command_lifecycle`.
    */
-  public static readonly claudeMessageStateType: string;
+  public static readonly claudeMessageStateType: "command_lifecycle";
   /**
    * The state of a message a Claude Code turn took: `started`.
    */
@@ -10806,10 +10826,17 @@ export declare class ClaudeChat {
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
-   * Code runs a turn of its own first, once this turn's reply begins; with `perTaskStopAffordance` declared, the tasks keep running.
+   * Code runs a turn of its own first or hasn't said whose turn it runs, once this turn's reply begins; with `perTaskStopAffordance` declared, the
+   * tasks keep running.
    * @param turn The turn to stop.
    */
   public interrupt(turn: ClaudeTurn): void;
+
+  /**
+   * Aborts Claude Code's process for a stopped turn that didn't end in time, unless Claude Code runs another turn, which nobody stopped.
+   * @param turn The stopped turn.
+   */
+  public abortStopped(turn: ClaudeTurn): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to

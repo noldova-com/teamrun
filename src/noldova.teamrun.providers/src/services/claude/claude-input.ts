@@ -10,8 +10,10 @@ import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 
+import { QueuedClaudeMessage } from "../../models/queued-claude-message.js";
+
 export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
-  private readonly queued: { readonly message: SDKUserMessage; readonly onWritten: () => void }[] = [];
+  private readonly queued: QueuedClaudeMessage[] = [];
   private waiting: PromiseWithResolvers<void> | null = null;
   private ended: boolean = false;
 
@@ -22,7 +24,7 @@ export class ClaudeInput implements AsyncIterable<SDKUserMessage> {
   public push(message: SDKUserMessage, onWritten: () => void = ClaudeInput.ignore): void {
     if (this.ended)
       return;
-    this.queued.push({ message, onWritten });
+    this.queued.push(new QueuedClaudeMessage(message, onWritten));
     this.wake();
   }
 

@@ -21,8 +21,10 @@ export class ClaudePendingRun {
   public isWritten: boolean = false;
   public isTaken: boolean = false;
   public isDropped: boolean = false;
-  public isChecking: boolean = false;
-  public isStoppedEarly: boolean = false;
+  public isSent: boolean = false;
+  public isOwnTurn: boolean = false;
+  public isEnding: boolean = false;
+  public isStopSent: boolean = false;
   public ranAfterWrite: boolean | null = null;
   public hadWork: boolean = false;
 

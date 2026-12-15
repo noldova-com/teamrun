@@ -27,11 +27,8 @@ export class ClaudeMessageStateTests {
   }
 
   @TestMethod
-  public readsNothingFromAnotherFrameOrOneWithoutItsFields(): void {
-    const complete = SdkMessages.messageState("u-1", "started");
-
-    Assert.isNull(ClaudeMessageState.of(SdkMessages.sessionState("s", "idle")));
-    Assert.isNull(ClaudeMessageState.of({ ...complete, command_uuid: 1 } as unknown as typeof complete));
-    Assert.isNull(ClaudeMessageState.of({ ...complete, state: null } as unknown as typeof complete));
+  public readsNothingFromAFrameWithoutItsFields(): void {
+    Assert.isNull(ClaudeMessageState.of(SdkMessages.messageState(1, "started")));
+    Assert.isNull(ClaudeMessageState.of(SdkMessages.messageState("u-1", null)));
   }
 }
