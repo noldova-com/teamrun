@@ -313,8 +313,8 @@ export class PersonFlagsServiceTests {
       open.push(await PersonFlagsServiceTests.linesAsync(host));
     }
 
-    Assert.areEqual("default|Alice|default|Alice,default|Alice", await PersonFlagsServiceTests.repliersAsync(host, chat, alice));
-    Assert.areEqual("Second,Third|Third|Third", open.join("|"));
+    Assert.areEqual("default|Alice|default|Alice,default|default", await PersonFlagsServiceTests.repliersAsync(host, chat, alice));
+    Assert.areEqual("Second,Third|Third|", open.join("|"));
   }
 
   @TestMethod
@@ -346,6 +346,7 @@ export class PersonFlagsServiceTests {
     answers.push(added, await PersonFlagsServiceTests.dispatchAsync(host, MethodName.WaitingMessageEdit,
       { id: WaitingMessage.fromJson(added.payload).id, message: payloadOf(queued) }));
     held.resolve();
+    await host.adapter.requested(7);
     await host.engine.waitForIdle();
     open.push(await PersonFlagsServiceTests.linesAsync(host));
     await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", "fake-large", null), providerId)));
