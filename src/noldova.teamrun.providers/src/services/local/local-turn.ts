@@ -27,6 +27,7 @@ import { LocalToolResult } from "../../models/local-tool-result.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { LocalChatStream } from "./local-chat-stream.js";
 import type { LocalModel } from "./local-model.js";
 import { LocalResources } from "./local-resources.js";
@@ -163,21 +164,26 @@ export class LocalTurn {
 
   private async callAsync(call: LocalToolCall): Promise<readonly LocalContentPart[]> {
     const input = call.input;
-    const reader = JsonReader.fromValue(input);
+    const typed = TypedCallReader.read(input, call.name);
+    const shown = typed.input ?? {};
+    const reader = JsonReader.fromValue(shown);
     const itemId = `${this.id}-tool-${call.id}`;
     const own = this.own.some(t => t.name === call.name);
     const kind = own ? LocalTools.kindOf(call.name) : null;
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const command = call.name === LocalTools.runCommand ? LocalTurn.textOf(reader, LocalTools.commandField) : null;
     const dialect = this.sources.platform === LocalResources.windowsPlatform ? ShellDialect.PowerShell : ShellDialect.Posix;
-    const shell = Object.isNull(command) ? { title: ToolTitleReader.titleOf(call.name, input) } : ToolTitleReader.shell(command, dialect, input);
+    const shell = Object.isNull(command) ? { title: ToolTitleReader.titleOf(call.name, shown) } : ToolTitleReader.shell(command, dialect, shown);
     const path = LocalTurn.textOf(reader, LocalTools.pathField);
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
+    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell },
+      itemId, null, typed.text));
     const result = await this.resultAsync(call, input, own, kind, summary);
+    const isOwn = [LocalResources.deniedOutput, LocalResources.formatNoTool(call.name)].includes(result.output);
+    const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
     await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
-      { tool: call.name, input, toolUseId: call.id, ...shell, output: result.output, isError: result.isError }, itemId));
+      { tool: call.name, input: shown, toolUseId: call.id, ...shell, output, isError: result.isError }, itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, result.output));
     return result.images;
   }
