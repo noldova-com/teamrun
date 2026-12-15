@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BackgroundTasksService, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
+import { BackgroundTasksService, McpEndpoint, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalKind, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SubAgent,
@@ -565,16 +565,24 @@ export class AcpSubAgentsTests {
 
   @TestMethod
   public async hidesAFailedTypingCallOfAWakeWhetherOrNotTeamRunServedIt(): Promise<void> {
-    const tools = (): TurnTools => new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
+    const tokens = new SessionTokens();
+    const tools = (session: string): TurnTools => {
+      tokens.open(session, "c1/t1");
+      return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
+        new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, session));
+    };
+    const capabilities = { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } };
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({});
     const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
 
-    await host.createAdapter().runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
-      [], null, null, {}, false, tools()), listener, new AbortController().signal);
-    await listener.wakeTurn.useToolsAsync(tools());
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) });
+    const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
+      [], null, null, {}, false, tools("turn")), listener, new AbortController().signal);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
+    await listener.wakeTurn.useToolsAsync(tools("wake"));
     AcpSubAgentsTests.end(host, { types: true });
     await woken;
     await host.programs.endedAt(1);

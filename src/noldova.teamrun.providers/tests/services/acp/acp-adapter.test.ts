@@ -303,11 +303,14 @@ export class AcpAdapterTests {
   public async hidesTheStepOfATypingCallTeamRunServedThoughTheAgentDoesntNameItAndShowsAnothersOnceItCompleted(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
-    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, []);
+    const tokens = new SessionTokens();
+    tokens.open("turn", "c1/t1");
+    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
+      new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, "turn"));
     const request = new TurnRequest(null, host.directory.path, "typing calls", new RequestedSettings("grok", null, null), null,
       [], null, null, {}, false, tools);
 
-    const running = host.createAdapter().runTurn(request, listener, new AbortController().signal);
+    const running = AcpAdapterTests.adapter(host, [], AcpAdapterTests.http).runTurn(request, listener, new AbortController().signal);
     await Wait.until(() => listener.details.length === 2, "The agent's calls were not shown.");
     const held = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
     tools.noteCall("browser_type", { reference: "e1", text: "hunter2" });
