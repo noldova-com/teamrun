@@ -165,6 +165,24 @@ describe("PersonFlagsComponent", () => {
     AppearanceFixture.expectPixels(middle(".dot"), middle(".line"));
   });
 
+  it("puts the buttons on more lines within the note when they don't fit on one, folded and open", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await render(branch, price);
+    element().style.width = "60rem";
+    const widthOf = (selector: string): number => Required.of(element().querySelector(selector)).getBoundingClientRect().width;
+    const buttons = (): DOMRect[] => [...Required.of(rows().at(-1)).querySelectorAll(".actions button")].map(t => t.getBoundingClientRect());
+    const edge = (): number => Required.of(element().querySelector(".flags")).getBoundingClientRect().right;
+    const outside = (): number => buttons().filter(t => t.right > edge() + 1).length;
+    const isOnOneLine = (): boolean => new Set(buttons().map(t => Math.round(t.top))).size === 1;
+
+    element().style.width = `${widthOf(".flags") - widthOf(".note") + widthOf(".actions") - 2}px`;
+    const folded = [outside(), isOnOneLine()];
+    await click(more());
+
+    expect([folded, [outside(), isOnOneLine()]]).toEqual([[0, false], [0, false]]);
+  });
+
   it("keeps the buttons beside a short line in the same narrow chat", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());

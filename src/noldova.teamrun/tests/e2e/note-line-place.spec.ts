@@ -19,7 +19,8 @@ import { WindowSize } from "./fixtures/window-size.ts";
 class NoteLinePlace {
   public static readonly OLDER: string = "The price page needs your words.";
   public static readonly NEWER: string = "Which logo should the docs site use?";
-  public static readonly SIZES: readonly number[] = [12, 13, 18];
+  public static readonly LARGEST: number = 18;
+  public static readonly SIZES: readonly number[] = [12, 13, NoteLinePlace.LARGEST];
   public static readonly ASKED: string = `${CodexDouble.FLAG_PREFIX}${NoteLinePlace.OLDER}${CodexDouble.FLAG_SEPARATOR}${NoteLinePlace.NEWER}`;
   public static readonly BESIDE: string = "beside";
   public static readonly UNDER: string = "under";
@@ -75,14 +76,24 @@ class NoteLinePlace {
     await expect(notes.first()).toBeVisible();
     await expect(async () => {
       for (const note of await notes.all()) {
-        const [placed, fitting] = await NoteLinePlace.placesOfAsync(note);
-        expect(placed, `the buttons of a note, ${when}`).toBe(fitting);
+        const placed = await NoteLinePlace.placedOfAsync(note);
+        expect(placed, `the buttons of a note, ${when}`).toBe(await NoteLinePlace.fittingOfAsync(note));
         if (!Object.isNull(expected))
           expect(placed, `the buttons of a note, ${when}`).toBe(expected);
         if (placed === NoteLinePlace.UNDER)
           ElementBox.expectAt((await ElementBox.ofAsync(note.locator(".label").first())).left, (await ElementBox.ofAsync(note.locator(".line"))).left,
             `the first button's label under a note's text, ${when}`);
       }
+    }).toPass({ timeout: 30_000 });
+  }
+
+  public static async expectWithinAsync(chat: Locator, when: string): Promise<void> {
+    const edge = chat.locator("nol-teamrun-person-flags .flags");
+    const buttons = chat.locator("nol-teamrun-person-flags .actions button");
+    await expect(async () => {
+      const { right } = await ElementBox.ofAsync(edge);
+      for (const button of await buttons.all())
+        expect((await ElementBox.ofAsync(button)).right, `the right edge of a note's button, ${when}`).toBeLessThanOrEqual(right + ElementBox.TOLERANCE_REM);
     }).toPass({ timeout: 30_000 });
   }
 
@@ -109,8 +120,14 @@ class NoteLinePlace {
     }
   }
 
-  private static async placesOfAsync(note: Locator): Promise<readonly string[]> {
-    return await note.evaluate((element, [beside, under]) => {
+  private static async placedOfAsync(note: Locator): Promise<string> {
+    const line = await ElementBox.ofAsync(note.locator(".line"));
+    const actions = await ElementBox.ofAsync(note.locator(".actions"));
+    return actions.top < line.bottom - ElementBox.TOLERANCE_REM ? NoteLinePlace.BESIDE : NoteLinePlace.UNDER;
+  }
+
+  private static async fittingOfAsync(note: Locator): Promise<string> {
+    const isFitting = await note.evaluate(element => {
       const [line, actions] = [...element.children];
       if (!line || !actions)
         throw new Error("A note has no text or no buttons.");
@@ -118,9 +135,9 @@ class NoteLinePlace {
       text.selectNodeContents(line);
       const gap = Number.parseFloat(getComputedStyle(element).columnGap) + Number.parseFloat(getComputedStyle(actions).marginInlineStart);
       const needed = text.getBoundingClientRect().width + gap + actions.getBoundingClientRect().width;
-      return [actions.getBoundingClientRect().top < line.getBoundingClientRect().bottom - 1 ? beside : under,
-        needed <= element.getBoundingClientRect().width ? beside : under].map(String);
-    }, [NoteLinePlace.BESIDE, NoteLinePlace.UNDER]);
+      return needed <= element.getBoundingClientRect().width;
+    });
+    return isFitting ? NoteLinePlace.BESIDE : NoteLinePlace.UNDER;
   }
 
   private static async middleOfAsync(dot: Locator): Promise<number> {
@@ -178,3 +195,19 @@ test("a note's buttons stand under it when it doesn't fit beside them, in a wide
     await NoteLinePlace.expectButtonsAsync(panel, NoteLinePlace.UNDER, "the only one in the side panel");
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+test("a note's buttons stay within a side-panel chat at the largest message text size, with several notes, folded and open", async ({ app }) => {
+  const scene = new DocsScene();
+  const page = await app.openChatAsync(scene.variablesIn(app.work));
+  await NoteLinePlace.chooseSizeAsync(page, NoteLinePlace.LARGEST);
+  await DocsTeam.seedAsync(app, page, scene);
+
+  const panel = await NoteLinePlace.openPanelAsync(page);
+  const more = panel.getByRole("button", { name: "1 more", exact: true });
+  await expect(more).toBeVisible({ timeout: 60_000 });
+  await NoteLinePlace.expectWithinAsync(panel, "folded");
+  await more.click();
+  await expect(panel.getByRole("button", { name: "Show less", exact: true })).toBeVisible();
+  await NoteLinePlace.expectWithinAsync(panel, "open");
+  expect(app.unexpectedFailures).toEqual([]);
+});
