@@ -1825,6 +1825,38 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async interruptsANewClaudeCodeOnceForAReplyStoppedAsItStartsAndThenClosesItsSession(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1217", "none", "high", [], Resources.claudeStampingVersion),
+      new MessageStateStep("started"),
+      new WaitForInterruptStep(),
+      new StampedStep(SdkMessages.success("s-1217", "Stopped")),
+      SdkMessages.sessionState("s-1217", "idle"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const stop = new AbortController();
+    const listener = new RecordingTurnListener();
+    const onStarted = listener.onStartedAsync.bind(listener);
+    listener.onStartedAsync = start => {
+      stop.abort();
+      return onStarted(start);
+    };
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Edit it"), listener, stop.signal);
+      const state = [result.outcome, query.interruptCount, query.options?.abortController?.signal.aborted];
+      await adapter.closeSessions(["s-1217"]);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, false, true]), JSON.stringify([...state, query.options?.abortController?.signal.aborted]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public marksATurnItDoesNotHoldAsInterrupted(): void {
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const listener = new RecordingTurnListener();
