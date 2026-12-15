@@ -13,9 +13,10 @@ import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
-  type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
-  ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+  MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel,
+  ReplyPage, ReplyPlan, ReplyStartReader, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
+  TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -35,6 +36,7 @@ import type { MessageTable } from "./message-table.js";
 export class MessagesService implements IMessagesService {
   private static readonly openStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
+  private static readonly starts: ReplyStartReader = new ReplyStartReader();
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private held: HeldContent | null = null;
@@ -85,7 +87,47 @@ export class MessagesService implements IMessagesService {
     const last = messages.at(-1);
     const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(new MessageQuery(Resources.selectEarlierMessageExists, [params.chatId, first.sequence], MessageReach.none), transaction);
     const hasLater = !Object.isUndefined(last) && await this.existsAsync(new MessageQuery(Resources.selectLaterMessageExists, [params.chatId, last.sequence], MessageReach.none), transaction);
-    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction));
+    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction),
+      await this.listAskedAsync(messages, transaction), await this.listChatStartedAsync(messages, transaction));
+  }
+
+  private async listAskedAsync(messages: readonly Message[], transaction: SqlTransaction): Promise<readonly string[]> {
+    const replies = messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id);
+    if (replies.length === 0)
+      return [];
+    const records = await transaction.queryAsync(new SqlQuery(Resources.selectAskedReplies, [JSON.stringify(replies)]));
+    return records.map(t => t.readString(ProtocolResources.messageIdField));
+  }
+
+  private async listChatStartedAsync(messages: readonly Message[], transaction: SqlTransaction): Promise<readonly string[]> {
+    const held = new Map(messages.map(t => [t.id, t]));
+    const known = new Map<string, boolean>();
+    const started: string[] = [];
+    for (const reply of messages)
+      if (reply.author === MessageAuthor.Provider && await this.isChatStartedAsync(reply, held, known, transaction))
+        started.push(reply.id);
+    return started;
+  }
+
+  private async isChatStartedAsync(reply: Message, held: ReadonlyMap<string, Message>, known: Map<string, boolean>,
+    transaction: SqlTransaction): Promise<boolean> {
+    const passed: string[] = [reply.id];
+    let isStarted = false;
+    for (let id = MessagesService.starts.sourceIdOf(reply); !Object.isNull(id);) {
+      const found = known.get(id);
+      const message = Object.isUndefined(found) ? held.get(id) ?? await this.findSourceAsync(id, transaction) : null;
+      isStarted = found ?? (!Object.isNull(message) && MessagesService.starts.isFromAnotherChat(message));
+      passed.push(id);
+      id = isStarted || Object.isNull(message) ? null : MessagesService.starts.sourceIdOf(message);
+    }
+    for (const id of passed)
+      known.set(id, isStarted);
+    return isStarted;
+  }
+
+  private async findSourceAsync(id: string, transaction: SqlTransaction): Promise<Message | null> {
+    const outline = await this.findOneAsync(new MessageQuery(Resources.selectMessageOutlineById, [id], MessageReach.ofMessage(id)), transaction);
+    return outline?.author === MessageAuthor.User ? this.findAsync(id, transaction) : outline;
   }
 
   public async listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string,

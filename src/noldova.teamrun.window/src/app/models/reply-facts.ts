@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class SendingReply {
-  public constructor(public readonly count: number, public readonly text: string) {
+export class ReplyFacts {
+  public constructor(public readonly showsSomething: boolean, public readonly texts: readonly string[], public readonly writing: string) {
   }
 }

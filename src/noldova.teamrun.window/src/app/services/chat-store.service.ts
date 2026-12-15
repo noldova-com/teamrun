@@ -263,6 +263,8 @@ export class ChatStoreService {
   private readonly lastRepliesSignal: WritableSignal<readonly LastReply[]> = signal([]);
   private readonly sessionResetsSignal: WritableSignal<readonly SessionResetNote[]> = signal([]);
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
+  private readonly askedRepliesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly chatStartedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly planReads: Set<string> = new Set();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -1103,6 +1105,14 @@ export class ChatStoreService {
 
   public chatSpeedOf(conversationId: string, teammateId: string | null): ChatSpeed | null {
     return this.chatSpeedsSignal().find(t => t.conversationId === conversationId && t.teammateId === teammateId) ?? null;
+  }
+
+  public hasAsked(replyId: string): boolean {
+    return this.askedRepliesSignal().has(replyId) || this.approvalsOf(replyId).length > 0;
+  }
+
+  public isChatStarted(replyId: string): boolean {
+    return this.chatStartedSignal().has(replyId);
   }
 
   public steersOf(replyId: string): readonly Message[] {
@@ -3455,7 +3465,10 @@ export class ChatStoreService {
   }
 
   private async readPage(params: MessagePageParams): Promise<MessagePage> {
-    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+    ChatStoreService.addTo(this.askedRepliesSignal, page.askedReplyIds);
+    ChatStoreService.addTo(this.chatStartedSignal, page.chatStartedReplyIds);
+    return page;
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -3625,7 +3638,13 @@ export class ChatStoreService {
     window.index.set(index.entries);
   }
 
+  private static addTo(known: WritableSignal<ReadonlySet<string>>, ids: readonly string[]): void {
+    if (ids.length > 0)
+      known.update(t => new Set([...t, ...ids]));
+  }
+
   private upsertApproval(approval: Approval): void {
+    ChatStoreService.addTo(this.askedRepliesSignal, [approval.messageId]);
     this.updateApprovals(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
       ? t : ChatStoreService.upsert(t, approval));
     if (approval.status === ApprovalStatus.Pending)

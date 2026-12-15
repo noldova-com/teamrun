@@ -18,6 +18,12 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
 import {
+  Approval,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
+  ApprovalStatus,
   ChatFolderAttachParams,
   ChatPlanFirstParams,
   ChatIdParams,
@@ -40,6 +46,7 @@ import {
   MessageListParams,
   type MessagePage,
   MessagePageParams,
+  MessageSender,
   Resources as ProtocolResources,
   MessageStatus,
   ObservedSettings,
@@ -228,6 +235,36 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-1", [...reads.keys()].join(","));
     Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
     Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
+  }
+
+  @TestMethod
+  public async namesThePagesRepliesThatAskedAndTheOnesAnotherChatStartedAlsoWhenThatMessageLiesBeforeThePage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sender = new MessageSender("c2", null, "Bob");
+    const option = new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once);
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const asked = [new Message("m0", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [], null, null, [], sender),
+      new Message("m2", chat.id, 2, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"),
+      new Message("m4", chat.id, 4, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "A task ended.",
+        { source: "chatWake", wakeSourceMessageId: "r1", wakeReplyId: "r5", wakeTask: { kind: "command", name: "npm test" } }, "t")], null, "t", null, "t")];
+    const sources = new Map([[1, "m0"], [3, "m2"], [5, "m4"], [6, "r5"], [7, "r3"], [8, "gone"]]);
+    for (const message of asked)
+      await host.messages.insertAsync(message);
+    for (const [sequence, source] of sources)
+      await host.messages.insertAsync(
+        new Message(`r${sequence}`, chat.id, sequence, MessageAuthor.Provider, source, MessageStatus.Completed, [], provenance, "t", "t", "t"));
+    const permission = new Approval("a1", "r3", ApprovalKind.Tool, "Bash", "Run", null, [option], ApprovalStatus.Pending, null, "t", null);
+    await host.approvals.insertAsync(permission);
+    await host.approvals.updateAsync(permission.withDecision("ok", "t2"));
+
+    const read: string[] = [];
+    for (const limit of [50, 6, 3, 1]) {
+      const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, limit));
+      read.push(`${page.askedReplyIds.join()} ${page.chatStartedReplyIds.join()}`);
+    }
+
+    Assert.areEqual("r3 r1,r5,r6|r3 r5,r6| r6| ", read.join("|"));
   }
 
   @TestMethod

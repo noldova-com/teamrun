@@ -1,0 +1,124 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import {
+  ContentClip, DetailKind, FileChangeSummary, type Message, MessageAttachment, MessageDetail, MessageSender, MessageStatus, SubAgent, SubAgentStatus
+} from "@noldova/teamrun.protocol";
+
+import { ReplyReasons } from "../../../src/app/models/reply-reasons";
+import { ChatDetails } from "../../../src/app/services/chat-details";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { FormatterService } from "../../../src/app/services/formatter.service";
+import { Resources } from "../../../src/resources";
+import { ChangedReplyCase } from "../../fixtures/changed-reply-case.fixture";
+import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../fixtures/send-steps.fixture";
+import { SteeredMessage } from "../../fixtures/steered-message.fixture";
+import { TooLargeNoteCase } from "../../fixtures/too-large-note-case.fixture";
+
+describe("ReplyReasons", () => {
+  const at = SampleData.timestamp;
+  let context: FakeWindowPartContext;
+  let store: ChatStoreService;
+  let reasons: ReplyReasons;
+
+  beforeEach(() => {
+    context = SampleData.createContext();
+    context.changeSetting(Resources.emptyRepliesSetting, ["ok"]);
+    ChatDetails.register(context);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    store = ChatStoreService.of(context);
+    reasons = new ReplyReasons(store, TestBed.inject(FormatterService));
+  });
+
+  afterEach(() => {
+    ChatDetails.release(context);
+    ChatStoreService.release(context);
+  });
+
+  it.each([
+    new ChangedReplyCase("sent a message", t => t),
+    new ChangedReplyCase("waits for its turn", t => SampleData.withStatus(t.withDetails([]), MessageStatus.Pending)),
+    new ChangedReplyCase("runs", t => SampleData.withStatus(t, MessageStatus.Running)),
+    new ChangedReplyCase("thought and ran a command", () => SendSteps.reply([SampleData.detail(0, DetailKind.Reasoning, "I'll check."),
+      new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, at)])),
+    new ChangedReplyCase("ends on a listed text", t => t.withDetail(SampleData.detail(2, DetailKind.Text, " ok\n"))),
+    new ChangedReplyCase("writes what can become a listed text", t => SampleData.withStatus(t.withDetail(SampleData.detail(2, DetailKind.Text, "o")),
+      MessageStatus.Running)),
+    new ChangedReplyCase("isn't held whole", t => t.withDetails(t.details, true)),
+    new ChangedReplyCase("has a sub-agent that still runs", t => t.withDetail(new MessageDetail(2, DetailKind.SubAgent, "Explore",
+      new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson(), at))),
+    new ChangedReplyCase("couldn't send one of its messages", t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))
+      .withDetail(new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at))),
+    new ChangedReplyCase("only wrote a command's output", t => t.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)])),
+    new ChangedReplyCase("notes a move to another provider that can still be taken back", t => SampleData.withStatus(
+      t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at)), MessageStatus.Running))
+  ])("keeps a reply in the line that $name", ({ change }) => {
+    expect(reasons.leaves(change(SendSteps.reply(SendSteps.sent(0, "Bob"))))).toBe(false);
+  });
+
+  it.each([
+    new ChangedReplyCase("waits for an answer", t => SampleData.withStatus(t, MessageStatus.AwaitingApproval)),
+    new ChangedReplyCase("failed", t => SampleData.withStatus(t, MessageStatus.Failed)),
+    new ChangedReplyCase("was stopped", t => SampleData.withStatus(t, MessageStatus.Cancelled)),
+    new ChangedReplyCase("was interrupted", t => SampleData.withStatus(t, MessageStatus.Interrupted)),
+    new ChangedReplyCase("says something", t => t.withDetail(SampleData.detail(2, DetailKind.Text, "Both know."))),
+    new ChangedReplyCase("said something before its next step", t => SampleData.withStatus(t.withDetails([SampleData.detail(0, DetailKind.Text, "o"),
+      new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, at)]), MessageStatus.Running)),
+    new ChangedReplyCase("writes a text that can't become a listed one", t => SampleData.withStatus(t.withDetail(SampleData.detail(2, DetailKind.Text, "On")),
+      MessageStatus.Running)),
+    new ChangedReplyCase("gave its answer back to another chat", t => t.withDetail(new MessageDetail(2, DetailKind.Text, "It's done.",
+      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, at))),
+    new ChangedReplyCase("has a long text cut in the middle", t => t.withDetail(new MessageDetail(2, DetailKind.Text, "The start", null, at, null,
+      [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]))),
+    new ChangedReplyCase("has an attachment", t => SendSteps.reply(t.details, [new MessageAttachment("map.png", "image/png", 5, "D:/data/map.png")])),
+    new ChangedReplyCase("has a written note", t => t.withDetail(SampleData.detail(2, DetailKind.Note, "The session was reset."))),
+    new ChangedReplyCase("moved to another provider", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at))),
+    new ChangedReplyCase("changed a file", t => t.withDetail(new MessageDetail(2, DetailKind.FileChange, "Edit: a.ts",
+      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, at))),
+    new ChangedReplyCase("changed a file before the steps held", t => t.withDetails(t.details, true)
+      .withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true)])),
+    new ChangedReplyCase("says its changes aren't all known", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "The checkpoint wasn't taken.",
+      { source: "workingTree", changesNote: true }, at))),
+    new ChangedReplyCase("says its folder is too large for a checkpoint", t => t.withDetail(new MessageDetail(2, DetailKind.Note,
+      TooLargeNoteCase.tooLargeText, { source: "workingTree", changesNote: true, checkpointReason: "TooLarge" }, at))),
+    new ChangedReplyCase("shows an error", t => t.withDetail(SampleData.detail(2, DetailKind.Error, "The limit is reached."))),
+    new ChangedReplyCase("made an image", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Image", { itemType: "imageGeneration" }, at))),
+    new ChangedReplyCase("showed a page", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
+      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-2" }, at)))
+  ])("gives a reply rows of its own that $name", ({ change }) => {
+    const sending = SendSteps.reply(SendSteps.sent(0, "Bob"));
+
+    expect([sending, change(sending)].map(t => reasons.leaves(t))).toEqual([false, true]);
+  });
+
+  it("gives a reply rows of its own with a question or a permission, also an answered one, and with a message steered into it", () => {
+    const sending = SendSteps.reply(SendSteps.sent(0, "Bob"));
+    const read: boolean[] = [];
+    const ask = vi.spyOn(store, "hasAsked").mockImplementation(t => t === sending.id);
+    read.push(reasons.leaves(sending));
+    ask.mockReturnValue(false);
+    read.push(reasons.leaves(sending));
+    const steers = vi.spyOn(store, "steersOf").mockReturnValue([SteeredMessage.steer()]);
+    read.push(reasons.leaves(sending));
+    steers.mockReturnValue([] satisfies readonly Message[]);
+
+    expect([...read, reasons.leaves(sending)]).toEqual([true, false, true, false]);
+  });
+
+  it("reads the listed texts again when the setting changes", () => {
+    const reply = SendSteps.reply([SampleData.detail(0, DetailKind.Text, "Noted.")]);
+    const before = reasons.leaves(reply);
+    context.changeSetting(Resources.emptyRepliesSetting, ["Noted."]);
+
+    expect([before, reasons.leaves(reply)]).toEqual([true, false]);
+  });
+});

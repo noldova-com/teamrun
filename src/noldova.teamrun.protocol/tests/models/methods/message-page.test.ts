@@ -27,6 +27,9 @@ export class MessagePageTests {
     Assert.isTrue(read.hasEarlier);
     Assert.isFalse(read.hasLater);
     Assert.areEqual(10, read.count);
+    Assert.areEqual(0, read.askedReplyIds.length + read.chatStartedReplyIds.length);
+    const marked = MessagePage.fromJson(new MessagePage([message], true, false, 10, ["r1"], ["r2", "r3"]).toJson());
+    Assert.areEqual("r1 r2,r3", `${marked.askedReplyIds.join()} ${marked.chatStartedReplyIds.join()}`);
     Assert.areEqual(0, new MessagePage([], false, false, 0).messages.length);
   }
 

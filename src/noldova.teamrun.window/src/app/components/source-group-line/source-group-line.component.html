@@ -6,8 +6,20 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<button type="button" class="sent-line group-line" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
-  <span class="sent-toggle">{{ label() }}</span>
-  <span class="group-time">{{ time() }}</span>
-  <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
-</button>
+<div class="sent-line group-row" [class.working]="working().length > 0">
+  <button type="button" class="group-line" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" [attr.aria-label]="label()"
+    [style.--nol-teamrun-group-least.ch]="leastWidth()" (click)="toggle()">
+    <span class="sent-toggle"><span class="group-fixed">{{ count() }}</span><span
+      class="group-names">{{ names() }}</span><span class="group-fixed">{{ sent() }}</span></span>
+  </button>
+  <div class="group-rest">
+    <span class="group-time">{{ time() }}</span>
+    <div class="group-live">
+      <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
+        (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+      @if (working().length > 0) {
+        <nol-teamrun-line-work [replies]="working()" />
+      }
+    </div>
+  </div>
+</div>

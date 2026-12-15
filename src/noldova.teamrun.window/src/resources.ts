@@ -207,6 +207,7 @@ export class Resources {
   public static readonly defaultGroupSentMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
+  public static readonly leastGroupedName: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly digitPattern: RegExp = /\d/gu;
   public static readonly widestDigit: string = "0";
@@ -1162,9 +1163,9 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
   public static readonly waitingChatGone: string = "a deleted chat";
-  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly wakeSource: string = "wake";
-  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
+  public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
   public static readonly sustainStoppedField: string = "stopped";
@@ -2694,9 +2695,24 @@ export class Resources {
     return `${Resources.replyFromWord} ${name}`;
   }
 
-  public static formatGroupedMessages(count: number, names: readonly string[], sentCount: number): string {
-    const sent = sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
-    return `${count} ${count === 1 ? "message" : "messages"} from ${names.join(", ")}${sent}`;
+  public static formatGroupedCount(count: number): string {
+    return `${count} ${count === 1 ? "message" : "messages"} from `;
+  }
+
+  public static formatGroupedSent(sentCount: number): string {
+    return sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
+  }
+
+  public static formatOngoing(title: string): string {
+    return title.endsWith(Resources.ellipsis) ? title : `${title}${Resources.ellipsis}`;
+  }
+
+  public static formatStopReplies(count: number): string {
+    return count < 2 ? Resources.cancelReplyLabel : count === 2 ? "Stop both replies" : `Stop all ${count} replies`;
+  }
+
+  public static formatNames(names: readonly string[]): string {
+    return names.length < 2 ? names.join(String.empty) : `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join(String.empty)}`;
   }
 
   public static formatGroupedTimes(start: string, end: string): string {

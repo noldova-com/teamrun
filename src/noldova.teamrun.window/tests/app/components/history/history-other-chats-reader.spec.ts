@@ -6,11 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChatSearchHit, DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatSearchHit, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
-import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -39,10 +38,11 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(Math.abs(feed.placeOf(text) - before)).toBeLessThan(1);
   });
 
-  it.each([["before", 0], ["after", 1]])("keeps the words of the open message %s a running reply where they were when it finishes empty and joins the two", async (_, index) => {
+  it.each([["before", 0], ["after", 1]])("keeps the words of the open message %s a running reply of an open group where they were when it finishes empty", async (_, index) => {
     feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", long, 1)
       .replyWith([], 1, MessageStatus.Running).from("Alice", long, 2);
     await feed.openAsync();
+    await feed.clickAsync(".group-line");
     await feed.clickAsync(toggle, index);
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
     await feed.readAsync(text, 0, 300);
@@ -95,27 +95,6 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(before).toBeLessThan(-200);
     expect(flashed).toBe(1);
     expect(Math.abs(feed.textTopOf("m51") - before)).toBeLessThan(1);
-  });
-
-  it("keeps the words of a long message where they were when an earlier page takes the listed text out of the reply above it", async () => {
-    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
-    for (let index = 0; index < 49; index++)
-      feed.own("Before.", 0);
-    feed.from("Bob", "Is it done?", 1).thought(".", 2, [step]).own(long, 3);
-    for (let index = 0; index < 48; index++)
-      feed.own("After.", 4);
-    await feed.openAsync();
-    await feed.showAsync(51, "a long message");
-    await feed.scrollToAsync("m51", 200);
-    await Wait.until(() => expect(feed.all("[data-message-id=m50] .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
-    await Wait.until(() => expect(feed.all("[data-message-id=m51] .nol-markdown-view")).toHaveLength(1));
-    const before = feed.topOf("m51");
-    await feed.readEarlierAsync();
-    await Wait.until(() => expect(feed.all("[data-message-id=m50] .nol-markdown-view")).toHaveLength(0));
-
-    expect(before).toBeLessThan(-100);
-    expect(Math.abs(feed.topOf("m51") - before)).toBeLessThan(1);
   });
 
   it("keeps the first drawn message where it was when a setting changes while the page above it still loads", async () => {
@@ -183,20 +162,20 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(Math.abs(feed.topOf("m20"))).toBeLessThan(1);
   });
 
-  it.each([["opened by a click", "Folded"], ["open by the setting", "Open"]])("keeps a message %s in view when an empty reply joins it to a group closed by hand, whose messages stay folded", async (_, setting) => {
+  it.each([["opened by a click", "Folded"], ["open by the setting", "Open"]])("keeps a message %s in view when a text newly listed as empty joins it to a group closed by hand, whose messages stay folded", async (_, setting) => {
     feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
     await feed.openAsync();
     const clicks = setting === "Open" ? 1 : 2;
     for (let click = 0; click < clicks; click++)
       await feed.clickAsync(".group-line");
-    feed.replyWith([], 1, MessageStatus.Running);
+    feed.reply("ok", 1);
     await feed.receiveAsync();
     feed.from("Carol", "Third.", 2);
     await feed.receiveAsync();
     if (setting === "Folded")
       await feed.clickAsync(toggle, 1);
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
-    await feed.finishAsync("m2", "");
+    await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
     expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | check",
       "From Carol | 12:02 PM | Third."]);
@@ -204,32 +183,29 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await Wait.until(() => expect(feed.outline().slice(1, 3)).toEqual(["From Bob | 12:01 PM | First.", "From Alice | 12:01 PM | check"]));
   });
 
-  it("keeps the answered message of a group closed by hand in view when its reply finishes empty, and folds it when the group closes", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second.", 1);
+  it.each(["Folded", "Open"])("keeps a group closed by hand closed as a reply to it runs and ends empty and the next message joins, with the setting %s", async setting => {
+    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
     await feed.openAsync();
-    await feed.clickAsync(".group-line");
-    await feed.clickAsync(".group-line");
+    const clicks = setting === "Open" ? 1 : 2;
+    for (let click = 0; click < clicks; click++)
+      await feed.clickAsync(".group-line");
+    const shown: (readonly string[])[] = [];
+    feed.replyWith([], 1, MessageStatus.Running);
+    await feed.receiveAsync();
+    shown.push(feed.outline());
     feed.from("Carol", "Third.", 2);
     await feed.receiveAsync();
-    feed.replyWith([], 2, MessageStatus.Running);
-    await feed.receiveAsync();
-    const running = feed.outline().slice(0, 2);
-    await feed.clickAsync(toggle);
-    await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
-    await feed.finishAsync("m3", "");
-    const finished = feed.outline();
-    await feed.clickAsync(".empty-reply");
-    await feed.clickAsync(".group-line");
+    shown.push(feed.outline());
+    await feed.finishAsync("m2", "");
 
-    expect(running).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Carol | 12:02 PM"]);
-    expect(finished).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM",
-      "From Carol | 12:02 PM | Third. | check"]);
-    expect(feed.outline()).toEqual(["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"]);
+    expect([...shown, feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01 PM"], ["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"],
+      ["3 messages from Bob, Alice, Carol · 12:01 PM–12:02 PM"]]);
+    await feed.clickAsync(".group-line");
+    expect(feed.all(".empty-reply")).toHaveLength(1);
   });
 
-  it("keeps a message in view when its reply finishes empty, after it was folded in its group and opened again from the closed one", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1)
-      .replyWith([], 1, MessageStatus.Running);
+  it("keeps a message in view when the text of its reply is listed as empty, after it was folded in its group and opened again from the closed one", async () => {
+    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1).reply("ok", 1);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(text)).toHaveLength(2), MarkdownWait.coldImport);
     await feed.clickAsync(toggle, 1);
@@ -237,7 +213,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     const closed = feed.outline().slice(0, 2);
     await feed.clickAsync(toggle);
     await Wait.until(() => expect(feed.all(text)).toHaveLength(1));
-    await feed.finishAsync("m2", "");
+    await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
     expect(closed).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:01 PM"]);
     expect(feed.outline()).toEqual(["2 messages from Bob, Alice · 12:01 PM", "From Bob | 12:01 PM", "From Alice | 12:01 PM | Second. | check"]);

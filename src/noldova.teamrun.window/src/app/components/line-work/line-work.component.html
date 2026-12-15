@@ -1,0 +1,16 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (live() !== null) {
+  <nol-teamrun-teammate-status class="work-dot" aria-hidden="true" [status]="working" [labelled]="false" />
+}
+<span class="work-words" [class.resting]="live() === null">{{ words() }}</span>
+@if (canStop()) {
+  <button type="button" nol-icon-button class="work-stop" [icon]="resources.stopGlyph" [label]="stopLabel()" [nolTooltip]="stopLabel()"
+    [nolTooltipDescription]="stopNames()" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="stop()"></button>
+}

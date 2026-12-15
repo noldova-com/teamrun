@@ -532,6 +532,10 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly hasLaterField: string = "hasLater";
+  public static readonly askedReplyIdsField: string = "askedReplyIds";
+  public static readonly chatStartedReplyIdsField: string = "chatStartedReplyIds";
+  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;

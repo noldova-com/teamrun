@@ -689,6 +689,11 @@ export class FormatterService {
       t.title, shown.category, shown.glyph, shown.body, shown.isFailed, shown.isDenied, this.stepTitle(entry, rootPath, t.status, roster)), step);
   }
 
+  public runningStepTitleOf(message: Message, rootPath: string | null, roster: StepRoster): string | null {
+    const entry = this.activity(message).findLast(t => t.detail.kind !== DetailKind.Reasoning && this.isStepRunning(message, t));
+    return Object.isUndefined(entry) ? null : this.stepTitle(entry, rootPath, ToolCallStatus.Running, roster);
+  }
+
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
     const detail = entry.detail;
     const browser = BrowserStep.of(detail.payload);
@@ -765,7 +770,10 @@ export class FormatterService {
   }
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
-    const members = [message, ...followers];
+    return this.liveIn([message, ...followers]);
+  }
+
+  public liveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
       ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }

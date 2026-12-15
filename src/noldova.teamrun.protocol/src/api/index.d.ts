@@ -2092,6 +2092,14 @@ export declare class Resources {
    */
   public static readonly chatWakeSource: string;
   /**
+   * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
+   */
+  public static readonly steeredIntoField: string;
+  /**
+   * The wakeSourceMessageField protocol value: the payload field of a message a chat's wake posts that names the message the wake was asked for by.
+   */
+  public static readonly wakeSourceMessageField: string;
+  /**
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
   public static readonly wakeReceivedSource: string;
@@ -12090,6 +12098,14 @@ export declare class MessagePage {
    * How many messages the whole chat holds.
    */
   public readonly count: number;
+  /**
+   * The ids of the page's replies that asked a question or for a permission, answered or not.
+   */
+  public readonly askedReplyIds: readonly string[];
+  /**
+   * The ids of the page's replies that another chat's message started, also through a background task, wherever that message lies.
+   */
+  public readonly chatStartedReplyIds: readonly string[];
 
   /**
    * Initializes the page.
@@ -12097,15 +12113,18 @@ export declare class MessagePage {
    * @param hasEarlier Whether messages lie before the first one.
    * @param hasLater Whether messages lie after the last one.
    * @param count How many messages the whole chat holds.
+   * @param askedReplyIds The ids of the page's replies that asked a question or for a permission; none by default.
+   * @param chatStartedReplyIds The ids of the page's replies that another chat's message started; none by default.
    * @throws ArgumentOutOfRangeException when `count` is not an integer or is less than the page's
    * messages.
    */
-  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number);
+  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds?: readonly string[],
+    chatStartedReplyIds?: readonly string[]);
 
   /**
    * Reads the page from untrusted JSON.
    * @param value The untrusted value, expected to carry `messages`, `hasEarlier`, `hasLater`,
-   * `count`.
+   * `count` and, optionally, `askedReplyIds` and `chatStartedReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The page.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12115,7 +12134,7 @@ export declare class MessagePage {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`.
+   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`, and each list of ids that isn't empty.
    */
   public toJson(): JsonObject;
 }
@@ -13455,6 +13474,26 @@ export declare class WrittenImageReader {
    * as for any other detail.
    */
   public storedPathOf(detail: MessageDetail): string | null;
+}
+
+/**
+ * Tells which message started a reply, and whether that message came from another chat.
+ */
+export declare class ReplyStartReader {
+  /**
+   * Tells whether a message came from another chat: a teammate sent it there, or it brings the replies to a message this chat sent.
+   * @param message The recorded message.
+   * @returns Whether it did; `false` for a reply, the person's message, also from outside, one sent into a running reply and the end of a
+   * background task.
+   */
+  public isFromAnotherChat(message: Message): boolean;
+  /**
+   * Reads the message that led to this one.
+   * @param message The recorded message.
+   * @returns For a reply, the id of the message it answers, or of the reply whose background task started it; for the message that brings a
+   * background task's end, the id of the reply that started the task; `null` for any other.
+   */
+  public sourceIdOf(message: Message): string | null;
 }
 
 /**

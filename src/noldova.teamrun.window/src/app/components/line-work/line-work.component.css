@@ -1,0 +1,57 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: min-content;
+  height: var(--nol-line-label);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.work-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-spinner);
+  height: var(--nol-spinner);
+}
+
+.work-words {
+  overflow: hidden;
+  max-width: min(50cqw, 100cqw - 21rem);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-words.resting {
+  margin-inline-start: calc(var(--nol-spinner) + var(--nol-space-2));
+}
+
+@container (inline-size < 30rem) {
+  .work-words {
+    max-width: min(50cqw, 100cqw - 20rem);
+  }
+}
+
+@container (inline-size < 28rem) {
+  .work-words {
+    max-width: 50cqw;
+  }
+}
+
+.work-stop {
+  flex: none;
+  margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);
+  margin-inline-start: auto;
+}

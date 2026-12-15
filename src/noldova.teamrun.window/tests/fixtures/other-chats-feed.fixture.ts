@@ -37,7 +37,8 @@ import { Wait } from "./wait.fixture";
 export class OtherChatsFeed {
   private static readonly start: number = new Date(2026, 11, 13, 12, 0).getTime();
   private readonly messages: Message[] = [];
-  private readonly pages: ListedPages = new ListedPages(() => this.messages);
+  private readonly asked: Set<string> = new Set();
+  private readonly pages: ListedPages = new ListedPages(() => this.messages, this.asked);
   private readonly earlier: DeferredResponse = new DeferredResponse();
   private readonly reads: EarlierRead[] = [];
   private longReadRows: number = Number.POSITIVE_INFINITY;
@@ -229,7 +230,8 @@ export class OtherChatsFeed {
 
   public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
-    const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
+    const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
     this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
     return this;
@@ -246,6 +248,11 @@ export class OtherChatsFeed {
     if (!Object.isNull(moment.approval))
       this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
     return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
+  }
+
+  public askedBefore(messageId: string): this {
+    this.asked.add(messageId);
+    return this;
   }
 
   public async finishAsync(messageId: string, text: string): Promise<void> {
@@ -320,6 +327,8 @@ export class OtherChatsFeed {
     return this.all(".reply-time, .group-time, .empty-reply").flatMap(t => {
       const box = t.getBoundingClientRect();
       const line = Required.of(t.closest<HTMLElement>(".sent-line"));
+      if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
+        return [];
       const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle")].flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;

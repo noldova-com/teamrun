@@ -20,7 +20,7 @@ describe("SourceTally", () => {
     const messages = [1, 2, 3, 4].map(t => new Message(`m${t}`, "c1", t, MessageAuthor.User, null, MessageStatus.Completed, [], null,
       SampleData.timestamp, null, SampleData.timestamp));
     const lines = [2, 1, 2].map(t => new SourceLine(Required.of(messages[t]), t === 1 ? "Alice" : "Bob"));
-    const replies = [new SourceRow(Required.of(messages[3]), null, false, null, 2, false), new SourceRow(Required.of(messages[0]), null, false, null, 1, false)];
+    const replies = [new SourceRow(Required.of(messages[3]), null, false, null, 2, null), new SourceRow(Required.of(messages[0]), null, false, null, 1, null)];
     const tally = new SourceTally(lines, replies);
 
     expect([tally.count, tally.sentCount, tally.names, tally.first.id, tally.last.id]).toEqual([3, 3, ["Bob", "Alice"], "m1", "m4"]);

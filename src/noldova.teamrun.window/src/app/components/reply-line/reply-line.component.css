@@ -25,6 +25,35 @@
   column-gap: var(--nol-space-1);
 }
 
+.reply-work {
+  grid-row: 1;
+  grid-column: 3 / -1;
+}
+
+.reply-work.after-check {
+  grid-column: 4;
+}
+
+.reply-line.working {
+  grid-template-columns: minmax(0, max-content) max-content var(--nol-icon-button-target) minmax(min-content, 1fr);
+}
+
+.reply-line.working .sender-label {
+  flex-wrap: nowrap;
+}
+
+.reply-line.working .fold-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (inline-size < 30rem) {
+  .reply-line.working > :is(.reply-time, .time-size) {
+    display: none;
+  }
+}
+
 .sender-label,
 .label-size {
   display: flex;

@@ -46,13 +46,14 @@ LICENSE file in the root directory of this source tree.
         @let isGroupShown = run !== null && run.id === item.id;
         @if (run !== null && isGroupShown) {
           <nol-teamrun-source-group-line [run]="run" [rows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
-            [class.last-row]="item.id === rows.lastShownId()" />
+            [class.after-folded]="previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === rows.lastShownId()" />
         }
         @for (reply of received.replies; track $index) {
           @if (rows.showsLine(item, $index)) {
             <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
               [labelId]="!isGroupShown && rows.isFirstShown(item, $index) ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
-              [class.after-folded]="$first && (run === null || run.followsReply(item.id)) && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === rows.lastShownId()"
+              [class.after-folded]="$first && (run === null || run.followsReply(item.id)) && previousEnd === resources.foldedRowEnd"
+              [class.under-group]="rows.isUnderGroup(item, $index)" [class.last-row]="item.id === rows.lastShownId()"
               [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
               (flashReady)="startFlash()" />
           }
