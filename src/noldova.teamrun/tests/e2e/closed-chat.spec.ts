@@ -59,7 +59,7 @@ test("closing a chat's tab lets go of its history while its composer still waits
   };
   await expect.poll(countWaitingLooksAsync, { message: "looks in a row at a model list that isn't answered", ...TeamRunApp.pollOf(10_000) }).toBeGreaterThanOrEqual(LOOKS);
   await page.keyboard.press("Escape");
-  await expect(panel.locator(".nol-teamrun-composer-loading")).toHaveText("Loading models…");
+  await expect(panel.locator(".nol-teamrun-composer-loading").filter({ hasText: "Loading models…" })).toHaveCount(1);
   await RunningCommand.closeTabAsync(TeamRunApp.tabOf(page, TITLE), TITLE);
   await expect(TeamRunApp.tabOf(page, TITLE)).toHaveCount(0);
   await page.locator(".nol-teamrun-composer-picker").filter({ visible: true }).click();
