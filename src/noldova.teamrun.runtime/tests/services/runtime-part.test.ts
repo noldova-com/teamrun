@@ -189,6 +189,7 @@ import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.f
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 import { ReportingAdapter } from "../fixtures/reporting-adapter.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 
 @TestClass
 export class RuntimePartTests {
@@ -288,7 +289,7 @@ export class RuntimePartTests {
     const pages = Number(database.read("PRAGMA page_count")?.["page_count"]);
     database.readAll(`PRAGMA max_page_count = ${pages + 100}`);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3", undefined, undefined, new UnpausedTimer());
 
     await part.activateAsync(context);
     const started = Number(database.read(Resources.selectOwedIndex)?.["position"]);
