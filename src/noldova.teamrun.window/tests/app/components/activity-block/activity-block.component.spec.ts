@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { AttachmentContent, ContentClip, ContentRange, DetailKind, FileChangeSummary, type Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName,
   PlanStep, PlanStepStatus, ReplyPlan, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
-import { Announcer, ThemeMode } from "@noldova/ui.components.angular";
+import { Announcer, ThemeMode, ToolCallStatus } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -24,6 +24,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
+import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -116,6 +117,25 @@ describe("ActivityBlockComponent", () => {
   };
 
   beforeEach(() => provideContent());
+
+  it("gives a step the same call while it stays as it was, also when another step comes or ends, and a new one once its result comes", () => {
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [...message.details,
+      new MessageDetail(2, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t3" }, SampleData.timestamp),
+      new MessageDetail(3, DetailKind.Command, "made", { toolUseId: "t1" }, SampleData.timestamp)]);
+    const fixture = render(new ReplyExpansion(), running);
+    const before = StepCalls.shownIn(fixture);
+    const next = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [...running.details,
+      new MessageDetail(4, DetailKind.Command, "built", { toolUseId: "t3" }, SampleData.timestamp),
+      new MessageDetail(5, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t5" }, SampleData.timestamp)]);
+    fixture.componentRef.setInput("message", next);
+    fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(next));
+    fixture.detectChanges();
+
+    expect(before.map(t => t.status)).toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Running, ToolCallStatus.Running]);
+    expect(StepCalls.shownIn(fixture).map(t => t.status))
+      .toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Running, ToolCallStatus.Succeeded, ToolCallStatus.Running]);
+    expect(StepCalls.shownIn(fixture).map(t => before.includes(t))).toEqual([true, true, false, false]);
+  });
 
   it("sums the steps and shows each as the kit's tool call, titled relative to the project", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;

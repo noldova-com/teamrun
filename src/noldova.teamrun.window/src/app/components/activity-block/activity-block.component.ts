@@ -27,6 +27,7 @@ import { ActivityEntry } from "../../models/activity-entry";
 import { ActivityRow } from "../../models/activity-row";
 import { ChatLinks } from "../../models/chat-links";
 import type { ActivityStep } from "../../models/activity-step";
+import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
@@ -62,6 +63,7 @@ export class ActivityBlockComponent implements OnInit {
   private readonly titles: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.formatter.callsOf(this.message(),
     this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath())
     .flatMap(t => ActivityBlockComponent.treeOf(t)).map(t => [t.id, t.title] as const)));
+  private readonly keptRows: KeptRows = new KeptRows();
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
   private sizing: ResizeObserver | null = null;
@@ -110,7 +112,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly shownEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     this.frame();
     return this.entries().map(t => this.shown(t));
-  });
+  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t.detail === b[index]?.detail && t.result === b[index]?.result) });
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
     const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
@@ -141,7 +143,13 @@ export class ActivityBlockComponent implements OnInit {
   });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
-    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text, t.detail.isUnreadable));
+    const titles = this.shownTitles();
+    return this.keptRows.of(this.shownEntries().map(t => {
+      const key = String(t.detail.sequence);
+      const call = calls.get(key) ?? null;
+      return Object.isNull(call) ? new ActivityRow(key, null, t.detail.text, t.detail.isUnreadable)
+        : new ActivityRow(key, call, t.detail.text, t.detail.isUnreadable, this.viewsOf(call), ActivityBlockComponent.titlesIn(call, titles));
+    }));
   });
   protected readonly steps: Signal<readonly ActivityStep[]> = computed(() => this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath())));
 
@@ -307,6 +315,13 @@ export class ActivityBlockComponent implements OnInit {
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
     return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+
+  private static titlesIn(call: ToolCall, titles: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+    return new Map(ActivityBlockComponent.treeOf(call).flatMap(t => {
+      const title = titles.get(t.id);
+      return Object.isUndefined(title) ? [] : [[t.id, title] as const];
+    }));
   }
 
   private static treeOf(call: ToolCall): readonly ToolCall[] {
