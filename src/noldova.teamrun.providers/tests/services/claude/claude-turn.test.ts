@@ -898,8 +898,12 @@ export class ClaudeTurnTests {
     Assert.areEqual("Command:Run in a terminal:inProgress,Command:Run in Bash:completed",
       run.map(t => `${t.kind}:${String((t.payload as Record<string, unknown>)["title"])}:${String((t.payload as Record<string, unknown>)["status"])}`).join(","));
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
-    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
+    Assert.areEqual(JSON.stringify([["terminal_run", { terminal_id: "t1", command: "npm test" }], ["terminal_run", { terminal_id: "t1", command: "npm test" }],
+      ["terminal_write", { terminal_id: "t1", keys: "••••••••" }], ["terminal_write", { terminal_id: "t1", keys: "••••••••" }]]),
+      JSON.stringify([...run, ...write].map(t => JsonReader.fromValue(t.payload).toJson()).map(t => [t["servedTool"], t["servedInput"]])));
+    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" }, denied: true,
+      tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null, exitCode: null, status: "failed", title: "Sent keys to a terminal" }),
+      JSON.stringify(write.at(-1)?.payload));
     Assert.areEqual("$ y\\r\nThe keys weren't sent: the call was denied.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
     Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),

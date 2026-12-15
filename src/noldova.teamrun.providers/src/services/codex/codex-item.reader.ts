@@ -247,7 +247,7 @@ export class CodexItemReader {
       const shownArgs = this.terminalSecrets.inputOf(id, tool, args);
       this.terminalSecrets.note(report);
       const ended = status === Resources.inProgressItemStatus ? null : new TerminalToolResult(report, text, status === Resources.failedItemStatus);
-      return TerminalToolReader.read(tool, shownArgs, ended, { server, ...deniedPayload }, id);
+      return TerminalToolReader.read(tool, shownArgs, ended, { server, ...TerminalToolReader.servedFieldsOf(tool, shownArgs), ...deniedPayload }, id);
     }
     this.terminalSecrets.note(report);
 

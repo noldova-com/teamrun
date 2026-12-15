@@ -432,7 +432,8 @@ export class ClaudeTurn {
       if (!Object.isNull(terminalTool)) {
         const shown = this.terminalSecrets.inputOf(block.id, terminalTool, input);
         this.terminalCalls.set(block.id, new TerminalToolCall(terminalTool, shown, id, parentItemId));
-        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null, { toolUseId: block.id }, id, parentItemId));
+        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null,
+          { toolUseId: block.id, ...TerminalToolReader.servedFieldsOf(terminalTool, shown) }, id, parentItemId));
         return;
       }
       const served = ClaudeTurn.servedToolOf(block.name);
@@ -490,7 +491,8 @@ export class ClaudeTurn {
         this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
       await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
-        ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, call.itemId, call.parentItemId));
+        ...TerminalToolReader.servedFieldsOf(call.tool, call.input), ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} },
+      call.itemId, call.parentItemId));
       return;
     }
 

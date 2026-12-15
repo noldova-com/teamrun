@@ -13043,6 +13043,14 @@ export declare class TerminalToolReader {
   public static writeFailureOf(text: string, isDenied: boolean): string;
 
   /**
+   * The fields that name the call a step served, so the window finds the permission request that waits for it.
+   * @param tool The tool, `terminal_run` or `terminal_write`.
+   * @param input The call's arguments.
+   * @returns `servedTool`, and `servedInput` with typed keys always hidden, left out when a `terminal_write`'s arguments aren't the tool's.
+   */
+  public static servedFieldsOf(tool: string, input: JsonValue): JsonObject;
+
+  /**
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
    * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
    * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title

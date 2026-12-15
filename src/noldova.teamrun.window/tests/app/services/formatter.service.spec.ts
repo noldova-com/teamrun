@@ -7,7 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
   AuthStatus,
   ContentClip,
@@ -42,6 +42,7 @@ import { ClippedContentService } from "../../../src/app/services/clipped-content
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture";
+import { RecordedToolSteps } from "../../fixtures/recorded-tool-steps.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
@@ -1097,6 +1098,22 @@ describe("FormatterService", () => {
       noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm test" }),
       noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm ci" })])
       .toEqual(["waiting for your answer", "waiting for your answer", null]);
+  });
+
+  it.each(RecordedToolSteps.providers)("notes \"waiting for your answer\" on the terminal step %s stores only while its own card waits", provider => {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const write = { terminal_id: "t1", keys: "y\r" };
+    const noteOf = (step: string, tool: string, input: JsonObject): string | null | undefined => {
+      const shown = reply(RecordedToolSteps.own(provider, step).map(t =>
+        detail(t.sequence, t.kind, t.text, { ...JsonReader.fromValue(t.payload).toJson(), status: "inProgress" })), MessageStatus.AwaitingApproval);
+      return formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined,
+        [new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool, input })])[0]?.note;
+    };
+
+    expect([noteOf("terminal_run", "terminal_run", run), noteOf("terminal_write", "terminal_write", write),
+      noteOf("terminal_run", "terminal_write", write), noteOf("terminal_run", "terminal_run", { ...run, command: "npm ci" }),
+      noteOf("terminal_write", "terminal_write", { ...write, terminal_id: "t2" })])
+      .toEqual(["waiting for your answer", "waiting for your answer", null, null, null]);
   });
 
   it("says each open step of a reply awaiting approval waits for permission, or for an answer when only questions wait, a Claude call, a Codex step or an untracked last step, and keeps the others' states", () => {
