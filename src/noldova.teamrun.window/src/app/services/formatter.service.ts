@@ -42,6 +42,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 export class FormatterService {
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
+  private readonly stepsHeld: WeakMap<ReplySegment, readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
@@ -478,13 +479,13 @@ export class FormatterService {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const isActive = this.isActive(message);
     const isAwaiting = this.waitsOn(message, askers) && (askers?.has(null) ?? true);
-    return entries.map((t, index) => {
+    return entries.map(t => {
       const agent = this.subAgentOf(t.detail);
       if (!Object.isNull(agent))
         return this.subAgentCallOf(message, t, agent, rootPath, isAsking, askers, catalog, asked, clipped);
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
-      const isLive = isGrowing && index === entries.length - 1 && t.detail.kind === DetailKind.Reasoning;
+      const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
       return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped);
     });
   }
@@ -583,6 +584,24 @@ export class FormatterService {
     });
   }
 
+  public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
+    const held = this.stepsHeld.get(segment);
+    if (!Object.isUndefined(held))
+      return held;
+    const sent = new Set(this.sentOf(message, segment.entries).map(t => t.sequence));
+    const steps = segment.entries.filter(t => !sent.has(t.detail.sequence));
+    this.stepsHeld.set(segment, steps);
+    return steps;
+  }
+
+  public endsWithSent(message: Message, steps: readonly ActivityEntry[]): boolean {
+    const last = this.activity(message).at(-1);
+    if (Object.isUndefined(last) || this.sentOf(message, [last]).length === 0)
+      return false;
+    const { sequence } = last.detail;
+    return !steps.some(t => t.detail.sequence > sequence || this.isUnderway(t, sequence));
+  }
+
   public allowedWithoutAsking(message: Message): readonly string[] {
     const entries = this.activity(message);
     const calls = this.callsOf(message, entries, null);
@@ -650,8 +669,8 @@ export class FormatterService {
   public latestStepOf(message: Message, entries: readonly ActivityEntry[], rootPath: string | null, isGrowing: boolean): ActivityStep | null {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const newest = entries.at(-1);
-    const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.subAgentOf(t.detail)?.isRunning ?? this.isOpen(t, last)) ?? newest;
-    if (Object.isUndefined(entry))
+    const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.isUnderway(t, last)) ?? newest;
+    if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
       return null;
     const step = this.stepOf(entry, rootPath);
     const title = this.callsOf(message, [entry], rootPath, isGrowing).map(t => t.title).join("");
@@ -661,7 +680,7 @@ export class FormatterService {
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
     const detail = entry.detail;
     return PageCardComponent.stepTitleOf(detail.payload, detail.text, entry.result?.text ?? null, status === ToolCallStatus.Running, status === ToolCallStatus.Failed)
-      ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
+      ?? this.sendTitleOf(entry, status) ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
   }
 
   public bodyOf(entry: ActivityEntry, includeCommand: boolean = false): string | null {
@@ -889,6 +908,18 @@ export class FormatterService {
 
   private isTracked(detail: MessageDetail): boolean {
     return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+  }
+
+  private sendTitleOf(entry: ActivityEntry, status: ToolCallStatus): string | null {
+    if (Object.isNull(SentMessage.of(entry)))
+      return null;
+    if (!this.hasEnded(entry))
+      return Resources.sendingStepTitle;
+    return status === ToolCallStatus.Succeeded ? Resources.sentStepTitle : Resources.notSentStepTitle;
+  }
+
+  private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {
+    return this.subAgentOf(entry.detail)?.isRunning ?? this.isOpen(entry, last);
   }
 
   private isOpen(entry: ActivityEntry, last: number | undefined): boolean {

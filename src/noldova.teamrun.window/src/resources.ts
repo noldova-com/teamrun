@@ -861,6 +861,9 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly sendingStepTitle: string = "Sending a message";
+  public static readonly sentStepTitle: string = "Sent a message";
+  public static readonly notSentStepTitle: string = "Couldn't send a message";
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
