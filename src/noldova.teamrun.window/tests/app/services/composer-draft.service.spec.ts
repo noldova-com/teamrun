@@ -121,6 +121,21 @@ describe("ComposerDraftService", () => {
     expect([box.text, stored.textOf("c1"), clock.remaining]).toEqual(["old\n\ntyped", "old\n\ntyped", []]);
   });
 
+  it("refuses the close at once while a chat's draft is still read and a waiting message's edit is open in it, and keeps the edit's words", async () => {
+    stored.store("c1", "old");
+    const read = stored.holdRead();
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    box.edited = "changed";
+
+    await expect(drafts.save()).rejects.toThrow(refusal(Resources.draftStillLoading));
+    read.resolve(null);
+    await Wait.until(() => expect(box.text).toBe("old\n\nchanged"));
+    await drafts.save();
+
+    expect([box.edited, stored.textOf("c1")]).toEqual([null, "old\n\nchanged"]);
+  });
+
   it("lets the window close while a chat's draft is read when nothing is typed in it", async () => {
     stored.holdRead();
     const drafts = provide();

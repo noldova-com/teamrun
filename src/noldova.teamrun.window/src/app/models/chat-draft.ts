@@ -163,6 +163,8 @@ export class ChatDraft {
   }
 
   public async close(): Promise<boolean> {
+    for (const view of this.views.filter(t => Object.isNull(t.savingEdit())))
+      view.leaveEdit();
     await Promise.allSettled(this.views.map(t => t.savingEdit()));
     for (const view of this.views)
       view.leaveEdit();
