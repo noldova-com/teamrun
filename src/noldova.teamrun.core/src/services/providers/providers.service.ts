@@ -371,6 +371,8 @@ export class ProvidersService implements IProvidersService {
   public async discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery> {
     const kinds = Object.isNull(params.kinds) ? this.registry.all().map(t => t.descriptor.id) : [...new Set(params.kinds)];
     const adapters = kinds.map(t => this.registry.get(t));
+    if (!params.checksSignIns)
+      return await this.listFoldersAsync(adapters);
     const key = kinds.toSorted().join(Resources.discoveryKeySeparator);
     const discovery = this.discoveries.get(key) ?? this.startSearchAsync(key, adapters);
     const found = await discovery;
@@ -428,7 +430,16 @@ export class ProvidersService implements IProvidersService {
       const refreshed = this.refreshForSearchAsync(adapter);
       return this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => refreshed.then(() => this.profileOf(adapter, t)));
     });
-    const profiles = await Promise.all(found);
+    return ProvidersService.inOrder(adapters, await Promise.all(found));
+  }
+
+  private async listFoldersAsync(adapters: readonly IProviderAdapter[]): Promise<ProviderProfileDiscovery> {
+    const used = await this.usedFoldersAsync();
+    return ProvidersService.inOrder(adapters, adapters.flatMap(adapter => this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used))
+      .map(t => ProvidersService.uncheckedOf(adapter, t))));
+  }
+
+  private static inOrder(adapters: readonly IProviderAdapter[], profiles: readonly DiscoveredProfile[]): ProviderProfileDiscovery {
     const order = (profile: DiscoveredProfile): number => adapters.findIndex(t => t.descriptor.id === profile.kind);
     return new ProviderProfileDiscovery(profiles.toSorted((a, b) => order(a) - order(b) || Number(b.usual) - Number(a.usual) || a.label.localeCompare(b.label)));
   }
@@ -454,17 +465,22 @@ export class ProvidersService implements IProvidersService {
   }
 
   private async profileOf(adapter: IProviderAdapter, folder: string): Promise<DiscoveredProfile> {
+    const unchecked = ProvidersService.uncheckedOf(adapter, folder);
+    const provider = new Provider(Guid.createVersion7().toString(), unchecked.kind, unchecked.label, folder, AuthStatus.Unknown, null, null, null, null, new Date().toISOString());
+    const checking = adapter.checkFoundSignIn?.(provider) ?? Promise.resolve(new SignInCheck(AuthStatus.Unknown, null, null, null));
+    const check = await checking.catch((error: unknown) => {
+      this.log?.write(Resources.formatFoundProfileCheckFailed(unchecked.kind, Resources.formatFailureKind(error)));
+      return null;
+    });
+    return new DiscoveredProfile(unchecked.kind, folder, unchecked.label, unchecked.usual, check?.authStatus ?? AuthStatus.Error, check?.identity ?? null);
+  }
+
+  private static uncheckedOf(adapter: IProviderAdapter, folder: string): DiscoveredProfile {
     const descriptor = adapter.descriptor;
     const usualFolder = descriptor.profile?.usualFolder ?? null;
     const usual = !Object.isNull(usualFolder) && ProfileFolderPath.isSame(folder, usualFolder);
     const label = usual ? descriptor.displayName : basename(folder).replace(Resources.leadingDotsPattern, String.empty);
-    const provider = new Provider(Guid.createVersion7().toString(), descriptor.id, label, folder, AuthStatus.Unknown, null, null, null, null, new Date().toISOString());
-    const checking = adapter.checkFoundSignIn?.(provider) ?? Promise.resolve(new SignInCheck(AuthStatus.Unknown, null, null, null));
-    const check = await checking.catch((error: unknown) => {
-      this.log?.write(Resources.formatFoundProfileCheckFailed(descriptor.id, Resources.formatFailureKind(error)));
-      return null;
-    });
-    return new DiscoveredProfile(descriptor.id, folder, label, usual, check?.authStatus ?? AuthStatus.Error, check?.identity ?? null);
+    return new DiscoveredProfile(descriptor.id, folder, label, usual, AuthStatus.Unknown);
   }
 
   private async usedFoldersAsync(): Promise<readonly string[]> {
