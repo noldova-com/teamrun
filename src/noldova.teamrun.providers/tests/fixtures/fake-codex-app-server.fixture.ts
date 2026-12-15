@@ -897,7 +897,8 @@ export class FakeCodexAppServer {
       return;
     }
     this.holding.delete(threadId);
-    this.respond(id, { turnId });
+    if (!JSON.stringify(params["input"]).includes("Answer never"))
+      this.respond(id, { turnId });
     this.notify("item/completed", { threadId, turnId, item: { id: "steered", type: "agentMessage", text: JSON.stringify(params["input"]) } });
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
   }

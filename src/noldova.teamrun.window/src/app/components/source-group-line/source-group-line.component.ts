@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { Resources } from "../../../resources";
 import type { SourceRows } from "../../models/source-rows";
 import type { SourceRun } from "../../models/source-run";
+import type { SourceTally } from "../../models/source-tally";
 import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
@@ -28,9 +29,10 @@ export class SourceGroupLineComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isOpen(this.run()));
-  protected readonly label: Signal<string> = computed(() => Resources.formatGroupedMessages(this.run().count, this.run().names));
+  private readonly tally: Signal<SourceTally> = computed(() => this.run().tally);
+  protected readonly label: Signal<string> = computed(() => Resources.formatGroupedMessages(this.tally().count, this.tally().names, this.tally().sentCount));
   protected readonly time: Signal<string> = computed(() =>
-    Resources.formatGroupedTimes(this.times.time(this.run().first.createdAt), this.times.time(this.run().last.createdAt)));
+    Resources.formatGroupedTimes(this.times.time(this.tally().first.createdAt), this.times.time(this.tally().last.createdAt)));
 
   protected toggle(): void {
     this.rows().toggleRun(this.run());

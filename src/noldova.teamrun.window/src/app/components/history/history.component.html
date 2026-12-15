@@ -50,7 +50,7 @@ LICENSE file in the root directory of this source tree.
           @if (rows.showsLine(item, $index)) {
             <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
               [labelId]="!isGroupShown && rows.isFirstShown(item, $index) ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
-              [class.after-folded]="$first && run === null && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === rows.lastShownId()"
+              [class.after-folded]="$first && (run === null || run.followsReply(item.id)) && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === rows.lastShownId()"
               [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
               (flashReady)="startFlash()" />
           }

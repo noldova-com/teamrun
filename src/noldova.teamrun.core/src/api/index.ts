@@ -13,6 +13,7 @@ export { TurnOutcome } from "../enums/turn-outcome.js";
 export { PermissionAnswer } from "../enums/permission-answer.js";
 export { FolderState } from "../enums/folder-state.js";
 export { SessionCarry } from "../enums/session-carry.js";
+export { SteerOutcome } from "../enums/steer-outcome.js";
 export { SharedMcpFailureKind } from "../enums/shared-mcp-failure-kind.js";
 export { CoreException } from "../exceptions/core.exception.js";
 export { TimeoutException } from "../exceptions/timeout.exception.js";
