@@ -715,7 +715,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const interrupted: Message[] = [];
     const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedReply[] = [];
-      for (const open of await this.messages.listOpenAsync(transaction)) {
+      for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
         const note = new MessageDetail(open.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now);
         const withoutSubAgents = ChatEngine.stopSubAgents(open);
         const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
@@ -738,7 +738,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     const left = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedSubAgents[] = [];
-      for (const running of await this.messages.listWithRunningSubAgentsAsync(transaction)) {
+      for (const running of (await this.messages.listWithRunningSubAgentsAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
         const message = ChatEngine.stopSubAgents(running);
         await this.messages.updateAsync(message, transaction);
         stopped.push(new StoppedSubAgents(running, message));

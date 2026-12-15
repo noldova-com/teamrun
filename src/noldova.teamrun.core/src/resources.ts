@@ -1371,8 +1371,9 @@ export class Resources {
   public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
-  public static readonly readableMessage: string = "iif(json_valid(json), json_type(json) = 'object', 0)";
-  public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMessage} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMessage}, json_extract(json, '$.teammateId') = ?, 1) `
+  public static readonly readableMember: string =
+    "iif(json_valid(json), iif(json_type(json) = 'object', coalesce(json_type(json, '$.teammateId'), 'null') IN ('null', 'text'), 0), 0)";
+  public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMember} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMember}, json_extract(json, '$.teammateId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
@@ -1406,8 +1407,10 @@ export class Resources {
   public static readonly teammateDocumentPattern: RegExp = /\.(?:md|markdown|txt)$/i;
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";
+  public static readonly readableProvider: string = "iif(json_valid(json), iif(json_type(json) = 'object', "
+    + "coalesce(json_type(json, '$.provenance'), 'null') IN ('null', 'object') AND coalesce(json_type(json, '$.provenance.providerId'), 'null') IN ('null', 'text'), 0), 0)";
   public static readonly selectOpenReplyByProvider: string =
-    `SELECT chatId, ${Resources.readableMessage} AS readable FROM messages WHERE iif(${Resources.readableMessage}, json_extract(json, '$.provenance.providerId') = ?, 1) `
+    `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 

@@ -117,6 +117,9 @@ export class UnreadableRowsTests {
   @TestData("substr(json, 1, length(json) - 5)")
   @TestData("'[]'")
   @TestData("'\"reply\"'")
+  @TestData("json_set(json, '$.teammateId', json('[]'), '$.provenance.providerId', json('[]'))")
+  @TestData("json_set(json, '$.teammateId', 5, '$.provenance', json('[]'))")
+  @TestData("json_set(json, '$.teammateId', json('{}'), '$.provenance', 'provider')")
   public async keepsAMemberAndAProvidersSessionsWhileAnOpenReplyCannotBeReadAndResetsTheMemberOnARewind(damage: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
