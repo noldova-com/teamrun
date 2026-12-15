@@ -1902,6 +1902,44 @@ describe("ComposerComponent", () => {
       expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice Main, after the tests.`);
     });
 
+    it("names the teammate whose name the draft only shows inside code, and sends the answer to them", async () => {
+      await prepare();
+      await render();
+      await type("```\n@Alice\n```");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice \`\`\`\n@Alice\n\`\`\``);
+    });
+
+    it("names a teammate whose name has a space once, however many of their flags are answered", async () => {
+      const data = new TeammateFixture(context);
+      data.teammates.push(data.reviewer);
+      const first = SampleFlags.of("f5", "Which tests should run?", "reviewer");
+      const second = SampleFlags.of("f6", "Is the change log written?", "reviewer");
+      SampleFlags.listIn(context, first, second);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+
+      expect(box().value).toBe(`> ${second.line}\n\n> ${first.line}\n\n@Code Reviewer `);
+    });
+
+    it("keeps a quotation the person wrote as it is, and puts the flag's quote and the name before it", async () => {
+      await prepare();
+      await render();
+      await type("> first\n> second\n\nMy note");
+
+      await click(button("answer"));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n@Alice \n\n> first\n> second\n\nMy note`);
+    });
+
     it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
       await prepare();
       await render();

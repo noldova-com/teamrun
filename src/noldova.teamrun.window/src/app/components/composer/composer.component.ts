@@ -798,20 +798,31 @@ export class ComposerComponent {
   }
 
   protected answerFlag(flag: PersonFlag): void {
-    const quote = Resources.formatFlagQuote(flag);
-    const name = flag.teammateId === this.activeResponderId() ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
-    if (this.flags.answer(flag, this.text()))
-      this.fill(this.flagAnswerOf(quote, name));
+    const text = this.text();
+    const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
+    if (this.flags.answer(flag, text))
+      this.fill(this.flagAnswerOf(flag, tracked, text));
     this.box().nativeElement.focus();
   }
 
-  private flagAnswerOf(quote: string, name: string | undefined): string {
-    const lines = this.text().split(Resources.lineSeparator);
-    const start = lines.findIndex(t => t.trim().length > 0 && !t.startsWith(Resources.flagQuoteStart));
-    const quotes = (start < 0 ? lines : lines.slice(0, start)).filter(t => t.trim().length > 0);
-    const rest = start < 0 ? String.empty : lines.slice(start).join(Resources.lineSeparator);
-    const named = Object.isUndefined(name) || rest.split(/\s/).includes(Resources.formatMention(name)) ? undefined : name;
-    return Resources.formatFlagAnswer([...quotes, quote], named, rest);
+  private flagAnswerOf(flag: PersonFlag, tracked: readonly string[], text: string): string {
+    const isNamed = flag.teammateId === this.activeResponderId()
+      || MentionResolver.resolve(text, this.teammateMentions()).some(t => t.teammateId === flag.teammateId);
+    const name = isNamed ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    const lines = text.split(Resources.lineSeparator);
+    let end = 0;
+    for (const [index, line] of lines.entries()) {
+      if (tracked.includes(line))
+        end = index + 1;
+      else if (line.trim().length > 0)
+        break;
+    }
+    const kept = lines.slice(end);
+    const first = kept.findIndex(t => t.trim().length > 0);
+    const body = end === 0 ? text : first < 0 ? String.empty : kept.slice(first).join(Resources.lineSeparator);
+    const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
+    return Resources.formatFlagAnswer(quotes, name, !Object.isUndefined(name) && body.startsWith(Resources.flagQuoteStart.trim())
+      ? `${Resources.paragraphSeparator}${body}` : body);
   }
 
   protected cancelEditing(): void {
