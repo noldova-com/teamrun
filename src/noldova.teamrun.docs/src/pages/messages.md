@@ -233,6 +233,10 @@ Each reply also has its own **Stop**, beside how long it has worked.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
 With **Show only a reply's last text** on, that line stands under every text they wrote before, and once the last one ends it stays with that reply, above its text.
 
+![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
+
+![The same five replies once all ended, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
+
 ## A reply's footer
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
