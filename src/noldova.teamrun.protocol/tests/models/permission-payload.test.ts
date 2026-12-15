@@ -80,4 +80,17 @@ export class PermissionPayloadTests {
       payload.isCallOf("terminal_write", { terminal_id: "t1" })
     ]));
   }
+
+  @TestMethod
+  public tellsTheStepOfTextTypedIntoAPageThatHidesItByItsOtherInputs(): void {
+    const payload = new PermissionPayload("browser", "p1", PermissionRisk.Medium, [],
+      { tool: "browser_type", input: { reference: "e5", text: "shoes", submit: true } });
+
+    Assert.areEqual(JSON.stringify([true, false, false, false]), JSON.stringify([
+      payload.isCallOf("browser_type", { text: "••••••••", reference: "e5", submit: true }),
+      payload.isCallOf("browser_type", { text: "••••••••", reference: "e6", submit: true }),
+      payload.isCallOf("browser_type", { text: "••••••••", reference: "e5", submit: false }),
+      payload.isCallOf("browser_type", { reference: "e5", submit: true })
+    ]));
+  }
 }
