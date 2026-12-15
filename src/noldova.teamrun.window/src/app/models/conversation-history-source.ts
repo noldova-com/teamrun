@@ -177,11 +177,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private land(start: number, end: number, abort: AbortSignal): void {
-    if (abort.aborted)
-      return;
-    this.landedStart = start;
-    this.landedEnd = end;
-    this.forget(start, end);
+    if (!abort.aborted) {
+      this.landedStart = start;
+      this.landedEnd = end;
+    }
+    this.forget(this.landedStart, this.landedEnd);
   }
 
   private tellKept(messages: readonly Message[]): void {
@@ -211,6 +211,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const newest = this.length() - Resources.messagePageSize;
     for (const sequence of [...this.rows.keys()])
       if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows)
         this.rows.delete(sequence);
   }

@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ClaudeTurn, IClaudeQuery } from "@noldova/teamrun.providers";
+import { Resources, type ClaudeTurn, type IClaudeQuery } from "@noldova/teamrun.providers";
 
 export class TurnFeed {
   public static async consume(turn: ClaudeTurn, query: IClaudeQuery): Promise<void> {
     for await (const message of query)
-      await turn.handle(message, query);
+      if (message.type !== Resources.claudeMessageStateType)
+        await turn.handle(message, query);
     await turn.finishAsync();
   }
 }
