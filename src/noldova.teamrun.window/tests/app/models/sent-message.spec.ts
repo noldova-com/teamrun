@@ -30,11 +30,29 @@ describe("SentMessage", () => {
 
   it("leaves out a teammate the text only names inside a sentence", () => {
     const text = "I read both changes (@Bob's local commits) and found nothing.";
-    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], ["Carol"]).toJson());
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], ["Carol"], []).toJson());
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
     expect(sent).toEqual(new SentMessage(3, "c1", null, ["Carol"], ["carol"], text));
+  });
+
+  it("names only who answers when the first word of an address fits two teammates and one of them is named later", () => {
+    const text = "@Code, look at what @Code Reviewer wrote.";
+    const result = JSON.stringify(SendSteps.result("c1", ["Code Reviewer"], ["Dan"], []).toJson());
+
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
+
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Dan"], ["dan"], text));
+  });
+
+  it("names every mention of a result from before it said whom the message addresses, when each of them was started", () => {
+    const text = "Ask @Bob about it.";
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], [], null).toJson());
+
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
+
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
   });
 
   it("reads a hand-off to a report from the result's inner send, and keeps the report's teammate", () => {

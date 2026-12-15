@@ -278,6 +278,7 @@ export class SendPlanner {
       if (!Object.isNull(into))
         this.state.join(into, pending);
       origin?.recordSend(used.participants.map(t => t.id));
+      const addressed = Object.isNull(origin) ? null : used.called.map(t => t.id);
       if (Object.isNull(into) && pending.length > 0) {
         this.state.groups.set(message.id, pending);
         this.completions.set(message.id, completion.promise);
@@ -296,7 +297,7 @@ export class SendPlanner {
       if (pending.length === 0 || !Object.isNull(into)) {
         this.titles.end(chat.id);
         this.context.projectActivity.leave(projectLease);
-        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
+        return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
       }
       const execution = this.executeRepliesAsync(pending, folder).finally(async () => {
         for (const item of pending) {
@@ -313,7 +314,7 @@ export class SendPlanner {
         await this.settleWakesAsync(message.chatId, pending);
       });
       void execution.then(() => completion.resolve(), error => completion.reject(error));
-      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null);
+      return new MessageSendResult(message, pending.map(t => t.message), wake?.id ?? null, addressed);
     }
     catch (error) {
       const chatId = sent?.chatId ?? null;

@@ -92,7 +92,7 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
-When it does, the asking chat shows each reply as one small muted line with no avatar, **From** *the teammate* *the other chat* **›**, and its time.
+When an answer comes back, the asking chat shows each reply as one small muted line with no avatar, **From** *the teammate* *the other chat* **›**, and its time.
 For an organization chat, you might see **From Bob · Operations ›**; for another chat, **From Alice in First ›**.
 The line starts folded, like a **To** line; click **›** or press Enter on it to read the reply, and again to fold it.
 The opened reply takes the line's muted color and smaller size, as an opened **To** line's text does, and a reply that failed or was stopped says so there.
