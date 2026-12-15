@@ -69,6 +69,7 @@ import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixt
 import { RecordingWindowPartContext } from "../fixtures/recording-window-part-context.fixture";
 import { RootPaint } from "../fixtures/root-paint.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
+import { SampleFlags } from "../fixtures/sample-flags.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("TeamRun's window part", () => {
@@ -348,6 +349,18 @@ describe("TeamRun's window part", () => {
     expect(SubAgentsBadge.of(context)).not.toBeNull();
     await part.deactivateAsync();
     expect(SubAgentsBadge.of(context)).toBeNull();
+  });
+
+  it("notes the tab of a chat with an open flag from activation, before any view opens, and clears it when deactivated", async () => {
+    const context = SampleData.createContext();
+    SampleFlags.listIn(context, SampleFlags.of("f1", "Which branch should I release from?"));
+    const part = createPart();
+
+    await part.activateAsync(context);
+    await Wait.until(() => expect(context.notedTabs.map(t => [t.instance, t.note])).toEqual([["c1", "For you, no rush"]]));
+    await part.deactivateAsync();
+
+    expect(context.notedTabs).toEqual([]);
   });
 
   it("writes times in Noldova Desktop's formats from activation, and in the defaults again once deactivated", async () => {

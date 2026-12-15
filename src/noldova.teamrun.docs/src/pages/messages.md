@@ -232,7 +232,7 @@ While the disk is too full to save what happened to a message, TeamRun refuses a
 A teammate can put one line in front of you, for something to decide or look at that can wait while it works on.
 A question it can't go on without still comes as a [question card](approving.md), and shows **Waiting for you**.
 
-A blue dot, **For you, no rush**, marks the teammate and the chat's row.
+A blue dot, **For you, no rush**, marks the teammate, the chat's row and the chat's tab.
 It's still once the teammate has finished, and fades in and out while it works on.
 If the teammate also can't work or is at its usage limit, the blue dot stays until the running reply ends, and then the red ring takes its place.
 Click the dot in the Projects view, or choose **Show what's for you** in the row's menu, to open that chat at the message the line came with.

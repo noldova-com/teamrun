@@ -75,6 +75,7 @@ export class TeamRunWindowPart implements IWindowPart {
     this.activeContext = context;
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     const store = ChatStoreService.watch(context);
+    PersonFlagStoreService.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
     AbilitySettingsRows.register(context, store);

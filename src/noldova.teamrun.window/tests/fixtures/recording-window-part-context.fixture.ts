@@ -60,6 +60,7 @@ import { Resources } from "../../src/resources";
 import { DocumentMark } from "./document-mark.fixture";
 import { FakeWindowSecrets } from "./fake-window-secrets.fixture";
 import { GrownViewDock } from "./grown-view-dock.fixture";
+import { NotedTab } from "./noted-tab.fixture";
 import { OpenedDocument } from "./opened-document.fixture";
 import { PostedNotice } from "./posted-notice.fixture";
 import { RanCommand } from "./ran-command.fixture";
@@ -105,6 +106,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly updates: UpdatedDocument[] = [];
   public readonly workingMarks: WorkingMark[] = [];
   public readonly waitingMarks: WorkingMark[] = [];
+  public readonly notedTabs: NotedTab[] = [];
   public readonly links: string[] = [];
   public readonly linkGestures: (LinkGesture | undefined)[] = [];
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
@@ -343,6 +345,16 @@ export class RecordingWindowPartContext implements IWindowPartContext {
       const index = this.waitingMarks.indexOf(mark);
       if (index >= 0)
         this.waitingMarks.splice(index, 1);
+    };
+  }
+
+  public markNote(name: string, note: string, instance?: string): () => void {
+    const noted = new NotedTab(name, note, instance);
+    this.notedTabs.push(noted);
+    return () => {
+      const index = this.notedTabs.indexOf(noted);
+      if (index >= 0)
+        this.notedTabs.splice(index, 1);
     };
   }
 
