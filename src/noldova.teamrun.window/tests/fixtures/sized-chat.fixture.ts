@@ -23,6 +23,7 @@ import { SampleFlags } from "./sample-flags.fixture";
 import { SamplePages } from "./sample-pages.fixture";
 import { SendSteps } from "./send-steps.fixture";
 import { SizeAudit } from "./size-audit.fixture";
+import type { TextSizeCase } from "./text-size-case.fixture";
 import { Wait } from "./wait.fixture";
 import { WorkingGroup } from "./working-group.fixture";
 
@@ -59,15 +60,23 @@ export class SizedChat {
     this.feed.view.element().style.height = "6000px";
   }
 
-  public static paint(interfaceSize: number, messageSize: number, codeSize: number): void {
-    TypographyPainter.paint(document.documentElement, new Typography(interfaceSize, messageSize, codeSize));
+  public static paint(sizes: TextSizeCase): void {
+    TypographyPainter.paint(document.documentElement, new Typography(sizes.interfaceSize, sizes.messageSize, sizes.codeSize));
   }
 
   public get parts(): readonly HTMLElement[] {
     return [this.feed.view.element(), this.box];
   }
 
-  public async openAsync(): Promise<this> {
+  public get outputSelector(): string {
+    return this.isLastTextOnly ? ".step-body" : ".nol-tool-call-output";
+  }
+
+  public get output(): string {
+    return this.isLastTextOnly ? "Passed." : "3 passed";
+  }
+
+  public async openAsync(): Promise<void> {
     await this.feed.openAsync();
     for (const part of SizedChat.shown)
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0), MarkdownWait.coldImport);
@@ -76,14 +85,13 @@ export class SizedChat {
     await this.openClosedAsync("nol-teamrun-edited-files .header");
     await this.openClosedAsync("nol-teamrun-edited-files .name");
     await this.mountBoxAsync();
-    for (const part of this.isLastTextOnly ? [".step-body", ".diff"] : [".nol-tool-call-output", ".step-screenshot img", ".diff"])
+    for (const part of [this.outputSelector, ".diff", ...this.isLastTextOnly ? [] : [".step-screenshot img"]])
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0));
     await this.feed.view.settleAsync();
-    return this;
   }
 
-  public async paintAsync(interfaceSize: number, messageSize: number, codeSize: number): Promise<void> {
-    SizedChat.paint(interfaceSize, messageSize, codeSize);
+  public async paintAsync(sizes: TextSizeCase): Promise<void> {
+    SizedChat.paint(sizes);
     await this.feed.view.settleAsync();
   }
 
@@ -108,6 +116,10 @@ export class SizedChat {
 
   public fontsOf(selector: string): readonly number[] {
     return this.all(selector).map(t => Number.parseFloat(getComputedStyle(t).fontSize));
+  }
+
+  public textsOf(selector: string): string {
+    return this.all(selector).map(t => t.textContent).join("\n");
   }
 
   public release(): void {

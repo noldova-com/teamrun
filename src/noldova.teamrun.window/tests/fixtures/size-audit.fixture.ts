@@ -39,12 +39,13 @@ export class SizeAudit {
   }
 
   public notGrownFrom(before: SizeAudit, scale: number): readonly string[] {
-    return [...this.sizes].flatMap(([element, sizes]) => {
+    const gone = [...before.sizes.keys()].filter(t => !this.sizes.has(t)).map(t => `${SizeAudit.nameOf(t)} is gone`);
+    return [...gone, ...[...this.sizes].flatMap(([element, sizes]) => {
       const earlier = before.sizes.get(element);
       return Object.isUndefined(earlier) ? [`${SizeAudit.nameOf(element)} is new`] : [...sizes]
         .filter(([name, size]) => !SizeAudit.isGrown(name, String(earlier.get(name)), size, SizeAudit.isCodes(element, name) ? 1 : scale))
         .map(([name, size]) => `${SizeAudit.nameOf(element)} ${name} ${String(earlier.get(name))} -> ${size}`);
-    });
+    })];
   }
 
   private static sizesOf(element: Element): ReadonlyMap<string, string> {
