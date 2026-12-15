@@ -922,7 +922,7 @@ export class Resources {
   public static readonly subAgentTeammateField: string = "subAgentTeammate";
   public static readonly subAgentModeField: string = "subAgentMode";
   public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
-  public static readonly approvalCutNote: string = "Part of this request is nested too deeply to show. If you approve, the tool gets all of it.";
+  public static readonly approvalCutNote: string = "Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.";
   public static readonly stepCutNote: string = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
   public static readonly stepOutputFields: readonly string[] = ["output", "rawOutput"];
   public static readonly unreadableStepGlyph: IconName = "info";
