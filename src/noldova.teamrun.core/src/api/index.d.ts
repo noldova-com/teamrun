@@ -401,6 +401,24 @@ export declare enum OutsideReplyState {
 }
 
 /**
+ * What became of a person's message given to a running turn through its steer.
+ */
+export declare enum SteerOutcome {
+  /**
+   * The provider took the message.
+   */
+  Accepted = "Accepted",
+  /**
+   * The turn offers no steer, or the provider refused the message, so the reply never got it.
+   */
+  Refused = "Refused",
+  /**
+   * The provider didn't answer, such as in time or before it exited, so the reply may have got the message.
+   */
+  Unknown = "Unknown",
+}
+
+/**
  * What carrying a session into another account's profile did, for a Sustain move between two accounts of one provider.
  */
 export declare enum SessionCarry {
@@ -1209,7 +1227,7 @@ export interface ITurnListener {
    * Offers a way to steer the running turn: a person's message read by the provider at the turn's next step. The adapter offers it once
    * the turn can take one and withdraws it with `null` before the turn ends; absent on a listener that takes no steer.
    * @param steer Gives the provider the message's text and attachments, resolving `true` once the provider took it and `false` when it
-   *   can't, such as when its turn just ended; `null` withdraws it.
+   *   can't, such as when its turn just ended, and rejecting when the provider may have taken it without saying so; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
   /**
@@ -2877,7 +2895,10 @@ export interface IChatEngine {
    * A Steer message goes into a running reply once its turn offers a steer through `ITurnListener.onSteerable`, one at a time per chat:
    * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
-   * message's; refused, or with a file that can't be copied, it waits as Queue. Until a reply offers a steer, it waits like Queue.
+   * message's; refused, or with a file that can't be copied, it waits as Queue. One the provider never answered for is listed with
+   * `Resources.steerUncertain` and goes only when the person sends or edits it. Until a reply offers a steer, it waits like Queue.
+   * While it is sent or handed over, it isn't listed and can't be edited, removed or sent now. Its row stays until the message is stored in the
+   * chat; one whose answer from the reply couldn't be stored, or whose hand-over TeamRun's stop cut off, is listed with `Resources.steerUncertain`.
    * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
    * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
    * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
@@ -2905,15 +2926,16 @@ export interface IChatEngine {
    * @param fromOutside Whether a client other than TeamRun's window edited it, which makes it a message from outside, as
    * `addWaitingAsync` says; by default, the window did, and a message from outside stays one, since the edit keeps its mode.
    * @returns The edited waiting message.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.InvalidParams` for a send to
-   * another chat.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored, or `ErrorCode.InvalidParams` for a send to another chat.
    */
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
-   * Removes a waiting message and publishes `WaitingMessagesChanged`.
+   * Removes a waiting message, publishes `WaitingMessagesChanged` and checks whether another of the chat's waiting messages can go.
    * @param params The waiting message.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored.
    */
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
 
@@ -2922,7 +2944,8 @@ export interface IChatEngine {
    * replies, or sends it when there are none; a stop or a send that throws is logged, as for `addWaitingAsync`, and the message waits.
    * @param params The waiting message.
    * @returns The waiting message, as Stop and send.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.Conflict` while a reply's answer for it
+   * can't be stored.
    */
   sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
 
@@ -4335,6 +4358,15 @@ export declare class Resources {
   public static readonly waitingMessagesTable: string;
   /** What a waiting message whose send failed for a reason the person can't read says instead. */
   public static readonly waitingMessageNotSent: string;
+  /**
+   * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
+   */
+  public static readonly steerNotStored: string;
+  /**
+   * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
+   * answer never came or couldn't be stored, or TeamRun stopped in between.
+   */
+  public static readonly steerUncertain: string;
   public static formatWaitingMessageSkipped(waitingId: string, reason: string): string;
   /**
    * The run outputs migration's fixed id, and the table it creates: one Run's output per row, keyed by its message, part and block, with
@@ -4662,10 +4694,13 @@ export declare class Resources {
   public static formatToolCallNotKept(chatId: string, failureKind: string): string;
   /** The log line for a waiting message whose delivery failed after it was kept; the request still answers with it, and it waits. */
   public static formatWaitingMessageNotDelivered(chatId: string, failureKind: string): string;
-  /** The log line for a message the provider took as a steer that couldn't be kept in the chat; the next waiting message goes on. */
+  /**
+   * The log line for a Steer message that couldn't be marked before its hand-over, so it wasn't steered, or whose answer from the reply couldn't
+   * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
+   */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
-  /** The log line for a steer the provider refused with an error; the message waits as Queue. */
-  public static formatSteerRefused(replyId: string, failureKind: string): string;
+  /** The log line for a steer the provider never answered for; the message waits for the person. */
+  public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /** The log line for a waiting message's files that couldn't be removed; the message's own change goes on. */
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string;
   /** The log line for a deleted chat's waiting files that couldn't be removed; the delete goes on. */
@@ -13478,9 +13513,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Gives the provider a person's message through the turn's steer.
    * @param steer The message's text and attachments.
-   * @returns `true` once the provider took it; `false` when the turn offers no steer, or its steer refused or failed, which is logged.
+   * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
-  public steer(steer: TurnSteer): Promise<boolean>;
+  public steer(steer: TurnSteer): Promise<SteerOutcome>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.

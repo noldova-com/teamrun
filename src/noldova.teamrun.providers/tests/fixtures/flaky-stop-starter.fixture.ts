@@ -9,9 +9,10 @@
 import "@noldova/context.core";
 import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, type StartedProcess } from "@noldova/teamrun.providers";
 
-export class FlakyStopStarter implements IProcessStarter {
+export class FlakyStopStarter implements IProcessStarter, Disposable {
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
   private readonly providerEnvironment: NodeJS.ProcessEnv;
+  private readonly disposal: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private refusals: number;
   public holding: Promise<void> = Promise.resolve();
   public readonly holds: Map<number, Promise<void>> = new Map<number, Promise<void>>();
@@ -35,7 +36,7 @@ export class FlakyStopStarter implements IProcessStarter {
     started.stopAsync = async (): Promise<void> => {
       const hold = this.holds.get(this.stopsAsked);
       this.stopsAsked++;
-      await (Object.isUndefined(hold) ? this.holding : hold);
+      await Promise.race([Object.isUndefined(hold) ? this.holding : hold, this.disposal.promise]);
       if (this.refusals === 0)
         return stop();
       this.refusals--;
@@ -46,5 +47,10 @@ export class FlakyStopStarter implements IProcessStarter {
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
     return this.inner.readEnvironmentAsync(own);
+  }
+
+  public [Symbol.dispose](): void {
+    this.refusals = 0;
+    this.disposal.resolve();
   }
 }

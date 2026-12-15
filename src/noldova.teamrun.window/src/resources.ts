@@ -200,6 +200,8 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
   public static readonly defaultGroupOtherChatMessages: boolean = true;
+  public static readonly groupSentMessagesSetting: string = "teamrun.groupSentMessages";
+  public static readonly defaultGroupSentMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
@@ -252,6 +254,11 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly messageIdAttribute: string = "data-message-id";
+  public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly messageFooterSelector: string = ".nol-message-footer";
+  public static readonly statsButtonSelector: string = ".stats-button";
+  public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
   public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
   public static readonly sentTextSelector: string = ".sent-text";
@@ -766,7 +773,10 @@ export class Resources {
   public static readonly contextLabel: string = "Context";
   public static readonly timeWorkedLabel: string = "Time worked";
   public static readonly timeInBackgroundLabel: string = "Time in background";
+  public static readonly quietReplyLabel: string = "No text";
+  public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
+  public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
   public static readonly fullPercent: number = 100;
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
@@ -806,6 +816,9 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
+  public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
+  public static readonly tooManyRepliesNote: string = "There are more replies under this name than TeamRun reads at once. Only these are counted, and Copy takes only these.";
   public static readonly historyReadAhead: number = 8_000;
   public static readonly historyWarmUpTag: string = "nol-teamrun-history-warm-up";
   public static readonly historyWarmUpQuestion: string = "Warm up";
@@ -2516,12 +2529,17 @@ export class Resources {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
+  public static formatSentGroup(count: number, names: readonly string[]): string {
+    return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
+  }
+
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
   }
 
-  public static formatGroupedMessages(count: number, names: readonly string[]): string {
-    return `${count} messages from ${names.join(", ")}`;
+  public static formatGroupedMessages(count: number, names: readonly string[], sentCount: number): string {
+    const sent = sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
+    return `${count} ${count === 1 ? "message" : "messages"} from ${names.join(", ")}${sent}`;
   }
 
   public static formatGroupedTimes(start: string, end: string): string {
@@ -3167,6 +3185,14 @@ export class Resources {
     return parts.map(t => `${t}.`).join(" ");
   }
 
+  public static formatReplyCount(count: number): string {
+    return `${count} replies`;
+  }
+
+  public static formatReportedShare(reported: number, total: number): string {
+    return ` from ${reported} of ${total} replies`;
+  }
+
   public static formatWorkedFor(duration: string): string {
     return `Worked for ${duration}`;
   }
@@ -3351,6 +3377,10 @@ export class Resources {
 
   public static formatSentSlot(sequence: number): string {
     return `sent-${sequence}`;
+  }
+
+  public static formatSentGroupSlot(sequence: number): string {
+    return `sent-group-${sequence}`;
   }
 
   public static formatApprovalsSlot(key: number): string {
