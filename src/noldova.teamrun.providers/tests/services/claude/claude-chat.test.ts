@@ -1850,8 +1850,9 @@ export class ClaudeChatTests {
       const result = await adapter.runTurn(host.createRequest("Edit it"), listener, stop.signal);
       const state = [result.outcome, query.interruptCount, query.options?.abortController?.signal.aborted];
       await adapter.closeSessions(["s-1217"]);
+      await Wait.until(() => query.closeCount === 1, "The stopped reply's query was not closed.");
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, false, true]), JSON.stringify([...state, query.options?.abortController?.signal.aborted]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, false]), JSON.stringify(state));
     }
     finally { await adapter.shutdown(); }
   }
