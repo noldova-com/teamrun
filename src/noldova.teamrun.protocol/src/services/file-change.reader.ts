@@ -34,6 +34,20 @@ export class FileChangeReader {
     return this.editsOf(message).filter(t => !edited.has(FileChangeReader.keyOf(t.path)));
   }
 
+  public byFile(edits: readonly FileEdit[]): readonly (readonly FileEdit[])[] {
+    const files = new Map<string, FileEdit[]>();
+    for (const edit of edits) {
+      const key = FileChangeReader.keyOf(edit.path);
+      const known = files.get(key);
+      if (Object.isUndefined(known))
+        files.set(key, [edit]);
+      else
+        known.push(edit);
+    }
+
+    return [...files.values()];
+  }
+
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
     const edits: FileEdit[] = [];
     const compared = new Map<FileEdit, boolean>();

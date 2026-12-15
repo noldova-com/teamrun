@@ -32,6 +32,7 @@ import { ClippedContentService } from "../../../src/app/services/clipped-content
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { JoinedFiles } from "../../fixtures/joined-files.fixture";
 import { PartReads } from "../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
@@ -330,6 +331,25 @@ describe("ClippedContentService", () => {
 
     expect(reads).toBe(3);
     expect(shown.map(t => service.withLoaded(t).details[0]?.clips.length)).toEqual([1, 0, 0]);
+  });
+
+  it("loads only the diffs of the earlier replies a card lists, and keeps them past what the window keeps until the card lets them go", async () => {
+    const half = Resources.loadedContentLength / 2 + 1;
+    const clips = [new ContentClip("$.\"payload\".\"diff\"", half)];
+    const change = new MessageDetail(1, DetailKind.FileChange, "Changed files", { diff: "d" }, SampleData.timestamp, null, clips);
+    const text = new MessageDetail(2, DetailKind.Text, "t", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", 5)]);
+    const one = JoinedFiles.replyOf(1, String.empty).withDetails([change, text]);
+    const two = JoinedFiles.replyOf(2, String.empty).withDetails([change, text]);
+    const three = JoinedFiles.replyOf(3, String.empty).withDetails([change, text]);
+    context.answer(MethodName.MessageContentRead, () => new ContentRange("z".repeat(half), half, true).toJson());
+
+    service.loadChanges(service, [one, two]);
+    await Wait.until(() => expect([one, two].map(t => JoinedFiles.clipCounts(service.withLoaded(t)))).toEqual(["0 1", "0 1"]));
+    service.release(service);
+    await service.loadAsync(three, [1]);
+
+    expect(ClippedContentService.changesOf(one)).toEqual([1]);
+    expect([one, two, three].map(t => JoinedFiles.clipCounts(service.withLoaded(t)))).toEqual(["1 1", "1 1", "0 1"]);
   });
 
   it("drops the earliest loaded values once they hold more than the window keeps, so a dropped one shows its preview and loads again", async () => {

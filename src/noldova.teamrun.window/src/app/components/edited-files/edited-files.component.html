@@ -46,7 +46,8 @@ LICENSE file in the root directory of this source tree.
         @if (isOpen(edit.path)) {
           <div class="diff" [class.wrapped]="isWrapped(edit.path)">
             @for (line of linesOf(edit.path); track $index) {
-              <div [class.added-line]="line.kind === added" [class.removed-line]="line.kind === removed" [class.meta-line]="line.kind === meta">{{ prefixOf(line.kind) }}{{ line.text }}</div>
+              <div [class.reply-start]="startsReply(edit, $index)" [class.added-line]="line.kind === added"
+                [class.removed-line]="line.kind === removed" [class.meta-line]="line.kind === meta">{{ prefixOf(line.kind) }}{{ line.text }}</div>
             }
           </div>
         }

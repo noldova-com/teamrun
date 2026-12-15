@@ -21,6 +21,7 @@ import {
   ChatMemberParams,
   ChatMoveParams,
   ChatRewindParams,
+  type ChatRewindScope,
   ErrorCode,
   EventName,
   Harness,
@@ -211,7 +212,7 @@ export class KeptSessionsTests {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events);
     const scope = async (from: ChatEngine, messageId: string, restoreFiles: boolean): Promise<string> =>
-      String((await from.rewindScopeAsync(new ChatRewindParams(chat.id, messageId, restoreFiles))).wholeFolderReason);
+      KeptSessionsTests.scopeText(await from.rewindScopeAsync(new ChatRewindParams(chat.id, messageId, restoreFiles)));
 
     const answers = [await scope(host.engine, first.sent.id, true), await scope(host.engine, first.sent.id, false), await scope(engine, first.sent.id, true),
       await scope(host.engine, second.sent.id, true)];
@@ -222,7 +223,7 @@ export class KeptSessionsTests {
     const refused = await engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
     Assert.areEqual(["A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it "
-      + "removes, undoing every change since then, your own included.", "null", "null", "null", "null"].join("|"), answers.join("|"));
+      + "removes, undoing every change since then, your own included. 2", "null 2", "null 2", "null 1", "null 0"].join("|"), answers.join("|"));
     Assert.areEqual(`${ErrorCode.NotFound} ${ErrorCode.NotFound}`, `${unknown.info.name} ${foreign.info.name}`);
     Assert.areEqual(`null ${Resources.noCheckpointRefusal}`, `${refused.restoredFiles} ${refused.restoreRefusal}`);
   }
@@ -571,6 +572,10 @@ export class KeptSessionsTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 5).prompt.includes("User: @Alice @Bob first"));
     await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
+  }
+
+  private static scopeText(scope: ChatRewindScope): string {
+    return `${scope.wholeFolderReason} ${scope.replies}`;
   }
 
   private static deletedChats(host: CoreHost): readonly string[] {

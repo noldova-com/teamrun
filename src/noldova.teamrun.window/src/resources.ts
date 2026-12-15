@@ -3235,6 +3235,12 @@ export class Resources {
     return parts.map(t => `${t}.`).join(" ");
   }
 
+  public static formatRewindRemoved(replies: number): string {
+    if (replies === 0)
+      return Resources.rewindRemovedText;
+    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+  }
+
   public static formatReplyCount(count: number): string {
     return `${count} replies`;
   }

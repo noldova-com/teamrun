@@ -37,12 +37,14 @@ export class ReplyExpansion {
     this.handovers = signal(new Set());
   }
 
+  public get hasFileChanges(): boolean {
+    return this.fileList() || this.allFiles() || this.files().size + this.wrappedFiles().size > 0;
+  }
+
   public get hasChanges(): boolean {
-    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size +
-      this.files().size + this.wrappedFiles().size + this.handovers().size;
+    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size + this.handovers().size;
     return opened > 0 ||
-      this.fileList() ||
-      this.allFiles() ||
+      this.hasFileChanges ||
       this.plan() ||
       !Object.isNull(this.planChoice());
   }

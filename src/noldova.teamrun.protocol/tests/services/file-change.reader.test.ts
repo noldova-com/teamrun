@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, FileChangeReader, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
+import { DetailKind, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class FileChangeReaderTests {
@@ -182,6 +182,14 @@ export class FileChangeReaderTests {
     Assert.areEqual("/repo/log.txt:update:1:1|/repo/src.ts:update:1:1",
       new FileChangeReader().editedFilesOf(message).map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join("|"));
     Assert.areEqual("/repo/build.log:add|/tmp/test.log:add", new FileChangeReader().commandOutputsOf(message).map(t => `${t.path}:${t.kind}`).join("|"));
+  }
+
+  @TestMethod
+  public gathersTheEditsOfEachFileInTheirOrderWhicheverWayAWindowsPathIsWritten(): void {
+    const edits = ["/repo/a.ts", "C:\\repo\\b.ts", "/repo/a.ts", "/repo/A.ts", "c:/Repo/b.ts"].map((t, index) => new FileEdit(t, `edit ${index}`, []));
+
+    Assert.areEqual("edit 0, edit 2|edit 1, edit 4|edit 3", new FileChangeReader().byFile(edits).map(t => t.map(u => u.kind).join(", ")).join("|"));
+    Assert.areEqual(0, new FileChangeReader().byFile([]).length);
   }
 
   @TestMethod

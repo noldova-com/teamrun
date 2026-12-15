@@ -110,10 +110,11 @@ export class KeptSessions {
     const target = await this.requireTargetAsync(chat, params.messageId);
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = await this.firstReplyAsync(going);
+    const replies = going.filter(t => t.author === MessageAuthor.Provider).length;
     if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
-      return new ChatRewindScope(null);
+      return new ChatRewindScope(null, replies);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
-    return new ChatRewindScope(plan instanceof RestorePlan ? plan.wholeFolderReason : null);
+    return new ChatRewindScope(plan instanceof RestorePlan ? plan.wholeFolderReason : null, replies);
   }
 
   public async releaseFolderAsync(chatId: string, signal?: AbortSignal): Promise<void> {

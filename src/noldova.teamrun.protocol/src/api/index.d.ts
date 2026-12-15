@@ -10877,7 +10877,8 @@ export declare class ChatRewindResult {
 }
 
 /**
- * Result of `ChatRewindScope`: why a rewind with Restore files would put back the whole folder, as it was before the first removed
+ * Result of `ChatRewindScope`: how many replies a rewind removes, and
+ * why one with Restore files would put back the whole folder, as it was before the first removed
  * reply, rather than only the files the removed replies changed.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10889,16 +10890,21 @@ export declare class ChatRewindScope {
    * files aren't all known; `null` when it would restore only the removed replies' files, none, or refuse.
    */
   public readonly wholeFolderReason: string | null;
+  /**
+   * How many replies the rewind removes; `null` from a runtime part that doesn't count them.
+   */
+  public readonly replies: number | null;
 
   /**
    * Initializes the scope.
    * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
+   * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
    */
-  public constructor(wholeFolderReason: string | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -13445,6 +13451,13 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Gathers the edits of one file, as for a card that lists the files of several replies.
+   * @param edits The edits of the replies, in the order the replies came.
+   * @returns One list per file in first-seen order, each with that file's edits in their order; paths are the same file as in `editsOf`, so a
+   * Windows path matches in any case and with either separator.
+   */
+  public byFile(edits: readonly FileEdit[]): readonly (readonly FileEdit[])[];
 }
 
 /**

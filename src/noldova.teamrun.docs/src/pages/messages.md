@@ -286,6 +286,13 @@ While one of them is still being written, the footer shows how long the work has
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
 
+The files these replies edited are in one card under the last of them.
+A file that several of them edited is listed once, with the lines they added and removed added up: a line added by one reply and removed by the next counts as both.
+Open the file to see each reply's change to it, in order, with a line between them.
+What you opened in the card stays open when another reply joins.
+
+![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)
+
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 
 ## Attach files

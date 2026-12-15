@@ -35,6 +35,7 @@ export class ClippedContentService {
   private readonly shown: WeakMap<Message, ShownMessage> = new WeakMap();
   private readonly calls: Map<string, readonly number[]> = new Map();
   private readonly holders: Map<object, string> = new Map();
+  private readonly changeHolders: Map<object, readonly string[]> = new Map();
   private readonly requested: Map<string, string> = new Map();
 
   private constructor(context: IWindowPartContext) {
@@ -87,6 +88,10 @@ export class ClippedContentService {
     await this.loadAsync(message, this.calls.get(Resources.formatClippedDetailKey(message.id, Number(callId))) ?? [Number(callId)]);
   }
 
+  public static changesOf(message: Message): readonly number[] {
+    return message.details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence);
+  }
+
   public async loadAsync(message: Message, sequences: readonly number[]): Promise<void> {
     const details = message.details.filter(t => sequences.includes(t.sequence) && t.isPartial);
     await Promise.all(details.map(t => this.loadDetailAsync(message.id, t)));
@@ -99,8 +104,15 @@ export class ClippedContentService {
       void this.loadDetailAsync(message.id, detail);
   }
 
+  public loadChanges(holder: object, messages: readonly Message[]): void {
+    this.changeHolders.set(holder, messages.map(t => t.id));
+    for (const message of messages)
+      void this.loadAsync(message, ClippedContentService.changesOf(message));
+  }
+
   public release(holder: object): void {
     this.holders.delete(holder);
+    this.changeHolders.delete(holder);
   }
 
   private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
@@ -208,7 +220,7 @@ export class ClippedContentService {
   }
 
   private kept(loaded: Map<string, LoadedDetail>, newest: string): ReadonlyMap<string, LoadedDetail> {
-    const held = new Set(this.holders.values());
+    const held = new Set([...this.holders.values(), ...[...this.changeHolders.values()].flat()]);
     let total = [...loaded.values()].reduce((sum, t) => sum + t.length, 0);
     for (const [key, detail] of loaded) {
       if (total <= Resources.loadedContentLength)

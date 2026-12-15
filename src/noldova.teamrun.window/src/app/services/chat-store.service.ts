@@ -1678,10 +1678,10 @@ export class ChatStoreService {
     return result;
   }
 
-  public async readWholeFolderReason(target: Message): Promise<string | null> {
+  public async readRewindScope(target: Message): Promise<ChatRewindScope | null> {
     const params = new ChatRewindParams(target.chatId, target.id, true);
     try {
-      return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson())).wholeFolderReason;
+      return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson()));
     }
     catch {
       return null;

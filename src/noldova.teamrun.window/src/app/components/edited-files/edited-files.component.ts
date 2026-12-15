@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { FormatterService } from "../../services/formatter.service";
 import { Resources } from "../../../resources";
@@ -87,6 +88,10 @@ export class EditedFilesComponent {
   protected linesOf(path: string): readonly DiffLine[] {
     const edit = this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
     return !Object.isUndefined(edit) && "lines" in edit ? edit.lines : [];
+  }
+
+  protected startsReply(edit: FileEdit | FileChangeSummary, index: number): boolean {
+    return edit instanceof JoinedFileEdit && edit.laterStarts.has(index);
   }
 
   protected prefixOf(kind: DiffLineKind): string {

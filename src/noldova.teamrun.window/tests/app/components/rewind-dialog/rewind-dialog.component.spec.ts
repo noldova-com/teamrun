@@ -119,6 +119,17 @@ describe("RewindDialogComponent", () => {
     expect([closes, draftsAtClose, store.rewoundDraft()?.conversationId]).toEqual([1, [null], "c1"]);
   });
 
+  it.each([
+    { replies: 3, removed: "This message and everything after it will be removed, including 3 replies." },
+    { replies: 1, removed: "This message and everything after it will be removed, including 1 reply." },
+    { replies: 0, removed: Resources.rewindRemovedText }
+  ])("says how many replies the rewind removes when it removes $replies", async ({ replies, removed }) => {
+    await create(t => t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(null, replies).toJson()));
+
+    await Wait.until(() => expect(text()).toBe(`${removed} ${Resources.rewindKeptText}`));
+    expect(note()).toBeNull();
+  });
+
   it("is described by what a rewind removes and keeps, under the title, when Rewind takes the first focus", async () => {
     await create();
     fixture.destroy();
