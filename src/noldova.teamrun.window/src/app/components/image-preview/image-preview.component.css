@@ -13,7 +13,7 @@
 
 .nol-teamrun-image-preview {
   display: inline-block;
-  width: min(var(--nol-teamrun-image-width), calc(24rem * var(--nol-teamrun-image-ratio)));
+  width: min(var(--nol-teamrun-image-width), calc(24rem * var(--nol-type-scale) * var(--nol-teamrun-image-ratio)));
   max-width: 100%;
   margin: 0;
 }
