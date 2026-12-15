@@ -178,11 +178,11 @@ describe("HistoryComponent's line of a group of replies", () => {
       await Wait.until(() => expect(feed.shownTexts(".activity-step-title")).toEqual(["Build the app"]));
       const newer = Required.of(feed.all(".step-move-live")[0]).getAttribute("aria-disabled");
       await feed.clickAsync(".step-move-live");
-      const moves = [feed.context.count(MethodName.MessageCommandMove), feed.context.parametersOf(MethodName.MessageCommandMove)];
+      const moves = feed.context.allParametersOf(MethodName.MessageCommandMove);
       moved.resolve(feed.messageAt(2).toJson());
 
       expect([pending, newer]).toEqual(["true", null]);
-      expect(moves).toEqual([2, new CommandMoveParams("m3", 1).toJson()]);
+      expect(moves).toEqual([new CommandMoveParams("m2", 1).toJson(), new CommandMoveParams("m3", 1).toJson()]);
     });
 
     it("keeps no shared choice for replies on their own as they scroll by", async () => {
