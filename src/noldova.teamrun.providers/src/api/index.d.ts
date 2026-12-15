@@ -13751,6 +13751,16 @@ export declare class AcpClient {
   public get isStopping(): boolean;
 
   /**
+   * How many notifications have arrived from the agent; each gets the next number as it is read, before it waits its turn to be handled.
+   */
+  public get receivedNotifications(): number;
+
+  /**
+   * The number the notification being handled now got on arrival, or 0 before the first.
+   */
+  public get handlingNotification(): number;
+
+  /**
    * Settles once the agent's process has closed.
    */
   public get processClosed(): Promise<void>;
@@ -19436,12 +19446,14 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
-   * Resolves at the next `session/update` for the turn's own session after this call that carries the prompt's own work (an echoed user message, text,
-   * thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent has begun answering it; a usage,
-   * title, mode or compaction update doesn't count, and each call starts a new wait. The adapter arms it only after the prompt's blocks are ready and every
-   * update received so far is handled, so a late update for the cancelled prompt never counts.
+   * Resolves at the first `session/update` for the turn's own session that `client` received after this call and that carries the prompt's own work
+   * (an echoed user message, text, thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent
+   * has begun answering it; a usage, title, mode or compaction update doesn't count, and each call starts a new wait. It goes by the number the client gave
+   * each notification on arrival, not by when it is handled, so the adapter calls it in the same step as it sends the prompt, and an update for the
+   * cancelled prompt that arrived before, even one handled later behind a slow save, never counts.
+   * @param client The client the prompt is sent on.
    */
-  public whenUpdated(): Promise<void>;
+  public whenUpdated(client: AcpClient): Promise<void>;
 
   /**
    * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,

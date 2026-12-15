@@ -758,6 +758,34 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async countsNoUpdateThatArrivedBeforeTheRestartedPromptWentOutThoughASlowSaveHasItHandledAfter(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1", TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE: "queued" });
+    const asked = host.request("plan-left-for-default", null, null, null, null, "ask");
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    const save = Promise.withResolvers<void>();
+
+    const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
+    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    const taken = (offers.at(-1)?.(new TurnSteer("Exit when released", [])) ?? Promise.resolve(null))
+      .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
+    listener.heldDetail = save.promise;
+    listener.heldDetailText = "Late tool";
+    writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
+    await Wait.until(() => existsSync(host.directory.resolve("restart-received.txt")), "The restarted prompt was not sent.");
+    const handledBefore = listener.texts.some(t => t.includes("Later tool"));
+    save.resolve();
+    await Wait.until(() => listener.texts.some(t => t.includes("Later tool")), "The update queued behind the held save was not handled.");
+    writeFileSync(host.directory.resolve("exit-released.txt"), "");
+    const turn = await running;
+
+    Assert.areEqual(`false ${TurnOutcome.Failed} unknown`, [handledBefore, turn.outcome, await taken].join(" "));
+  }
+
+  @TestMethod
   public async leavesAHeldSteerUnknownWhenGrokOnlyRetitlesTheChatBeforeExitingOnTheRestartedPrompt(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD: "1" });

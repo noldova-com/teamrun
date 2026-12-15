@@ -565,8 +565,7 @@ export class AcpAdapter implements IProviderAdapter {
             turn.noteSent(approved);
             const sending = held.splice(0);
             const blocks = await this.restartBlocksOf(approved, sending);
-            await client.whenHandledAsync();
-            const updated = turn.whenUpdated();
+            const updated = turn.whenUpdated(client);
             const answer = client.request(Resources.acpSessionPrompt, { sessionId, prompt: blocks }, null);
             restarts.delete(sessionId);
             void Promise.race([updated, answer]).then(() => sending.forEach(t => t.sent.resolve(true)), (error: unknown) => sending.forEach(t => t.sent.reject(error)));

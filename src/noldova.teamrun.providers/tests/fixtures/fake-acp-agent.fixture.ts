@@ -461,6 +461,12 @@ export class FakeAcpAgent {
       const setsFile = process.env["TEAMRUN_FAKE_ACP_SETS"];
       if (!Object.isUndefined(setsFile))
         appendFileSync(setsFile, `mode=${params.readString("modeId")}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "queued" && this.planLeftCancelled) {
+        process.stdout.write([{ jsonrpc: "2.0", id, result: {} }, ...["Late tool", "Later tool"].map((t, i) => ({ jsonrpc: "2.0", method: "session/update",
+          params: { sessionId: this.sessionId, update: { sessionUpdate: "tool_call", toolCallId: `late-${i}`, title: t, kind: "read", status: "pending" } } }))]
+          .map(t => `${JSON.stringify(t)}\n`).join(""));
+        return;
+      }
       this.respond(id, {});
     }
     else if (method === "session/prompt" && !Object.isNull(this.held) && JSON.stringify(params.toJson()["_meta"] ?? null) === JSON.stringify({ fx: { steer: true } })) {
@@ -574,6 +580,11 @@ export class FakeAcpAgent {
         this.planLeftCancelled = false;
         if (parts.some(t => t.toJson()["text"] === "Answer never"))
           process.exit(0);
+        if (parts.some(t => t.toJson()["text"] === "Exit when released")) {
+          writeFileSync(join(process.cwd(), "restart-received.txt"), "");
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
         if (parts.some(t => t.toJson()["text"] === "Retitle then exit")) {
           this.update({ sessionUpdate: "session_info_update", title: "Late title" });
           this.whenReleased("exit-released.txt", () => process.exit(0));
