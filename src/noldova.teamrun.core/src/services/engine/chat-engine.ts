@@ -905,12 +905,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async setResponderAsync(params: ChatResponderParams): Promise<Chat> {
+    this.modeGate.changed(null, params.chatId);
     const chat = await this.chats.setResponderAsync(params);
     const requested = chat.responder?.requested ?? null;
     if (!Object.isNull(requested) && this.registry.has(requested.kind)) {
       const kinds = this.chosenModes.get(chat.id) ?? new Map<string, ProviderMode | null>();
       this.chosenModes.set(chat.id, kinds.set(requested.kind, this.modeIn(requested)));
     }
+    this.modeGate.changed(null, chat.id);
     await this.withdrawRefusedAsync(null, chat.id);
     return chat;
   }
@@ -983,7 +985,6 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         if (work.message.chatId === chatId && chat.plansFirst(work.message.teammateId))
           run.ceiling.planFirst();
     }
-    await this.withdrawRefusedAsync(null, chatId);
     const restricting: Promise<void>[] = [];
     for (const [id, run] of [...this.state.runs]) {
       const reply = await this.messages.findAsync(id);
@@ -997,6 +998,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         restricting.push(this.restrictSessionAsync(reply, provenance, adapter, session));
     }
     await Promise.all(restricting);
+    await this.withdrawRefusedAsync(null, chatId);
   }
 
   private async restrictSessionAsync(reply: Message, provenance: Provenance, adapter: IProviderAdapter, session: string): Promise<void> {
@@ -1167,8 +1169,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const [item, run] of [...this.state.replyRuns])
       if ((Object.isNull(teammateId) || item.message.teammateId === teammateId) && (Object.isNull(chatId) || item.message.chatId === chatId)) {
         const open = this.state.sessions.find(t => t.run === run);
-        const mode = Object.isUndefined(open) ? null : await this.toolModeOfAsync(open);
-        await run.withdrawRefusedAsync(!Object.isNull(mode) && mode.readOnly);
+        await run.withdrawRefusedAsync(!Object.isUndefined(open) && (await this.toolModeOfAsync(open))?.readOnly === true ? open.session.readTools() : null);
       }
   }
 

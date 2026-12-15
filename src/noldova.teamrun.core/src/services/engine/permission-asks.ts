@@ -11,7 +11,7 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type ApprovalQuestion, ApprovalStatus, ErrorCode, Event, EventName, type Message,
   MessageSendParams,
-  PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, type QuestionAnswer } from "@noldova/teamrun.protocol";
+  PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, type ProviderMode, type QuestionAnswer } from "@noldova/teamrun.protocol";
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
@@ -28,6 +28,7 @@ import { QuestionReply } from "../../models/question-reply.js";
 import { ReplyMode } from "../../models/reply-mode.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { SendAsk } from "../../models/send-ask.js";
+import type { TurnToolSession } from "../../models/turn-tool-session.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -154,16 +155,27 @@ export class PermissionAsks {
       return PermissionAnswer.Denied;
     if (turn.run.modeGeneration !== verdict.generation)
       return await this.askPermissionAsync(session, module, ask, signal);
+    if (PermissionAsks.isRefusedReading(turn, mode, ask))
+      return PermissionAnswer.Denied;
     if (Object.isNull(mode) || !mode.unrestricted)
-      return await turn.run.onPermissionRequested(ask, signal);
+      return await this.askInModeAsync(turn, ask, signal);
     const payload = PermissionPayload.fromJson(ask.payload);
     const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
     if (Object.isNull(reason))
       return PermissionAnswer.AllowedOnce;
     const explained = new PermissionPayload(payload.module, payload.subject, payload.risk,
       [...payload.details, new PermissionDetail(Resources.unrestrictedAskReasonLabel, PermissionDetailKind.Text, reason)], payload.served);
-    return await turn.run.onPermissionRequested(new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
+    return await this.askInModeAsync(turn, new PermissionAsk(ask.action, ask.title, explained.toJson(), ask.remembersInChat, ask.allowAlwaysLabel,
       ask.takeOverLabel, ask.id, ask.offersAllowOnce, ask.isSessionOwned), signal);
+  }
+
+  private async askInModeAsync(turn: TurnToolSession, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    const answer = await turn.run.onPermissionRequested(ask, signal);
+    return answer !== PermissionAnswer.Denied && PermissionAsks.isRefusedReading(turn, await this.toolModeOfAsync(turn), ask) ? PermissionAnswer.Denied : answer;
+  }
+
+  private static isRefusedReading(turn: TurnToolSession, mode: ProviderMode | null, ask: PermissionAsk): boolean {
+    return mode?.readOnly === true && !ReplyRun.readsWith(ask.payload, turn.session.readTools());
   }
 
   public async askSendAsync(origin: ReplyWork, ask: SendAsk, text: string, signal: AbortSignal | undefined): Promise<string> {
@@ -173,7 +185,8 @@ export class PermissionAsks {
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     await run.requireSendAsync(ask.chatId);
     const open = this.state.sessions.find(t => t.run === run) ?? new ReplyMode(origin.message, this.modeIn(await this.startedRequestedAsync(origin.message)));
-    if ((await this.toolModeOfAsync(open))?.unrestricted === true)
+    const mode = await this.toolModeOfAsync(open);
+    if (mode?.unrestricted === true)
       return ask.binding;
     const payload = new PermissionPayload(Resources.sendMessageModule, ask.chatId, PermissionRisk.Medium, [
       new PermissionDetail(Resources.sendChatLabel, PermissionDetailKind.Text, ask.chatTitle),
@@ -182,7 +195,8 @@ export class PermissionAsks {
       new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, ask.folder),
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
-    if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended) !== PermissionAnswer.AllowedOnce)
+    if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended) !== PermissionAnswer.AllowedOnce
+      || (mode?.readOnly !== true && (await this.toolModeOfAsync(open))?.readOnly === true))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     return ask.binding;
   }

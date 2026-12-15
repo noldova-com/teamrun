@@ -367,12 +367,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       : this.gate.decisionPathOf(gated.kind, approval.nativeKind), this.helperApprovals.get(approval.id) ?? null);
   }
 
-  public async withdrawRefusedAsync(readsOnly: boolean): Promise<void> {
+  public async withdrawRefusedAsync(reads: readonly string[] | null): Promise<void> {
     for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
       if (!Object.isNull(ReplyRun.replyToOf(approval)) || !ReplyRun.offersGrant(approval) || !this.run.hasDecision(approval.id))
         continue;
       const verdict = await this.decisionVerdictAsync(approval);
-      if ((Object.isNull(verdict.refusal) && !(readsOnly && ReplyRun.changesTeamRun(approval))) || !this.run.hasDecision(approval.id))
+      if ((Object.isNull(verdict.refusal) && !(!Object.isNull(reads) && ReplyRun.isRefusedReading(approval, reads))) || !this.run.hasDecision(approval.id))
         continue;
       const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
       if (Object.isUndefined(denial))
@@ -1275,9 +1275,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return decided;
   }
 
-  private static changesTeamRun(approval: Approval): boolean {
-    return approval.kind === ApprovalKind.Permission && approval.nativeKind !== Resources.gitHubAccountAction
-      && PermissionPayload.fromJson(approval.payload).module === Resources.teamRunModule;
+  public static readsWith(payload: JsonValue, reads: readonly string[]): boolean {
+    const { served } = PermissionPayload.fromJson(payload);
+    return !Object.isNull(served) && reads.includes(served.tool);
+  }
+
+  private static isRefusedReading(approval: Approval, reads: readonly string[]): boolean {
+    return approval.kind === ApprovalKind.Permission && approval.nativeKind !== Resources.gitHubAccountAction && !ReplyRun.readsWith(approval.payload, reads);
   }
 
   private static offersGrant(approval: Approval): boolean {
