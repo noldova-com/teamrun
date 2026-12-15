@@ -286,7 +286,8 @@ export class HistoryComponent implements IRowReveal {
 
   private start(source: ConversationHistorySource): void {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
-      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t));
+      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
+      t => this.tasks.runningCountOf(t.chatId, t.id) > 0);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
