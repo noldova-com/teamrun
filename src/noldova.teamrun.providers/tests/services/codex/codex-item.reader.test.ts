@@ -422,12 +422,13 @@ export class CodexItemReaderTests {
   public namesTheToolAndInputTeamRunsServerServedOnItsCallsStepWhenItKeepsTheInput(): void {
     const click = { id: "m4", type: "mcpToolCall", server: "teamrun", tool: "browser_click", arguments: { ref: "e5", element: "Pay" } };
     const done = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, status: "completed", result: { content: [{ type: "text", text: "Clicked." }] } }));
-    const large = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, tool: "browser_type", arguments: { ref: "e9", text: "x".repeat(5000) },
+    const large = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...click, arguments: { ref: "e9", element: "x".repeat(5000) },
       status: "completed", result: { content: [] } }));
 
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", title: "Used browser_click", arguments: { ref: "e5", element: "Pay" },
       servedTool: "browser_click", servedInput: { ref: "e5", element: "Pay" } }), JSON.stringify(done?.payload));
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }), JSON.stringify(large?.payload));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_click", status: "completed", title: "Used browser_click", servedTool: "browser_click" }),
+      JSON.stringify(large?.payload));
   }
 
   @TestMethod
@@ -446,11 +447,12 @@ export class CodexItemReaderTests {
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", arguments: input,
       servedTool: "browser_type", servedInput: input }), JSON.stringify(whole?.payload));
     Assert.areEqual("hunter2", whole?.typed);
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type", servedTool: "browser_type" }),
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "browser_type", status: "completed", title: "Used browser_type" }),
       JSON.stringify(misnamed?.payload));
     Assert.isTrue(misnamed?.text.endsWith("Done.") === true);
-    Assert.areEqual("hunter2", failed?.typed);
-    Assert.isFalse(JSON.stringify([misnamed, failed?.payload]).includes("hunter2"));
+    Assert.isTrue(failed?.text.endsWith("The page refused the text.") === true);
+    Assert.isNull(failed?.typed);
+    Assert.isFalse(JSON.stringify([misnamed, failed]).includes("hunter2"));
     Assert.areEqual("{\"reference\":\"e9\",\"text\":\"Ada\"}", JSON.stringify(UsageValues.fieldOf(other?.payload, "arguments")));
   }
 

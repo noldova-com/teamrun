@@ -297,6 +297,21 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async namesNoServedToolForTextAPageRefusedSoThatNoRecordPairsWithIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const toolName = "mcp__teamrun__browser_type";
+
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName, args: { reference: "e1", text: "hunter2", also: 1 } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName, isError: true, result: { content: [{ type: "text", text: "Bad input: hunter2" }] } });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([[null, null, null], [null, null, "The page refused the text."]]),
+      JSON.stringify(listener.details.map(t => ["servedTool", "servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.typed, t.payload])).includes("hunter2"));
+  }
+
+  @TestMethod
   public async showsATerminalToolsCallAsACommandStepWithItsWholeResult(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);

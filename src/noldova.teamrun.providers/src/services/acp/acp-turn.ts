@@ -527,7 +527,7 @@ export class AcpTurn implements IAcpClientListener {
   private hiddenTitleOf(tool: JsonReader, scope: string | null): string {
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
     const known = Object.isUndefined(toolCallId) ? undefined : this.tools.get(AcpTurn.keyOf(toolCallId, scope));
-    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known).tool));
+    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known, this.routedMcpTool).tool));
   }
 
   private static locationsOf(tool: JsonReader): readonly string[] {
@@ -753,7 +753,7 @@ export class AcpTurn implements IAcpClientListener {
       this.images.set(id, sent);
     const known = this.tools.get(id);
     const reported = { [Resources.statusField]: Resources.acpPendingStatus, ...known, ...update.toJson() };
-    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known);
+    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.routedMcpTool, this.denied.has(id));
     const typed = call.text === CoreResources.maskedSecret ? this.typedTexts.get(id) ?? null : call.text;
     if (!Object.isNull(typed))
       this.typedTexts.set(id, typed);
@@ -805,7 +805,9 @@ export class AcpTurn implements IAcpClientListener {
     const name = served?.name ?? mcp?.tool;
     const writes = shell ? AcpTurn.writesOf(merged) : null;
     const payload = {
-      ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
+      ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind,
+      ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served, call.isUnread)),
+      ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(shell ? AcpTurn.shellOf(merged) : { title: Object.isUndefined(name)
         ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths, title) : ToolTitleResources.used(name) }),
@@ -987,8 +989,9 @@ export class AcpTurn implements IAcpClientListener {
     return new AcpServedTool(found, Object.isString(routed) ? AcpTurn.objectOf(input)?.[Resources.useToolInputField] ?? {} : input);
   }
 
-  private static servedFieldsOf(served: AcpServedTool): JsonObject {
-    return { [Resources.toolField]: Resources.formatTeamRunToolName(served.name), [Resources.inputField]: served.input,
+  private static servedFieldsOf(served: AcpServedTool, isUnread: boolean): JsonObject {
+    const tool = Resources.formatTeamRunToolName(served.name);
+    return isUnread ? { [Resources.toolField]: tool } : { [Resources.toolField]: tool, [Resources.inputField]: served.input,
       [ProtocolResources.servedToolField]: served.name, [ProtocolResources.servedInputField]: served.input };
   }
 

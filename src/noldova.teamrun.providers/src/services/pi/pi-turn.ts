@@ -357,13 +357,13 @@ export class PiTurn {
     const kind = PiTurn.classify(tool);
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const ended = Object.isNull(result) ? {}
-      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError), isError };
+      : { output: TypedCallReader.outputOf(call, text.slice(0, Resources.maximumToolOutputLength), isError, false), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
     return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
       ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}),
-      ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served }),
+      ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {} : { [ProtocolResources.servedToolField]: served }),
       ...(Object.isNull(served) || Object.isNull(input) ? {} : { [ProtocolResources.servedInputField]: input }) }, toolCallId, null, call.text);
   }
 

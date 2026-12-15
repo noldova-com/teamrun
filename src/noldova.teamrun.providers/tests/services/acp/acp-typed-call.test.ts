@@ -84,6 +84,27 @@ export class AcpTypedCallTests {
   }
 
   @TestMethod
+  public readsACallThroughTheAgentsOwnToolThatCallsMcpTools(): void {
+    const grok = { title: "Use tool", rawInput: { tool_name: "teamrun__terminal_write", tool_input: AcpTypedCallTests.INPUT } };
+    const antigravity = { title: "MCP Tool",
+      rawInput: { ServerName: "teamrun", ToolName: "browser_type", Arguments: { reference: "e1", text: "Ada", also: 1 } } };
+    const routed = AcpTypedCall.read(grok, null, undefined, "use_tool");
+    const refused = AcpTypedCall.read({ ...antigravity, status: "failed", rawOutput: "Bad input: Ada" },
+      new AcpMcpTool("teamrun", "browser_type", {}), undefined);
+
+    Assert.areEqual(JSON.stringify({ title: "teamrun__terminal_write", rawInput: { tool_name: "teamrun__terminal_write",
+      tool_input: AcpTypedCallTests.HIDDEN } }), JSON.stringify(routed.tool));
+    Assert.isFalse(routed.isUnread);
+    Assert.areEqual(JSON.stringify({ title: "browser_type", rawInput: { ServerName: "teamrun", ToolName: "browser_type" }, status: "failed",
+      rawOutput: "The page refused the text." }), JSON.stringify(refused.tool));
+    Assert.isTrue(refused.isUnread);
+    const denied = AcpTypedCall.read({ ...grok, status: "failed", rawOutput: "Denied hunter2" }, null, undefined, "use_tool", true);
+    Assert.areEqual("The keys weren't sent: the call was denied.", denied.tool["rawOutput"]);
+    Assert.isNull(refused.text);
+    Assert.areEqual(JSON.stringify(grok), JSON.stringify(AcpTypedCall.read(grok, null, undefined).tool));
+  }
+
+  @TestMethod
   public leavesACallWithoutATitleOrInputAsItCame(): void {
     Assert.areEqual(JSON.stringify({ status: "pending" }), JSON.stringify(AcpTypedCall.read({ status: "pending" }, null, undefined).tool));
     Assert.areEqual(JSON.stringify({ rawInput: { reference: "e1", text: "Ada" } }),

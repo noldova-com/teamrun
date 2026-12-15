@@ -437,7 +437,7 @@ export class ClaudeTurn {
       }
       const served = ClaudeTurn.servedToolOf(block.name);
       const call = Object.isNull(served) ? new TypedCall(null, input, null) : TypedCallReader.read(input, served);
-      if (call.isTyped && Object.isNull(call.text))
+      if (TypedCallReader.isUnreadPage(call))
         this.unreadCalls.set(block.id, call);
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
       const command = ClaudeTurn.commandOf(block.name, input);
@@ -449,7 +449,8 @@ export class ClaudeTurn {
         ...(Object.isNull(writes) ? {} : writes.toJson()),
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
-        ...(Object.isNull(served) ? {} : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: call.input }) };
+        ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {}
+          : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: call.input }) };
       await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input), payload, id, parentItemId, call.text));
     }
   }
@@ -496,11 +497,14 @@ export class ClaudeTurn {
     const decoded = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
     const unread = this.unreadCalls.get(block.tool_use_id);
     this.unreadCalls.delete(block.tool_use_id);
-    const result = Object.isUndefined(unread) ? decoded : TypedCallReader.outputOf(unread, decoded, block.is_error ?? false);
-    await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
+    const isError = block.is_error ?? false;
+    const result = Object.isUndefined(unread) ? decoded
+      : TypedCallReader.outputOf(unread, decoded, isError, this.denied.has(block.tool_use_id));
+    await this.subAgents.noteResultAsync(block.tool_use_id, isError, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
+    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, {
+      toolUseId: block.tool_use_id, isError,
       ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
 

@@ -1169,7 +1169,8 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ calls: [
       { name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } },
       { name: "terminal_write", arguments: { terminal_id: "t2", keys: "hunter2" } },
-      { name: "browser_type", arguments: { reference: "e1", text: "hunter2" } }, { name: "terminal_write", arguments: { path: "hunter2" } }] });
+      { name: "browser_type", arguments: { reference: "e1", text: "hunter2" } }, { name: "terminal_write", arguments: { path: "hunter2" } },
+      { name: "browser_type", arguments: { reference: "e1", text: "hunter2", also: 1 } }] });
     const host = new LocalToolHost();
     host.tools.push({ name: "terminal_write" }, { name: "browser_type" });
     host.echoes = true;
@@ -1181,6 +1182,9 @@ export class LocalAdapterTests {
     const input = { reference: "e1", text: "••••••••" };
     Assert.areEqual(JSON.stringify([["hunter2", input, null], ["hunter2", input, "The call failed."]]),
       JSON.stringify(typed.map(t => [t.typed, UsageValues.fieldOf(t.payload, "servedInput"), UsageValues.fieldOf(t.payload, "output") ?? null])));
+    const refused = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "browser_type" && !typed.includes(t));
+    Assert.areEqual(JSON.stringify([[null, null], [null, "The page refused the text."]]),
+      JSON.stringify(refused.map(t => ["servedTool", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
     const written = steps.filter(t => UsageValues.fieldOf(t.payload, "tool") === "terminal_write");
     Assert.areEqual(JSON.stringify(["t1", "t1", "t2", "t2", null, null]), JSON.stringify(written.map(t => UsageValues.fieldOf(t.payload, "terminalId"))));
     Assert.areEqual(3, written.filter(t => t.kind === DetailKind.Command && t.text.includes("The call failed, so the keys may not have been sent.")).length);
@@ -1212,6 +1216,21 @@ export class LocalAdapterTests {
     const [, ran] = turn.listener.details.filter(t => t.kind === DetailKind.Command);
     Assert.areEqual("$ ••••••••\n", ran?.text);
     Assert.isFalse(JSON.stringify(turn.listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async saysThatTheKeysOfADeniedTerminalWriteWerentSentAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+    turn.listener.decisions.push("deny");
+
+    await turn.runAsync({ tools: new TurnTools(host, []) });
+
+    const [, denied] = turn.listener.details.filter(t => t.kind === DetailKind.Command);
+    Assert.areEqual("$ ••••••••\nThe keys weren't sent: the call was denied.", denied?.text);
+    Assert.isTrue(UsageValues.fieldOf(denied?.payload, "denied") === true);
+    Assert.areEqual(0, host.inputs.length);
   }
 
   @TestMethod

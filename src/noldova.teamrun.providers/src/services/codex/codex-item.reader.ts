@@ -253,12 +253,13 @@ export class CodexItemReader {
 
     const isServed = server === ProtocolResources.mcpServerName;
     const typed = isServed ? TypedCallReader.read(args, tool) : new TypedCall(null, args, null);
-    const output = Object.isNull(typed.text) ? TypedCallReader.outputOf(typed, text, status === Resources.failedItemStatus) : text;
+    const output = Object.isNull(typed.text) ? TypedCallReader.outputOf(typed, text, status === Resources.failedItemStatus, denied) : text;
     const shown = output.slice(0, Resources.maximumToolResultLength);
     const input = typed.input;
     const isKept = !Object.isNull(input) && JSON.stringify(input).length <= Resources.maximumItemJsonLength;
     const call = Resources.formatMcpToolCall(server, tool);
-    const served = isServed ? { [ProtocolResources.servedToolField]: tool, ...(isKept ? { [ProtocolResources.servedInputField]: input } : {}) } : {};
+    const served = isServed && !TypedCallReader.isUnreadPage(typed) ? { [ProtocolResources.servedToolField]: tool,
+      ...(isKept ? { [ProtocolResources.servedInputField]: input } : {}) } : {};
     return new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(shown) ? call : `${call}${Resources.lineSeparator}${shown}`,
       { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: input } : {}),
         ...deniedPayload, ...served }, id, null, typed.text);

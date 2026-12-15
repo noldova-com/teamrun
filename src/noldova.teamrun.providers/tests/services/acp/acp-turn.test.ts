@@ -1332,15 +1332,20 @@ export class AcpTurnTests {
       { sessionUpdate: "tool_call", toolCallId: "b", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "Ada" } },
       { sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", rawOutput: "Typed Ada." },
       { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed", rawOutput: "Sent hunter2.", content: [] },
-      { sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "••••••••" } }
+      { sessionUpdate: "tool_call", toolCallId: "c", title: "teamrun__browser_type", rawInput: { reference: "e1", text: "••••••••" } },
+      { sessionUpdate: "tool_call", toolCallId: "d", title: "teamrun__browser_type", status: "failed", rawInput: { reference: "e1", text: "hunter2", also: 1 },
+        rawOutput: "Bad input: hunter2" }
     ];
     for (const update of updates)
       await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update }));
 
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
     const input = { reference: "e1", text: "••••••••" };
-    Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input]]),
+    Assert.areEqual(JSON.stringify([[null, null], ["Ada", input], ["Ada", input], [null, null], [null, input], [null, null]]),
       JSON.stringify(listener.details.map(t => [t.typed, JsonReader.fromValue(t.payload).toJson()["servedInput"] ?? null])));
+    const refused = JsonReader.fromValue(listener.details.at(-1)?.payload).toJson();
+    Assert.areEqual(JSON.stringify(["mcp__teamrun__browser_type", null, "The page refused the text."]),
+      JSON.stringify([refused["tool"], refused["servedTool"] ?? null, refused["rawOutput"]]));
   }
 
   @TestMethod

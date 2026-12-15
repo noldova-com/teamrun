@@ -165,7 +165,8 @@ export class TerminalToolReaderTests {
   public saysWhyKeysWerentSentOnlyForAReasonOfTerminalsMatchedWhole(text: string, expected: string): void {
     const step = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "y" }, new TerminalToolResult(null, text, true), {}, "w");
 
-    Assert.areEqual(expected, TerminalToolReader.writeFailureOf(text));
+    Assert.areEqual(expected, TerminalToolReader.writeFailureOf(text, false));
+    Assert.areEqual("The keys weren't sent: the call was denied.", TerminalToolReader.writeFailureOf(text, true));
     Assert.areEqual(`$ y\n${expected}`, step.text);
   }
 
