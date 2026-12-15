@@ -51,6 +51,7 @@ import { TurnOutcome } from "../../enums/turn-outcome.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -110,6 +111,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
   private readonly movingCommands: Set<string> = new Set();
   private readonly settledCommands: Set<string> = new Set();
+  private launchGate: ILaunchGate | null = null;
+  private refused = false;
+  private startGate: ILaunchGate | null = null;
   private readonly movedCommands: Set<string> = new Set();
   private message: Message;
   private provenance: Provenance;
@@ -148,6 +152,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
+  private readonly helpersLeftPlan: Set<string> = new Set();
+  private readonly helperApprovals: Map<string, string> = new Map();
   private dispatched: boolean = false;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
@@ -205,6 +211,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.restateFailureAsync();
   }
 
+  public get isRefused(): boolean {
+    return this.refused;
+  }
+
   public get isSteerable(): boolean {
     return !Object.isNull(this.steerTo);
   }
@@ -221,6 +231,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
+      const gate = this.launchGate;
+      let restricted = false;
+      while (!restricted && !Object.isNull(gate) && !gate.isCurrent())
+        restricted = await gate.restrictsAsync();
+      if (restricted) {
+        this.refused = true;
+        await this.appendDetailAsync(DetailKind.Note, Resources.planFirstBeforeLaunch, null);
+        await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
+        return;
+      }
       const requested = request.requested;
       const path = Object.isNull(moved) ? ModeGatePath.TurnStart : ModeGatePath.MovedTurn;
       const refusal = await this.passAsync(new ModeGateItem(path, this.message, requested.kind, requested.mode, requested.planFirst));
@@ -317,17 +337,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return await this.gate.passAsync(this.itemOf(path, gated));
   }
 
-  public async grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict> {
+  public async grantVerdictAsync(path: ModeGatePath, helper: string | null = null): Promise<ModeGateVerdict> {
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
-    return await ReplyRun.settledAsync(this.gate, this.itemOf(path, gated));
+    return await ReplyRun.settledAsync(this.gate, this.itemOf(path, gated, helper));
   }
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
     return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
-      : this.gate.decisionPathOf(gated.kind, approval.nativeKind));
+      : this.gate.decisionPathOf(gated.kind, approval.nativeKind), this.helperApprovals.get(approval.id) ?? null);
   }
 
   public async withdrawRefusedAsync(readsOnly: boolean): Promise<void> {
@@ -350,20 +370,24 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  public async onPlanLeavingAsync(): Promise<boolean> {
-    const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit);
+  public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
+    const verdict = await this.grantVerdictAsync(ModeGatePath.PlanExit, helper);
     if (Object.isNull(verdict.refusal))
       return true;
     this.stopRefused(verdict.refusal);
     return false;
   }
 
-  public onPlanLeft(): void {
-    this.leftPlan = true;
+  public onPlanLeft(helper: string | null = null): void {
+    if (Object.isNull(helper))
+      this.leftPlan = true;
+    else
+      this.helpersLeftPlan.add(helper);
   }
 
-  private itemOf(path: ModeGatePath, gated: ModeGateItem): ModeGateItem {
-    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !this.leftPlan, this.leftPlan);
+  private itemOf(path: ModeGatePath, gated: ModeGateItem, helper: string | null = null): ModeGateItem {
+    const left = Object.isNull(helper) ? this.leftPlan : this.helpersLeftPlan.has(helper);
+    return new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning && !left, left);
   }
 
   public get modeGeneration(): string {
@@ -410,6 +434,16 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateAsync(t => t.withProvenance(this.provenance));
+    const gate = this.startGate;
+    if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
+      return;
+    this.startGate = null;
+    await gate.startedAsync(start.nativeSessionId);
+  }
+
+  public guardLaunch(gate: ILaunchGate): void {
+    this.launchGate = gate;
+    this.startGate = gate;
   }
 
   public async onDetailAsync(reported: TurnDetail): Promise<void> {
@@ -454,10 +488,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       : new Event(EventName.ReplyRetrying, new ReplyRetryingPayload(this.message.id, retry.attempt, retry.maximum, retry.reason).toJson()));
   }
 
-  public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+  public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
       ApprovalStatus.Pending, null, ReplyRun.now(), null);
+    if (!Object.isNull(helper))
+      this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;
   }
 
@@ -638,7 +674,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onWakeDropped(taskId: string | null): void {
-    this.owedWakes?.take(this.message.chatId, taskId);
+    this.owedWakes?.drop(this.message.chatId, taskId);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {

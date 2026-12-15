@@ -62,6 +62,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public readonly permissionModes: PermissionMode[] = [];
   public readonly permissionModeFailures: Map<PermissionMode, Error> = new Map();
   public readonly permissionModeHangs: Set<PermissionMode> = new Set();
+  public permissionModeGate: GateStep | null = null;
+  public permissionModeAsks: number = 0;
   public readonly modesAtInputs: string[] = [];
   public serversFailure: Error | null = null;
   public serversErrors: Record<string, string> = {};
@@ -165,7 +167,9 @@ export class FakeClaudeQuery implements IClaudeQuery {
     return Promise.resolve();
   }
 
-  public setPermissionMode(mode: PermissionMode): Promise<void> {
+  public async setPermissionMode(mode: PermissionMode): Promise<void> {
+    this.permissionModeAsks += 1;
+    await this.permissionModeGate?.opened;
     const failure = this.permissionModeFailures.get(mode);
     if (!Object.isUndefined(failure))
       return Promise.reject(failure);
@@ -256,6 +260,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
 
   private waitForCloseOrAbort(): Promise<void> {
     const signal = this.options?.abortController?.signal;
+    if (signal?.aborted === true)
+      return Promise.resolve();
     const aborted = new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }));
     return Promise.race([this.closed.promise, aborted]);
   }
@@ -264,6 +270,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
     const signal = this.options?.abortController?.signal;
     if (Object.isUndefined(signal))
       return this.interrupted.promise;
+    if (signal.aborted)
+      return Promise.reject(new Error("aborted by the controller"));
 
     const aborted = new Promise<void>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted by the controller")), { once: true }));
     return Promise.race([this.interrupted.promise, aborted]);

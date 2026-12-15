@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, ElementRef, type InputSignal, input, type OutputEmitterRef, output, type Signal, signal, viewChild, type WritableSignal } from "@angular/core";
-import type { NodeType } from "@noldova/teamrun.protocol";
+import { Component, computed, effect, ElementRef, type InputSignal, input, type OutputEmitterRef, output, type Signal, signal, untracked, viewChild, type WritableSignal }
+  from "@angular/core";
+import { NodeType } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, ColorChooserComponent, DialogComponent, type DialogService, FieldMessageComponent, IconChooserComponent,
   type IconName, IconNames, TextFieldComponent } from "@noldova/ui.components.angular";
 
@@ -44,7 +45,7 @@ export class OrganizationTypeDialogComponent {
       const type = this.type();
       this.name.set(type?.name ?? String.empty);
       this.icon.set(this.shownIcon());
-      this.color.set(type?.color ?? null);
+      this.color.set(Object.isNull(type) ? NodeType.paletteColorBeside(untracked(() => this.organization().organization().nodeTypes)) : type.color);
     });
   }
 

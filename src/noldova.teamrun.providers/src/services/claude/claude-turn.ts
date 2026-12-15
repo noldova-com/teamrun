@@ -157,7 +157,7 @@ export class ClaudeTurn {
   }
 
   public async finishAsync(): Promise<void> {
-    await this.stream.flushAsync();
+    await this.stream.flushAsync(true);
     await this.leaving;
     await this.deliverNotesAsync();
     this.settle(TurnOutcome.Failed, Resources.claudeNoResult);
@@ -479,7 +479,7 @@ export class ClaudeTurn {
     const call = this.terminalCalls.get(block.tool_use_id);
     if (!Object.isUndefined(call)) {
       this.terminalCalls.delete(block.tool_use_id);
-      const ended = new TerminalToolResult(ClaudeTurn.structuredContentOf(structured),
+      const ended = new TerminalToolResult(this.diagnostics.hideReport(ClaudeTurn.structuredContentOf(structured)),
         this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
       await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
@@ -487,10 +487,10 @@ export class ClaudeTurn {
       return;
     }
 
-    const result = this.diagnostics.hide(ClaudeTurn.readToolResult(block));
+    const result = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
     await this.subAgents.noteResultAsync(block.tool_use_id, block.is_error ?? false, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
-    const text = CommandOutputDecoder.decode(result).slice(0, Resources.maximumToolResultLength);
+    const text = result.slice(0, Resources.maximumToolResultLength);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
       ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }

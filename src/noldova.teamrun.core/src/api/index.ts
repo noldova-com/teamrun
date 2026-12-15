@@ -35,6 +35,7 @@ export type { ILog } from "../interfaces/i-log.js";
 export type { IMessagesService } from "../interfaces/i-messages.service.js";
 export type { IGitHubAccountAnswers } from "../interfaces/i-github-account-answers.js";
 export type { IPermissionAsker } from "../interfaces/i-permission-asker.js";
+export type { ILaunchGate } from "../interfaces/i-launch-gate.js";
 export type { IPermissionDecider } from "../interfaces/i-permission-decider.js";
 export type { IProjectsService } from "../interfaces/i-projects.service.js";
 export type { IProvidersService } from "../interfaces/i-providers.service.js";
@@ -47,6 +48,7 @@ export type { ISharedMcpServersService } from "../interfaces/i-shared-mcp-server
 export type { IAcpAgentCatalog } from "../interfaces/i-acp-agent-catalog.js";
 export type { IAcpAgentsService } from "../interfaces/i-acp-agents.service.js";
 export type { IApiKeysService } from "../interfaces/i-api-keys.service.js";
+export type { IInstructionsService } from "../interfaces/i-instructions.service.js";
 export type { IProviderApiKeys } from "../interfaces/i-provider-api-keys.js";
 export type { ISharedMcpSecrets } from "../interfaces/i-shared-mcp-secrets.js";
 export type { ISharedMcpSignIn } from "../interfaces/i-shared-mcp-sign-in.js";
@@ -84,6 +86,8 @@ export { ChatWakesMigration } from "../models/migrations/chat-wakes-migration.js
 export { BackgroundTasksMigration } from "../models/migrations/background-tasks-migration.js";
 export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js";
 export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
+export { RemovedApiKeyDigestsMigration } from "../models/migrations/removed-api-key-digests-migration.js";
+export { InstructionEditsMigration } from "../models/migrations/instruction-edits-migration.js";
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";
@@ -102,7 +106,9 @@ export { CheckpointFoldersMigration } from "../models/migrations/checkpoint-fold
 export { DepartmentsMigration } from "../models/migrations/departments-migration.js";
 export { AcpAgentOffer } from "../models/acp-agent-offer.js";
 export { AcpStoredAgent } from "../models/acp-stored-agent.js";
+export { RemovedApiKeyDigest } from "../models/removed-api-key-digest.js";
 export { StoredApiKey } from "../models/stored-api-key.js";
+export { StoredInstructionEdit } from "../models/stored-instruction-edit.js";
 export { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 export { ReportedSharedMcpFailures } from "../models/reported-shared-mcp-failures.js";
 export { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
@@ -165,6 +171,7 @@ export { SecretMask } from "../models/secret-mask.js";
 export { TurnRetry } from "../models/turn-retry.js";
 export { TurnSteer } from "../models/turn-steer.js";
 export { TurnWake } from "../models/turn-wake.js";
+export { WakeReach } from "../models/wake-reach.js";
 export { WakeTurn } from "../models/wake-turn.js";
 export { TaskEnd } from "../models/task-end.js";
 export { CommandExit } from "../models/command-exit.js";
@@ -243,6 +250,7 @@ export { OrganizationsMigration } from "../models/migrations/organizations-migra
 export { OrganizationMessagesMigration } from "../models/migrations/organization-messages-migration.js";
 export { OrganizationMessagesDropMigration } from "../models/migrations/organization-messages-drop-migration.js";
 export { UniqueIndexNamesMigration } from "../models/migrations/unique-index-names-migration.js";
+export { NodeTypeColorsMigration } from "../models/migrations/node-type-colors-migration.js";
 export { NodeTypesMigration } from "../models/migrations/node-types-migration.js";
 export { ClearedPlansMigration } from "../models/migrations/cleared-plans-migration.js";
 export { PlacementNameOrderMigration } from "../models/migrations/placement-name-order-migration.js";
@@ -252,5 +260,7 @@ export { GitHubAccountAsks } from "../services/shared-mcp-servers/github-account
 export { AcpAgentsService } from "../services/acp-agents/acp-agents.service.js";
 export { ApiKeyStore } from "../services/api-keys/api-key-store.js";
 export { ApiKeysService } from "../services/api-keys/api-keys.service.js";
+export { InstructionEditStore } from "../services/instructions/instruction-edit-store.js";
+export { InstructionsService } from "../services/instructions/instructions.service.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
 export { NodeTimer } from "../services/node-timer.js";

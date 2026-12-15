@@ -7,14 +7,15 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
-  RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
+import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provenance, Provider,
+  ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
+import type { WakeReach } from "../models/wake-reach.js";
 import type { WorkFolder } from "../models/work-folder.js";
 import type { ReplyRun } from "../services/engine/reply-run.js";
 
@@ -58,6 +59,7 @@ export interface IEngineCallbacks {
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
   wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;
@@ -66,4 +68,5 @@ export interface IEngineCallbacks {
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
   resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
+  restrictionEpochOf(chatId: string): number;
 }

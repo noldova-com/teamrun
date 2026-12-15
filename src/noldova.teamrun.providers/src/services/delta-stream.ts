@@ -18,7 +18,8 @@ export class DeltaStream {
   private readonly listener: ITurnListener;
   private readonly interval: number;
   private readonly hold: IStreamHold | null;
-  private readonly texts: Map<string, string> = new Map();
+  private readonly items: Map<string, TurnDetail> = new Map();
+  private readonly reported: WeakMap<TurnDetail, string> = new WeakMap();
   private readonly pending: Map<string, TurnDetail> = new Map();
   private timer: NodeJS.Timeout | null = null;
   private work: Promise<void> = Promise.resolve();
@@ -37,15 +38,16 @@ export class DeltaStream {
   }
 
   public append(id: string, kind: DetailKind, delta: string): void {
-    const text = (this.texts.get(id) ?? String.empty) + delta;
-    this.texts.set(id, text);
-    this.pending.set(id, new TurnDetail(kind, text, null, id));
+    const text = (this.items.get(id)?.text ?? String.empty) + delta;
+    const detail = new TurnDetail(kind, text, null, id);
+    this.items.set(id, detail);
+    this.pending.set(id, detail);
     if (Object.isNull(this.timer))
       this.timer = setTimeout(() => this.schedule(), this.interval);
   }
 
-  public async flushAsync(): Promise<void> {
-    this.schedule();
+  public async flushAsync(final: boolean = false): Promise<void> {
+    this.schedule(final);
     await this.work;
     const failure = this.failure;
     this.failure = null;
@@ -53,29 +55,33 @@ export class DeltaStream {
       throw failure.error;
   }
 
-  private schedule(): void {
+  private schedule(final: boolean = false): void {
     if (!Object.isNull(this.timer)) {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    const details = [...this.pending.values()].filter(t => !String.isNullOrWhitespace(t.text));
+    const details = [...(final ? this.items : this.pending).values()].filter(t => !String.isNullOrWhitespace(t.text));
     this.pending.clear();
-    this.work = this.work.then(() => this.reportAsync(details)).catch((error: unknown) => {
+    if (final)
+      this.items.clear();
+    this.work = this.work.then(() => this.reportAsync(details, final)).catch((error: unknown) => {
       this.failure ??= { error };
     });
   }
 
-  private async reportAsync(details: readonly TurnDetail[]): Promise<void> {
+  private async reportAsync(details: readonly TurnDetail[], final: boolean): Promise<void> {
     for (const detail of details) {
-      const text = Object.isNull(this.hold) ? detail.text : this.hold.holdBack(detail.text);
-      if (!String.isNullOrWhitespace(text))
+      const text = Object.isNull(this.hold) ? detail.text : this.hold.holdBack(detail.text, final);
+      if (!String.isNullOrWhitespace(text) && this.reported.get(detail) !== text) {
         await this.listener.onDetailAsync(text === detail.text ? detail : new TurnDetail(detail.kind, text, detail.payload, detail.providerItemId,
           detail.parentItemId));
+        this.reported.set(detail, text);
+      }
     }
   }
 
   public forget(id: string): void {
-    this.texts.delete(id);
+    this.items.delete(id);
     this.pending.delete(id);
   }
 }

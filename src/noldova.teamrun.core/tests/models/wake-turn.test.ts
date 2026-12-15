@@ -213,6 +213,14 @@ export class WakeTurnTests {
   }
 
   @TestMethod
+  public async answersWhetherItsMemberPlansFirstNowFromItsReaderOrAsItBegan(): Promise<void> {
+    const read = await new WakeTurn({}, false, () => false, null, undefined, () => Promise.resolve(true)).plansFirstNowAsync();
+    const began = await new WakeTurn({}, true).plansFirstNowAsync();
+
+    Assert.areEqual("true true", `${String(read)} ${String(began)}`);
+  }
+
+  @TestMethod
   public routesASenderTokenOnlyThroughTheEngineThatMadeIt(): void {
     const adopted: string[] = [];
 

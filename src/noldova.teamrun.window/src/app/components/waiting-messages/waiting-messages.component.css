@@ -13,7 +13,7 @@
 
 .nol-teamrun-waiting {
   box-sizing: border-box;
-  max-width: 55rem;
+  max-width: var(--nol-teamrun-column-width);
   margin-inline: auto;
   margin-block-end: var(--nol-message-block-gap);
   padding-inline-start: var(--nol-teamrun-gutter-inset);

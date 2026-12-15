@@ -37,6 +37,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   QuestionAsk,
+  RemovedApiKeyDigest,
   SessionCarry,
   SessionCompaction,
   SharedMcpFailure,
@@ -54,6 +55,7 @@ import type {
   TurnSteer,
   TurnTools,
   TurnWake,
+  WakeReach,
   WakeTurn
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
@@ -1944,10 +1946,11 @@ export declare class DeltaStream {
 
   /**
    * Reports every pending item now, after the reports already started, one at a time in order; a report the interval started runs the same way.
+   * @param final Settle unfinished items with the final mask and release their accumulated text. Defaults to false.
    * @returns When every report started so far has returned.
    * @throws The first failure of the listener since the last call, a report the interval started included; the reports after it still run.
    */
-  public flushAsync(): Promise<void>;
+  public flushAsync(final?: boolean): Promise<void>;
 
   /**
    * Drops an item's accumulated text.
@@ -4869,6 +4872,13 @@ export declare class Resources {
   public static readonly compactionPayload: JsonObject;
 
   /**
+   * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it
+   * in what Claude Code shows, so nothing starts rather than show it unmasked.
+   * @param reason The key store's message, which names the key and leaves out the store's own error.
+   */
+  public static formatClaudeStoredKeyUnreadable(reason: string): string;
+
+  /**
    * The failure of a compact summary whose content isn't a string.
    */
   public static formatClaudeCompactSummaryNotText(file: string): string;
@@ -7574,19 +7584,48 @@ export declare class Resources {
    */
   public static formatPlanUnread(provider: string, error: string): string;
   /**
-   * Notes on a woken reply that the provider, started to approve its own tools, keeps doing so in this reply.
+   * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
+   * first now asks for less; the session is closed, so the next message starts the provider again.
    * @param kind The provider's display name.
-   * @returns Such as "Grok was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from
-   * Grok's next reply.".
+   * @returns Such as "Grok was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before
+   * it ran any tool. Your next message starts Grok again in the chat's current mode.".
    */
-  public static formatWakeStillApproves(kind: string): string;
+  public static formatWakeStoppedForLaunchMode(kind: string): string;
   /**
-   * Notes on a woken reply that the provider refused the switch to the chat's current mode.
+   * Notes on a woken reply that the provider refused the switch to the chat's current mode, so TeamRun stopped it and refused its tools; the session is
+   * closed, so the next message starts the provider again.
    * @param kind The provider's display name.
    * @param reason Why it refused.
-   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so it runs in the mode it had: Mode refused".
+   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts Grok
+   * again in the chat's current mode. Mode refused".
    */
-  public static formatWakeModeKept(kind: string, reason: string): string;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string;
+  /**
+   * Notes on a woken reply that Plan first was turned on while the provider switched it to the mode the chat had when it woke, so TeamRun stopped it
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @returns Such as "Plan first was turned on while Grok switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool.
+   * Your next message starts Grok again in plan mode.".
+   */
+  public static formatWakeStoppedForPlanFirst(kind: string): string;
+  /**
+   * Notes on a woken reply that TeamRun couldn't read whether its chat plans first once the provider switched the reply's mode, so it stopped the reply
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @param reason Why the read failed.
+   * @returns Such as "TeamRun couldn't read whether this chat plans first once Grok switched this reply's mode, so it stopped the reply before it ran any
+   * tool. Your next message starts Grok again in the chat's current mode. The database is locked.".
+   */
+  public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string;
+  /**
+   * Notes on a woken reply whose chat's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
+   * stopped the reply before any tool, as it refuses a turn launched in that mode.
+   * @param kind The provider's display name.
+   * @param mode The mode's name.
+   * @returns Such as "Grok offers TeamRun no way to check its tools in this session, which the mode Ask needs, so TeamRun stopped this reply before it ran
+   * any tool.".
+   */
+  public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string;
   /**
    * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.
@@ -7928,6 +7967,13 @@ export declare class Resources {
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
 
   /**
+   * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
+   * @param sessionId The chat's Claude session.
+   * @returns The text.
+   */
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string;
+
+  /**
    * The log line for a task whose end the listener failed to take while its Claude chat closed.
    * @param taskId The task's id.
    * @param reason Why the end wasn't taken.
@@ -7990,6 +8036,29 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexHeldSenderRefused(threadId: string): string;
+
+  /**
+   * Formats the log line for a Codex wake stopped, and its thread reloaded, because it may no longer reach the servers or the account its thread
+   * launched with.
+   * @param threadId The thread.
+   * @returns The text.
+   */
+  public static formatCodexWakeExceedsLaunch(threadId: string): string;
+
+  /**
+   * Formats the log line for a wake stopped because reading what its session may still reach failed.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatWakeReachUnread(error: string): string;
+
+  /**
+   * Formats the log line for a Codex wake that TeamRun ended although reporting it, or getting it to its turn, failed.
+   * @param threadId The thread.
+   * @param error The failure.
+   * @returns The text.
+   */
+  public static formatCodexWakeFailed(threadId: string, error: string): string;
 
   /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
@@ -8092,6 +8161,33 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudePlanModeStayed(error: string): string;
+
+  /**
+   * Formats the note for a wake reply stopped because Claude Code didn't switch from a mode other than plan mode to the mode the wake runs in.
+   * @param mode The mode the wake runs in.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat, with background tasks still running, TeamRun ended because Claude Code didn't switch from a mode
+   * other than plan mode to the reply's mode, so the tasks ended with it and the reply starts a new Claude Code in its mode, resuming the same
+   * conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
 
   /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
@@ -9240,9 +9336,10 @@ export declare class ClaudeKeyHandoff {
 export declare class SecretMask {
   /**
    * Initializes the mask.
-   * @param secret The secret; only its length, rolling hash and the digests of it and its long enough starts and ends are kept.
+   * @param secret The secret, of which only its length, rolling hash and the digests of it and its long enough starts and ends are kept;
+   * or a removed key's digest, which finds only the whole key, so a cut-off piece of it isn't hidden.
    */
-  public constructor(secret: string);
+  public constructor(secret: string | RemovedApiKeyDigest);
 
   /** The fewest characters of a piece of the secret the mask finds at a text's start or end. */
   public get shortestPiece(): number;
@@ -9287,6 +9384,14 @@ export declare class SecretMask {
 }
 
 /**
+ * Identifies the task output of one original Claude turn and its wakes.
+ */
+export declare class ClaudeOutputScope {
+  /** A unique weak map key for this turn. */
+  public readonly key: symbol;
+}
+
+/**
  * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
  * lines, notes, failure texts and the errors it rethrows.
  */
@@ -9306,6 +9411,8 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
 
   /**
    * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * A mask of the same key that hides shorter pieces replaces the kept one, so a key added back after its removal hides its cut-off pieces again,
+   * though the removed key's whole-only mask was kept first.
    * @param mask The key's mask.
    */
   public keep(mask: SecretMask): void;
@@ -9324,6 +9431,13 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    */
   public hideValue(value: JsonValue): JsonValue;
 
+  /**
+   * Hides every kept key in a tool's structured report, as `hideValue` does, before anything cuts its text, so a key across a cut never shows in part.
+   * @param report The report; `null` for none.
+   * @returns A copy of the report without a kept key, or `null`.
+   */
+  public hideReport(report: JsonObject | null): JsonObject | null;
+
   /** Whether a key is kept, so text is masked. */
   public get isHiding(): boolean;
 
@@ -9333,25 +9447,28 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * its last whitespace or line break, since a key has none, and never cutting through a whole key; masked. A later report of the whole text
    * settles it. The text as it is while no key is kept.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  public holdBack(text: string): string;
+  public holdBack(text: string, final?: boolean): string;
 
   /**
    * Gives what may be shown of a task's next output: the part held back from its last output and this one, less what `holdBack` would hold
    * back, which waits for the next output or the task's end.
    * @param taskId The task.
    * @param text The new output.
+   * @param scope The identity shared by one turn and its wakes.
    * @returns The masked output to show now, possibly empty.
    */
-  public outputOf(taskId: string, text: string): string;
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string;
 
   /**
    * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
    * @param taskId The task.
+   * @param scope The same identity passed to `outputOf`.
    * @returns The rest, or an empty string.
    */
-  public endOutput(taskId: string): string;
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string;
 
   /**
    * Tells whether masking leaves the text as it is.
@@ -9436,8 +9553,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    * Initializes the listener.
    * @param listener The listener it passes everything to.
    * @param diagnostics The diagnostics whose keys it hides.
+   * @param outputScope The originating turn's output scope for a wake. A new turn gets a fresh scope by default.
    */
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
@@ -9469,6 +9587,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
 
 /**
  * A wake turn whose output passes a `ClaudeHiddenListener` over it, while its sender, tools, interrupt, follow and end stay the wake turn's own.
+ * It keeps the wake turn's mode and reads the wake turn's reach.
  */
 export declare class ClaudeHiddenWake extends WakeTurn {
   /**
@@ -9542,6 +9661,8 @@ export declare class ClaudeKeyHandoffs {
   /**
    * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
    * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
+   * that isn't its own, and throws as `keepStoredMasksAsync` does when the stored keys can't be read.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
@@ -9550,11 +9671,21 @@ export declare class ClaudeKeyHandoffs {
   public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
 
   /**
-   * Reads the provider's key only to keep its mask, as reading a compaction summary after a restart needs before any key was handed over.
-   * @param provider The provider; nothing is read for `null` or a provider without a key.
-   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the key can't be read.
+   * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
+   * before its provider moved to another key or to its own sign-in, and after a restart no key was handed over yet.
+   * @param provider The provider whose summary is read; a provider with a key and no key store to read it from is refused rather than read unmasked.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMaskAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null): Promise<void>;
+
+  /**
+   * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
+   * hand no key over, so a key added since the chat opened, or a key a fresh adapter hasn't read yet, is hidden too.
+   * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
+   * Any other failure is thrown as it is.
+   */
+  public keepStoredMasksAsync(): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -9979,9 +10110,10 @@ export interface IStreamHold {
   /**
    * Gives the part of a text so far that may be shown now; a later report of the whole text settles the rest.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  holdBack(text: string): string;
+  holdBack(text: string, final?: boolean): string;
 }
 
 /**
@@ -10183,6 +10315,9 @@ export declare class ClaudeChat {
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
    * @param onClosed Called once, when the query closes.
+   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
+   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
+   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted.
    * @param tasks The query's shell tasks; by default they follow output files every {@link Resources.taskOutputFollowInterval} milliseconds.
    * @param plan The session's to-do list, which a query that resumes the session takes over; a new one by default.
    * @param subAgents The query's sub-agents; a new set by default.
@@ -10203,10 +10338,14 @@ export declare class ClaudeChat {
    * Claude Code's `/compact` in its live session as a wake the turn's listener may refuse, and closes when it does. A turn that comes while the
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
+   * @param reach The servers and account the query launched with. A wake that {@link LaunchReach.exceeds} them ends with
+   * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
+   * None by default, for a chat whose wakes all run.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
-    plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number);
+  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+    refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
+    silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
 
   /**
    * The settings the query was started with.
@@ -10343,12 +10482,14 @@ export declare class ClaudeChat {
 
   /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
-   * @param mode The mode, or `null` for nothing.
-   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, so the turn may still run in plan
-   * mode.
-   * @returns When the query is in the mode, or the note was made.
+   * @param mode The mode.
+   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
+   * mode or `mode`, so the turn may still run in plan mode.
+   * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
+   * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
+   * turn in this chat.
    */
-  public ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;
@@ -15201,6 +15342,75 @@ export declare class AcpTerminalLaunch {
 }
 
 /**
+ * The servers and the account a provider's session launched with, which a later wake on that session must not reach beyond.
+ */
+export declare class LaunchReach {
+  /**
+   * The launch's account, or `null` when the turn ran on its kind's usual provider, as `WakeTurn.provider` gives it.
+   */
+  public readonly providerId: string | null;
+  /**
+   * The API key the launch's account ran on, or `null` for its own sign-in or when the turn ran on its kind's usual provider.
+   */
+  public readonly apiKeyId: string | null;
+  /**
+   * The profile folder the launch's account ran in, or `null` for the default one or when the turn ran on its kind's usual provider.
+   */
+  public readonly profileDir: string | null;
+  /**
+   * The model server the launch's account talks to, or `null` for the provider's own.
+   */
+  public readonly serverAddress: string | null;
+  /**
+   * Whether the session started the MCP servers the provider's own settings list.
+   */
+  public readonly ownServers: boolean;
+  /**
+   * The definitions of the chat's shared MCP servers the session was given, as it was given them.
+   */
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
+
+  /**
+   * @param providerId The launch's account, or `null` when the turn ran on its kind's usual provider.
+   * @param apiKeyId The account's API key, or `null` for none.
+   * @param profileDir The account's profile folder, or `null` for the default one.
+   * @param serverAddress The account's model server, or `null` for the provider's own.
+   * @param ownServers Whether the session started the provider's own MCP servers.
+   * @param sharedServers The shared MCP server definitions the session was given; the reach keeps its own copy.
+   */
+  public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
+    sharedServers: readonly SharedMcpServerDefinition[]);
+
+  /**
+   * Reads what a turn's session launches with.
+   * @param request The turn.
+   * @param ownServers Whether the session starts the provider's own MCP servers.
+   * @returns The reach.
+   */
+  public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
+
+  /**
+   * The note a wake stops with when it may no longer use what its session launched with, reading the wake's reach only when the launch is known.
+   * @param launched What the session launched with, or `undefined` when no launch is known, so the wake runs.
+   * @param wake The wake.
+   * @param log Where a failed read of the reach is written with its cause, or `null` for nowhere.
+   * @returns `CoreResources.wakeExceedsLaunch` when the wake's reach is known and {@link LaunchReach.exceeds} the launch,
+   * `CoreResources.wakeReachUnread` when reading the reach fails, so the wake never runs on a reach nobody checked, and `null` when it may run.
+   */
+  public static stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn, log: ILog | null): Promise<string | null>;
+
+  /**
+   * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared
+   * server the session was given whose definition, compared as a whole, a fresh launch would no longer give, such as one now pointing to another
+   * address under the same name, or a wake for another account, key,
+   * profile or server address, or one whose provider keeps its own servers off when the session started them.
+   * @param reach What a fresh launch for the wake would reach now.
+   * @returns `true` when the wake must not run on the session.
+   */
+  public exceeds(reach: WakeReach): boolean;
+}
+
+/**
  * The process an ACP agent runs in.
  */
 export declare class AcpLaunch {
@@ -18766,10 +18976,12 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
-   * Holds the end of a woken turn until a switch of its session's mode settles.
-   * @param settled Settles, never rejecting, once the switch is answered or given up.
+   * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,
+   * so each hook is denied with it and each ask is cancelled.
+   * @param settled Settles, never rejecting, once the switch is answered or given up: `null` when the session is in the wake's mode, or why the turn
+   *   was stopped.
    */
-  public switchingMode(settled: Promise<void>): void;
+  public switchingMode(settled: Promise<string | null>): void;
 
   /**
    * Runs an action once the turn's mode switch settles, at once when there is none.
