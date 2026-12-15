@@ -14,8 +14,10 @@ export class RowBand {
 
   public static of(row: HTMLElement): RowBand {
     const cells = [...row.children];
-    const [first, last] = [Required.of(cells[0]), Required.of(cells.at(-1))];
-    const [start, end] = [getComputedStyle(first, "::before"), getComputedStyle(last, "::after")];
+    const first = Required.of(cells[0]);
+    const last = Required.of(cells.at(-1));
+    const start = getComputedStyle(first, "::before");
+    const end = getComputedStyle(last, "::after");
     const left = first.getBoundingClientRect().left + Number.parseFloat(start.left);
     const right = last.getBoundingClientRect().left + Number.parseFloat(end.left) + Number.parseFloat(end.width);
     return new RowBand(left.toFixed(1), right.toFixed(1), [...new Set([...cells.map(t => getComputedStyle(t).backgroundColor), start.backgroundColor, end.backgroundColor])]);
