@@ -163,6 +163,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly helperApprovals: Map<string, string> = new Map();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private dispatched: boolean = false;
+  private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
 
@@ -190,7 +191,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly()) {
-    this.message = message;
+    this.message = message.withProvenance(provenance);
+    this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
     this.leaveGrant = ceiling.grantLeave();
     this.chain = chain;
@@ -873,8 +875,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
     const startedAt = this.run.startOnce(ReplyRun.now());
-    if (this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
+    if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
       await this.updateAsync(t => t.withStart(startedAt));
+    this.provenanceStored = true;
   }
 
   private async captureAsync(): Promise<string | null> {
