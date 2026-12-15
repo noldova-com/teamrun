@@ -8,7 +8,8 @@
 
 import { TestBed } from "@angular/core/testing";
 import {
-  Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatSearchHit, DetailKind, EventName, MessageDetail, MessageStatus, MethodName
+  Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatSearchHit, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus,
+  MethodName
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -147,6 +148,25 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(rows).toEqual([[], [], [], ["m2"]]);
     expect(before.slice(0, 2)).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM"]);
     await Wait.until(() => expect(feed.outline()).toEqual(before), MarkdownWait.coldImport);
+  });
+
+  it("keeps an answer that another chat waits for on the line as it's written, once it's given back, and when the chat is opened again", async () => {
+    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).awaits("m2").put(2, "m1", [], MessageStatus.Running, 2);
+    await feed.openAsync();
+    const rows = [feed.messageIds()];
+    for (const text of ["All", "All three links work."]) {
+      await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, text)], MessageStatus.Running, 2);
+      rows.push(feed.messageIds());
+    }
+    await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "All three links work.")], MessageStatus.Completed, 2);
+    const ended = feed.outline();
+    await feed.putAsync(2, "m1", [...LineSteps.ran, new MessageDetail(3, DetailKind.Text, "All three links work.",
+      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], MessageStatus.Completed, 2);
+    const returned = feed.outline();
+    await feed.reopenAsync();
+
+    expect([rows, ended, returned]).toEqual([[[], [], []], [group], ["2 messages from Bob, Alice · 1 sent · 12:01 PM–12:02 PM"]]);
+    expect(feed.outline()).toEqual(returned);
   });
 
   it("gives a reply rows of its own with a permission, which it keeps once it's answered and when the chat is opened again", async () => {

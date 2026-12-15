@@ -172,14 +172,14 @@ describe("HistoryComponent with messages sent to other chats", () => {
     expect([feed.all(".group-line").length, feed.messageIds()]).toEqual([0, ["m1", "m3", "m5"]]);
   });
 
-  it("shows an answer that goes back to another chat, and hides a reply that only sent a message under a single message", async () => {
+  it("hides an answer that went back to another chat and counts it as sent, and hides a reply that only sent a message under a single message", async () => {
     const back = new MessageDetail(0, DetailKind.Text, "It's done.", { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp);
     feed = new OtherChatsFeed().from("Bob", "One?", 0).replyWith(SendSteps.sent(0, "Dan"), 0).own("Go on.", 1)
       .from("Bob", "First.", 2).from("Alice", "Second?", 2).replyWith([back], 2);
     await feed.openAsync();
 
     expect([feed.messageIds(), feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent)])
-      .toEqual([["m2", "m5"], ["1 message from Bob"]]);
+      .toEqual([["m2"], ["2 messages from Bob, Alice · 1 sent"]]);
   });
 
   it.each([

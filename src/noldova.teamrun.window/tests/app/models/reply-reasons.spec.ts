@@ -60,7 +60,12 @@ describe("ReplyReasons", () => {
       .withDetail(new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at))),
     new ChangedReplyCase("only wrote a command's output", t => t.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)])),
     new ChangedReplyCase("notes a move to another provider that can still be taken back", t => SampleData.withStatus(
-      t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at)), MessageStatus.Running))
+      t.withDetail(new MessageDetail(2, DetailKind.Note, "Went on with Codex.", { source: "sustain" }, at)), MessageStatus.Running)),
+    new ChangedReplyCase("gave its answer back to another chat", t => t.withDetail(new MessageDetail(2, DetailKind.Text, "It's done.",
+      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, at))),
+    new ChangedReplyCase("writes an answer another chat waits for", t => SampleData.withStatus(
+      t.withDetail(SampleData.detail(2, DetailKind.Text, "Both know")), MessageStatus.Running).withAwaited()),
+    new ChangedReplyCase("ended with an answer another chat waits for", t => t.withAwaited().withDetail(SampleData.detail(2, DetailKind.Text, "Both know.")))
   ])("keeps a reply in the line that $name", ({ change }) => {
     expect(reasons.leaves(change(SendSteps.reply(SendSteps.sent(0, "Bob"))))).toBe(false);
   });
@@ -70,13 +75,15 @@ describe("ReplyReasons", () => {
     new ChangedReplyCase("failed", t => SampleData.withStatus(t, MessageStatus.Failed)),
     new ChangedReplyCase("was stopped", t => SampleData.withStatus(t, MessageStatus.Cancelled)),
     new ChangedReplyCase("was interrupted", t => SampleData.withStatus(t, MessageStatus.Interrupted)),
+    new ChangedReplyCase("failed before another chat had its answer", t => SampleData.withStatus(t, MessageStatus.Failed).withAwaited()),
+    new ChangedReplyCase("was stopped before another chat had its answer", t => SampleData.withStatus(t, MessageStatus.Cancelled).withAwaited()),
+    new ChangedReplyCase("answers another chat and changed a file", t => t.withAwaited().withDetail(new MessageDetail(2, DetailKind.FileChange, "Edit: a.ts",
+      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, at))),
     new ChangedReplyCase("says something", t => t.withDetail(SampleData.detail(2, DetailKind.Text, "Both know."))),
     new ChangedReplyCase("said something before its next step", t => SampleData.withStatus(t.withDetails([SampleData.detail(0, DetailKind.Text, "o"),
       new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, at)]), MessageStatus.Running)),
     new ChangedReplyCase("writes a text that can't become a listed one", t => SampleData.withStatus(t.withDetail(SampleData.detail(2, DetailKind.Text, "On")),
       MessageStatus.Running)),
-    new ChangedReplyCase("gave its answer back to another chat", t => t.withDetail(new MessageDetail(2, DetailKind.Text, "It's done.",
-      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, at))),
     new ChangedReplyCase("has a long text cut in the middle", t => t.withDetail(new MessageDetail(2, DetailKind.Text, "The start", null, at, null,
       [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]))),
     new ChangedReplyCase("has an attachment", t => SendSteps.reply(t.details, [new MessageAttachment("map.png", "image/png", 5, "D:/data/map.png")])),

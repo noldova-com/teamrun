@@ -16,6 +16,7 @@ import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
 import { ReplyFacts } from "./reply-facts";
 import type { ReplySegment } from "./reply-segment";
+import { SentMessage } from "./sent-message";
 
 export class ReplyReasons {
   private static readonly quietStatuses: ReadonlySet<MessageStatus> = new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed]);
@@ -27,7 +28,7 @@ export class ReplyReasons {
 
   public leaves(reply: Message): boolean {
     const facts = this.factsOf(reply);
-    return facts.showsSomething || facts.texts.some(t => !ChatDetails.isEmptyText(t)) || !ChatDetails.startsEmptyText(facts.writing)
+    return facts.showsSomething || !facts.answersChat && ReplyReasons.saysSomething(facts)
       || this.store.hasAsked(reply.id) || this.store.steersOf(reply.id).length > 0;
   }
 
@@ -45,7 +46,7 @@ export class ReplyReasons {
     const texts = segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail);
     const writing = this.formatter.isActive(reply) ? texts.find(t => t === reply.details.at(-1)) : undefined;
     return new ReplyFacts(this.showsSomething(reply, segments), texts.filter(t => t !== writing).map(t => t.text.trim()),
-      Object.isUndefined(writing) ? String.empty : writing.text.trim());
+      Object.isUndefined(writing) ? String.empty : writing.text.trim(), reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)));
   }
 
   private showsSomething(reply: Message, segments: readonly ReplySegment[]): boolean {
@@ -59,6 +60,10 @@ export class ReplyReasons {
   private hasNote(reply: Message): boolean {
     const settled = this.formatter.isActive(reply) ? reply.withDetails(reply.details.filter(t => !this.formatter.isSustainNote(t))) : reply;
     return this.formatter.hasWrittenNote(settled) || this.formatter.changesNotesOf(reply).length > 0 || this.formatter.showsTooLargeNote(reply);
+  }
+
+  private static saysSomething(facts: ReplyFacts): boolean {
+    return facts.texts.some(t => !ChatDetails.isEmptyText(t)) || !ChatDetails.startsEmptyText(facts.writing);
   }
 
   private static changesFiles(reply: Message): boolean {

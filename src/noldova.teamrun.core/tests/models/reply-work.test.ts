@@ -30,6 +30,19 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
+  public keepsItsInputsWhenItsReplyIsMarkedAsAwaited(): void {
+    const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, "role", trigger, 2, null, "first", trigger, 9);
+    const marked = work.withAwaited();
+
+    Assert.areEqual("false true m m", [work.message.isAwaited, marked.message.isAwaited, marked.message.id, marked.run.messageId].join(" "));
+    Assert.areEqual("role t 2 9", [marked.instructions, marked.trigger.id, marked.hop, marked.turns].join(" "));
+    Assert.isNull(marked.provider);
+    Assert.isNull(marked.wake);
+  }
+
+  @TestMethod
   public joinsHandOffsInOrderAndKeepsTheLongestChainAndTheMostTurns(): void {
     const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");

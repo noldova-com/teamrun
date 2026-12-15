@@ -17547,6 +17547,12 @@ export declare class ReplyWork {
     chain?: string | null, continued?: Message | null, turns?: number);
 
   /**
+   * The same work before it starts, with its reply marked as one whose answer another chat waits for (`Message.isAwaited`).
+   * @returns The marked work.
+   */
+  public withAwaited(): ReplyWork;
+
+  /**
    * How deep in its chain this reply is: 0 for a reply to the person's message, one more for each mention or send that led to it, the deepest
    * of the hand-offs it joined, and for a wake's turn the depth of the turn that sent and waited.
    */

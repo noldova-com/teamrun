@@ -132,6 +132,20 @@ export class MessageTests {
   }
 
   @TestMethod
+  public keepsThatAnotherChatWaitsForItsAnswerAcrossCopies(): void {
+    const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
+    const awaited = whole.withAwaited();
+
+    for (const copy of [awaited, awaited.withStatus(MessageStatus.Completed, "end"), awaited.withMentions([]), awaited.withFiles(null),
+      awaited.withDetails([]), awaited.withDetail(MessageTests.text), Message.fromJson(awaited.toJson())])
+      Assert.isTrue(copy.isAwaited);
+    Assert.isTrue(awaited.toJson()["awaited"] === true);
+    Assert.isFalse(whole.isAwaited);
+    Assert.isFalse("awaited" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).isAwaited);
+  }
+
+  @TestMethod
   public refusesASenderOnAReplyOrATeamRunNote(): void {
     const sender = new MessageSender("c2", "alice", "Alice");
 

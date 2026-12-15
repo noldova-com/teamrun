@@ -2059,6 +2059,10 @@ export declare class Resources {
    */
   public static readonly previewField: string;
   /**
+   * The awaitedField protocol value.
+   */
+  public static readonly awaitedField: string;
+  /**
    * The filesField protocol value.
    */
   public static readonly filesField: string;
@@ -5697,6 +5701,10 @@ export declare class Message {
    */
   public readonly files: readonly FileChangeSummary[] | null;
   /**
+   * Whether another chat waited for this reply's answer from its start, so its text is for that chat; it stays set once the wait is over.
+   */
+  public readonly isAwaited: boolean;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5765,6 +5773,7 @@ export declare class Message {
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
+   * @param isAwaited Whether another chat waits for this reply's answer; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5792,7 +5801,8 @@ export declare class Message {
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
     hasEarlierDetails?: boolean,
-    files?: readonly FileChangeSummary[] | null);
+    files?: readonly FileChangeSummary[] | null,
+    isAwaited?: boolean);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5864,6 +5874,12 @@ export declare class Message {
    * @returns The copy.
    */
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
+
+  /**
+   * A copy that says another chat waits for this reply's answer.
+   * @returns The copy.
+   */
+  public withAwaited(): Message;
 
   /**
    * Returns a copy with another provenance.

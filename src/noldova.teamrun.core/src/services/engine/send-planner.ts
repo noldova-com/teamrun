@@ -232,16 +232,18 @@ export class SendPlanner {
         const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null,
           MessageStatus.Completed, stopped ? [...details, note] : details, null, now, null, now, attachments,
           null, null, mentions.map(t => new TeammateMention(t.id, t.name)), sender ?? marked);
-        const pending: ReplyWork[] = [];
+        const prepared: ReplyWork[] = [];
         for (const participant of stopped ? [] : participants) {
-          const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + pending.length + 1, now, hop, used.turns,
+          const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + prepared.length + 1, now, hop, used.turns,
             null, null, transaction);
           if (!Object.isNull(item))
-            pending.push(item);
+            prepared.push(item);
         }
         if (!stopped && !Object.isNull(defaultReply))
-          pending.push(await this.teammateReplies.prepareDefaultReplyAsync(defaultReply, providerId, message, sequence + pending.length + 1, now, hop,
+          prepared.push(await this.teammateReplies.prepareDefaultReplyAsync(defaultReply, providerId, message, sequence + prepared.length + 1, now, hop,
             used.turns, transaction));
+        const isAwaited = params.wakeWhenDone && !Object.isNull(origin) && origin.message.chatId !== chat.id;
+        const pending = isAwaited ? prepared.map(t => t.withAwaited()) : prepared;
         const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0
           ? new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, origin.message.chatId, origin.message.id, chat.id,
             pending.map(t => t.message.id), ChatWakeState.Waiting, null, origin.hop, now)

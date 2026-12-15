@@ -45,6 +45,7 @@ export class Message {
   public readonly sender: MessageSender | null;
   public readonly hasEarlierDetails: boolean;
   public readonly files: readonly FileChangeSummary[] | null;
+  public readonly isAwaited: boolean;
 
   public constructor(
     id: string,
@@ -64,7 +65,8 @@ export class Message {
     mentions: readonly TeammateMention[] = [],
     sender: MessageSender | null = null,
     hasEarlierDetails: boolean = false,
-    files: readonly FileChangeSummary[] | null = null) {
+    files: readonly FileChangeSummary[] | null = null,
+    isAwaited: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Number.isInteger(sequence) || sequence < 0)
@@ -111,6 +113,7 @@ export class Message {
     this.sender = sender;
     this.hasEarlierDetails = hasEarlierDetails;
     this.files = Object.isNull(files) ? null : [...files];
+    this.isAwaited = isAwaited;
   }
 
   public static fromJson(value: unknown, path?: string): Message {
@@ -137,7 +140,8 @@ export class Message {
       reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromReader(t)) : [],
       Message.senderFromJson(reader),
       reader.hasField(Resources.hasEarlierDetailsField) && reader.readBoolean(Resources.hasEarlierDetailsField),
-      reader.hasField(Resources.filesField) ? reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromReader(t)) : null);
+      reader.hasField(Resources.filesField) ? reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromReader(t)) : null,
+      reader.hasField(Resources.awaitedField) && reader.readBoolean(Resources.awaitedField));
   }
 
   public toJson(): JsonObject {
@@ -158,28 +162,39 @@ export class Message {
       ...(Object.isNull(this.sender) ? {} : { [Resources.senderField]: this.sender.toJson() }),
       ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) }),
       ...(this.hasEarlierDetails ? { [Resources.hasEarlierDetailsField]: true } : {}),
-      ...(Object.isNull(this.files) ? {} : { [Resources.filesField]: this.files.map(t => t.toJson()) })
+      ...(Object.isNull(this.files) ? {} : { [Resources.filesField]: this.files.map(t => t.toJson()) }),
+      ...(this.isAwaited ? { [Resources.awaitedField]: true } : {})
     };
   }
 
   public withStart(startedAt: string): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, MessageStatus.Running, this.details, this.provenance,
-      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
+      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited);
   }
 
   public withStatus(status: MessageStatus, endedAt: string | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, status, this.details, this.provenance, this.createdAt,
-      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
+      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited);
   }
 
   public withDetails(details: readonly MessageDetail[], hasEarlierDetails: boolean = false): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasEarlierDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasEarlierDetails, null,
+      this.isAwaited);
   }
 
   public withFiles(files: readonly FileChangeSummary[] | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, files);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, files,
+      this.isAwaited);
+  }
+
+  public withAwaited(): Message {
+    return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      true);
   }
 
   public withDetail(detail: MessageDetail): Message {
@@ -194,12 +209,14 @@ export class Message {
 
   public withProvenance(provenance: Provenance): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited);
   }
 
   public withMentions(mentions: readonly TeammateMention[]): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails, this.files);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited);
   }
 
   public awaitsPlanApproval(chat: Chat | null): boolean {

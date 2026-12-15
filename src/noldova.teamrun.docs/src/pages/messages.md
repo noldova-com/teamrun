@@ -162,7 +162,8 @@ Once a reply ended and its background task still runs, the line says so, such as
 
 Once the reply has something for you, it gets rows of its own under the message it answers, and stays there.
 That is a text that doesn't count as empty, a question or a permission, a file it changed, a page, an image, a note such as why it failed or was stopped, or a message you send into it.
-A reply with none of these stays in the line, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
+An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
+A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
 A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.

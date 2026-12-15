@@ -38,6 +38,7 @@ export class OtherChatsFeed {
   private static readonly start: number = new Date(2026, 11, 13, 12, 0).getTime();
   private readonly messages: Message[] = [];
   private readonly asked: Set<string> = new Set();
+  private readonly awaited: Set<string> = new Set();
   private readonly pages: ListedPages = new ListedPages(() => this.messages, this.asked);
   private readonly earlier: DeferredResponse = new DeferredResponse();
   private readonly reads: EarlierRead[] = [];
@@ -228,12 +229,18 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public awaits(replyId: string): this {
+    this.awaited.add(replyId);
+    return this;
+  }
+
   public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
     const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
     const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
-    this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
+    this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;
     return this;
   }
 

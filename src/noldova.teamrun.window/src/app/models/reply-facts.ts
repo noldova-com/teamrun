@@ -7,6 +7,7 @@
  */
 
 export class ReplyFacts {
-  public constructor(public readonly showsSomething: boolean, public readonly texts: readonly string[], public readonly writing: string) {
+  public constructor(public readonly showsSomething: boolean, public readonly texts: readonly string[], public readonly writing: string,
+    public readonly answersChat: boolean) {
   }
 }
