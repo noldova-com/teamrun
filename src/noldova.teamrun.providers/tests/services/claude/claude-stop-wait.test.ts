@@ -31,4 +31,29 @@ export class ClaudeStopWaitTests {
 
     Assert.areEqual(JSON.stringify(["latest"]), JSON.stringify(ended));
   }
+
+  @TestMethod
+  public async startsOnceItsSignalAbortsAndFollowsOnlyTheLatestSignalUntilItStops(): Promise<void> {
+    const ended: string[] = [];
+    const latest = Promise.withResolvers<void>();
+    const earlier = new AbortController();
+    const signal = new AbortController();
+    const left = new AbortController();
+    const wait = new ClaudeStopWait(5);
+    const stopped = new ClaudeStopWait(1);
+    stopped.follow(left.signal, () => ended.push("stopped"));
+    stopped.stop();
+    left.abort();
+
+    wait.follow(earlier.signal, () => ended.push("earlier"));
+    wait.follow(signal.signal, () => {
+      ended.push("latest");
+      latest.resolve();
+    });
+    earlier.abort();
+    signal.abort();
+    await latest.promise;
+
+    Assert.areEqual(JSON.stringify(["latest"]), JSON.stringify(ended));
+  }
 }

@@ -9349,6 +9349,11 @@ export declare class TurnResult {
    * private text.
    */
   public readonly code: number | null;
+  /**
+   * Whether the message was sent to the provider. One that wasn't leaves the teammate's and the chat's native sessions as they were, and the next
+   * message still carries everything the provider missed.
+   */
+  public readonly isSent: boolean;
 
   /**
    * Initializes the result.
@@ -9360,11 +9365,12 @@ export declare class TurnResult {
    * @param action The action a failed turn offers, or `null` (the default).
    * @param limit The usage limit a failed turn reached, or `null` (the default).
    * @param code The provider's numeric error code for a failed turn, or `null` (the default).
+   * @param isSent Whether the message was sent to the provider, `true` by default.
    * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
    * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean);
 }
 
 /**
