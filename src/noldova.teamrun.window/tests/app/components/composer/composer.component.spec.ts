@@ -5754,6 +5754,21 @@ describe("ComposerComponent", () => {
         expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, "old\n\nA"]);
       });
 
+      it("when its tab closes while the message can't be read, and its chat opens again once it can", async () => {
+        stored.refusesReads = true;
+        await opening();
+        write("A");
+        fixture.destroy();
+        const closed = await closeWindow();
+        stored.refusesReads = false;
+        fixture = TestBed.createComponent(ComposerComponent);
+        show("c1");
+        await Wait.until(() => expect(box().value).toBe("old\n\nA"));
+        await closeWindow();
+
+        expect([closed, stored.textOf("c1")]).toEqual([false, "old\n\nA"]);
+      });
+
       it.each(["read", "save"])("when its tab closes, then the window, while the %s is under way", async step => {
         const read = stored.holdRead();
         const save = stored.holdSave();

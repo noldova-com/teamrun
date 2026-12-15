@@ -14,6 +14,7 @@ import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.wind
 import { AttachmentInput, DraftSaveParams, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
+import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
 import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
@@ -134,6 +135,23 @@ describe("ComposerDraftService", () => {
     await drafts.save();
 
     expect([box.edited, stored.textOf("c1")]).toEqual([null, "old\n\nchanged"]);
+  });
+
+  it("keeps what was typed after a failed read when the save after the next read fails too, and joins it to the stored draft once", async () => {
+    stored.store("c1", "old");
+    stored.refusesReads = true;
+    const drafts = provide();
+    const box = new DraftBox(drafts);
+    await expect(box.opened).rejects.toThrow(DraftUnreadableException);
+    box.type("typed");
+    stored.refusesReads = false;
+    stored.refusesSaves = true;
+
+    await expect(drafts.save()).rejects.toThrow(refusal("disk full"));
+    stored.refusesSaves = false;
+    await drafts.save();
+
+    expect(stored.textOf("c1")).toBe("old\n\ntyped");
   });
 
   it("lets the window close while a chat's draft is read when nothing is typed in it", async () => {
