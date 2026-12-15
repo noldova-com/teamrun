@@ -71,13 +71,14 @@ When a teammate's reply waits for you to answer a permission card or a question,
 Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
 - **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
-  They show only when the row shows everything the card would: one command, with its folder when it names one, or one file, with no warning, reason or sub-agent.
+  They show for one command, one changed file or one tool call that fits on the row whole, with the folder when the request names one.
+  A request with a warning, a reason or a sub-agent doesn't get them; the card also names the provider's own kind of request, which the row leaves out.
 - **Review** shows instead of **Allow** for anything the row can't show whole, such as a warning, a second line or a second file, a reason, or a command the row has to cut.
   A request that nests too deeply to show whole also says **Part of it can't be shown**.
   It opens the request's own card under the row, with every option it offers.
 - **Answer** opens a question's card.
 
-Only the oldest request has buttons; the ones after it say **Next:** and can be opened to read.
+Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
 Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
 If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
 Choose the chat in the line to open it and answer there instead.

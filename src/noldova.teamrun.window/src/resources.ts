@@ -1075,6 +1075,8 @@ export class Resources {
   public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
   public static readonly answerLineWordsSuffix: string = "-words";
   public static readonly answerLineCardSuffix: string = "-card";
+  public static readonly answerLineLabelSuffix: string = "-line";
+  public static readonly answerLineCardFocusSelector: string = `${Resources.questionControlSelector}, nol-permission-card`;
   public static readonly answerLineHide: string = "Hide the request";
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
@@ -2670,8 +2672,8 @@ export class Resources {
     return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
   }
 
-  public static formatAnswerLineNext(heading: string): string {
-    return `Next: ${heading}`;
+  public static formatAnswerLineNext(heading: string | null): string {
+    return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
   }
 
   public static formatAnswerLineRisk(risk: PermissionRisk): string {

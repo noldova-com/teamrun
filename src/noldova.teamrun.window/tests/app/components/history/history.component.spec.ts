@@ -1773,6 +1773,48 @@ describe("HistoryComponent", () => {
     expect(question.draft()).toBeNull();
   });
 
+  it("keeps the pick and typed text of a question answered from the manager's line through a far jump and back, and forgets them once it closes",
+    { timeout: 3 * HistoryView.revealLimit }, async () => {
+      const asking = new Approval("q1", "r9", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null,
+        [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false),
+          new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
+      const line = new Message("m5000", "c1", 5_000, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" },
+          SampleData.timestamp)],
+        null, SampleData.timestamp, null, SampleData.timestamp);
+      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
+      const question = new QuestionRowFixture(() => feed.store(), () => shown() ?? undefined, "c1", "m5000", "q1");
+      const openAsync = async (): Promise<void> => {
+        await Wait.until(() => expect(shown()?.querySelector(".nol-teamrun-answer-toggle") ?? null).not.toBeNull(),
+          { timeout: HistoryView.revealLimit });
+        shown()!.querySelector<HTMLElement>(".nol-teamrun-answer-toggle")!.click();
+        await Wait.until(() => expect(question.card()).not.toBeNull());
+      };
+      await feed.openAsync("c1");
+      await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
+      arrived.push(line);
+      context.emit(EventName.MessageCreated, line.toJson());
+      context.emit(EventName.ApprovalCreated, asking.toJson());
+      await openAsync();
+
+      question.field(".nol-choice-row input").click();
+      Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+      await fixture.whenStable();
+      await trip.farAwayAsync(5_000);
+      await Wait.until(() => expect(shown()).toBeNull());
+      feed.list().reveal(5_000, VirtualListAlign.Start);
+      await openAsync();
+      expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+
+      await trip.farAwayAsync(5_000);
+      await Wait.until(() => expect(shown()).toBeNull());
+      expect(feed.store().waitingControls.draftOf("q1")).not.toBeNull();
+      context.emit(EventName.ApprovalUpdated, asking.withCancellation(SampleData.timestamp).toJson());
+      await fixture.whenStable();
+      expect(feed.store().waitingControls.draftOf("q1")).toBeNull();
+    });
+
   it("keeps the pick and typed text of a question that arrives after a far jump and back, through the next far jump and back", { timeout: 4 * HistoryView.revealLimit }, async () => {
     const asking = new Approval("q1", "m5000", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null, [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false),

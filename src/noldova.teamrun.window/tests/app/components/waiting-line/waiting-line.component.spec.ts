@@ -9,8 +9,10 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ErrorCode, MethodName, QuestionOption }
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ErrorCode,
+  MethodName, QuestionOption }
   from "@noldova/teamrun.protocol";
+import { userEvent } from "vitest/browser";
 
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
@@ -194,6 +196,132 @@ describe("WaitingLineComponent", () => {
       `${Resources.answerLineClosedGlyph} Run a command npm run docs:build in /work/trail-notes`]);
   });
 
+  it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await widen(900);
+    await part.showAsync(1);
+    const wide = part.buttonsOf(0);
+    const toggle = PartReads.one(part.root, ".nol-teamrun-answer-toggle");
+    toggle.click();
+    await part.fixture.whenStable();
+    await widen(260);
+    toggle.click();
+    await Wait.until(() => expect(part.buttonsOf(0)).toHaveLength(2));
+    await part.fixture.whenStable();
+
+    expect([wide, part.buttonsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"]]);
+  });
+
+  it("sends nothing for Allow pressed on a line that was cut before it was measured again, and shows Review", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await widen(900);
+    await part.showAsync(1);
+    const allow = part.button(0, "Allow");
+    part.root.style.width = "260px";
+    allow.click();
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+
+    expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
+  });
+
+  it("shows every space of a command, as the card does", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""),
+      ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
+    await widen(900);
+    await part.showAsync(2);
+    const words = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")];
+
+    expect([words[0]?.textContent, part.buttonsOf(0)]).toEqual(["cat \"May  notes.txt\"", ["Allow", "Deny"]]);
+    expect(words[0]!.getBoundingClientRect().width).toBeGreaterThan(words[1]!.getBoundingClientRect().width);
+  });
+
+  it.each([
+    ["a module's request", ask("z1", ApprovalKind.Permission, "Type into a field", { module: "browser", subject: "pay.example.com", risk: "High", details: [] },
+      [options[0]!, options[2]!]), "Next: Type into a field", ".nol-permission-card-answer"],
+    ["a question", asking("Which unit?"), "Next: Answer a question Which unit?", ".nol-teamrun-question-card-answer"]
+  ])("lets a person read %s that comes next, and answer it only once the request before it has its answer", async (_name, next, words, answerSelector) => {
+    part = await WaitingLinePart.createAsync(note, [new Approval("a0", "m2", command.kind, command.nativeKind, command.summary, null, options,
+      ApprovalStatus.Pending, null,
+      new Date(Date.parse(at) - 1_000).toISOString(), null), next]);
+    await part.showAsync(2);
+    const before = wordsOf(1);
+    PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-answer-card")?.textContent).toContain(next.summary), MarkdownWait.coldImport);
+    const canAnswer = (): boolean => part.root.querySelector(answerSelector)?.checkVisibility() === true;
+    const canPick = (): readonly boolean[] => [...part.root.querySelectorAll<HTMLInputElement>(".nol-choice-row input")]
+      .map(t => t.getAttribute("aria-disabled") !== "true");
+    const reading = [canAnswer(), ...canPick()];
+    part.root.querySelector<HTMLElement>(".nol-teamrun-answer-card [data-nol-option]")?.click();
+    await part.fixture.whenStable();
+    const sent = part.context.count(MethodName.ApprovalDecide);
+    part.button(0, "Deny").click();
+    await Wait.until(() => expect(canAnswer()).toBe(true));
+
+    expect([before?.startsWith(`${Resources.answerLineClosedGlyph} ${words}`), reading.includes(true), sent, canPick().includes(false)])
+      .toEqual([true, false, 0, false]);
+  });
+
+  it("moves the keyboard's focus into the card it opens, and back to the line once the answer takes the card's buttons away", async () => {
+    part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
+    await part.showAsync(1);
+    part.button(0, Resources.answerLineAnswer).focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-question-card input")).toBe(true));
+    PartReads.one(part.root, ".nol-teamrun-question-card-skip").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.root, ".nol-teamrun-answer-toggle")));
+
+    expect(part.context.parametersOf(MethodName.ApprovalDecide)).toEqual({ approvalId: "q1", optionId: Resources.skipOptionId });
+  });
+
+  it("moves the keyboard's focus from Review to the request's card", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("a3", ApprovalKind.Command, "npm test\nnpm run lint")]);
+    await part.showAsync(1);
+    part.button(0, Resources.answerLineReview).focus();
+    await userEvent.keyboard("{Enter}");
+
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.root, "nol-permission-card")));
+  });
+
+  it("leaves the focus where the person moved it while an answer was on its way", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    const answer = new DeferredResponse();
+    part.context.answer(MethodName.ApprovalDecide, () => answer.promise);
+    await part.showAsync(1);
+    part.button(0, "Deny").focus();
+    await userEvent.keyboard("{Enter}");
+    const chat = PartReads.one(part.root, ".nol-teamrun-waiting-chat");
+    chat.focus();
+    answer.resolve(command.withDecision("deny", later).toJson());
+    await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
+    await part.fixture.whenStable();
+
+    expect(document.activeElement).toBe(chat);
+  });
+
+  it("describes each button by its own request and by who asks for it", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    part.fixture.componentRef.setInput("labelId", null);
+    await part.showAsync(1);
+    const described = ["Allow", "Deny"].map(t => (part.button(0, t).getAttribute("aria-describedby") ?? "").split(" ")
+      .map(u => part.root.querySelector(`#${CSS.escape(u)}`)?.className));
+
+    expect(described).toEqual(["Allow", "Deny"].map(() => ["nol-teamrun-answer-toggle", "nol-teamrun-waiting-text nol-teamrun-note-line-text"]));
+  });
+
+  it("shows how a request was answered when the window missed it and resyncs", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    part.context.answer(MethodName.ApprovalListPending, () => []);
+    part.context.answer(MethodName.ApprovalList,
+      t => Object.isNull(ApprovalListParams.fromJson(t).afterId) ? [command.withDecision("deny", later).toJson()] : []);
+    await ChatStoreService.of(part.context).resync();
+    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`));
+
+    expect(part.glyph()).toBe(Resources.usageStoppedGlyph);
+  });
+
   it("asks a question with Answer alone, which opens the question card, and answers through it", async () => {
     part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
     await part.showAsync(1);
@@ -254,13 +382,13 @@ describe("WaitingLineComponent", () => {
     part.context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Not pending", "a1");
     await part.showAsync(1);
     part.button(0, "Allow").click();
-    await Wait.until(() => expect(PartReads.text(part.root, ".nol-teamrun-answer-refused")).toBe(Resources.answerLineRefused));
-    const refused = part.buttonsOf(0);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([]));
+    const refused = [PartReads.text(part.root, ".nol-teamrun-answer-refused"), outcomeOf(0)];
     part.emitApproval(command.withDecision("deny", later));
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect([refused, outcomeOf(0), PartReads.text(part.root, ".nol-teamrun-answer-refused")])
-      .toEqual([[], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, Resources.answerLineRefused]);
+      .toEqual([[undefined, undefined], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, Resources.answerLineRefused]);
   });
 
   it("keeps the real outcome when the reply ended after the request was answered", async () => {
@@ -276,6 +404,18 @@ describe("WaitingLineComponent", () => {
 
     expect([outcomeOf(0), ChatStoreService.of(part.context).approvalsOf("m2")[0]?.status])
       .toEqual([`${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`, ApprovalStatus.Approved]);
+  });
+
+  it("says only that a request was withdrawn when the refusal names the request and it ended without an answer", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    part.context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Not pending", "a1");
+    await part.showAsync(1);
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([]));
+    part.emitApproval(command.withCancellation(later));
+    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`));
+
+    expect(part.root.querySelector(".nol-teamrun-answer-refused")).toBeNull();
   });
 
   it("says a request was withdrawn when its reply ended before the answer", async () => {
@@ -308,14 +448,14 @@ describe("WaitingLineComponent", () => {
   it("opens an answered request's card with its outcome and no buttons", async () => {
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later)]);
     await part.showAsync(2);
-    const cardsAfter = async (index: number): Promise<readonly (readonly [number, string | undefined])[]> => {
+    const outcomesAfter = async (index: number): Promise<readonly string[]> => {
       PartReads.one(part.rows()[index]!, ".nol-teamrun-answer-toggle").click();
       await part.fixture.whenStable();
-      return [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-card")]
-        .map(t => [t.querySelectorAll("[data-nol-option]").length, PartReads.text(t, ".nol-permission-card-outcome-label")]);
+      expect(part.root.querySelectorAll(".nol-teamrun-answer-card [data-nol-option]")).toHaveLength(0);
+      return PartReads.texts(part.root, ".nol-teamrun-answer-card .nol-permission-card-outcome-label");
     };
 
-    expect([await cardsAfter(0), await cardsAfter(1), await cardsAfter(1)]).toEqual([[[0, "Allowed once"]], [[0, "Withdrawn"]], []]);
+    expect([await outcomesAfter(0), await outcomesAfter(1), await outcomesAfter(1)]).toEqual([["Allowed once"], ["Withdrawn"], []]);
   });
 
   it("opens the card of a request from a chat deleted since", async () => {

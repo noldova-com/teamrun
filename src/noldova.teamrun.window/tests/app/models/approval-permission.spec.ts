@@ -350,6 +350,22 @@ describe("ApprovalPermission", () => {
     ]);
   });
 
+  it("puts on no line a request that leaves something out in its middle, or whose command has a line break or hidden character not shown", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const asked = (summary: string, payload: JsonValue, kind: ApprovalKind = ApprovalKind.Command, native: string = "Bash"): Approval =>
+      new Approval("ap1", "m2", kind, native, summary, payload, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const hidden = [asked("save_note (title: Trail, folder: notes, pin: true, color: red, …)", null, ApprovalKind.Tool),
+      asked(`save_note (text: ${"a".repeat(200)}…, pin: true)`, null, ApprovalKind.Tool),
+      asked("echo done rm -rf build", { command: "echo done\nrm -rf build" }), asked("echo done rm -rf build", { command: "echo done\rrm -rf build" }),
+      asked("echo done rm -rf build", { toolCall: { rawInput: { command: "echo done\nrm -rf build" } } }), asked("npm  test", { command: `npm ${flip}test` }),
+      asked("npm test in /work a", { command: "npm test", cwd: "/work\na" }, ApprovalKind.Command, Resources.approvalTerminalNativeKind)];
+
+    expect(hidden.map(t => ApprovalPermission.lineOf(t))).toEqual(hidden.map(() => null));
+    const whole = [asked("npm test", { command: "npm test\n" }), asked("npm test", { toolCall: { rawInput: { command: "npm test" } } })];
+    expect(whole.map(t => ApprovalPermission.lineOf(t)))
+      .toEqual(["npm test", "npm test"]);
+  });
+
   it("puts on one line only a whole command, file change or tool with no sub-agent or reason, and reads a permission request by its title", () => {
     const flip = String.fromCodePoint(0x202e);
     const asked = (kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval => new Approval("ap1", "m2", kind, "Bash", summary, payload,

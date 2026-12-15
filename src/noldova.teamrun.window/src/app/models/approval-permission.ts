@@ -73,7 +73,8 @@ export class ApprovalPermission {
       || !Object.isNull(ApprovalPermission.payloadTextOf(approval, Resources.askReasonField)))
       return null;
     const line = ApprovalPermission.shownSummaryOf(approval);
-    return line.includes(Resources.lineBreak) || line.endsWith(Resources.ellipsis) || UnseenCharacters.escape(line) !== line ? null : line;
+    const asked = ApprovalPermission.terminalLineOf(approval) ?? ApprovalPermission.commandOf(approval.payload) ?? line;
+    return line.includes(Resources.ellipsis) || [line, asked.trim()].some(t => ApprovalPermission.hidesPart(t)) ? null : line;
   }
 
   public static isCut(approval: Approval): boolean {
@@ -86,6 +87,10 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static hidesPart(text: string): boolean {
+    return text.includes(Resources.lineBreak) || UnseenCharacters.escape(text) !== text;
   }
 
   private static subAgentAsksOf(approval: Approval, subAgent: string): string {

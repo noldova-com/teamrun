@@ -74,7 +74,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .nol-teamrun-answer-code {
@@ -160,6 +160,10 @@
 .nol-teamrun-answer-card {
   margin-top: var(--nol-space-1);
   padding-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
+}
+
+.nol-teamrun-answer-reading ::ng-deep .nol-permission-card-answer {
+  display: none;
 }
 
 @container (width < 32rem) {

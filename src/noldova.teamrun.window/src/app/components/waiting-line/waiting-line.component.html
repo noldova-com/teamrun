@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <p class="nol-teamrun-waiting-line nol-teamrun-note-line" role="note">
   <span class="nol-teamrun-waiting-glyph nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ glyph() }}</span>
-  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="labelId()">{{ text() }}
+  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="lineId()">{{ text() }}
     @if (chat(); as shown) {
       <button type="button" class="nol-teamrun-waiting-chat" (click)="open(shown)">{{ shown.title }}</button>
     } @else {
@@ -41,22 +41,26 @@ LICENSE file in the root directory of this source tree.
         }
       }
     </button>
-    @if (isRefused(row)) {
+    @if (wasAnsweredFirst(row)) {
       <span class="nol-teamrun-answer-refused" role="status">{{ resources.answerLineRefused }}</span>
-    } @else if (row === first() && !isOpen(row)) {
+    } @else if (row === first() && !isOpen(row) && !isRefused(row)) {
       <span class="nol-teamrun-answer-buttons">
         @if (row.isQuestion) {
-          <button type="button" nol-button [variant]="secondary" (click)="toggle(row)">{{ resources.answerLineAnswer }}</button>
+          <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
+            (click)="toggle(row)">{{ resources.answerLineAnswer }}</button>
         } @else {
           @if (allowsOnLine(row) && row.allow; as allowed) {
-            <button type="button" nol-button [variant]="secondary" [busy]="isSendingOf(row, allowed.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
-              (click)="allow(row, $event)">{{ labelOf(allowed.label) }}</button>
+            <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
+              [busy]="isSendingOf(row, allowed.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
+              (click)="allow(row)">{{ labelOf(allowed.label) }}</button>
           } @else {
-            <button type="button" nol-button [variant]="secondary" (click)="toggle(row)">{{ resources.answerLineReview }}</button>
+            <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
+              (click)="toggle(row)">{{ resources.answerLineReview }}</button>
           }
           @if (row.deny; as denied) {
-            <button type="button" nol-button [variant]="secondary" [busy]="isSendingOf(row, denied.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
-              (click)="deny(row, $event)">{{ labelOf(denied.label) }}</button>
+            <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
+              [busy]="isSendingOf(row, denied.id)" [attr.aria-disabled]="isSending(row) ? 'true' : null"
+              (click)="deny(row)">{{ labelOf(denied.label) }}</button>
           }
         }
       </span>
@@ -72,12 +76,13 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
   @if (isOpen(row)) {
-    <div class="nol-teamrun-answer-card" [id]="cardId(row)">
+    <div class="nol-teamrun-answer-card" [class.nol-teamrun-answer-reading]="isNext(row)" [id]="cardId(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
       @if (requestOf(row); as request) {
         <nol-permission-card [request]="request" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
       } @else {
-        <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [chatTitleOf]="chatTitleOf"
-          [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+        <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [readOnly]="isNext(row)"
+          [chatTitleOf]="chatTitleOf" [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)"
+          (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       }
     </div>
   }

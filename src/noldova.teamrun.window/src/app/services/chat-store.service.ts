@@ -184,7 +184,7 @@ import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
 import { ConversationWindow } from "../models/conversation-window";
 import { FileShare } from "../models/file-share";
-import type { MessageControlState } from "../models/message-control-state";
+import { MessageControlState } from "../models/message-control-state";
 import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
 import type { MessageIndexEntry } from "../models/message-index-entry";
@@ -419,6 +419,7 @@ export class ChatStoreService {
   });
   public readonly rewoundDraft: Signal<RewoundDraft | null> = this.rewoundDraftSignal.asReadonly();
   public readonly loaded: Signal<boolean> = this.loadedSignal.asReadonly();
+  public readonly waitingControls: MessageControlState = new MessageControlState();
   public readonly resyncs: Signal<number> = this.resyncsSignal.asReadonly();
   public readonly sendKey: Signal<SendKey> = this.sendKeySignal.asReadonly();
   public readonly whileReplying: Signal<MessageDelivery> = this.whileReplyingSignal.asReadonly();
@@ -2797,6 +2798,7 @@ export class ChatStoreService {
           this.resyncRequested = false;
           const held = [...this.windowsSignal().values()].filter(t => this.hasConversation(t.conversationId));
           await Promise.all([...held.map(t => this.loadWindow(t)), ...held.map(t => this.loadWaiting(t.conversationId))]);
+          this.readReplies.clear();
           this.resyncsSignal.update(t => t + 1);
         }
       } while (this.catalogDirty && !this.disposed);
@@ -3621,6 +3623,7 @@ export class ChatStoreService {
       this.setAnswer(approval.id, null);
       for (const index of this.messageIndexes.values())
         index.find(approval.messageId)?.controls?.dropDraft(approval.id);
+      this.waitingControls.dropDraft(approval.id);
     }
   }
 

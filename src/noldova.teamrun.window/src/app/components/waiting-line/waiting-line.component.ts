@@ -22,7 +22,7 @@ import { Resources } from "../../../resources";
 import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
-import { MessageControlState } from "../../models/message-control-state";
+import type { MessageControlState } from "../../models/message-control-state";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -55,6 +55,7 @@ export class WaitingLineComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly cutWidths: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
+  private readonly measuredId: WritableSignal<string | null> = signal(null);
 
   public readonly note: InputSignal<WaitingNote> = input.required<WaitingNote>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
@@ -62,7 +63,8 @@ export class WaitingLineComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly id: string = `${Resources.answerLineIdPrefix}${WaitingLineComponent.count++}`;
-  protected readonly controls: MessageControlState = new MessageControlState();
+  protected readonly controls: MessageControlState = this.store.waitingControls;
+  protected readonly lineId: Signal<string> = computed(() => this.labelId() ?? `${this.id}${Resources.answerLineLabelSuffix}`);
   protected readonly openId: WritableSignal<string | null> = signal(null);
   protected readonly chat: Signal<Chat | null> = computed(() => this.store.conversation(this.note().chatId));
   protected readonly isWaiting: Signal<boolean> = computed(() => {
@@ -94,13 +96,24 @@ export class WaitingLineComponent {
   public constructor() {
     effect(() => {
       const { chatId, messageId } = this.note();
+      this.store.resyncs();
       if (!Object.isNull(messageId))
         untracked(() => void this.store.readReplyApprovals(chatId, messageId));
     });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
     sizes.observe(this.host);
     inject(DestroyRef).onDestroy(() => sizes.disconnect());
-    afterRenderEffect(() => this.measure(this.width(), this.first(), this.cutWidths()));
+    effect(() => {
+      this.rows();
+      this.cutWidths();
+      this.measuredId();
+      this.keepFocus(this.openId());
+    });
+    afterRenderEffect(() => {
+      this.openId();
+      this.measuredId();
+      this.measure(this.width(), this.first(), this.cutWidths());
+    });
   }
 
   protected isOpen(row: AnswerLineRow): boolean {
@@ -112,11 +125,11 @@ export class WaitingLineComponent {
   }
 
   protected headingOf(row: AnswerLineRow): string | null {
-    return Object.isNull(row.heading) || !this.isNext(row) ? row.heading : Resources.formatAnswerLineNext(row.heading);
+    return this.isNext(row) ? Resources.formatAnswerLineNext(row.heading) : row.heading;
   }
 
   protected allowsOnLine(row: AnswerLineRow): boolean {
-    return row.canAllow && !this.cutWidths().has(row.approval.id);
+    return row.canAllow && this.measuredId() === row.approval.id && !this.cutWidths().has(row.approval.id);
   }
 
   protected labelOf(label: string): string {
@@ -133,6 +146,10 @@ export class WaitingLineComponent {
 
   protected isRefused(row: AnswerLineRow): boolean {
     return this.store.isAnswerRefused(row.approval.id);
+  }
+
+  protected wasAnsweredFirst(row: AnswerLineRow): boolean {
+    return this.isRefused(row) && (row.isAllowed || row.isDenied);
   }
 
   protected decidedText(row: AnswerLineRow): string | null {
@@ -167,38 +184,47 @@ export class WaitingLineComponent {
     return `${this.toggleId(row)}${Resources.answerLineCardSuffix}`;
   }
 
+  protected contextIds(row: AnswerLineRow): string {
+    return `${this.toggleId(row)} ${this.lineId()}`;
+  }
+
   protected toggle(row: AnswerLineRow): void {
     this.openId.update(t => t === row.approval.id ? null : row.approval.id);
   }
 
-  protected allow(row: AnswerLineRow, event: Event): void {
+  protected allow(row: AnswerLineRow): void {
     const held = this.current(row);
-    if (!Object.isNull(held) && this.allowsOnLine(held) && !Object.isNull(held.allow))
-      this.send(held, held.allow.id, null, event);
+    if (Object.isNull(held) || !this.allowsOnLine(held) || Object.isNull(held.allow))
+      return;
+    const words = this.wordsOf(held);
+    if (Object.isNull(words) || WaitingLineComponent.isCut(words))
+      this.cutWidths.update(t => new Map(t).set(held.approval.id, this.host.clientWidth));
+    else
+      this.send(held, held.allow.id, null);
   }
 
-  protected deny(row: AnswerLineRow, event: Event): void {
+  protected deny(row: AnswerLineRow): void {
     const held = this.current(row);
     if (!Object.isNull(held) && !Object.isNull(held.deny))
-      this.send(held, held.deny.id, null, event);
+      this.send(held, held.deny.id, null);
   }
 
   protected decide(row: AnswerLineRow, optionId: string): void {
     const held = this.current(row);
     if (!Object.isNull(held) && held.approval.options.some(t => t.id === optionId))
-      this.send(held, optionId, null, null);
+      this.send(held, optionId, null);
   }
 
   protected answer(row: AnswerLineRow, answers: readonly QuestionAnswer[]): void {
     const held = this.current(row);
     if (!Object.isNull(held))
-      this.send(held, Resources.answerOptionId, answers, null);
+      this.send(held, Resources.answerOptionId, answers);
   }
 
   protected skip(row: AnswerLineRow): void {
     const held = this.current(row);
     if (!Object.isNull(held))
-      this.send(held, Resources.skipOptionId, null, null);
+      this.send(held, Resources.skipOptionId, null);
   }
 
   protected open(chat: Chat): void {
@@ -215,15 +241,34 @@ export class WaitingLineComponent {
   }
 
   private current(row: AnswerLineRow): AnswerLineRow | null {
-    return this.rows().find(t => t.approval.id === row.approval.id && t.isPending) ?? null;
+    const first = this.first();
+    return first?.approval.id === row.approval.id ? first : null;
   }
 
-  private send(row: AnswerLineRow, optionId: string, answers: readonly QuestionAnswer[] | null, event: Event | null): void {
-    const isKeyboard = event instanceof MouseEvent && event.detail === 0;
-    void this.store.decide(row.approval.id, optionId, answers).then(isSettled => {
-      if (isSettled && isKeyboard)
-        afterNextRender(() => this.host.querySelector<HTMLElement>(`#${CSS.escape(this.toggleId(row))}`)?.focus(), { injector: this.injector });
-    });
+  private send(row: AnswerLineRow, optionId: string, answers: readonly QuestionAnswer[] | null): void {
+    void this.store.decide(row.approval.id, optionId, answers);
+  }
+
+  private keepFocus(openId: string | null): void {
+    const owner = this.host.ownerDocument;
+    const focused = owner.activeElement;
+    const id = focused?.closest(`[${Resources.approvalIdAttribute}]`)?.getAttribute(Resources.approvalIdAttribute);
+    if (Object.isNull(focused) || Object.isNullOrUndefined(id) || !this.host.contains(focused))
+      return;
+    afterNextRender(() => {
+      if (focused.isConnected || owner.activeElement !== owner.body)
+        return;
+      const inCard = openId === id ? this.host.querySelector<HTMLElement>(Resources.answerLineCardFocusSelector) : null;
+      (inCard ?? this.host.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-${id}`)}`))?.focus();
+    }, { injector: this.injector });
+  }
+
+  private wordsOf(row: AnswerLineRow): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`#${CSS.escape(this.wordsId(row))}`);
+  }
+
+  private static isCut(words: HTMLElement): boolean {
+    return words.scrollWidth > words.clientWidth;
   }
 
   private isToday(at: string): boolean {
@@ -232,9 +277,10 @@ export class WaitingLineComponent {
 
   private measure(width: number, first: AnswerLineRow | null, cut: ReadonlyMap<string, number>): void {
     const next = new Map([...cut].filter(([, at]) => width <= at));
-    const words = Object.isNull(first) || next.has(first.approval.id) ? null : this.host.querySelector<HTMLElement>(`#${CSS.escape(this.wordsId(first))}`);
-    if (!Object.isNull(first) && !Object.isNull(words) && words.scrollWidth > words.clientWidth)
+    const words = Object.isNull(first) ? null : this.wordsOf(first);
+    if (!Object.isNull(first) && !Object.isNull(words) && !next.has(first.approval.id) && WaitingLineComponent.isCut(words))
       next.set(first.approval.id, width);
+    this.measuredId.set(Object.isNull(first) || Object.isNull(words) ? null : first.approval.id);
     if (next.size !== cut.size || [...next].some(([id, at]) => cut.get(id) !== at))
       this.cutWidths.set(next);
   }
