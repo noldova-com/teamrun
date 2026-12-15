@@ -821,8 +821,7 @@ export class ComposerComponent {
     const first = kept.findIndex(t => t.trim().length > 0);
     const body = end === 0 ? text : first < 0 ? String.empty : kept.slice(first).join(Resources.lineSeparator);
     const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
-    return Resources.formatFlagAnswer(quotes, name, !Object.isUndefined(name) && Resources.flagAnswerBlockStarts.some(t => body.startsWith(t))
-      ? `${Resources.paragraphSeparator}${body}` : body);
+    return Resources.formatFlagAnswer(quotes, name, body);
   }
 
   protected cancelEditing(): void {

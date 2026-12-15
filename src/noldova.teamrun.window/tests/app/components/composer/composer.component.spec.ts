@@ -110,6 +110,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
 import { GeometryCase } from "../../../fixtures/geometry-case.fixture";
 import { HintCase } from "../../../fixtures/hint-case.fixture";
@@ -1863,7 +1864,7 @@ describe("ComposerComponent", () => {
       await type(`> ${branch.line}\n\nAnother matter`);
       await send();
 
-      const text = `> ${branch.line}\n\n@Alice From main.`;
+      const text = `> ${branch.line}\n\n@Alice\n\nFrom main.`;
       await Wait.until(() => expect(answering()).toEqual(["f1", ""]));
       expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
     });
@@ -1899,10 +1900,10 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
-      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice Main, after the tests.`);
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice\n\nMain, after the tests.`);
     });
 
-    it("names the teammate whose name the draft only shows inside code on a line of its own, and keeps the code's fence at the start of a line", async () => {
+    it("names the teammate whose name the draft only shows inside code", async () => {
       await prepare();
       await render();
       await type("```\n@Alice\n```");
@@ -1911,7 +1912,7 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1"]));
-      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice \n\n\`\`\`\n@Alice\n\`\`\``);
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice\n\n\`\`\`\n@Alice\n\`\`\``);
     });
 
     it("names a teammate whose name has a space once, however many of their flags are answered", async () => {
@@ -1927,17 +1928,29 @@ describe("ComposerComponent", () => {
       await click(button("more"));
       await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
 
-      expect(box().value).toBe(`> ${second.line}\n\n> ${first.line}\n\n@Code Reviewer `);
+      expect(box().value).toBe(`> ${second.line}\n\n> ${first.line}\n\n@Code Reviewer\n\n`);
     });
 
-    it("keeps a quotation the person wrote as it is, and puts the flag's quote and the name before it", async () => {
+    it.each([
+      new FlagAnswerDraftCase("plain text", "From main."),
+      new FlagAnswerDraftCase("a code fence", "```\nnpm test\n```"),
+      new FlagAnswerDraftCase("a code fence indented by three spaces", "   ```\nnpm test\n   ```"),
+      new FlagAnswerDraftCase("a tilde fence", "~~~\nnpm test\n~~~"),
+      new FlagAnswerDraftCase("indented code", "    npm test"),
+      new FlagAnswerDraftCase("a quotation", "> first\n> second\n\nMy note"),
+      new FlagAnswerDraftCase("a heading", "# Plan\n\nMain."),
+      new FlagAnswerDraftCase("an issue number", "#1455 first."),
+      new FlagAnswerDraftCase("a list", "- main\n- tests"),
+      new FlagAnswerDraftCase("a numbered list", "1. Run the tests\n2. Merge"),
+      new FlagAnswerDraftCase("a table", "| Branch |\n| --- |\n| main |")
+    ])("puts the flag's quote and then the name on a line of its own above a draft that starts with $kind, and keeps the draft as it is", async ({ draft }) => {
       await prepare();
       await render();
-      await type("> first\n> second\n\nMy note");
+      await type(draft);
 
       await click(button("answer"));
 
-      expect(box().value).toBe(`> ${branch.line}\n\n@Alice \n\n> first\n> second\n\nMy note`);
+      expect(box().value).toBe(`> ${branch.line}\n\n@Alice\n\n${draft}`);
     });
 
     it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {

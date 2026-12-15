@@ -37,7 +37,6 @@ export class Resources {
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
   public static readonly flagQuoteStart: string = "> ";
-  public static readonly flagAnswerBlockStarts: readonly string[] = [">", "```", "~~~", "#", "- ", "* ", "+ ", "|", "    ", "\t"];
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
   public static readonly messagePageSize: number = 50;
@@ -2259,7 +2258,7 @@ export class Resources {
   }
 
   public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
-    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)} `}${text}`;
+    return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
   }
 
   public static formatMoreFlags(count: number): string {

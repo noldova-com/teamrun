@@ -159,11 +159,11 @@ describe("Resources", () => {
       "Work is signed out", "TeamRun doesn't know Work's kind of provider"]);
   });
 
-  it("quotes a flag in its answer, before the name of who is asked and what is already written", () => {
+  it("quotes a flag in its answer, before the name of who is asked on a line of its own and what is already written", () => {
     const flag = new PersonFlag("f1", "c1", "alice", "m1", 1, "Which branch?", "2026-12-14T08:00:00.000Z");
 
     expect([Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], undefined, ""), Resources.formatFlagAnswer(["> First?", Resources.formatFlagQuote(flag)], "Alice", "main")])
-      .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice main"]);
+      .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice\n\nmain"]);
   });
 
   it("says how long a card's work has run in seconds, minutes, or hours and minutes, with how many more run, and what share of usage is used", () => {
