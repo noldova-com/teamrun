@@ -3677,6 +3677,39 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.MessageCancel)).toBe(2);
   });
 
+  it.each([
+    { name: "a reply", isChat: false, again: 2 },
+    { name: "a chat", isChat: true, again: 1 }
+  ])("goes on stopping $name past a request's time limit, and leaves a reply that started after the press its own stop", async target => {
+    const overdue = new DeferredResponse();
+    const held = new DeferredResponse();
+    const ids: string[] = [];
+    const later = new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
+      null);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
+      .answer(MethodName.ChatCancel, () => overdue.promise)
+      .answer(MethodName.MessageCancel, t => {
+        ids.push(MessageIdParams.fromJson(t).messageId);
+        return !target.isChat && ids.length === 1 ? overdue.promise : held.promise;
+      });
+    await store.initialize();
+
+    const stopping = target.isChat ? store.stop("c1") : store.cancel(SampleData.reply.id);
+    context.emit(EventName.MessageCreated, later.toJson());
+    const laterBefore = store.isCancelling(later.id);
+    overdue.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long."));
+    await Wait.until(() => expect(context.count(MethodName.MessageCancel)).toBe(target.again));
+    const whileHeld = [store.isCancelling(SampleData.reply.id), laterBefore, store.isCancelling(later.id), context.noticeText()];
+    const asked = [...new Set(ids)];
+    const stoppingLater = store.cancel(later.id);
+    const laterPressed = store.isCancelling(later.id);
+    held.resolve(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+
+    expect([await stopping, whileHeld, store.isCancelling(SampleData.reply.id), context.noticeText()]).toEqual([true, [true, false, false, null], false, null]);
+    expect([await stoppingLater, laterPressed, asked, ids.at(-1)]).toEqual([true, true, [SampleData.reply.id], later.id]);
+    expect(context.count(MethodName.ChatCancel)).toBe(target.isChat ? 1 : 0);
+  });
+
   it("asks once to stop a chat whose stop is under way, takes every reply it answers with, and asks again once it ends", async () => {
     const stop = new DeferredResponse();
     const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
