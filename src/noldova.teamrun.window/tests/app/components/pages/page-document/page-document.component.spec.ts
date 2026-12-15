@@ -181,6 +181,18 @@ describe("PageDocumentComponent", () => {
     await Wait.until(() => expect(text(".nol-teamrun-page-state-heading")).toBe("This page stopped responding"));
   });
 
+  it("puts its view back when the page changes right after it stopped, before the window draws the cover", async () => {
+    const opened = await openAsync();
+    await Wait.until(() => expect(opened.isShown).toBe(true));
+    shown = () => PagesWindow.view(2, null, PagesWindow.sol);
+
+    context.emitModule("teamrun.pageStopped", PagesWindow.page().toJson());
+    context.emitModule("teamrun.pageUpdated", PagesWindow.page(2, PagesWindow.sol).toJson());
+
+    await Wait.until(() => expect([text(".nol-teamrun-page-state-heading"), opened.isShown, opened.placements]).toEqual([undefined, true, 2]));
+    expect(opened.bounds).not.toBeNull();
+  });
+
   it("shows its view again, without a reload, once its own page answers, and keeps the cover of a crashed page or of one that couldn't be opened", async () => {
     const opened = await openAsync();
     const stopped = (): void => context.emitModule("teamrun.pageStopped", PagesWindow.page().toJson());
