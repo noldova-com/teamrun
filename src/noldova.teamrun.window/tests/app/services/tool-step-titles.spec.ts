@@ -72,6 +72,14 @@ describe("the titles of steps that call TeamRun's own tools", () => {
     expect(titles.shown([call], MessageStatus.Cancelled)[0]).toBe("Sending a message");
   });
 
+  it.each(["pending", "in_progress", "failed"])("names no one in a send denied while its reply goes on, its step still %s, whoever is in the team", status => {
+    const input = { chat_id: "c1", text: "@Bob, please check this." };
+    const denied = ToolStepTitles.note(0, "Call", { toolCallId: "t1", tool: "mcp__teamrun__teamrun_send_message", input, servedTool: "teamrun_send_message",
+      servedInput: input, status, denied: true });
+
+    expect(new Set(titles.shown([denied], MessageStatus.Running))).toEqual(new Set(["Couldn't send a message"]));
+  });
+
   it("titles a call that keeps no trace of its end by the reply it's in", () => {
     const untracked = ToolStepTitles.note(0, "Call", { servedTool: "git_status" });
 

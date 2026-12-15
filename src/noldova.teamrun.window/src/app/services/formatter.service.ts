@@ -681,8 +681,8 @@ export class FormatterService {
     if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
       return null;
     const step = this.stepOf(entry, rootPath, roster);
-    return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).map(t => new ActivityStep(step.sequence, t.title,
-      step.category, step.glyph, step.body, step.isFailed, step.isDenied, this.stepTitle(entry, rootPath, t.status, roster))).at(0) ?? null;
+    return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).reduce((shown, t) => new ActivityStep(shown.sequence,
+      t.title, shown.category, shown.glyph, shown.body, shown.isFailed, shown.isDenied, this.stepTitle(entry, rootPath, t.status, roster)), step);
   }
 
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
@@ -927,7 +927,8 @@ export class FormatterService {
       return null;
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
-    return Object.isNull(sent) ? title : Resources.formatSendStep(title, this.hasEnded(entry) ? sent.names : sent.addressedIn(roster));
+    const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
+    return Object.isNull(sent) ? title : Resources.formatSendStep(title, isSettled ? sent.names : sent.addressedIn(roster));
   }
 
   private wordsOf(words: ToolStepWords, entry: ActivityEntry, status: ToolCallStatus): string {
