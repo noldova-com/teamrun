@@ -391,13 +391,17 @@ export class RuntimePartTests {
       context.settings = settings;
 
       await part.activateAsync(context);
-      const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
-      const refused = await RuntimePartTests.statusOfAsync(outside.url);
-      await part.deactivateAsync();
+      try {
+        const outside = OutsideConnection.fromJson(await RuntimePartTests.callAsync(context, "teamrun.outsideConnectionRead", null));
+        const refused = await RuntimePartTests.statusOfAsync(outside.url);
 
-      Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
-      Assert.isTrue(outside.url.includes(`:${server.port}`));
-      Assert.areEqual(401, refused);
+        Assert.areEqual(`true ${context.saved.get("teamrun.outsideToken")} null`, `${outside.enabled} ${outside.token} ${outside.failure}`);
+        Assert.isTrue(outside.url.includes(`:${server.port}`));
+        Assert.areEqual(401, refused);
+      }
+      finally {
+        await part.deactivateAsync();
+      }
       Assert.isFalse(server.listening);
     }
     finally {

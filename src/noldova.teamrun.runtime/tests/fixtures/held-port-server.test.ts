@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { once } from "node:events";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -16,26 +15,21 @@ import { HeldPortServer } from "./held-port-server.fixture.js";
 
 @TestClass
 export class HeldPortServerTests {
+  private static readonly ADDRESS: string = "127.0.0.1";
+  private static readonly LISTENING: string = "listening";
+
   @TestMethod
   public async holdsItsPortFromTheStartAndListensOnNoOther(): Promise<void> {
     const server = await HeldPortServer.holdAsync();
     const other = createServer();
     try {
-      const failed = once(other, "error");
-      other.listen(server.port, "127.0.0.1");
-      const [taken] = await failed;
-      const listening = new Promise<void>(resolve => server.listen(server.port, "127.0.0.1", resolve));
-      await listening;
-      const refusing = once(server, "error");
-      server.listen(server.port - 1, "127.0.0.1");
-      const [refused] = await refusing;
-
-      Assert.areEqual("EADDRINUSE", (taken as NodeJS.ErrnoException).code);
+      Assert.areEqual(`listen EADDRINUSE: address already in use 127.0.0.1:${server.port}`, await HeldPortServerTests.listenAsync(other, server.port));
+      Assert.areEqual(HeldPortServerTests.LISTENING, await HeldPortServerTests.listenAsync(server, server.port));
+      Assert.areEqual(`The server doesn't hold port ${server.port - 1}.`, await HeldPortServerTests.listenAsync(server, server.port - 1));
       Assert.isTrue(server.listening);
-      Assert.areEqual(`The server doesn't hold port ${server.port - 1}.`, String((refused as Error).message));
     }
     finally {
-      other.close();
+      await new Promise<void>(resolve => other.close(() => resolve()));
       await server.releaseAsync();
     }
   }
@@ -46,11 +40,19 @@ export class HeldPortServerTests {
 
     await server.releaseAsync();
     await server.releaseAsync();
-    const refusing = once(server, "error");
-    server.listen(server.port);
-    const [refused] = await refusing;
 
+    Assert.areEqual(`The server doesn't hold port ${server.port}.`, await HeldPortServerTests.listenAsync(server, server.port));
     Assert.isFalse(server.listening);
-    Assert.areEqual(`The server doesn't hold port ${server.port}.`, String((refused as Error).message));
+  }
+
+  private static listenAsync(server: Server, port: number): Promise<string> {
+    return new Promise<string>(resolve => {
+      const fail = (error: Error): void => resolve(error.message);
+      server.once("error", fail);
+      server.listen(port, HeldPortServerTests.ADDRESS, () => {
+        server.off("error", fail);
+        resolve(HeldPortServerTests.LISTENING);
+      });
+    });
   }
 }
