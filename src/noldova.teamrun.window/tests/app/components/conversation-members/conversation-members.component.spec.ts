@@ -106,6 +106,7 @@ describe("ConversationMembersComponent", () => {
   };
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     park?.remove();
     park = null;
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

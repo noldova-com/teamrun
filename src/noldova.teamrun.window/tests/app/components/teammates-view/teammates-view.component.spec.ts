@@ -88,6 +88,7 @@ describe("TeammatesViewComponent", () => {
   };
 
   afterEach(() => {
+    vi.restoreAllMocks();
     park?.remove();
     park = null;
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
