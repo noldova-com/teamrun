@@ -1051,7 +1051,7 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.commandStartAction, card.nativeKind);
-    Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(own ? `${ApprovalStatus.Denied} ${Resources.denyOptionId}` : `${ApprovalStatus.Cancelled} `, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
     Assert.areEqual(ErrorCode.Unauthorized, refused.info.name);
     Assert.areEqual(0, host.commands.started.length);
   }

@@ -318,7 +318,8 @@ A `teamrun send` with no teammate's sender token counts as read-only here: see [
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
-If you lower a mode while a request waits, each waiting request the new mode refuses closes at once as denied, and the teammate gets Deny, so a late **Allow once** can't grant it.
+If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
+It closes as denied, or as cancelled when the new mode stops the reply first.
 That happens when you turn a teammate's mode down, turn **Plan first** on, or make the chat's own mode read-only.
 In a chat whose own mode turns read-only, the requests of TeamRun's tools that change something close, such as adding a folder to another chat, a click in the Browser or typing in a terminal; a request the provider itself asks keeps waiting, since the running reply keeps the provider's mode it started in.
 When the new mode stops the reply as well, its note says why.
