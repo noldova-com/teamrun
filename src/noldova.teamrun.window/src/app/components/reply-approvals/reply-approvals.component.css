@@ -16,7 +16,7 @@
 .nol-teamrun-low-risk-line {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: calc(0.375rem * var(--nol-type-scale));
   margin: 0 0 var(--nol-space-1);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
@@ -24,10 +24,10 @@
 
 .nol-teamrun-low-risk-glyph {
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: calc(0.875rem * var(--nol-type-scale));
+  height: calc(0.875rem * var(--nol-type-scale));
   overflow: hidden;
-  font-size: 0.875rem;
+  font-size: calc(0.875rem * var(--nol-type-scale));
   line-height: 1;
 }
 

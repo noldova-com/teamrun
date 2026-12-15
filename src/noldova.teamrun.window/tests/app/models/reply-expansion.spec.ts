@@ -42,6 +42,21 @@ describe("ReplyExpansion", () => {
     expect([opened.hasChanges, wrapped.hasChanges]).toEqual([true, true]);
   });
 
+  it("has file changes once the file list, all its files, a diff or its wrapping is opened, and none for the rest of the reply", () => {
+    const list = new ReplyExpansion();
+    list.fileList.set(true);
+    const all = new ReplyExpansion();
+    all.allFiles.set(true);
+    const opened = new ReplyExpansion();
+    opened.files.set(new Set(["a.ts"]));
+    const wrapped = new ReplyExpansion();
+    wrapped.wrappedFiles.set(new Set(["a.ts"]));
+    const plan = new ReplyExpansion();
+    plan.plan.set(true);
+
+    expect([list, all, opened, wrapped, plan, new ReplyExpansion()].map(t => t.hasFileChanges)).toEqual([true, true, true, true, false, false]);
+  });
+
   it("has changes once the file list, all its files or the plan is opened, the file list folded by default", () => {
     const list = new ReplyExpansion();
     list.fileList.set(true);

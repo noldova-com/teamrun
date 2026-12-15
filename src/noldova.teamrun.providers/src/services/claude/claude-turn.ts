@@ -79,7 +79,7 @@ export class ClaudeTurn {
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
-  private readonly unreadCalls: Map<string, TypedCall> = new Map();
+  private readonly unkeptResults: Map<string, TypedCall> = new Map();
   private streamOrdinal: number = 0;
   private deliveredBlocks: number = 0;
   private readonly roleApplied: RoleApplication | null;
@@ -434,13 +434,14 @@ export class ClaudeTurn {
       if (!Object.isNull(terminalTool)) {
         const shown = this.terminalSecrets.inputOf(block.id, terminalTool, input);
         this.terminalCalls.set(block.id, new TerminalToolCall(terminalTool, shown, id, parentItemId));
-        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null, { toolUseId: block.id }, id, parentItemId));
+        await this.listener.onDetailAsync(TerminalToolReader.read(terminalTool, shown, null,
+          { toolUseId: block.id, ...TerminalToolReader.servedFieldsOf(terminalTool, shown) }, id, parentItemId));
         return;
       }
       const served = ClaudeTurn.servedToolOf(block.name);
       const call = Object.isNull(served) ? new TypedCall(null, input, null) : TypedCallReader.read(input, served);
-      if (TypedCallReader.isUnreadPage(call))
-        this.unreadCalls.set(block.id, call);
+      if (!TypedCallReader.keepsOutput(call))
+        this.unkeptResults.set(block.id, call);
       const kind = ClaudeTurn.classify(block.name) === ApprovalKind.Tool ? DetailKind.Note : ClaudeTurn.toDetailKind(block.name);
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
@@ -452,7 +453,7 @@ export class ClaudeTurn {
         ...(Object.isNull(command) ? {} : new ShellStep(command, ClaudeTurn.dialectOf(block.name)).toJson()),
         ...(block.name === Resources.claudeReadTool ? ReadStep.fieldsOf(input, Resources.claudeReadPathField, true) : {}),
         ...(Object.isNull(served) || TypedCallReader.isUnreadPage(call) ? {}
-          : { [ProtocolResources.servedToolField]: served, [ProtocolResources.servedInputField]: call.input }) };
+          : { [ProtocolResources.servedToolField]: served, ...Object.isNull(call.input) ? {} : { [ProtocolResources.servedInputField]: call.input } }) };
       await this.listener.onDetailAsync(new TurnDetail(kind, ClaudeTurn.summarize(block.name, call.input).text, payload, id, parentItemId, call.text));
     }
   }
@@ -492,16 +493,17 @@ export class ClaudeTurn {
         this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
       await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
-        ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, call.itemId, call.parentItemId));
+        ...TerminalToolReader.servedFieldsOf(call.tool, call.input), ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} },
+      call.itemId, call.parentItemId));
       return;
     }
 
     const decoded = this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block)));
-    const unread = this.unreadCalls.get(block.tool_use_id);
-    this.unreadCalls.delete(block.tool_use_id);
+    const typed = this.unkeptResults.get(block.tool_use_id);
+    this.unkeptResults.delete(block.tool_use_id);
     const isError = block.is_error ?? false;
-    const result = Object.isUndefined(unread) ? decoded
-      : TypedCallReader.outputOf(unread, decoded, isError, this.denied.has(block.tool_use_id));
+    const result = Object.isUndefined(typed) ? decoded
+      : TypedCallReader.outputOf(typed, decoded, isError, this.denied.has(block.tool_use_id));
     await this.subAgents.noteResultAsync(block.tool_use_id, isError, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);

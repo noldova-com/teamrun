@@ -11,7 +11,10 @@
   height: 100%;
   min-height: 0;
   container-type: inline-size;
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
 
+  --nol-type-scale: var(--nol-message-scale);
   --nol-teamrun-quiet: light-dark(var(--nol-text-faint), color-mix(in srgb, var(--nol-text-muted) 25%, var(--nol-text-faint)));
 }
 

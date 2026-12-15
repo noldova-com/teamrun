@@ -50,6 +50,7 @@ import { PanelRequests } from "./services/panel-requests";
 import { PersonFlagStoreService } from "./services/person-flag-store.service";
 import { PlanUsageStatus } from "./services/plan-usage-status";
 import { ProjectsLayoutService } from "./services/projects-layout.service";
+import { PushedPullRequests } from "./services/pushed-pull-requests";
 import { SubAgentsBadge } from "./services/sub-agents-badge";
 import { TitleModelOptions } from "./services/title-model-options";
 import { TimeFormatService } from "./services/time-format.service";
@@ -66,6 +67,7 @@ export class TeamRunWindowPart implements IWindowPart {
   private releaseGitFolder: (() => void) | null = null;
   private releasePages: (() => void) | null = null;
   private chatTerminals: ChatTerminals | null = null;
+  private pushedPullRequests: PushedPullRequests | null = null;
 
   public get context(): IWindowPartContext | null {
     return this.activeContext;
@@ -82,6 +84,9 @@ export class TeamRunWindowPart implements IWindowPart {
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
+    const pushed = new PushedPullRequests(context);
+    this.pushedPullRequests = pushed;
+    void pushed.startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
@@ -191,6 +196,8 @@ export class TeamRunWindowPart implements IWindowPart {
     this.releaseGitFolder = null;
     this.releasePages?.();
     this.releasePages = null;
+    this.pushedPullRequests?.stop();
+    this.pushedPullRequests = null;
     const terminals = this.chatTerminals;
     this.chatTerminals = null;
     if (!Object.isNull(this.activeContext)) {

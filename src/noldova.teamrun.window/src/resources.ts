@@ -452,6 +452,7 @@ export class Resources {
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
@@ -1038,7 +1039,7 @@ export class Resources {
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
-  public static readonly paragraphSeparator: string = "\n\n";
+  public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
   public static readonly accentProperty: string = "--nol-accent";
@@ -1211,7 +1212,7 @@ export class Resources {
     [ApprovalStatus.Cancelled]: "Withdrawn"
   };
   public static readonly steeredIntoField: string = "steeredInto";
-  public static readonly wakeSource: string = "wake";
+  public static readonly wakeSource: string = ProtocolResources.wakeSource;
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
@@ -1252,8 +1253,6 @@ export class Resources {
   public static readonly enableWordWrapLabel: string = "Enable word wrap";
   public static readonly disableWordWrapLabel: string = "Disable word wrap";
   public static readonly wordWrapIcon: IconName = "wrap_text";
-  public static readonly expandIcon: IconName = "keyboard_arrow_down";
-  public static readonly collapseIcon: IconName = "keyboard_arrow_up";
   public static readonly teammatesDocumentName: string = "teamrun.teammates";
   public static readonly teammatesDocumentInstance: string = "teammates";
   public static readonly teammatesViewIcon: IconName = "group";
@@ -2309,6 +2308,14 @@ export class Resources {
 
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPushedRepositoriesUnread(reason: string): string {
+    return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatPushedPullRequestsUnread(path: string, reason: string): string {
+    return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
   }
 
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
@@ -3401,6 +3408,12 @@ export class Resources {
 
   public static formatSentences(parts: readonly string[]): string {
     return parts.map(t => `${t}.`).join(" ");
+  }
+
+  public static formatRewindRemoved(replies: number): string {
+    if (replies === 0)
+      return Resources.rewindRemovedText;
+    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
   }
 
   public static formatReplyCount(count: number): string {

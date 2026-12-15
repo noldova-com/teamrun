@@ -199,6 +199,8 @@ import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
+import { ChatDetails } from "./chat-details";
+import { ClippedContentService } from "./clipped-content.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
@@ -1695,10 +1697,11 @@ export class ChatStoreService {
     return result;
   }
 
-  public async readWholeFolderReason(target: Message): Promise<string | null> {
-    const params = new ChatRewindParams(target.chatId, target.id, true);
+  public async readRewindScope(target: Message): Promise<ChatRewindScope | null> {
+    const asking = [...this.approvalsByMessage().keys()].filter(t => this.replyChatsSignal().get(t) === target.chatId);
+    const params = new ChatRewindParams(target.chatId, target.id, true, ChatDetails.wakeReason() ? null : [...ChatDetails.emptyReplies()], asking);
     try {
-      return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson())).wholeFolderReason;
+      return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson()));
     }
     catch {
       return null;
@@ -2277,10 +2280,12 @@ export class ChatStoreService {
     return isRead;
   }
 
-  public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[]): Promise<readonly DiscoveredProfile[] | null> {
+  public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
+    checksSignIns: boolean = true): Promise<readonly DiscoveredProfile[] | null> {
     let profiles: readonly DiscoveredProfile[] | null = null;
     await this.attempt(async () => {
-      profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, new ProviderProfileDiscoverParams(kinds).toJson())).profiles;
+      const params = new ProviderProfileDiscoverParams(kinds, checksSignIns);
+      profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, params.toJson())).profiles;
     }, report);
     return profiles;
   }
@@ -3402,7 +3407,8 @@ export class ChatStoreService {
 
   private withHeldDetails(message: Message): Message {
     const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
-    return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true).withFiles(message.files);
+    return Object.isNull(held) ? message : ClippedContentService.of(this.context).following(held,
+      message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true).withFiles(message.files));
   }
 
   private heldMessage(message: Message): Message | null {
@@ -3455,8 +3461,8 @@ export class ChatStoreService {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
-        const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id))
-          .withFiles(held.files);
+        const whole = ClippedContentService.of(this.context).following(held, held.withDetails(ChatStoreService.mergedDetails(read.details, held.details),
+          this.recompletingMessages.has(message.id)).withFiles(held.files));
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
@@ -3617,7 +3623,7 @@ export class ChatStoreService {
       const history = window.history();
       const held = history?.find(payload.messageId) ?? null;
       if (!Object.isNull(history) && !Object.isNull(held))
-        history.upsert(ChatStoreService.withAppliedDetail(held, payload.detail));
+        history.upsert(ClippedContentService.of(this.context).withDetail(held, payload.detail));
     }
   }
 
@@ -4122,11 +4128,6 @@ export class ChatStoreService {
     for (const message of [...first, ...second])
       byId.set(message.id, message);
     return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
-  }
-
-  private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
-    return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
-      message.hasEarlierDetails);
   }
 
   private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {

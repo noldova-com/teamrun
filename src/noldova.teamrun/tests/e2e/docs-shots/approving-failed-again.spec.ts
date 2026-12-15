@@ -12,7 +12,7 @@ import { expect } from "playwright/test";
 
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
-import { test } from "../fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class ApprovingFailedAgain {
   public static readonly DOUBLE: string = path.join(import.meta.dirname, "..", "fixtures", "acp-failing-double.ts");
@@ -38,7 +38,7 @@ test("the approving page's failed-again shot: a reply that failed again in its s
   const save = providers.locator(".nol-teamrun-add-save");
   await expect(save).toBeEnabled({ timeout: 60_000 });
   await save.click();
-  await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+  await TeamRunApp.continueAsync(providers);
   const teammate = providers.getByRole("form", { name: "Your first teammate" });
   const answeredBy = teammate.locator("nol-select.nol-teamrun-provider").getByRole("button");
   await answeredBy.click();

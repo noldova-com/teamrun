@@ -5,7 +5,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 
 ## What TeamRun keeps
 
-- **Your chats, teammates and settings** are in TeamRun's database on your computer.
+- **Your chats, teammates and settings** are in TeamRun's database on your computer, with the branches your teammates pushed and their pull requests.
+  Deleting a chat keeps a teammate's pushes and pull requests; deleting the teammate deletes them.
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
 - **Provider accounts.**
@@ -75,7 +76,7 @@ Until Noldova Desktop has read your choice as the app starts, TeamRun counts it 
 | Antigravity's version | Google's update feed for the Antigravity CLI, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` |
 | The versions of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
 
-While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to and the pull request of a chat folder's branch, to show them.
+While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
 
 ## Addresses TeamRun connects to when you ask
 

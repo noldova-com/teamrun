@@ -107,6 +107,8 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
+![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+
 ## Plans and Plan first
 
 ### The plan
@@ -290,11 +292,18 @@ A detail with no label of its own shows as its value alone, with an empty line b
 A secret keeps its label and shows as hidden.
 
 A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
-A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page, a terminal or the computer shows only the keys' names.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
-When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
-When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal gave one TeamRun knows.
+When the teammate runs on Pi, a model server or an ACP agent, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
+Text a teammate types on the computer is stored masked too, on its own or among several steps at once, except in the ACP agents' calls described next.
+An ACP agent may not name the tool it calls, so TeamRun recognizes its own typing calls by what they send, and hides any call that has the fields one of its typing tools needs until it knows whose call it is.
+When another server's call with those fields fails, it stays hidden too.
+A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
+After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
+When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
+When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -343,6 +352,12 @@ An argument that holds a space or a quote shows in quotes on the card, such as `
 A Browser step says how it was decided, such as `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
 Opening a page on a site the project already allows is low risk and goes ahead without asking.
 Before the first card, one line lists the Browser steps that went ahead without asking.
+
+When you deny a Browser step and the teammate makes the same call again, the two steps stay apart.
+The step you denied says `you denied it` and shows no page, button name or screenshot, since nothing ran.
+The page, the button's name and the screenshot show on the step that ran.
+
+![Two Browser steps of one reply: the click that was denied, and the same click tried again, allowed, with its button's name and its page](/screenshots/approving-browser-denied.png)
 
 ## Questions
 

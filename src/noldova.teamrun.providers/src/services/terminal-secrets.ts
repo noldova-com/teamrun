@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { TypedSummary } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -33,7 +34,7 @@ export class TerminalSecrets {
     const id = input[Resources.terminalIdKey];
     if (Object.isString(id) && this.awaiting.has(id))
       this.masked.add(callId);
-    return this.masked.has(callId) ? { ...input, [Resources.terminalKeysKey]: CoreResources.maskedSecret } : input;
+    return this.masked.has(callId) ? { ...TypedSummary.hideIn(tool, input), [Resources.terminalKeysKey]: CoreResources.maskedSecret } : input;
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
