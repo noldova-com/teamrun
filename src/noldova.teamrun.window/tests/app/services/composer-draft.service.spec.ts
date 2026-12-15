@@ -288,9 +288,11 @@ describe("ComposerDraftService", () => {
     clock.advance(Resources.draftCloseTimeout);
     await refused;
     stored.store("c1", "theirs");
+    const next = stored.holdSave();
     save.resolve(null);
     await Wait.until(() => expect(box.text).toBe("theirs\n\nmine"));
     stored.refusesSaves = true;
+    next.resolve(null);
 
     await drafts.save();
 

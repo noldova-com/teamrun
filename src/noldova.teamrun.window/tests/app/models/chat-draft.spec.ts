@@ -551,7 +551,10 @@ describe("ChatDraft", () => {
 
     await expect(box.opened).rejects.toBe(broken);
     box.type("hello");
-    await expect(drafts.save()).rejects.toBe(broken);
+    const refused = await drafts.save().catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(DraftNotSavedException);
+    expect(refused).toHaveProperty("cause", broken);
 
     expect(saved()).toEqual([]);
   });
