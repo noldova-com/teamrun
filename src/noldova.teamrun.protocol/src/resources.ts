@@ -815,9 +815,12 @@ export class Resources {
   public static readonly mcpServerName: string = "teamrun";
   public static readonly terminalTools: readonly string[] = ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write",
     "terminal_interrupt", "terminal_close"];
+  public static readonly computerTypeTool: string = "computer_type";
+  public static readonly computerBatchTool: string = "computer_batch";
+  public static readonly computerTypingTools: readonly string[] = [Resources.computerTypeTool, Resources.computerBatchTool];
   public static readonly computerUseTools: readonly string[] = ["computer_list_displays", "computer_list_apps", "computer_request_apps", "computer_screenshot",
-    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", "computer_type",
-    "computer_key", "computer_batch"];
+    "computer_zoom", "computer_read_window", "computer_click", "computer_scroll", "computer_move", "computer_drag", Resources.computerTypeTool,
+    "computer_key", Resources.computerBatchTool];
   public static readonly browserTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
     "browser_wait_for", "browser_screenshot", "browser_console"];
   public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",

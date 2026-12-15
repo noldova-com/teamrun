@@ -3912,6 +3912,12 @@ export declare class Resources {
    * Terminal's agent tools TeamRun's tool server offers beside its own.
    */
   public static readonly terminalTools: readonly string[];
+  /** Computer use's tool that types text, `computer_type`. */
+  public static readonly computerTypeTool: string;
+  /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
+  public static readonly computerBatchTool: string;
+  /** Computer use's tools that type text, whose steps hide it. */
+  public static readonly computerTypingTools: readonly string[];
   /**
    * Computer use's agent tools TeamRun's tool server offers beside its own.
    */
@@ -5036,7 +5042,8 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order; `false` otherwise, including for a step without its input.
+   * order, and for one of `Resources.computerTypingTools` without the typed text, which the step hides; `false`
+   * otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 

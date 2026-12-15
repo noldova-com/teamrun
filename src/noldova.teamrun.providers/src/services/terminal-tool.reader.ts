@@ -26,8 +26,7 @@ export class TerminalToolReader {
   }
 
   public static writeFailureOf(text: string, isDenied: boolean): string {
-    return isDenied ? Resources.terminalKeysDenied
-      : [...Resources.terminalKeysRefusals].find(([, pattern]) => pattern.test(text.trim()))?.[0] ?? Resources.terminalKeysFailed;
+    return Resources.terminalKeysWords.failureOf(text, isDenied);
   }
 
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string,

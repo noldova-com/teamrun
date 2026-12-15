@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
@@ -67,6 +67,21 @@ export class PermissionPayloadTests {
       payload.isCallOf("browser_type", { ref: "e5", element: "Choose Team" }),
       payload.isCallOf("browser_click", undefined),
       new PermissionPayload("browser", "c1", PermissionRisk.Medium, []).isCallOf("browser_click", { ref: "e5", element: "Choose Team" })
+    ]));
+  }
+
+  @TestMethod
+  public tellsTheStepOfACallThatTypesOnTheComputerWhoseTextTheStepHides(): void {
+    const ask = (tool: string, input: JsonObject): PermissionPayload => new PermissionPayload("computer-use", null, PermissionRisk.Medium, [], { tool, input });
+    const type = ask("computer_type", { text: "Ada", summary: "Types the name" });
+    const batch = ask("computer_batch", { actions: [{ action: "type", text: "Ada" }, { action: "key", keys: "enter" }], summary: "Signs in" });
+
+    Assert.areEqual(JSON.stringify([true, false, true, false, false]), JSON.stringify([
+      type.isCallOf("computer_type", { summary: "Types the name", text: "••••••••" }),
+      type.isCallOf("computer_type", { summary: "Types the city", text: "••••••••" }),
+      batch.isCallOf("computer_batch", { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "enter" }], summary: "Signs in" }),
+      batch.isCallOf("computer_batch", { actions: [{ action: "type", text: "••••••••" }, { action: "key", keys: "tab" }], summary: "Signs in" }),
+      ask("teamrun_send", { text: "Hi" }).isCallOf("teamrun_send", { text: "••••••••" })
     ]));
   }
 }

@@ -290,11 +290,12 @@ A detail with no label of its own shows as its value alone, with an empty line b
 A secret keeps its label and shows as hidden.
 
 A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
-A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page, a terminal or the computer shows only the keys' names.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
 When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
-When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal gave one TeamRun knows.
+Text a teammate types on the computer is always stored masked, on its own or among several steps at once, except from an ACP agent that doesn't name the tool it calls.
+When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 

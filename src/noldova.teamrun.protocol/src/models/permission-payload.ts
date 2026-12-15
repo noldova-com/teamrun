@@ -47,7 +47,7 @@ export class PermissionPayload {
 
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean {
     return !Object.isNull(this.served) && tool === this.served.tool && !Object.isUndefined(input)
-      && PermissionPayload.canonical(input) === PermissionPayload.canonical(this.served.input);
+      && PermissionPayload.canonical(tool, input) === PermissionPayload.canonical(tool, this.served.input);
   }
 
   public toJson(): JsonObject {
@@ -60,8 +60,8 @@ export class PermissionPayload {
     };
   }
 
-  private static canonical(value: JsonValue): string {
-    return JSON.stringify(value, (_key, entry: unknown) => Object.isObject(entry) && !Array.isArray(entry)
-      ? Object.fromEntries(Object.entries(entry).toSorted(([a], [b]) => a.localeCompare(b))) : entry);
+  private static canonical(tool: string, value: JsonValue): string {
+    return JSON.stringify(value, (key, entry: unknown) => key === Resources.textField && Resources.computerTypingTools.includes(tool) ? null
+      : Object.isObject(entry) && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).toSorted(([a], [b]) => a.localeCompare(b))) : entry);
   }
 }

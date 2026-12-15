@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { TypedCallReader } from "@noldova/teamrun.providers";
@@ -171,5 +171,120 @@ export class TypedCallReaderTests {
     Assert.areEqual(JSON.stringify({ mcp: { server: "teamrun" }, list: [{ text: "kept" }, "a", 1] }),
       JSON.stringify(TypedCallReader.withoutCopies(meta, "teamrun__terminal_write")));
     Assert.areEqual(JSON.stringify({ keys: "kept" }), JSON.stringify(TypedCallReader.withoutCopies({ keys: "kept", text: "Ada" }, "browser_type")));
+  }
+
+  @TestMethod
+  public hidesTextTypedOnTheComputerInEachFormAnAgentSendsIt(): void {
+    const input = { text: TypedCallReaderTests.KEYS, summary: "Types the name" };
+    const json = JSON.stringify(input);
+    const hidden = { text: TypedCallReaderTests.MASK, summary: "Types the name" };
+    const go = json.replaceAll("&", "\\u0026").replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+    const python = json.replaceAll("é", "\\u00e9").replaceAll("\",\"", "\", \"");
+
+    Assert.areEqual(JSON.stringify(hidden), JSON.stringify(TypedCallReader.read(input, "computer_type").input));
+    for (const form of [json, go, python, JSON.stringify(input, null, 2)])
+      Assert.areEqual(JSON.stringify(hidden), TypedCallReader.read(form, "mcp__teamrun__computer_type").input);
+    Assert.isNull(TypedCallReader.read(input, "computer_type").text);
+    Assert.isFalse(TypedCallReader.isUnreadPage(TypedCallReader.read(input, "computer_type")));
+  }
+
+  @TestMethod
+  public hidesOnlyTheTypedTextOfABatch(): void {
+    const others: readonly JsonObject[] = [{ action: "click", x: 1, y: 2, button: "left", count: 2, modifiers: "ctrl" }, { action: "click", control: "c1" },
+      { action: "scroll", x: 1, y: 2, direction: "down", amount: 3 }, { action: "move", control: "c2" },
+      { action: "drag", from: [1, 2], to: "c3", button: "left" }, { action: "key", keys: "ctrl+s", repeat: 2 }];
+    const input = { actions: [...others, { action: "type", text: TypedCallReaderTests.KEYS }], summary: "Fills the form" };
+    const hidden = { actions: [...others, { action: "type", text: TypedCallReaderTests.MASK }], summary: "Fills the form" };
+
+    Assert.areEqual(JSON.stringify(hidden), JSON.stringify(TypedCallReader.read(input, "computer_batch").input));
+    Assert.areEqual(JSON.stringify(hidden), TypedCallReader.read(JSON.stringify(input), "teamrun-computer_batch").input);
+    Assert.isNull(TypedCallReader.read(input, "computer_batch").text);
+  }
+
+  @TestMethod
+  @TestData("computer_type", "{\"text\":\"hunter2\"}")
+  @TestData("computer_type", "{\"text\":[\"hunter2\"],\"summary\":\"a\"}")
+  @TestData("computer_type", "{\"keys\":\"hunter2\",\"summary\":\"a\"}")
+  @TestData("computer_type", "{\"text\":\"a\",\"summary\":\"a\",\"also\":\"hunter2\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"hunter2\"}]}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"a\"}],\"summary\":\"a\",\"also\":\"hunter2\"}")
+  @TestData("computer_batch", "{\"actions\":{\"action\":\"type\",\"text\":\"hunter2\"},\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":\"hunter2\",\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[\"hunter2\"],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[[\"hunter2\"]],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"text\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"write\",\"text\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"keys\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":482913}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"type\",\"text\":\"a\",\"summary\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"click\",\"x\":1,\"text\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"click\",\"x\":\"hunter2\"}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"key\",\"repeat\":1}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"drag\",\"to\":[1,\"hunter2\"]}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"drag\",\"to\":[1]}],\"summary\":\"a\"}")
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"drag\",\"to\":1}],\"summary\":\"a\"}")
+  public keepsNothingOfAComputerCallWhoseInputIsntTheTools(tool: string, json: string): void {
+    const call = TypedCallReader.read(JSON.parse(json) as JsonValue, tool);
+
+    Assert.isNull(call.input);
+    Assert.isTrue(call.isTyped);
+    Assert.isNull(TypedCallReader.read(json, tool).input);
+    Assert.isFalse(TypedCallReader.isUnreadPage(call));
+  }
+
+  @TestMethod
+  @TestData("computer_batch", "{\"actions\":[{\"action\":\"click\",\"x\":1,\"y\":2},{\"action\":\"drag\",\"to\":[3,4]}],\"summary\":\"Opens it\"}")
+  @TestData("use_tool", "{\"tool_name\":\"teamrun__computer_batch\",\"tool_input\":{\"actions\":[{\"action\":\"key\",\"keys\":\"f5\"}],\"summary\":\"Reloads\"}}")
+  @TestData("computer_key", "{\"keys\":\"f5\",\"summary\":\"Reloads\"}")
+  public leavesAComputerCallThatTypesNothingAsItCame(tool: string, json: string): void {
+    const call = TypedCallReader.read(JSON.parse(json) as JsonValue, tool);
+
+    Assert.areEqual(json, JSON.stringify(call.input));
+    Assert.areEqual(json, TypedCallReader.read(json, tool).input);
+    Assert.isFalse(call.isTyped);
+    Assert.isTrue(TypedCallReader.keepsOutput(call));
+  }
+
+  @TestMethod
+  @TestData("Refused (computer-use.passwordField): {0}The input was refused: the focused field is a password field, or may be one, as after a Tab or Enter.",
+    "the focused field is a password field, or may be one.")
+  @TestData("Refused (computer-use.focusUnknown): {0}The input was refused: the focused field couldn't be identified, and it may be a password field. "
+    + "Click the field and try again, or ask the person.", "the focused field couldn't be identified, and it may be a password field.")
+  @TestData("Refused (computer-use.secureInput): {0}The input was refused: an app has secure keyboard entry on.", "an app has secure keyboard entry on.")
+  @TestData("Stale (computer-use.notForeground): {0}The input was refused: the target window isn't in front. Nothing was sent. "
+    + "Take a new screenshot before acting again.", "the window isn't in front.")
+  @TestData("Stale (computer-use.focusOutsideTarget): {0}The input was refused: the keyboard focus is outside the target window. Nothing was sent. "
+    + "Take a new screenshot before acting again.", "the keyboard focus is outside the window.")
+  @TestData("Denied: {0}The person didn't allow this input. Nothing was sent.", "the person didn't allow the input.")
+  @TestData("Stopped: {0}The person stopped control before any input was sent. Wait for the person to resume it, and don't retry.",
+    "the person stopped control.")
+  @TestData("Stopped (computer-use.physicalInput): {0}The person used the pointer or the keyboard. Nothing was sent. "
+    + "Wait for the person to resume control, and don't retry.", "the person used the pointer or the keyboard.")
+  public saysWhyTheComputerTypedNothingOnlyForAReasonItMatchesAsAWhole(error: string, reason: string): void {
+    const type = TypedCallReader.read({ text: "hunter2", summary: "a" }, "computer_type");
+    const batch = TypedCallReader.read({ actions: [{ action: "type", text: "hunter2" }], summary: "a" }, "computer_batch");
+    const alone = error.replace("{0}", "");
+    const listed = error.replace("{0}", "1 of 3 actions ran; action 2 (type) failed: ");
+
+    Assert.areEqual(`The text wasn't typed: ${reason}`, TypedCallReader.outputOf(type, alone, true, false));
+    Assert.areEqual(`The batch stopped: ${reason}`, TypedCallReader.outputOf(batch, listed, true, false));
+    Assert.areEqual("The call failed, so the text may not have been typed.", TypedCallReader.outputOf(type, `${alone} hunter2`, true, false));
+    Assert.areEqual("The call failed, so some of the actions may not have run.", TypedCallReader.outputOf(batch, `hunter2 ${listed}`, true, false));
+  }
+
+  @TestMethod
+  public keepsNoResultOfTextTypedOnTheComputer(): void {
+    const type = TypedCallReader.read({ text: "hunter2", summary: "a" }, "computer_type");
+    const batch = TypedCallReader.read({ actions: [{ action: "type", text: "hunter2" }], summary: "a" }, "computer_batch");
+    const unread = TypedCallReader.read({ value: "hunter2" }, "computer_type");
+
+    Assert.areEqual(JSON.stringify(["The text was typed.", "The actions ran.", "The text was typed."]),
+      JSON.stringify([type, batch, unread].map(t => TypedCallReader.outputOf(t, "Typed hunter2.", false, false))));
+    Assert.areEqual(JSON.stringify(["The text wasn't typed: the call was denied.", "The batch stopped: the call was denied."]),
+      JSON.stringify([type, batch].map(t => TypedCallReader.outputOf(t, "Denied hunter2.", true, true))));
+    Assert.areEqual(JSON.stringify([false, false, false, true]), JSON.stringify([type, batch, unread,
+      TypedCallReader.read({ reference: "e1", text: "Ada" }, "browser_type")].map(t => TypedCallReader.keepsOutput(t))));
+    Assert.areEqual(JSON.stringify({ server: "teamrun" }),
+      JSON.stringify(TypedCallReader.withoutCopies({ server: "teamrun", actions: ["hunter2"], text: "hunter2" }, "computer_batch")));
   }
 }

@@ -807,6 +807,34 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const text = "hunter&<2>\"'\\é";
+    const click = { action: "click", x: 1, y: 2 };
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__computer_type", { text, summary: "Types the name" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__computer_batch", { actions: [click, { action: "type", text }], summary: "Fills the form" }),
+        SdkMessages.toolUse("tu-3", "mcp__teamrun__computer_type", { value: text, summary: "Types the name" })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", `Typed ${text}`, false),
+        SdkMessages.toolResult("tu-2", "Denied: 1 of 2 actions ran; action 2 (type) failed: The person didn't allow this input. Nothing was sent.", true),
+        SdkMessages.toolResult("tu-3", `Bad input: ${text}`, true)]),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__computer"));
+    const type = { text: CoreResources.maskedSecret, summary: "Types the name" };
+    const batch = { actions: [click, { action: "type", text: CoreResources.maskedSecret }], summary: "Fills the form" };
+    Assert.areEqual(JSON.stringify([[null, type, "computer_type", type], [null, batch, "computer_batch", batch], [null, null, "computer_type", null]]),
+      JSON.stringify(typed.map(t => [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.areEqual(JSON.stringify(["The text was typed.", "The batch stopped: the person didn't allow the input.",
+      "The call failed, so the text may not have been typed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
+  }
+
+  @TestMethod
   public async hidesAKeyAcrossTheCutOfATerminalReportAndAKeyThatOnlyDecodingAResultShows(): Promise<void> {
     const value = "placeholder-anthropic-value-0123456789abcdef";
     const tail = value.slice(-20);
