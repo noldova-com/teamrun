@@ -1960,9 +1960,10 @@ export interface IMessagesService {
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
+   * @param signal Stops the read before its next query once it aborts; a query already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
-  pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
@@ -11501,7 +11502,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * @inheritdoc

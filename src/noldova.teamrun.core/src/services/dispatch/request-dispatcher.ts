@@ -657,7 +657,7 @@ export class RequestDispatcher {
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
-        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload))).toJson();
+        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload), undefined, signal)).toJson();
       case MethodName.MessageActivityPage:
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.Activity)).toJson();
       case MethodName.MessageChangesPage:

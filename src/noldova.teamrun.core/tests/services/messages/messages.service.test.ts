@@ -289,14 +289,55 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsNothingMoreOfAPageOnceItsReadIsCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    for (let sequence = 1; sequence <= 5; sequence++)
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? Resources.shortenedReadLength : 1), null, "t")]));
+    const params = new MessagePageParams(chat.id, null, null, 50, true);
+    const [waiting, folding, reading] = [new AbortController(), new AbortController(), new AbortController()];
+    const connection = host.context.database.connection;
+    const release = Promise.withResolvers<undefined>();
+    let cancelledAt: string = String.empty;
+    let cancelled = folding;
+    using trap = new StatementTrap(connection, t => {
+      if (t.text === cancelledAt)
+        setImmediate(() => cancelled.abort());
+      return t;
+    });
+    const readsOf = (): string => [Resources.selectNewestMessagesByChat, Resources.selectMessagesBeforeSequence, Resources.selectEarlierMessageExists]
+      .map(t => trap.count(t)).join(" ");
+
+    const holding = connection.runInTransactionAsync(() => release.promise);
+    const waited = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, waiting.signal), DOMException);
+    waiting.abort();
+    release.resolve(undefined);
+    await Promise.all([holding, waited]);
+    const afterWaiting = readsOf();
+    cancelledAt = Resources.selectMessagesBeforeSequence;
+    await Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, folding.signal), DOMException);
+    const afterFolding = readsOf();
+    cancelledAt = Resources.selectNewestMessagesByChat;
+    cancelled = reading;
+    await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50), undefined, reading.signal), DOMException);
+
+    Assert.areEqual("0 0 0", afterWaiting);
+    Assert.areEqual("1 1 0", afterFolding);
+    Assert.areEqual("2 1 0", readsOf());
+  }
+
+  @TestMethod
   public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
-    for (const [index, length] of [15, 15, 15, 15, 11].entries())
-      await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
-        new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
+    await host.context.database.connection.runInTransactionAsync(async transaction => {
+      for (const [index, length] of [15, 15, 15, 15, 11].entries())
+        await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
+          new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]), transaction);
+    });
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
 
