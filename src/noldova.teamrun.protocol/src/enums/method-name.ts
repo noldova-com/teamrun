@@ -115,6 +115,8 @@ export enum MethodName {
   ChatFind = "ChatFind",
   ChatWrittenFolders = "ChatWrittenFolders",
   CreatedPullRequestList = "CreatedPullRequestList",
+  PushedRepositoryList = "PushedRepositoryList",
+  PullRequestsMatch = "PullRequestsMatch",
   MessageSearch = "MessageSearch",
   MessageList = "MessageList",
   MessageListOpen = "MessageListOpen",

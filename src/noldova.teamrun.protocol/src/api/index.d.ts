@@ -1149,6 +1149,17 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
+   * Lists the repositories teammates pushed branches to, the one with the latest push first. Parameters: none. Result:
+   * `PushedRepositoryList`.
+   */
+  PushedRepositoryList = "PushedRepositoryList",
+  /**
+   * Takes open pull requests of a repository, as its host listed them, and keeps each for the teammates and chats that pushed its branch,
+   * once, so two windows may send the same ones. Publishes `PullRequestCreated` for each one new to a chat. Parameters:
+   * `PullRequestsMatchParams`. Result: `PullRequestsMatch`.
+   */
+  PullRequestsMatch = "PullRequestsMatch",
+  /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
    * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
@@ -1553,10 +1564,18 @@ export declare enum EventName {
    */
   ChatDeleted = "ChatDeleted",
   /**
-   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, and the chat keeps it. Payload:
-   * `CreatedPullRequest`.
+   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, or one was found for a branch a teammate
+   * pushed, and the chat keeps it. Payload: `CreatedPullRequest`.
    */
   PullRequestCreated = "PullRequestCreated",
+  /**
+   * A chat no longer keeps a pull request found for a pushed branch, since the push turned out to be another chat's. Payload: `CreatedPullRequest`.
+   */
+  PullRequestReleased = "PullRequestReleased",
+  /**
+   * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
+   */
+  BranchPushed = "BranchPushed",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -3167,6 +3186,20 @@ export declare class Resources {
    */
   public static readonly pullRequestsField: string;
   /**
+   * Name of the field listing pushed repositories: `repositories`.
+   */
+  public static readonly repositoriesField: string;
+  /**
+   * Name of the field listing the pushed branches no pull request was opened from: `unmatchedBranches`.
+   */
+  public static readonly unmatchedBranchesField: string;
+  /** JSON field: `undecided`. */
+  public static readonly undecidedField: string;
+  /** JSON field: `commitIds`. */
+  public static readonly commitIdsField: string;
+  /** JSON field: `isWhole`. */
+  public static readonly isWholeField: string;
+  /**
    * Name of a provenance's requested settings field: `requested`.
    */
   public static readonly requestedField: string;
@@ -3917,8 +3950,23 @@ export declare class Resources {
    * Terminal's agent tools TeamRun's tool server offers beside its own.
    */
   public static readonly terminalTools: readonly string[];
-  /** The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`. */
+  /** Computer use's tool that types text, `computer_type`. */
+  public static readonly computerTypeTool: string;
+  /** Computer use's tool that takes several actions, some of which may type text, `computer_batch`. */
+  public static readonly computerBatchTool: string;
+  /** Computer use's tools that type text, whose steps hide it. */
+  public static readonly computerTypingTools: readonly string[];
+  /**
+   * The field of a served tool's input whose text its step may hide, by the tool: `keys` of `terminal_write`, and `text` of `browser_type`,
+   * of `computer_type` and of the actions of `computer_batch`.
+   */
   public static readonly hiddenInputFields: ReadonlyMap<string, string>;
+  /** The field of a typing tool's input in which the agent says what it does, by the tool: `explanation` of `terminal_write`, else `summary`. */
+  public static readonly typedSummaryFields: ReadonlyMap<string, string>;
+  /** Matches the spaces and control characters at a typed text's ends, which don't count when a summary is searched for the text. */
+  public static readonly typedTextEnds: RegExp;
+  /** What stands in place of a summary that repeats the typed text. */
+  public static readonly hiddenSummary: string;
   /**
    * Computer use's agent tools TeamRun's tool server offers beside its own.
    */
@@ -5052,7 +5100,8 @@ export declare class PermissionPayload {
    * @param tool The step's `servedTool`.
    * @param input The step's `servedInput`.
    * @returns `true` when the payload names its call and both the tool and the input match it, compared with object keys in any
-   * order and without the text of `Resources.hiddenInputFields`, which the step may hide; `false` otherwise, including for a step without its input.
+   * order and without the text of `Resources.hiddenInputFields`, which the step may hide,
+   * and with a summary that repeats it hidden as the step hides it (`TypedSummary`); `false` otherwise, including for a step without its input.
    */
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
@@ -5062,6 +5111,20 @@ export declare class PermissionPayload {
    * its call.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * Hides the summary an agent gives a call that types text, when it repeats that text.
+ */
+export declare class TypedSummary {
+  /**
+   * Hides the input's summary when it contains a text the call types, ignoring spaces and control characters at that text's ends.
+   * @param tool The tool's name, without the server's.
+   * @param input The call's input, with its typed text still in it.
+   * @returns The input with `Resources.hiddenSummary` as its summary; the same input when the summary repeats nothing, or when the tool types no
+   * text or takes no summary.
+   */
+  public static hideIn(tool: string, input: JsonObject): JsonObject;
 }
 
 /**
@@ -5860,6 +5923,11 @@ export declare class MessageDetail {
    * full count of entries; `MessageCutRead` reads the rest. Empty when nothing was cut.
    */
   public readonly cuts: readonly ContentClip[];
+  /**
+   * ISO 8601 timestamp of when a command or a served tool call was first reported ended; `null` for any other detail, while it runs and
+   * for one saved before TeamRun kept it.
+   */
+  public readonly endedAt: string | null;
 
   /**
    * Initializes the detail.
@@ -5873,11 +5941,12 @@ export declare class MessageDetail {
    * detail of the reply itself.
    * @param clips The values cut to a preview, none by default.
    * @param cuts The arrays and objects cut from their ends, none by default.
-   * @throws ArgumentException when the creation timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
+   * @param endedAt When the command or served tool call ended; `null`, the default, when that isn't known.
+   * @throws ArgumentException when a timestamp is blank, or a `Text` detail names a parent; `ArgumentOutOfRangeException`
    * when the sequence is negative or not an integer, or the parent's sequence isn't a non-negative integer below it.
    */
   public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence?: number | null,
-    clips?: readonly ContentClip[], cuts?: readonly ContentClip[]);
+    clips?: readonly ContentClip[], cuts?: readonly ContentClip[], endedAt?: string | null);
 
   /**
    * Whether the detail belongs to a sub-agent rather than to the reply itself.
@@ -17110,6 +17179,279 @@ export declare class CreatedPullRequestList {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `pullRequests`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A repository teammates pushed branches to, and the payload of `BranchPushed`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PushedRepository {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+
+  /**
+   * Initializes it.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(host: string, path: string);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PushedRepository;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PushedRepository;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An open pull request as a host lists it: its number, the branch it was opened from and its page.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestHead {
+  /** The pull request's number. */
+  public readonly number: number;
+  /** The branch it was opened from, in the repository itself. */
+  public readonly branch: string;
+  /** The pull request's page. */
+  public readonly url: string;
+
+  /**
+   * Initializes it.
+   * @param number The pull request's number.
+   * @param branch The branch it was opened from, in the repository itself.
+   * @param url The pull request's page.
+   * @throws ArgumentException when a text is blank.
+   * @throws ArgumentOutOfRangeException when the number isn't a whole number of 1 or more.
+   */
+  public constructor(number: number, branch: string, url: string);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestHead;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PullRequestHead;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An open pull request with the ids of the commits it holds, as far as they are known.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestCommits {
+  /** The number, branch and page; `toJson` writes them beside the other fields. */
+  public readonly head: PullRequestHead;
+  /** The full hashes of commits it holds, such as only its last one. */
+  public readonly commitIds: readonly string[];
+  /** Whether the ids are all the commits it holds. */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes it.
+   * @param head The number, branch and page.
+   * @param commitIds The full hashes of commits it holds, such as only its last one.
+   * @param isWhole Whether the ids are all the commits it holds.
+   */
+  public constructor(head: PullRequestHead, commitIds: readonly string[], isWhole: boolean);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestCommits;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): PullRequestCommits;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A pull request of a teammate, opened from a branch the teammate pushed or through the GitHub module's tool. It stays with the teammate when its chat is deleted.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammatePullRequest {
+  /** The teammate's id. */
+  public readonly teammateId: string;
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+  /** The number, branch and page; `toJson` writes them beside the other fields. */
+  public readonly head: PullRequestHead;
+  /** ISO 8601 timestamp of when it was first seen. */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes it.
+   * @param teammateId The teammate's id.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @param head The number, branch and page; `toJson` writes them beside the other fields.
+   * @param createdAt ISO 8601 timestamp of when it was first seen.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(teammateId: string, host: string, path: string, head: PullRequestHead, createdAt: string);
+
+  /** The pull request's page. */
+  public get url(): string;
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): TeammatePullRequest;
+
+  /**
+   * Reads it from a reader over an untrusted object.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): TeammatePullRequest;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `PushedRepositoryList`: the repositories teammates pushed branches to, the one with the latest push first.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PushedRepositoryList {
+  /** The repositories. */
+  public readonly repositories: readonly PushedRepository[];
+
+  /**
+   * Initializes it.
+   * @param repositories The repositories.
+   */
+  public constructor(repositories: readonly PushedRepository[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PushedRepositoryList;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestsMatch`: open pull requests of one repository, as its host listed them.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestsMatchParams {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path on the host, as `owner/repository`. */
+  public readonly path: string;
+  /** The open pull requests whose branch is in the repository itself, with the commits known of each. */
+  public readonly pullRequests: readonly PullRequestCommits[];
+  /** The branch last asked about, after which the answer's unmatched branches go on, or `null` to start with the first. */
+  public readonly afterBranch: string | null;
+
+  /**
+   * Initializes it.
+   * @param host The host's name, such as `github.com`.
+   * @param path The repository's path on the host, as `owner/repository`.
+   * @param pullRequests The open pull requests whose branch is in the repository itself, with the commits known of each.
+   * @param afterBranch The branch last asked about, after which the answer's unmatched branches go on; `null`, the default, starts with the first.
+   * @throws ArgumentException when a text is blank.
+   */
+  public constructor(host: string, path: string, pullRequests: readonly PullRequestCommits[], afterBranch?: string | null);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsMatchParams;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `PullRequestsMatch`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class PullRequestsMatch {
+  /**
+   * The pushed branches no given pull request was opened from, at most 20, for asking by branch when the host had more than it listed. They are in the
+   * order of their names, start after the branch the parameters give and go on with the first ones at the end, so each read can reach the next ones.
+   */
+  public readonly unmatchedBranches: readonly string[];
+  /**
+   * The pages of the given pull requests whose branch somebody pushed none of the given commits to, while more commits may follow. All their
+   * commits decide whether that pusher has them.
+   */
+  public readonly undecided: readonly string[];
+
+  /**
+   * Initializes it.
+   * @param unmatchedBranches The pushed branches no given pull request was opened from, at most 20.
+   * @param undecided The pages of the given pull requests that need all their commits.
+   */
+  public constructor(unmatchedBranches: readonly string[], undecided: readonly string[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsMatch;
+
+  /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
 }
 

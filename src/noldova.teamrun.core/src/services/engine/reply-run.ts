@@ -1602,7 +1602,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,
     itemId: string | null = null): Promise<MessageDetail> {
     await this.untilNotedAsync();
-    const detail = new MessageDetail(this.message.details.length, kind, text, payload, ReplyRun.now(), parentSequence);
+    const detail = new MessageDetail(this.message.details.length, kind, text, payload, ReplyRun.now(), parentSequence, [], [],
+      ReplyRun.endOf(kind, payload));
     this.message = this.message.withDetail(detail);
     if (!Object.isNull(itemId))
       this.detailsByItem.set(itemId, detail);
@@ -1628,7 +1629,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail): Promise<void> {
     if (this.notes > 0)
       await this.untilNotedAsync();
-    const replaced = new MessageDetail(previous.sequence, detail.kind, detail.text, detail.payload, previous.createdAt, previous.parentSequence);
+    const replaced = new MessageDetail(previous.sequence, detail.kind, detail.text, detail.payload, previous.createdAt, previous.parentSequence, [], [],
+      previous.endedAt ?? ReplyRun.endOf(detail.kind, detail.payload));
     const details = this.message.details.map(t => t.sequence === previous.sequence ? replaced : t);
     this.message = this.message.withDetails(details);
     if (!Object.isNull(detail.providerItemId))
@@ -1657,6 +1659,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private static describe(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
+  }
+
+  private static endOf(kind: DetailKind, payload: JsonValue): string | null {
+    if (!ReplyRun.isJsonObject(payload) || kind !== DetailKind.Command && !Object.isString(payload[ProtocolResources.servedToolField]))
+      return null;
+    const status = payload[ProtocolResources.statusField];
+    const hasEnded = Object.isString(status) && !Resources.runningStepStatuses.includes(status) || Object.isBoolean(payload[ProtocolResources.isErrorField]);
+    return hasEnded ? ReplyRun.now() : null;
   }
 
   private static now(): string {

@@ -21,7 +21,7 @@
 }
 
 .others {
-  max-height: 12rem;
+  max-height: calc(12rem * var(--nol-type-scale));
   overflow-y: auto;
 }
 

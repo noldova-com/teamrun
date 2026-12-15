@@ -835,6 +835,29 @@ export class PiTurnTests {
     Assert.areEqual(toolName.endsWith("terminal_write"), ended?.text.includes("The keys weren't sent: the call was denied."));
   }
 
+  @TestMethod
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const text = "hunter&<2>\"'\\é";
+    const batch = { actions: [{ action: "move", x: 1, y: 2 }, { action: "type", text }], summary: "Fills the form" };
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__computer_type", args: { text, summary: "Types it" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__computer_type", isError: true,
+        result: { content: [{ type: "text", text: "The person refused this tool in TeamRun." }] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "mcp", args: { tool: "teamrun_computer_batch", args: JSON.stringify(batch) } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "mcp", isError: false, result: { content: [{ type: "text", text: `Ran ${text}` }] } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "computer_batch", args: { actions: [{ action: "type", value: text }], summary: "a" } });
+    await turn.drainAsync();
+
+    const type = { text: CoreResources.maskedSecret, summary: "Types it" };
+    const hidden = { actions: [{ action: "move", x: 1, y: 2 }, { action: "type", text: CoreResources.maskedSecret }], summary: "Fills the form" };
+    const routed = { tool: "teamrun_computer_batch", args: JSON.stringify(hidden) };
+    Assert.areEqual(JSON.stringify([[type, null], [type, "The text wasn't typed: the call was denied."], [routed, null], [routed, "The actions ran."],
+      [null, null]]),
+      JSON.stringify(listener.details.map(t => ["input", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
+  }
+
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {
     return new PiTurn(listener, new DeltaStream(listener, 1000), message => replies.push(message));
   }
