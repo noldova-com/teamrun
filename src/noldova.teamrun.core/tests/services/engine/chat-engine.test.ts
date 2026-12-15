@@ -2698,6 +2698,65 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async keepsTheRewoundSessionsPointForTheMessageAfterOneStoppedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    host.adapter.forksWhenResuming = true;
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+
+    const stopped = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Stopped"));
+    await host.adapter.requested(3);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    const kept = await host.chats.findAsync(chat.id);
+    const unsent = await host.messages.findAsync(ChatEngineTests.replyId(stopped));
+    const again = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Next"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, null]), JSON.stringify([unsent?.status, unsent?.provenance?.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(["turn-1", "turn-1"]), JSON.stringify([kept?.forkedSession?.resumeAt, again.chat.forkedSession?.resumeAt]));
+    Assert.areEqual(JSON.stringify(["session-1", "turn-1"]), JSON.stringify([host.adapter.requests[3]?.resumeNativeSessionId, host.adapter.requests[3]?.resumeAt]));
+  }
+
+  @TestMethod
+  public async bringsATeammateTheOthersMessagesAgainAfterOneStoppedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const ben = await host.teammates.createAsync(new TeammateCreateParams("Ben", null, provider.id, Harness.Provider, null, null));
+    const send = (text: string, teammateId: string): Promise<MessageSendResult> =>
+      host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], [teammateId]));
+    await send("@Ana plan the launch", ana.id);
+    await host.engine.waitForIdle();
+    await send("@Ben the launch moved to Friday", ben.id);
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+
+    const stopped = await send("@Ana go on", ana.id);
+    await host.adapter.requested(3);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+    await send("@Ana go on now", ana.id);
+    await host.engine.waitForIdle();
+
+    const [, , unsent, next] = host.adapter.requests;
+    Assert.areEqual(JSON.stringify(["session-1", true]), JSON.stringify([unsent?.resumeNativeSessionId, unsent?.prompt.includes("the launch moved to Friday")]));
+    Assert.areEqual(JSON.stringify(["session-1", true, false]), JSON.stringify([next?.resumeNativeSessionId,
+      next?.prompt.includes("the launch moved to Friday"), next?.prompt.includes("plan the launch")]));
+  }
+
+  @TestMethod
   public async rewindsWithTheTranscriptWhenTheSessionCannotBeForked(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();

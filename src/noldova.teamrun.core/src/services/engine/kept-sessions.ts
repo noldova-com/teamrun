@@ -312,7 +312,7 @@ export class KeptSessions {
       return null;
     if (!this.registry.has(provenance.requested.kind) || !this.registry.get(provenance.requested.kind).descriptor.supportsFork)
       return null;
-    if (removed.some(t => t.provenance?.nativeSessionId !== provenance.nativeSessionId))
+    if (removed.some(t => !Object.isNullOrUndefined(t.provenance?.nativeSessionId) && t.provenance.nativeSessionId !== provenance.nativeSessionId))
       return null;
     const provider = Object.isNull(provenance.providerId) ? null : await this.providers.findAsync(provenance.providerId);
     if (!Object.isNull(provenance.providerId) && Object.isNull(provider))

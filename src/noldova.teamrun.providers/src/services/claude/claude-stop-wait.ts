@@ -8,12 +8,20 @@
 
 import "@noldova/context.core";
 
+import { Resources } from "../../resources.js";
+
 export class ClaudeStopWait {
   private readonly limit: number;
   private timer: NodeJS.Timeout | null = null;
+  private followed: AbortController = new AbortController();
 
   public constructor(limit: number) {
     this.limit = limit;
+  }
+
+  public follow(signal: AbortSignal, end: () => void): void {
+    this.stop();
+    signal.addEventListener(Resources.abortEvent, () => this.start(end), { once: true, signal: this.followed.signal });
   }
 
   public start(end: () => void): void {
@@ -25,5 +33,7 @@ export class ClaudeStopWait {
     if (!Object.isNull(this.timer))
       clearTimeout(this.timer);
     this.timer = null;
+    this.followed.abort();
+    this.followed = new AbortController();
   }
 }

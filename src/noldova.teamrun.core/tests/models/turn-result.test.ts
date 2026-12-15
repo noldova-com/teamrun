@@ -34,6 +34,12 @@ export class TurnResultTests {
   }
 
   @TestMethod
+  public holdsWhetherItsMessageWasSent(): void {
+    Assert.isTrue(new TurnResult(TurnOutcome.Interrupted, null, TurnResultTests.observed, null).isSent);
+    Assert.isFalse(new TurnResult(TurnOutcome.Interrupted, null, TurnResultTests.observed, null, null, null, null, null, false).isSent);
+  }
+
+  @TestMethod
   public requiresAnErrorExactlyForFailures(): void {
     Assert.areEqual("error", Assert.throws(() => new TurnResult(TurnOutcome.Failed, null, TurnResultTests.observed, null), ArgumentException).parameterName);
     Assert.areEqual("error", Assert.throws(() => new TurnResult(TurnOutcome.Completed, null, TurnResultTests.observed, "odd"), ArgumentException).parameterName);

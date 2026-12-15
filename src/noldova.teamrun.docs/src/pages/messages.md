@@ -274,6 +274,7 @@ Your next message starts Claude Code again and goes on with the same conversatio
 
 When you choose Stop before Claude Code got your message, the message isn't sent to it.
 It stays in the chat, and its reply says **Cancelled**, so you can send it again.
+Claude Code sees it only as part of the chat so far, when you send your next message.
 
 ## A reply's footer
 
