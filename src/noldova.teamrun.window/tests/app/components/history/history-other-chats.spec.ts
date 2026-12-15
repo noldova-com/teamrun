@@ -143,9 +143,12 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.putAsync(3, "m1", [...steps, SampleData.detail(2, DetailKind.Text, ".")], MessageStatus.Completed, 1);
     const rows = ["m2", "m3"].map(t => Required.of(feed.all(`[data-message-id=${t}]`)[0]));
 
+    const contents = rows.map(t => Required.of(t.querySelector(".nol-message-content > .nol-message-part:not(:empty)")));
+
     expect(Required.of(rows[0]).textContent.trim()).not.toBe("");
-    expect(Required.of(rows[1]).textContent).toBe(Required.of(rows[0]).textContent);
-    AppearanceFixture.expectPixels(Required.of(rows[1]).getBoundingClientRect().height, Required.of(rows[0]).getBoundingClientRect().height);
+    expect(Required.of(contents[1]).textContent).toBe(Required.of(contents[0]).textContent);
+    expect(rows.map(t => [...t.querySelectorAll(".nol-message-time")].length)).toEqual([1, 1]);
+    AppearanceFixture.expectPixels(Required.of(contents[1]).getBoundingClientRect().height, Required.of(contents[0]).getBoundingClientRect().height);
   });
 
   it.each([["no text", ""], ["a period", "."]])("shows no row for a finished task's reply that only thought and has %s, only the steps of one that ran some, and both with why it woke", async (_, text) => {
