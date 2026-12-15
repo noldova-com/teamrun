@@ -11,7 +11,7 @@ import { expect } from "playwright/test";
 import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
-import { test } from "../fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class GettingStarted {
   public static readonly QUESTION: string = "Explain this project's structure and its main entry points. Don't change any files.";

@@ -46,11 +46,11 @@ export class ProviderRows {
 
   public foundRowOf(profile: DiscoveredProfile, isChecking: boolean): ProviderFoundRow {
     const isWaiting = isChecking && profile.authStatus === AuthStatus.Unknown;
-    const status = isWaiting ? Resources.checkingLabel : Resources.providerStatusLabels[profile.authStatus];
+    const status = Resources.providerStatusLabels[profile.authStatus];
     const known = ProviderIdentity.describeAccount(profile.authStatus, profile.identity);
-    const isUnchecked = !isWaiting && Object.isNull(known) && profile.authStatus === AuthStatus.Unknown;
-    const account = known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
-    const state = isUnchecked ? Resources.checksWhenAdded : status;
+    const isUnchecked = Object.isNull(known) && profile.authStatus === AuthStatus.Unknown;
+    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
+    const state = isWaiting ? String.empty : isUnchecked ? Resources.checksWhenAdded : status;
     const detail = [account, profile.identity?.organization ?? "", Resources.formatProfileFolder(profile.profileDir)].filter(t => !String.isNullOrWhitespace(t))
       .join(Resources.titleSeparator);
     const plan = ProviderRows.planTagOf(profile.kind, profile.identity?.plan);

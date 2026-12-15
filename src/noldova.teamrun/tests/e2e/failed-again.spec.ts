@@ -11,7 +11,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect } from "playwright/test";
 
-import { test } from "./fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-failing-double.ts");
 const NAME: string = "Failing double";

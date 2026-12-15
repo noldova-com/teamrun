@@ -780,7 +780,7 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
-  it("shows the folders it finds at once, each Checking…, and adds one while the sign-in checks wait, then says what they found", async () => {
+  it("shows the folders it finds at once, each with Add and no account or state, and adds one while the sign-in checks wait, then says what they found", async () => {
     const waiting = [new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown),
       new DiscoveredProfile("grok", spare.profileDir, spare.label, false, AuthStatus.Unknown)];
     const checks = new DeferredResponse();
@@ -791,7 +791,7 @@ describe("ProvidersViewComponent", () => {
     expect(texts(".nol-teamrun-searching")).toEqual(["Searching…"]);
     expect([lab, spare].map(t => [texts(".nol-teamrun-found-account", foundRow(t)), texts(".nol-teamrun-found-state", foundRow(t)),
       foundRow(t).querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")]))
-      .toEqual([[["Checking…"], ["Checking…"], "Checking…"], [["Checking…"], ["Checking…"], "Checking…"]]);
+      .toEqual([[[""], [""], "Not checked"], [[""], [""], "Not checked"]]);
     context.answer(MethodName.ProviderCreate, () => {
       const provider = new Provider("n1", "codex", "codex-lab", lab.profileDir, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
       providers.push(provider);
@@ -810,7 +810,7 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
-  it("keeps what it knows of a folder while a later search checks it again, and lists a new one Checking… until its check fails", async () => {
+  it("keeps what it knows of a folder while a later search checks it again, and lists a new one without an account until its check fails", async () => {
     const added = new DiscoveredProfile("codex", "D:\\profiles\\codex-new", "codex-new", false, AuthStatus.Unknown);
     const unchecked = new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown);
     const checks = new DeferredResponse();
@@ -825,7 +825,7 @@ describe("ProvidersViewComponent", () => {
     button(".nol-teamrun-search-again").click();
     await settle();
 
-    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], ["Checking…"]]);
+    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], [""]]);
     checks.resolve(null);
     await settle();
 

@@ -12,7 +12,7 @@ import { expect } from "playwright/test";
 
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
-import { test } from "../fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class ApprovingFailedAgain {
   public static readonly DOUBLE: string = path.join(import.meta.dirname, "..", "fixtures", "acp-failing-double.ts");
