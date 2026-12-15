@@ -105,7 +105,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
   private readonly reportedByItem: Map<string, TurnDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
+  private readonly pairedRecords: Map<string, ToolCallRecord> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
+  private readonly deniedCalls: Set<string> = new Set();
   private readonly secretsByItem: Map<string, SecretMask> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
@@ -782,7 +784,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!ReplyRun.isJsonObject(detail.payload))
       return detail;
     const reported = detail.payload;
-    const waiting = Object.isNull(id) || this.recordsByItem.has(id) ? undefined : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, reported));
+    const waiting = Object.isNull(id) || this.recordsByItem.has(id) || this.isDenied(id, reported) ? undefined
+      : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, reported));
     if (!Object.isNull(id) && !Object.isUndefined(waiting)) {
       this.unpairedRecords.splice(this.unpairedRecords.indexOf(waiting), 1);
       this.pair(id, waiting, sequence);
@@ -817,6 +820,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!Object.isNull(secret))
       this.secretsByItem.set(id, new SecretMask([secret]));
     const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
+    this.pairedRecords.set(id, record);
     this.recordsByItem.set(id, {
       ...record.fields,
       ...Object.isNull(path) ? {} : { [Resources.storedPathField]: path },
@@ -1388,6 +1392,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const prepared = this.stampScratch(this.storeImage(reported));
     if (!Object.isNull(id))
       this.reportedByItem.set(id, prepared);
+    const isDenial = this.noteDenial(prepared);
     const detail = this.withMarkOf(this.withRecordOf(prepared, known?.sequence ?? this.message.details.length));
     if (detail.kind !== DetailKind.Reasoning)
       this.thinkingReported = false;
@@ -1399,12 +1404,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (detail.kind === DetailKind.Command)
       this.writes?.note(detail.payload);
+    if (isDenial)
+      await this.passOnDeniedRecordsAsync();
     await this.noteSubAgentAsync(detail);
     await this.notePlanApprovedAsync(detail);
   }
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
-    const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && ReplyRun.isCallOf(record, t.payload));
+    const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && !this.isDenied(id, t.payload)
+      && ReplyRun.isCallOf(record, t.payload));
     const stored = Object.isUndefined(step) ? undefined : this.detailsByItem.get(step[0]);
     if (Object.isUndefined(step) || Object.isUndefined(stored)) {
       this.unpairedRecords.push(record);
@@ -1414,6 +1422,35 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.pair(id, record, stored.sequence);
     const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence);
     await this.replaceDetailAsync(stored, this.withMarkOf(detail));
+  }
+
+  private noteDenial(detail: TurnDetail): boolean {
+    const payload = detail.payload;
+    if (!ReplyRun.isJsonObject(payload) || payload[ProtocolResources.deniedField] !== true)
+      return false;
+    for (const call of [detail.providerItemId, payload[ProtocolResources.toolUseIdField]])
+      if (Object.isString(call))
+        this.deniedCalls.add(call);
+    return true;
+  }
+
+  private isDenied(id: string, payload: JsonValue): boolean {
+    const toolUseId = ReplyRun.isJsonObject(payload) ? payload[ProtocolResources.toolUseIdField] : undefined;
+    return this.deniedCalls.has(id) || Object.isString(toolUseId) && this.deniedCalls.has(toolUseId);
+  }
+
+  private async passOnDeniedRecordsAsync(): Promise<void> {
+    for (const [id, reported] of [...this.reportedByItem]) {
+      const record = this.pairedRecords.get(id);
+      const stored = this.detailsByItem.get(id);
+      if (Object.isUndefined(record) || Object.isUndefined(stored) || !this.isDenied(id, reported.payload))
+        continue;
+      this.pairedRecords.delete(id);
+      this.recordsByItem.delete(id);
+      this.secretsByItem.delete(id);
+      await this.replaceDetailAsync(stored, this.withMarkOf(this.withRecordOf(reported, stored.sequence)));
+      await this.onToolCalledAsync(record);
+    }
   }
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {

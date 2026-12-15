@@ -2620,6 +2620,46 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public keepsARecordThatComesBeforeItsStepFromADeniedStepOfTheSameCall(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const click = { servedTool: "browser_click", servedInput: { ref: "e5" } };
+      host.adapter.steps = [
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", { ref: "e5" }, { page: ReplyRunTests.cart })),
+        new TurnDetail(DetailKind.Note, "Click Pay", { ...click, denied: true }, "c1"),
+        new TurnDetail(DetailKind.Note, "Click Pay", click, "c2")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...click, denied: true }, { ...click, page: ReplyRunTests.cart }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public passesARecordOnWhenItsStepTurnsOutToBeDenied(isOnItsOwnStep: boolean): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const type = (toolUseId: string, text: string): JsonObject => ({ toolUseId, servedTool: "browser_type", servedInput: { ref: "e5", text } });
+      const fields = { page: ReplyRunTests.cart, element: { name: "Name", isSecret: false } };
+      const denial = isOnItsOwnStep ? { ...type("tu-1", "Ada"), denied: true } : { toolUseId: "tu-1", isError: true, denied: true };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-1", "Ada"), "c1"),
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-2", "Ada"), "c2"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e5", text: "Ada" }, fields)),
+        new TurnDetail(DetailKind.Note, "Denied", denial, isOnItsOwnStep ? "c1" : "r1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const masked = type("tu-1", Resources.maskedSecret);
+      const ran = { ...type("tu-2", "Ada"), ...fields };
+      Assert.areEqual(JSON.stringify(isOnItsOwnStep ? [{ ...masked, denied: true }, ran] : [masked, ran, denial]),
+        JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
   public marksARecordsPermissionAsAskedOnlyWhenTheReplyShowedACardForIt(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       const click = (element: string): { servedTool: string; servedInput: { element: string } } => ({ servedTool: "browser_click", servedInput: { element } });
