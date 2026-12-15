@@ -14,6 +14,7 @@ export class SizeAudit {
     "max-height"];
   private static readonly texts: readonly string[] = ["font-size", "line-height"];
   private static readonly code: string = "pre, .nol-code-block-body, .diff";
+  private static readonly foldedCode: string = ".nol-permission-card-code";
   private static readonly unsized: ReadonlyMap<string, readonly string[]> = new Map([
     [":root > body > div, .nol-mention-backdrop", ["width", "height", "max-width"]],
     [".nol-teamrun-column", ["margin-right"]],
@@ -59,7 +60,8 @@ export class SizeAudit {
   }
 
   private static isCodes(element: Element, name: string): boolean {
-    return SizeAudit.texts.includes(name) && !Object.isNull(element.closest(SizeAudit.code));
+    return SizeAudit.texts.includes(name) && !Object.isNull(element.closest(SizeAudit.code))
+      || name === "max-height" && element.matches(SizeAudit.foldedCode);
   }
 
   private static isGrown(name: string, before: string, after: string, scale: number): boolean {
