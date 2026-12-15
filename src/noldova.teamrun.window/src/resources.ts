@@ -2165,6 +2165,14 @@ export class Resources {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
   }
 
+  public static formatPushedRepositoriesUnread(reason: string): string {
+    return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatPushedPullRequestsUnread(path: string, reason: string): string {
+    return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
+  }
+
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
     return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
   }

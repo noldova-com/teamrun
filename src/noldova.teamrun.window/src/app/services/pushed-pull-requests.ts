@@ -1,0 +1,193 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
+import { GitHubNames } from "@noldova/git.github.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestHeads, HostSignIn, ReferenceState, RepositoryQuery,
+  SignInState } from "@noldova/git.hosting.protocol";
+import { EventName, Message, MethodName, ProtocolException, PullRequestHead, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
+  PushedRepositoryList } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
+import { PushedRepositoryReads } from "../models/pushed-repository-reads";
+import { EngineResync } from "./engine-resync";
+import { PullRequestTimer } from "./pull-request-timer";
+
+export class PushedPullRequests {
+  private static readonly openStates: readonly ReferenceState[] = [ReferenceState.Open, ReferenceState.Draft];
+
+  private readonly context: IWindowPartContext;
+  private readonly timer: IPullRequestTimer;
+  private readonly repositories: Map<string, PushedRepositoryReads> = new Map();
+  private readonly releases: readonly (() => void)[];
+  private limitedUntil: number = 0;
+  private isStopped: boolean = false;
+
+  public constructor(context: IWindowPartContext, timer: IPullRequestTimer = new PullRequestTimer()) {
+    this.context = context;
+    this.timer = timer;
+    this.releases = [
+      context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.readNow(this.entryOf(PushedRepository.fromJson(t)))),
+      context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
+      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
+      context.onDependencyChanged(t => this.onDependency(t)),
+      EngineResync.on(context, () => void this.startAsync())
+    ];
+  }
+
+  public async startAsync(): Promise<void> {
+    try {
+      const list = PushedRepositoryList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PushedRepositoryList), null));
+      for (const repository of list.repositories)
+        this.entryOf(repository);
+      this.readAll();
+    }
+    catch (error) {
+      if (!PushedPullRequests.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatPushedRepositoriesUnread(error.message));
+    }
+  }
+
+  public stop(): void {
+    this.isStopped = true;
+    for (const release of this.releases)
+      release();
+    for (const entry of this.repositories.values())
+      PushedPullRequests.cancel(entry);
+    this.repositories.clear();
+  }
+
+  private onMessage(message: Message): void {
+    if (Object.isNull(message.endedAt))
+      return;
+    for (const entry of this.repositories.values())
+      if (!entry.isReading && Object.isNull(entry.cancel))
+        this.wait(entry, Math.max(0, (entry.readAt ?? 0) + PushedPullRequests.intervalOf(entry) - this.timer.now()));
+  }
+
+  private onSignIn(state: SignInState): void {
+    if (state !== SignInState.Waiting)
+      this.readAll();
+  }
+
+  private onDependency(moduleId: string): void {
+    if (moduleId === GitHubNames.moduleId)
+      this.readAll();
+  }
+
+  private readAll(): void {
+    for (const entry of this.repositories.values())
+      this.readNow(entry);
+  }
+
+  private entryOf(repository: PushedRepository): PushedRepositoryReads {
+    const key = JSON.stringify([repository.host, repository.path]);
+    const entry = this.repositories.get(key) ?? new PushedRepositoryReads(repository);
+    this.repositories.set(key, entry);
+    return entry;
+  }
+
+  private readNow(entry: PushedRepositoryReads): void {
+    if (this.isStopped || !this.context.isDependencyActive(GitHubNames.moduleId))
+      return;
+    if (entry.isReading) {
+      entry.isOwed = true;
+      return;
+    }
+    PushedPullRequests.cancel(entry);
+    const held = this.limitedUntil - this.timer.now();
+    if (held > 0)
+      this.wait(entry, held);
+    else
+      void this.readAsync(entry);
+  }
+
+  private async readAsync(entry: PushedRepositoryReads): Promise<void> {
+    entry.isReading = true;
+    entry.isOwed = false;
+    entry.readAt = this.timer.now();
+    let retry: number | null = null;
+    try {
+      await this.matchAsync(entry);
+      entry.failures = 0;
+    }
+    catch (error) {
+      if (!PushedPullRequests.isExpected(error))
+        throw error;
+      entry.failures++;
+      this.context.log(Resources.formatPushedPullRequestsUnread(entry.repository.path, error.message));
+      const until: unknown = error instanceof RuntimeRequestException ? error.details?.[HostingNames.rateLimitedUntilDetail] : undefined;
+      if (Object.isNumber(until) && Number.isSafeInteger(until))
+        this.limitedUntil = Math.max(this.limitedUntil, until);
+      retry = Math.max(Math.min(Resources.pullRequestCheckingReadInterval * 2 ** entry.failures, Resources.pullRequestLongestReadInterval),
+        this.limitedUntil - this.timer.now());
+    }
+    finally {
+      entry.isReading = false;
+    }
+    if (this.isStopped)
+      return;
+    if (!Object.isNull(retry))
+      this.wait(entry, retry);
+    else if (entry.isOwed)
+      this.readNow(entry);
+  }
+
+  private async matchAsync(entry: PushedRepositoryReads): Promise<void> {
+    const repository = entry.repository;
+    const { host, path } = repository;
+    const listed = HostPullRequestHeads.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestHeadsMethod,
+      new RepositoryQuery(host, path).toJson()));
+    if (!listed.isSignedIn)
+      return;
+    entry.isLarge = listed.hasMore;
+    const left = await this.sendAsync(repository, listed.rows.map(t => new PullRequestHead(t.reference.number, t.headBranch, t.url)));
+    if (!listed.hasMore)
+      return;
+    const found: PullRequestHead[] = [];
+    for (const branch of left.unmatchedBranches) {
+      const item = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
+        new BranchQuery(host, path, branch, null).toJson())).pullRequest;
+      if (!Object.isNull(item) && PushedPullRequests.openStates.includes(item.state))
+        found.push(new PullRequestHead(item.reference.number, branch, item.url));
+    }
+    if (found.length > 0)
+      await this.sendAsync(repository, found);
+  }
+
+  private async sendAsync(repository: PushedRepository, heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+    return PullRequestsMatch.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestsMatch),
+      new PullRequestsMatchParams(repository.host, repository.path, heads).toJson()));
+  }
+
+  private wait(entry: PushedRepositoryReads, delay: number): void {
+    entry.cancel = this.timer.after(delay, () => {
+      entry.cancel = null;
+      this.readNow(entry);
+    });
+  }
+
+  private static intervalOf(entry: PushedRepositoryReads): number {
+    return entry.isLarge ? Resources.pullRequestLongestReadInterval : Resources.pullRequestBranchReadInterval;
+  }
+
+  private static isExpected(error: unknown): error is Error {
+    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
+      || error instanceof ProtocolException;
+  }
+
+  private static cancel(entry: PushedRepositoryReads): void {
+    const cancel = entry.cancel;
+    entry.cancel = null;
+    cancel?.();
+  }
+}
