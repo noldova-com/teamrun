@@ -319,10 +319,12 @@ export class ReplyOrderTests {
     await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, chat.ada.id, OrganizationParent.person, 0));
     const home = await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, chat.ada.id));
     host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
-    const reply = Listed.at((await host.engine.sendAsync(new MessageSendParams(home.id, "#first", null, null))).replies, 0);
+    const requested = new RequestedSettings("fake", null, null);
+    const providerId = (await host.providerOfAsync()).id;
+    const reply = Listed.at((await host.engine.sendAsync(new MessageSendParams(home.id, "#first", requested, providerId))).replies, 0);
     await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
     host.adapter.approvalAsk = null;
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", null, null), MessageDelivery.Queue));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", requested, providerId), MessageDelivery.Queue));
     await chat.goOnAsync();
     const during = chat.order().join();
     const [ask] = await host.approvals.listPendingAsync(reply.id);
@@ -332,6 +334,7 @@ export class ReplyOrderTests {
 
     Assert.areEqual("first", during);
     Assert.areEqual("first,next", order);
+    Assert.areEqual(chat.ada.id, reply.teammateId);
   }
 
   @TestMethod
