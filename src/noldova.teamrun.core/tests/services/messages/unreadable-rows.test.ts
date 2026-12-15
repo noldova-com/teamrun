@@ -114,12 +114,15 @@ export class UnreadableRowsTests {
   }
 
   @TestMethod
-  public async keepsAMemberAndAProvidersSessionsWhileAnOpenReplyCannotBeReadAndResetsTheMemberOnARewind(): Promise<void> {
+  @TestData("substr(json, 1, length(json) - 5)")
+  @TestData("'[]'")
+  @TestData("'\"reply\"'")
+  public async keepsAMemberAndAProvidersSessionsWhileAnOpenReplyCannotBeReadAndResetsTheMemberOnARewind(damage: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await OpenReply.createAsync(host);
     const member = new ChatMemberParams(reply.chatId, reply.teammateId ?? "");
     await host.chats.setMemberSessionAsync(member, "session-1", false);
-    await UnreadableRowsTests.changeAsync(host, UnreadableRowsTests.cut, reply.id);
+    await UnreadableRowsTests.changeAsync(host, damage, reply.id);
 
     const chat = await host.chats.findAsync(reply.chatId);
     const left = await Assert.throwsAsync(() => host.chats.removeMemberAsync(member), ServiceException);

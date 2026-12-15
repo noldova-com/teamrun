@@ -763,6 +763,7 @@ export class Resources {
   public static readonly partialFileSuffix: string = ".partial";
   public static readonly selectChatAttachmentPaths: string =
     `SELECT ${Resources.formatStoredPath("a")} AS path FROM messages m, ${Resources.formatStoredAttachments("m")} a WHERE m.chatId = ? AND typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly sentPathBlank: string = "a message names a sent file by a blank path, so it may be any of them";
   public static readonly selectAttachmentPaths: string =
     `SELECT json_extract(a.value, '$.path') AS path FROM messages m, json_each(m.json, '$.attachments') a WHERE ${Resources.formatHasAttachments("m")}`;
   public static readonly selectMessageAttachment: string =
@@ -1370,7 +1371,8 @@ export class Resources {
   public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
-  public static readonly selectOpenReplyByMember: string = `SELECT id, json_valid(json) AS readable FROM messages WHERE chatId = ? AND iif(json_valid(json), json_extract(json, '$.teammateId') = ?, 1) `
+  public static readonly readableMessage: string = "iif(json_valid(json), json_type(json) = 'object', 0)";
+  public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMessage} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMessage}, json_extract(json, '$.teammateId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
@@ -1405,7 +1407,7 @@ export class Resources {
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";
   public static readonly selectOpenReplyByProvider: string =
-    `SELECT chatId, json_valid(json) AS readable FROM messages WHERE iif(json_valid(json), json_extract(json, '$.provenance.providerId') = ?, 1) `
+    `SELECT chatId, ${Resources.readableMessage} AS readable FROM messages WHERE iif(${Resources.readableMessage}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 

@@ -5549,6 +5549,8 @@ export declare class Resources {
    */
   public static readonly deleteApprovalsFromSequence: string;
   /** Selects the path of every attachment a message names, which the sweep of sent files keeps. */
+  /** Why the sweep of sent files removes nothing while a message names a file by a blank path. */
+  public static readonly sentPathBlank: string;
   public static readonly selectAttachmentPaths: string;
   /** Selects the approved questions whose answer hasn't reached its provider, by id. */
   public static readonly selectUnsentAnswers: string;
@@ -5608,6 +5610,8 @@ export declare class Resources {
   public static readonly selectLastReply: string;
   /** Whether an open reply's JSON can be read: `1` or `0`. */
   public static readonly readableColumn: string;
+  /** Whether a message row's JSON is an object, the only kind a message can be read from: `1` or `0`. */
+  public static readonly readableMessage: string;
   public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
