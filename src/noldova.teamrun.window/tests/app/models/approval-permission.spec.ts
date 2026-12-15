@@ -349,4 +349,37 @@ describe("ApprovalPermission", () => {
       [PermissionStatus.SendFailed, "yes", "You", "2026-09-10T08:30:00.000Z"]
     ]);
   });
+
+  it("puts on one line only a command, file change or tool whose summary is recorded as whole, and nothing that can't be seen there", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const asked = (summary: string, isWhole: boolean = true, kind: ApprovalKind = ApprovalKind.Command, payload: JsonValue = null): Approval =>
+      new Approval("ap1", "m2", kind, "Bash", summary, payload, SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null,
+        isWhole);
+    const shown = [asked("npm  test"), asked("src/a.ts", true, ApprovalKind.FileChange), asked("save (note: wait…)", true, ApprovalKind.Tool),
+      asked("npm test…", true, ApprovalKind.Command, { command: "npm test -- --watch" })];
+    const hidden = [asked("npm test", false), asked("src/a.ts", false, ApprovalKind.FileChange), asked("save", false, ApprovalKind.Tool),
+      asked("npm test\nnpm run lint"), asked("npm test\rnpm run lint"), asked(`npm ${flip}test`), asked("rm -r notes\\ "), asked(" npm test"),
+      asked("Delete the chat", true, ApprovalKind.Permission)];
+
+    expect(shown.map(t => ApprovalPermission.lineOf(t))).toEqual(["npm  test", "src/a.ts", "save (note: wait…)", "npm test…"]);
+    expect(hidden.map(t => ApprovalPermission.lineOf(t))).toEqual(hidden.map(() => null));
+  });
+
+  it("names a request by its whole command, also when its summary is cut, and a permission request by its title", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const asked = (summary: string, payload: JsonValue = null): Approval => new Approval("ap1", "m2", ApprovalKind.Command, "Bash", summary, payload,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const requests = [asked("npm run docs:build…", { command: "npm run docs:build" }), asked("npm run docs:build…"), asked("npm test\nnpm run lint"),
+      asked("npm te…", { toolCall: { rawInput: { command: "npm test" } } }), asked(`npm ${flip}test`), permission(RequestRisk.High, [])];
+
+    expect(requests.map(t => ApprovalPermission.wordsOf(t))).toEqual(["npm run docs:build", "npm run docs:build…", "npm test\nnpm run lint", "npm test",
+      UnseenCharacters.escape(`npm ${flip}test`), "Delete the chat \"Old\""]);
+  });
+
+  it("shows a withdrawn request's status without a decision", () => {
+    const withdrawn = new ApprovalAnswer("", PermissionStatus.Withdrawn, new Date(SampleData.timestamp));
+    const shown = ApprovalPermission.toRequest(SampleData.approval, "Alice", withdrawn, "Codex");
+
+    expect([shown.status, shown.decision, shown.chosenOption]).toEqual([PermissionStatus.Withdrawn, null, null]);
+  });
 });

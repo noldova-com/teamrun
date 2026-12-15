@@ -31,7 +31,7 @@ export class ProvidersApiTests {
       "ShellDialect", "CommandKind", "CommandFlags", "CommandOptions", "CmdletParameters", "CmdletCall", "ShellRedirect", "ShellToken", "ShellTokenKind", "ShellTokenReader", "WriteKind", "WriteTargetReader", "WriteTargets",
       "InstallHeldException", "InvalidOperationException", "ModelUnavailableException", "JsonRpcError", "ListedProcess", "LocatedExecutable", "NodeProcessStarter", "PendingRequest", "ProcessCommand",
       "ProcessSecret", "SecretMask", "LaunchReach",
-      "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
+      "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "RequestSummary", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
       "TerminalSecrets", "TerminalSignIn", "TerminalToolCall", "TerminalToolReader", "TerminalToolResult",
       "SendResultText", "TypedAction", "TypedBatchTool", "TypedCall", "TypedCallReader", "TypedDispatcher", "TypedTool", "TypedToolWords", "AcpTypedCall",
       "UnsupportedServerRequestException", "UsualFolder",
