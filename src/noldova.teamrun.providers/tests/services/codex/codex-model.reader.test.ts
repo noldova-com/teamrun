@@ -16,7 +16,7 @@ import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 export class CodexModelReaderTests {
   @TestMethod
   public async offersEachRecordedModelTheLevelsCodexListsForItInItsOrderWithItsDefault(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: CodexModelListRecording.rows, nextCursor: null }) });
     try {
       const models = (await adapter.listModels(null)).models;
@@ -31,7 +31,7 @@ export class CodexModelReaderTests {
 
   @TestMethod
   public async followsModelPagesWithoutDuplicatingRepeatedModels(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODEL_PAGES: JSON.stringify([
       { data: [{ model: "first", hidden: false }], nextCursor: "1" },
       { data: [{ model: "first", hidden: false }, { model: "second", hidden: false }], nextCursor: null }
@@ -45,7 +45,7 @@ export class CodexModelReaderTests {
   }
   @TestMethod
   public async offersTheStandardTierAndTheServiceTiersAModelListsByTheirNamesWithItsDefaultTierOrElseStandardAndTheOlderSpeedTiersByIdOnly(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [
       { model: "tiered", hidden: false, supportedReasoningEfforts: [], defaultReasoningEffort: null, defaultServiceTier: "priority",
         serviceTiers: [{ id: "priority", name: "Fast", description: "Faster replies. " }, { id: "flex", name: " ", description: "" }] },
@@ -65,7 +65,7 @@ export class CodexModelReaderTests {
 
   @TestMethod
   public async offersOnlyTheDefaultEffortForAModelThatListsNoneAndEveryListedLevelInOrderWithTheDefaultAmongThem(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [
       { model: "fixed", hidden: false, supportedReasoningEfforts: [], defaultReasoningEffort: "medium" },
       { model: "bare", hidden: false, supportedReasoningEfforts: [], defaultReasoningEffort: null },
@@ -86,7 +86,7 @@ export class CodexModelReaderTests {
 
   @TestMethod
   public async namesEachListedLevelAsCodexsPickerDoesInItsOrder(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const level = (reasoningEffort: string): { reasoningEffort: string; description: string } => ({ reasoningEffort, description: `${reasoningEffort} effort` });
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [
       { model: "frontier", hidden: false, supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"].map(level), defaultReasoningEffort: "medium" },
@@ -106,7 +106,7 @@ export class CodexModelReaderTests {
 
   @TestMethod
   public async notesThePersistentLevelOnlyForAModelThatListsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const level = (reasoningEffort: string): { reasoningEffort: string } => ({ reasoningEffort });
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [
       { model: "frontier", hidden: false, supportedReasoningEfforts: ["medium", "xhigh", "persistent"].map(level), defaultReasoningEffort: "medium" },
@@ -124,7 +124,7 @@ export class CodexModelReaderTests {
 
   @TestMethod
   public async preservesDiscoveredCapabilitiesAndUnknownFields(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const older = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [{ model: "future", hidden: false }], nextCursor: null }) });
     const invalid = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: JSON.stringify({ data: [{ model: "bad", hidden: false, supportedReasoningEfforts: "high" }] }) });

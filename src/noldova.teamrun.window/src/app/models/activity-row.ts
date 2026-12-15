@@ -12,10 +12,12 @@ export class ActivityRow {
   public readonly key: string;
   public readonly call: ToolCall | null;
   public readonly text: string;
+  public readonly isUnreadable: boolean;
 
-  public constructor(key: string, call: ToolCall | null, text: string) {
+  public constructor(key: string, call: ToolCall | null, text: string, isUnreadable: boolean = false) {
     this.key = key;
     this.call = call;
     this.text = text;
+    this.isUnreadable = isUnreadable;
   }
 }

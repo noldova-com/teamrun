@@ -9,6 +9,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import "@noldova/context.core";
+
 import { type IProviderApiKeys, TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
@@ -19,7 +21,7 @@ import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class PiTestHost implements Disposable, AsyncDisposable {
+export class PiTestHost implements AsyncDisposable {
   public static readonly FAKE_PI_PATH: string = fileURLToPath(new URL("./fake-pi.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
@@ -32,6 +34,7 @@ export class PiTestHost implements Disposable, AsyncDisposable {
   public readonly environment: NodeJS.ProcessEnv;
   public readonly idleTimer: ManualTimer = new ManualTimer();
   private readonly adapters: PiAdapter[] = [];
+  private readonly clients: PiRpcClient[] = [];
 
   public constructor(scenario: Readonly<Record<string, string>> = {}) {
     this.environment = { ...process.env, TEAMRUN_FAKE_PI_LOG: this.log, TEAMRUN_FAKE_PI_SESSIONS: this.directory.path, ...scenario };
@@ -56,13 +59,15 @@ export class PiTestHost implements Disposable, AsyncDisposable {
   }
 
   public createClient(args: readonly string[] = ["--mode", "rpc"], stopGrace: number = 500): PiRpcClient {
-    return new PiRpcClient(this.command.withArguments(...args), this.environment, this.directory.path, this.programs.wrap(this.starter), stopGrace);
+    const client = new PiRpcClient(this.command.withArguments(...args), this.environment, this.directory.path, this.programs.wrap(this.starter), stopGrace);
+    this.clients.push(client);
+    return client;
   }
 
   public createProvider(settings: Readonly<Record<string, unknown>> | null = { defaultProvider: "anthropic" }, directoryName: string = "profile"): Provider {
     const folder = this.directory.resolve(directoryName);
     mkdirSync(folder, { recursive: true });
-    if (settings !== null)
+    if (!Object.isNull(settings))
       writeFileSync(this.directory.resolve(directoryName, "settings.json"), JSON.stringify(settings));
     return new Provider("pi-1", "pi", "Work", folder, AuthStatus.Unknown, null, null, null, null, "2026-11-01T00:00:00.000Z");
   }
@@ -73,12 +78,9 @@ export class PiTestHost implements Disposable, AsyncDisposable {
       { TEAMRUN_FAKE_PI_EXTRA: "from the request" }, compacts);
   }
 
-  public [Symbol.dispose](): void {
-    this.directory[Symbol.dispose]();
-  }
-
   public async [Symbol.asyncDispose](): Promise<void> {
-    await Promise.all(this.adapters.map(t => t.shutdown()));
+    await Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())]);
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

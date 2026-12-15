@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
     <table class="nol-teamrun-instructions-table" nolConfigurationTable [attr.aria-label]="resources.instructionsTitle">
       <thead>
         <tr>
-          <th scope="col">{{ resources.instructionColumn }}</th>
+          <th scope="col" class="nol-teamrun-instruction-column">{{ resources.instructionColumn }}</th>
           <th scope="col" nolConfigurationTableFill>{{ resources.instructionWhenColumn }}</th>
           <th scope="col">{{ resources.instructionStatusColumn }}</th>
           <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
       <tbody>
         @for (row of rows(); track row.key) {
           @let isOpen = open() === row.key;
-          <tr class="nol-teamrun-instruction" [class.nol-teamrun-instruction-open]="isOpen" [attr.data-instruction]="row.key">
+          <tr class="nol-teamrun-instruction" [attr.data-instruction]="row.key">
             <td>
               <span class="nol-teamrun-instruction-title">
                 @if (row.text !== null) {
@@ -56,25 +56,28 @@ LICENSE file in the root directory of this source tree.
                 <span class="nol-teamrun-instruction-in-text">{{ resources.instructionMatchesInText }}</span>
               }
             </td>
-            <td nolConfigurationTableFill><ng-container [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.when }" /></td>
+            <td class="nol-teamrun-instruction-when" nolConfigurationTableFill><ng-container
+              [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.when }" /></td>
             <td>
-              <span class="nol-teamrun-instruction-status">
-                @if (row.locked) {
-                  <span class="material-symbols-rounded nol-teamrun-instruction-lock" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
-                  {{ resources.instructionLocked }}
-                } @else if (row.text !== null) {
-                  {{ resources.instructionEdited }}
-                } @else {
-                  {{ resources.instructionDefault }}
+              <div class="nol-teamrun-instruction-status-line">
+                <span class="nol-teamrun-instruction-status">
+                  @if (row.locked) {
+                    <span class="material-symbols-rounded nol-teamrun-instruction-lock" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
+                    {{ resources.instructionLocked }}
+                  } @else if (row.text !== null) {
+                    {{ resources.instructionEdited }}
+                  } @else {
+                    {{ resources.instructionDefault }}
+                  }
+                </span>
+                @if (row.defaultChanged) {
+                  <button type="button" nol-button class="nol-teamrun-instruction-changed" [variant]="text"
+                    [attr.aria-label]="resources.formatInstructionDefaultChanged(row.name)" (click)="compare(row)">
+                    <span class="material-symbols-rounded nol-teamrun-instruction-changed-dot" aria-hidden="true">{{ resources.instructionEditedGlyph }}</span>
+                    {{ resources.instructionDefaultChangedLabel }}
+                  </button>
                 }
-              </span>
-              @if (row.defaultChanged) {
-                <button type="button" nol-button class="nol-teamrun-instruction-changed" [variant]="text"
-                  [attr.aria-label]="resources.formatInstructionDefaultChanged(row.name)" (click)="compare(row)">
-                  <span class="material-symbols-rounded nol-teamrun-instruction-changed-dot" aria-hidden="true">{{ resources.instructionEditedGlyph }}</span>
-                  {{ resources.instructionDefaultChangedLabel }}
-                </button>
-              }
+              </div>
             </td>
             <td>
               <div class="nol-teamrun-instruction-actions">
@@ -93,34 +96,37 @@ LICENSE file in the root directory of this source tree.
             </td>
           </tr>
           @if (isOpen) {
-            <tr class="nol-teamrun-instruction-detail">
+            <tr class="nol-teamrun-instruction-detail" nolConfigurationTableDetails>
               <td colspan="4">
                 <div class="nol-teamrun-instruction-body">
-                  @switch (mode()) {
-                    @case (modes.Edit) {
-                      <nol-markdown-editor [label]="resources.formatInstructionMarkdownLabel(row.name)" [(text)]="draft" [variables]="row.variables"
-                        [required]="row.variables" [error]="saveError()" (save)="save(row, $event)" (cancel)="cancel(row)" />
-                    }
-                    @case (modes.Compare) {
-                      <nol-markdown-compare [beforeTitle]="resources.instructionMineTitle" [afterTitle]="resources.instructionNewDefaultTitle"
-                        [before]="textOf(row)" [after]="row.defaultText" [markFrom]="row.baseText" [variables]="row.variables" />
-                      <div class="nol-teamrun-instruction-buttons">
-                        <button type="button" nol-button [disabled]="store.isBusy()" (click)="keep(row)">{{ resources.instructionKeepMineLabel }}</button>
-                        <button type="button" nol-button [variant]="secondary" [disabled]="store.isBusy()"
-                          (click)="reset(row)">{{ resources.instructionUseDefaultLabel }}</button>
-                        <button type="button" nol-button [variant]="secondary" (click)="edit(row)">{{ resources.editLabel }}</button>
-                      </div>
-                    }
-                    @default {
-                      @if (row.locked) {
-                        <p class="nol-teamrun-instruction-locked-note">
-                          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
-                          {{ resources.instructionLockedNote }}
-                        </p>
+                  <ng-container [ngTemplateOutlet]="shown" [ngTemplateOutletInjector]="environment" />
+                  <ng-template #shown>
+                    @switch (mode()) {
+                      @case (modes.Edit) {
+                        <nol-markdown-editor [label]="resources.formatInstructionMarkdownLabel(row.name)" [(text)]="draft" [variables]="row.variables"
+                          [required]="row.variables" [error]="saveError()" [saveKeys]="saveKeys" (save)="save(row, $event)" (cancel)="cancel(row)" />
                       }
-                      <nol-markdown-document [label]="row.name" [text]="textOf(row)" [variables]="row.variables" />
+                      @case (modes.Compare) {
+                        <nol-markdown-compare [beforeTitle]="resources.instructionMineTitle" [afterTitle]="resources.instructionNewDefaultTitle"
+                          [before]="textOf(row)" [after]="row.defaultText" [markFrom]="row.baseText" [variables]="row.variables" />
+                        <div class="nol-teamrun-instruction-buttons">
+                          <button type="button" nol-button [disabled]="store.isBusy()" (click)="keep(row)">{{ resources.instructionKeepMineLabel }}</button>
+                          <button type="button" nol-button [variant]="secondary" [disabled]="store.isBusy()"
+                            (click)="reset(row)">{{ resources.instructionUseDefaultLabel }}</button>
+                          <button type="button" nol-button [variant]="secondary" (click)="edit(row)">{{ resources.editLabel }}</button>
+                        </div>
+                      }
+                      @default {
+                        @if (row.locked) {
+                          <p class="nol-teamrun-instruction-locked-note">
+                            <span class="material-symbols-rounded" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
+                            {{ resources.instructionLockedNote }}
+                          </p>
+                        }
+                        <nol-markdown-document [label]="row.name" [text]="textOf(row)" [variables]="row.variables" />
+                      }
                     }
-                  }
+                  </ng-template>
                 </div>
               </td>
             </tr>

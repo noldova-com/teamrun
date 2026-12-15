@@ -49,6 +49,7 @@ export class FxTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await Promise.all(this.adapters.map(t => t.shutdown()));
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

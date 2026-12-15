@@ -129,6 +129,10 @@
   color: var(--nol-text-muted);
 }
 
+.step-unreadable {
+  padding-block: calc((max(var(--nol-code-header-height), var(--nol-pointer-target)) - max(var(--nol-line-label), var(--nol-icon))) / 2 + var(--nol-border-width));
+}
+
 .sub-agent-output {
   margin: 0;
   overflow-wrap: anywhere;

@@ -56,6 +56,18 @@ For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plai
 A line below the output tells you how much of the total you can see.
 If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
 
+### What TeamRun can't show whole
+
+A tool can be called with lists inside lists, many levels deep.
+TeamRun keeps the first 48 levels of such a step and says under its **Input** or **Output** that the rest was left out.
+The tool itself gets everything, and the reply goes on.
+
+A saved step that TeamRun can't read, for example after a disk error, shows the line "TeamRun can't read this step."
+A whole message it can't read shows a line of its own in the message's place.
+The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
+
+![A reply with a step whose input was cut where it nests too deeply, and a line for a step TeamRun can't read, above the reply's text](/screenshots/approving-deep-steps.png)
+
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
@@ -80,7 +92,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 ### When a reply ends
 
 A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
-**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
@@ -223,9 +235,9 @@ When the last one ended just before you chose the count, the panel opens it unde
 ![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
-Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 25s after this reply."
+Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
 
-![A finished reply with the line The background work went on for 8m 25s after this reply., 1rem above its footer](/screenshots/approving-background-ended.png)
+![A finished reply's stats, with Time in background 8m 25s](/screenshots/approving-background-ended.png)
 
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
@@ -264,6 +276,11 @@ It shows:
 - what the teammate asks to do and its details, and, for a module's request, its risk;
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
+
+When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
+If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
+
+![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
 For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).

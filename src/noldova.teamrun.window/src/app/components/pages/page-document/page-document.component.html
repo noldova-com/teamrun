@@ -105,14 +105,15 @@ LICENSE file in the root directory of this source tree.
   </div>
 }
 <div class="nol-teamrun-page-area">
-  @if (isStopped() || isUnopened()) {
+  @if (isPlaced()) {
+    <div #placeholder class="nol-teamrun-page-view"></div>
+  }
+  @if (isCovered()) {
     <div class="nol-teamrun-page-state">
       <span class="nol-teamrun-page-state-glyph material-symbols-rounded" aria-hidden="true">{{ resources.stoppedGlyph }}</span>
       <h2 class="nol-teamrun-page-state-heading">{{ isStopped() ? resources.stoppedHeading : resources.openFailedHeading }}</h2>
       <p class="nol-teamrun-page-state-detail">{{ isStopped() ? resources.stoppedDetail : resources.openFailedDetail }}</p>
       <button nol-button type="button" data-action="restart" [variant]="primary" (click)="reload()">{{ resources.reload }}</button>
     </div>
-  } @else {
-    <div #placeholder class="nol-teamrun-page-view"></div>
   }
 </div>

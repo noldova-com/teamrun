@@ -257,7 +257,8 @@ export class ResourcesTests {
   public namesTeamRunsToolsInsteadOfTheCommandLineWhenTheTurnHasThemSinceASandboxedShellCantReachTheApp(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun", true);
 
-    Assert.areEqual(15, note.split("\n").length);
+    Assert.areEqual(16, note.split("\n").length);
+    Assert.isTrue(note.includes("\n`teamrun_flag_for_person` puts one line in front of the person, "));
     Assert.isTrue(note.includes("\nIn an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
       + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
       + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
@@ -359,7 +360,8 @@ export class ResourcesTests {
   public composesATeammatesInstructionsWithTheNoteOnOtherChats(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun");
 
-    Assert.areEqual(11, note.split("\n").length);
+    Assert.areEqual(12, note.split("\n").length);
+    Assert.isTrue(note.includes("\n`acme teamrun flag-for-person <line>` puts one line in front of the person, "));
     Assert.isTrue(note.startsWith(`${Resources.planToolInstructions}\n`));
     Assert.isTrue(note.includes("\nTo hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
       + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.\nTeamRun's command line"));

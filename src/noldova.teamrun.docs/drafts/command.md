@@ -34,6 +34,11 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 | `rewind <chatId> <messageId> [--restore-files]` | Removes a message and every message after it, and says whether the teammate's session goes on from there or the next reply starts a new one. With `--restore-files`, it also puts back the files the removed replies changed, where it can, and says why when it can't. |
 | `list-approvals <chatId> [--pending]` | Lists a chat's approvals and questions, or with `--pending` only those still waiting for an answer. |
 
+## Flags for you
+
+In a teammate's running reply, `flag-for-person <line…>` puts one line in front of you, for something to decide or look at that can wait, and prints the flag's id.
+`remove-flag <flagId>` removes one of the teammate's own flags.
+
 ## Sending a message
 
 To send a message: `<app command> teamrun send <chatId> <text…>`

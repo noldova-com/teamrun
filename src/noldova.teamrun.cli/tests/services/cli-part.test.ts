@@ -19,7 +19,8 @@ export class CliPartTests {
 
     Assert.areEqual([
       "listProjects", "openFolder", "forgetProject", "listChats", "newChat", "renameChat", "deleteChat", "moveChat", "search", "listMessages", "readCut", "readContent", "send",
-      "chat", "cancel", "rewind", "listApprovals", "listProviders", "checkProvider", "addProvider", "removeProvider", "listModels", "liveCheck", "listTeammates"
+      "chat", "cancel", "rewind", "listApprovals", "listProviders", "checkProvider", "addProvider", "removeProvider", "listModels", "liveCheck", "listTeammates",
+      "flagForPerson", "removeFlag"
     ].map(t => `teamrun.${t}`).join(","), [...context.commands.keys()].join(","));
     await new CliPart().deactivateAsync();
     Assert.areEqual(0, context.requests.length);

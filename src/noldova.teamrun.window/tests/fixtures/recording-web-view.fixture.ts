@@ -23,6 +23,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly calls: string[] = [];
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
+  public placements: number = 0;
   public isClosed: boolean = false;
   public zoom: number = 1;
   public failNavigation: boolean = false;
@@ -62,8 +63,10 @@ export class RecordingWebView implements IWebViewHandle {
   public mount(host: HTMLElement): void {
     this.record("mount");
     this.host = host;
-    if (this.frame.parentElement !== host)
-      host.append(this.frame);
+    if (this.frame.parentElement === host)
+      return;
+    this.placements += 1;
+    host.append(this.frame);
   }
 
   public show(): void {

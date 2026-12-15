@@ -27,6 +27,7 @@ export { InstallHeldException } from "../exceptions/install-held.exception.js";
 export { InvalidOperationException } from "../exceptions/invalid-operation.exception.js";
 export { ModelListException } from "../exceptions/model-list.exception.js";
 export { ModelUnavailableException } from "../exceptions/model-unavailable.exception.js";
+export { PiRefusedException } from "../exceptions/pi-refused.exception.js";
 export { PiRpcException } from "../exceptions/pi-rpc.exception.js";
 export { ProfileFolderException } from "../exceptions/profile-folder.exception.js";
 export { ProviderRefusedException } from "../exceptions/provider-refused.exception.js";

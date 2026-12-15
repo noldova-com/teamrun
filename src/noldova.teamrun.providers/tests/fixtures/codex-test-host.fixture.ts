@@ -21,7 +21,7 @@ import { IsolatedPath } from "./isolated-path.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class CodexTestHost implements Disposable {
+export class CodexTestHost implements AsyncDisposable {
   public static readonly FAKE_SERVER_PATH: string = fileURLToPath(new URL("./fake-codex-app-server.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
@@ -37,12 +37,14 @@ export class CodexTestHost implements Disposable {
   public readonly versionReader: StampedVersionReader = new StampedVersionReader();
   public readonly timer: HeldDelayTimer = new HeldDelayTimer(this.timings.requestTimeout);
   public readonly idleTimer: ManualTimer = new ManualTimer();
+  private readonly adapters: CodexAdapter[] = [];
+  private readonly clients: AppServerClient[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command,
     timings: ProviderTimings = this.timings, timer: ITimer = this.timer, log: ILog | null = null, platform?: string, sweep?: IOrphanSweep,
     serverProgram: CodexAppServerProgram | null = null): CodexAdapter {
-    return new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer, undefined, null, log, platform, sweep,
-      this.idleTimer, serverProgram);
+    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer,
+      undefined, null, log, platform, sweep, this.idleTimer, serverProgram));
   }
 
   public installCodex(versionFile: string, version: string): void {
@@ -52,7 +54,17 @@ export class CodexTestHost implements Disposable {
 
   public createClient(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand = this.command.withArguments("app-server"),
     timings: ProviderTimings = this.timings): AppServerClient {
-    return new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, null, this.timer);
+    return this.keepClient(new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, null, this.timer));
+  }
+
+  public keepAdapter(adapter: CodexAdapter): CodexAdapter {
+    this.adapters.push(adapter);
+    return adapter;
+  }
+
+  public keepClient(client: AppServerClient): AppServerClient {
+    this.clients.push(client);
+    return client;
   }
 
   public createProvider(id: string = "acc-1", directoryName: string = "profile"): Provider {
@@ -64,7 +76,9 @@ export class CodexTestHost implements Disposable {
     return new TurnRequest(provider, this.directory.path, prompt, new RequestedSettings("codex", model, effort, speed, mode, false, contextWindow), resume);
   }
 
-  public [Symbol.dispose](): void {
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())]);
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

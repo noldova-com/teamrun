@@ -21,7 +21,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 export class CodexTasksTests {
   @TestMethod
   public async showsABackgroundTerminalAndKeepsTheThreadUntilItEndsAfterTheReply(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     try {
@@ -44,7 +44,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsAndEndsABackgroundTerminalWhoseEndArrivesWithItsListing(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_END: "withList" });
     const listener = new RecordingTurnListener();
     try {
@@ -60,7 +60,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskForACommandThatEndsBeforeItsListingAnswersThoughCodexCountsTokensMeanwhile(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_END: "beforeList" });
     const listener = new RecordingTurnListener();
     const unsubscribed = host.directory.resolve("profile", "unsubscribed");
@@ -78,7 +78,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async unsubscribesThroughAMarkerLockThatADeadServerLeftBehind(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_END: "beforeList" });
     const unsubscribed = host.directory.resolve("profile", "unsubscribed");
     const lock = `${unsubscribed}.lock`;
@@ -96,7 +96,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async endsTheAppServerNamingTheMarkerLockWhenARunningOwnerHoldsItPastTheWait(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_END: "beforeList", TEAMRUN_FAKE_CODEX_LOCK_WAIT: "100" });
     const lock = host.directory.resolve("profile", "unsubscribed.lock");
     mkdirSync(host.directory.resolve("profile"), { recursive: true });
@@ -114,7 +114,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsACommandStillRunningWhenItsModelRoundEndsAndStreamsItsOutputWhileOnlyCommandsFollow(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -133,7 +133,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskForACommandThatEndsInItsRoundOrStartsInTheNextOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -151,7 +151,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsACommandShownWhenItsModelRoundEndsThroughTheProcessItStartedWith(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -173,7 +173,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async endsACommandShownWhenItsModelRoundEndsWhenItsItemCompletes(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -191,7 +191,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async endsACommandShownWhenItsModelRoundEndsWhenTheAppServerExits(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -210,7 +210,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskForACommandInItsFirstWaitWhenTheTurnIsStoppedAndCodexCountsTokensBeforeEndingIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -228,7 +228,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsACommandAndStreamsItsOutputWhileTheTurnRunsOnceCodexPollsItBesideAnotherCommand(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -247,7 +247,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskForAForegroundCommandThatRunsBesideAPolledOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -265,7 +265,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsACommandShownOnceCodexPollsItThroughItsProcess(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -287,7 +287,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async endsACommandShownOnceCodexPollsItWhenItsItemCompletes(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
@@ -305,7 +305,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsABackgroundTerminalThroughCodexAndReleasesTheThreadOnlyAfterItsLastTurnAndTask(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const payload = async (threadId: string | null): Promise<{ unsubscribes: string[] }> => {
@@ -330,7 +330,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsATerminalSilentForTheSilenceLimitThenTheIdleAppServerAndResumesTheThreadOnANewOne(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "thread-1" });
     const listener = new RecordingTurnListener();
     try {
@@ -362,7 +362,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async keepsTheThreadForTheIdleLimitAfterATurnSoTheNextTurnSkipsTheResumeAndResumesItOnceReleased(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const payload = async (threadId: string | null): Promise<{ thread: { threadId?: string }; unsubscribes: string[] }> => {
       const next = new RecordingTurnListener();
@@ -388,7 +388,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async pausesTheSilenceLimitWhileANewTurnRunsOnTheThreadAndRestartsItWhenTheTurnEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
@@ -415,7 +415,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async runsATurnThatStartsWhileTheIdleAppServerStopsOnANewAppServer(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     try {
       await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
@@ -438,7 +438,7 @@ export class CodexTasksTests {
   @TestData("fail","thread/backgroundTerminals/terminate: terminate refused (code -32000)")
   @TestData("no", "Codex did not stop the command.")
   public async rejectsWithCodexsAnswerWhenTheTerminalIsNotStoppedAndEndsItWithCodex(mode: string, expected: string): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: mode });
     const listener = new RecordingTurnListener();
     try {
@@ -457,7 +457,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async failsATaskWhoseCommandEndsWithAnExitCodeOtherThanZero(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINAL_EXIT: "2" });
     const listener = new RecordingTurnListener();
     try {
@@ -471,7 +471,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async endsAStoppedTaskOnceWhenCodexEndsItsItemBeforeAnsweringTheStop(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "late" });
     const listener = new RecordingTurnListener();
     try {
@@ -486,7 +486,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async keepsTheOutputAndExitCodeCodexSendsForAStoppedTaskBeforeAnsweringTheStop(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_TERMINATE: "lateOutput" });
     const listener = new RecordingTurnListener();
     try {
@@ -502,7 +502,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskAndReleasesTheThreadWhenCodexCannotListItsTerminals(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "fail" });
     const listener = new RecordingTurnListener();
     const payload = async (threadId: string | null): Promise<{ unsubscribes: string[] }> => {
@@ -524,7 +524,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async keepsTheOldAppServerForATaskAfterTheCodexCliChangesAndStopsItOnceTheTaskEnds(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile });
@@ -548,7 +548,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async releasesTheThreadOnTheNewAppServerWhileATaskOnTheOldOneStillHoldsIt(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_STORED: "kept" });
@@ -576,7 +576,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsARunningTaskThroughCodexBeforeShuttingItsAppServerDown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     try {
@@ -590,7 +590,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async stopsATaskListedWhileTheAppServerShutsDown(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "slow" });
     const listener = new RecordingTurnListener();
     let started = -1;
@@ -606,7 +606,7 @@ export class CodexTasksTests {
 
   @TestMethod
   public async showsNoTaskForACommandThatEndsInItsTurn(): Promise<void> {
-    using host = new CodexTestHost();
+    await using host = new CodexTestHost();
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     try {

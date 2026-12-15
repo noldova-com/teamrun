@@ -237,6 +237,10 @@ export class PagesResources {
   public static readonly pingExpression: string = "1";
   public static readonly pingIntervalMilliseconds: number = 5_000;
   public static readonly pingTimeoutMilliseconds: number = 3_000;
+  public static readonly openingLimitMilliseconds: number = 10_000;
+  public static readonly addressField: string = "address";
+  public static readonly isLoadingField: string = "isLoading";
+  public static readonly blankPage: string = "about:blank";
   public static readonly serverWithoutPort: string = "The page server listens without a port.";
   public static readonly serverNotListening: string = "The page server isn't running, so the page can't be shown. Restart the app to try again.";
   public static readonly restoreVersionMissing: string = "Give the version to restore.";
@@ -536,6 +540,14 @@ export class PagesResources {
 
   public static formatPingNotListed(kind: string): string {
     return `The page views could not be listed to ping them (${kind}).`;
+  }
+
+  public static formatPingMissed(age: number, isLoaded: boolean): string {
+    return `A page view missed its ping ${String(Math.round(age / 1_000))} s after it opened; its page ${isLoaded ? "had" : "hadn't"} loaded.`;
+  }
+
+  public static formatPingAnswered(silence: number): string {
+    return `A page view answered its ping again ${String(Math.round(silence / 1_000))} s after it missed one.`;
   }
 
   public static formatOriginsNotListed(kind: string): string {

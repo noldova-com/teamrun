@@ -19,6 +19,11 @@ import { TerminalScreen } from "./terminal-screen.ts";
 
 export class RunningCommand {
   private static readonly BEATS_TO_WAIT: number = 5;
+  private static readonly NODE_PROGRAM: string = [
+    "const { renameSync, writeFileSync } = require(\"node:fs\")", "const [program, file] = process.argv.slice(1)", "let beat = 0",
+    "const step = () => { writeFileSync(`${file}.tmp`, String(++beat)); renameSync(`${file}.tmp`, file) }",
+    "writeFileSync(program, String(process.pid))", "step()", "setInterval(step, 200)"
+  ].join("; ");
   private static readonly SHELL_IN_LOG: RegExp = /"shell":"([^"]+)"/u;
   private static readonly WINDOWS_SHELL_NAMES: Readonly<Record<string, string>> = {
     pwsh: "PowerShell", powershell: "Windows PowerShell", cmd: "Command Prompt", "git-bash": "Git Bash"
@@ -140,8 +145,7 @@ export class RunningCommand {
   }
 
   private static shCommandOf(shellFile: string, programFile: string, beatFile: string): string {
-    const loop = `i=0; while :; do i=$((i+1)); echo $i > ${beatFile}.tmp && mv ${beatFile}.tmp ${beatFile}; sleep 0.2; done`;
-    return `echo e2e-ran; echo $$ > ${shellFile}; sh -c 'trap "trap - INT; kill -INT $$" INT; echo $$ > ${programFile}; ${loop}'`;
+    return `echo e2e-ran; echo $$ > ${shellFile}; '${process.execPath}' -e '${RunningCommand.NODE_PROGRAM}' ${programFile} ${beatFile}`;
   }
 
   private static powerShellCommandOf(shellFile: string, programFile: string, beatFile: string): string {

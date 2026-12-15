@@ -83,6 +83,25 @@ export class SentFilesTests {
   }
 
   @TestMethod
+  @TestData("json_remove(json, '$.attachments[0].path')", "")
+  @TestData("json_set(json, '$.attachments[0].path', '')", "a message names a sent file by a blank path, so it may be any of them.")
+  @TestData("json_set(json, '$.attachments[0].path', ' ' || char(9))", "a message names a sent file by a blank path, so it may be any of them.")
+  public async sweepsNoSentFileWhileAMessagesAttachmentHasNoPathSinceItMayBeAnyOfThem(change: string, reason: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const result = await SentFilesTests.sendAsync(host, chat.id, "a.txt");
+    const sent = SentFilesTests.pathOf(result);
+    await host.context.database.connection.executeAsync(new SqlQuery(`UPDATE messages SET json = ${change} WHERE id = ?`, [result.sent.id]));
+
+    await host.drafts.sweepAsync();
+
+    Assert.isTrue(existsSync(sent));
+    const skipped = host.log.lines.filter(t => t.startsWith("The sent files no message names were not removed: "));
+    Assert.areEqual(1, skipped.length);
+    Assert.isTrue(skipped[0]?.endsWith(reason) ?? false);
+  }
+
+  @TestMethod
   public async logsASentFileRemovalThatFailsOnADeleteARewindOrTheSweep(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const deleted = await host.createChatAsync();

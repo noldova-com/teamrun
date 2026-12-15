@@ -16,7 +16,6 @@ import { Resources } from "../../src/resources";
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
-    teamrunPointerAway: () => Promise<void>;
   }
 }
 

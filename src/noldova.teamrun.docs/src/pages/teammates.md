@@ -86,5 +86,5 @@ How teammates answer, hand work to each other and message other chats is on [Wri
 ## A teammate's status
 
 Wherever TeamRun shows a teammate's status, in the Explorer's organizations and on its card, it's one of:
-**Working**, **Waiting for you**, **Idle**, **Usage limit** or **Stopped**.
+**Working**, **Waiting for you**, **For you, no rush**, **Idle**, **Can't work** or **Usage limit**.
 What each means is on [Organization](organization.md#status).

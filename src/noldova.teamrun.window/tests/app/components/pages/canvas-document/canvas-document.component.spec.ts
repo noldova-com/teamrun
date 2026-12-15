@@ -118,13 +118,49 @@ describe("CanvasDocumentComponent", () => {
     context.emitModule("teamrun.pageStopped", PagesWindow.canvas(2).toJson());
     await Wait.until(() => expect(tab.heading).toBe("This canvas stopped responding"));
     await tab.reloadAsync();
-    await Wait.until(() => expect(tab.heading).toBeUndefined());
+    await Wait.until(() => expect([tab.heading, tab.view.placements]).toEqual([undefined, 2]));
     tab.view.emit(WebViewEventKind.Crashed);
     await Wait.until(() => expect(tab.heading).toBe("This canvas stopped responding"));
     await tab.reloadAsync();
 
     await Wait.until(() => expect(tab.view.isShown).toBe(true));
     expect([unstopped, tab.opens, context.pageViews.opened.length]).toEqual([undefined, 3, 1]);
+  });
+
+  it("shows its view again, without a reload, once the canvas answers, and keeps the cover of a crashed view or of one that closed", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const answered = (): void => context.emitModule("teamrun.pageAnswered", PagesWindow.canvas(2).toJson());
+
+    context.emitModule("teamrun.pageStopped", PagesWindow.canvas(2).toJson());
+    await Wait.until(() => expect([tab.heading, tab.view.isShown]).toEqual(["This canvas stopped responding", false]));
+    expect(tab.view.bounds).not.toBeNull();
+    context.emitModule("teamrun.pageAnswered", PagesWindow.page().toJson());
+    await tab.fixture.whenStable();
+    expect(tab.heading).toBe("This canvas stopped responding");
+    answered();
+    await Wait.until(() => expect([tab.heading, tab.view.isShown]).toEqual([undefined, true]));
+    expect([tab.opens, tab.view.placements]).toEqual([1, 1]);
+
+    tab.view.emit(WebViewEventKind.Crashed);
+    answered();
+    await tab.fixture.whenStable();
+    expect(tab.heading).toBe("This canvas stopped responding");
+    await tab.reloadAsync();
+    await Wait.until(() => expect(tab.heading).toBeUndefined());
+    tab.view.emit(WebViewEventKind.Closed);
+    answered();
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+  });
+
+  it("puts its view back when the canvas changes right after it stopped, before the window draws the cover", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    await Wait.until(() => expect(tab.view.isShown).toBe(true));
+
+    context.emitModule("teamrun.pageStopped", PagesWindow.canvas(2).toJson());
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect([tab.heading, tab.view.isShown, tab.view.placements, tab.opens]).toEqual([undefined, true, 2, 2]));
+    expect(tab.view.bounds).not.toBeNull();
   });
 
   it("says it couldn't be opened when its view can't open, its view closes, the canvas can't be read or the stage can't load, "

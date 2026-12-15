@@ -131,6 +131,23 @@ describe("ReplyApprovalsComponent", () => {
     expect([option("yes")?.textContent?.trim(), option("no")?.textContent?.trim()]).toEqual(["Approve", "Deny"]);
   });
 
+  it("says above a long request's folded text that a part of it is nested too deeply to show", async () => {
+    let input: JsonObject = {};
+    for (let level = 1; level < 62; level++)
+      input = { a: input };
+    const lines = Array.from({ length: 30 }, (_, index) => `line ${String(index + 1)}`);
+    context = SampleData.createContext().answer(MethodName.ApprovalList, () => [new Approval("ap1", "m2", ApprovalKind.Tool, "Deep", lines.join("\n"), { input },
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
+    await render();
+    const note = required(".nol-permission-card-description");
+
+    expect(textOf(".nol-permission-card-more")).toBe("Show all 31 lines");
+    expect(textOf(".nol-permission-card-code")).not.toContain("line 30");
+    expect(note.textContent?.trim()).toBe("Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.");
+    expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(required(".nol-permission-card-code").getBoundingClientRect().top);
+  });
+
   it("says the reply's provider and the request's kind in plain words under its heading, not the provider's own kind", async () => {
     await render();
     const ask = (id: string, kind: ApprovalKind, nativeKind: string): Approval => new Approval(id, "m2", kind, nativeKind, "run tests", null,

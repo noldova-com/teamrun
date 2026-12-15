@@ -16,18 +16,20 @@ import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { NoteRows } from "./note-rows";
+import { SendingReplies } from "./sending-replies";
 import { SourceArrangement } from "./source-arrangement";
 import { SourceChoices } from "./source-choices";
 import { SourceLabel } from "./source-label";
 import type { SourceLabels } from "./source-labels";
 import { SourceMember } from "./source-member";
-import type { SourcePlace } from "./source-place";
+import { SourcePlace } from "./source-place";
 import { SourceRow } from "./source-row";
 import type { SourceRun } from "./source-run";
 import type { WakeReceived } from "./wake-received";
 
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
+  private readonly sending: SendingReplies;
   private readonly texts: WeakMap<Message, string | null> = new WeakMap();
   private readonly openRuns: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.arrangement().runs.filter(t => this.opens(t)).map(t => t.id)));
@@ -44,7 +46,8 @@ export class SourceRows {
         sources.set(message.id, message);
       const answers = this.answeredBy(message, sources, shown);
       const isQuiet = answers === message && Object.isNull(FormatterService.wakeReceivedOf(message));
-      const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers);
+      const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers, this.sentCountOf(message, sources),
+        !Object.isNull(FormatterService.wakeOriginOf(message, t => this.source.find(t))));
       rows.push(row);
       if (!row.isPassed && (shown?.author !== MessageAuthor.Provider || !NoteRows.isLine(message)))
         shown = message;
@@ -73,7 +76,8 @@ export class SourceRows {
 
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,
-    private readonly receivedOf: (message: Message) => WakeReceived | null) {
+    private readonly receivedOf: (message: Message) => WakeReceived | null, isBusy: (message: Message) => boolean) {
+    this.sending = new SendingReplies(store, formatter, isBusy);
   }
 
   public runOf(message: Message): SourceRun | null {
@@ -81,7 +85,9 @@ export class SourceRows {
   }
 
   public placeOf(message: Message): SourcePlace {
-    return this.arrangement().placeOf(message.id);
+    const place = this.arrangement().placeOf(message.id);
+    const run = ChatDetails.groupsOtherChats() ? this.arrangement().runBefore(message.id) : null;
+    return Object.isNull(run) || run.replies.length === 0 || this.isOpen(run) ? place : new SourcePlace(run.lineCount, null);
   }
 
   public isOpen(run: SourceRun): boolean {
@@ -89,18 +95,15 @@ export class SourceRows {
   }
 
   public toggleRun(run: SourceRun): void {
-    const open = !this.isOpen(run);
-    const keys = run.members.flatMap(t => SourceRows.keysOf(t));
-    const folded = new Set(run.members.flatMap(t => SourceRows.foldedKeysOf(run, t)));
-    const ids = new Set(run.members.filter(t => t.message.id !== run.answeredId).flatMap(t => this.emptyRepliesTo(t.message).map(u => u.id)));
-    this.setOpen(run, open);
-    this.choices.members.update(t => new Map([...[...t].filter(([key]) => !keys.includes(key)),
-      ...keys.filter(key => open || folded.has(key)).map((key): [string, boolean] => [key, open])]));
-    if (open)
+    if (!this.isOpen(run)) {
+      this.unfold(run);
       return;
-    this.choices.lines.update(t => new Map([...t].filter(([key]) => !folded.has(key))));
+    }
+    const keys = run.members.flatMap(t => SourceRows.keysOf(t));
+    const inside = [...run.members.flatMap(t => this.foldedIn(run, t)), ...run.replies.filter(t => this.isOpenedReply(t)).map(t => t.id)];
+    this.setOpen(run, false);
+    this.choices.closed.update(t => new Set([...t, ...inside]));
     this.choices.shown.update(t => new Set([...t].filter(key => !keys.includes(key))));
-    this.choices.replies.update(t => new Set([...t].filter(id => !ids.has(id))));
   }
 
   public showsLine(message: Message, index: number): boolean {
@@ -117,17 +120,24 @@ export class SourceRows {
     const run = this.runOf(message);
     if (!Object.isNull(run) && !this.isOpen(run))
       return this.isRead(key);
+    if (!Object.isNull(run) && this.choices.closed().has(key))
+      return false;
     const choices = [Object.isNull(run) ? undefined : this.choices.members().get(key), this.choices.lines().get(key)];
     return choices.find(t => !Object.isUndefined(t)) ?? ChatDetails.otherChatsOpen();
   }
 
   public toggleLine(message: Message, index: number): void {
+    const key = SourceChoices.lineKeyOf(message.id, index);
     const open = !this.isLineOpen(message, index);
     const run = this.runOf(message);
-    const isGrouped = !Object.isNull(run) && this.isOpen(run);
-    if (isGrouped)
+    this.leaveClosed([key]);
+    if (!Object.isNull(run) && this.isOpen(run)) {
       this.setOpen(run, true);
-    (isGrouped ? this.choices.members : this.choices.lines).update(t => new Map(t).set(SourceChoices.lineKeyOf(message.id, index), open));
+      this.choices.members.update(t => new Map(t).set(key, open));
+      return;
+    }
+    this.choices.members.update(t => new Map([...t].filter(([chosen]) => chosen !== key)));
+    this.choices.lines.update(t => new Map(t).set(key, open));
   }
 
   public keepShown(message: Message, index: number, isOpen: boolean): void {
@@ -143,7 +153,11 @@ export class SourceRows {
     if (index > 0)
       return !this.isLineOpen(message, index - 1);
     const before = run.memberBefore(message.id);
-    return !Object.isUndefined(before) && !this.isLineOpen(before.message, before.lineCount - 1) && !this.areRepliesOpen(before.message);
+    return !Object.isUndefined(before) && !run.followsReply(message.id) && !this.isLineOpen(before.message, before.lineCount - 1) && !this.areRepliesOpen(before.message);
+  }
+
+  public isSource(message: Message): boolean {
+    return !Object.isNull(this.memberOf(message));
   }
 
   public emptyRepliesTo(message: Message): readonly Message[] {
@@ -151,7 +165,7 @@ export class SourceRows {
   }
 
   public areRepliesOpen(message: Message): boolean {
-    return this.emptyRepliesTo(message).some(t => this.choices.replies().has(t.id));
+    return this.emptyRepliesTo(message).some(t => this.isReplyOpen(t));
   }
 
   public toggleReplies(message: Message): void {
@@ -160,6 +174,7 @@ export class SourceRows {
     const run = this.runOf(message);
     if (!Object.isNull(run) && this.isOpen(run))
       this.setOpen(run, true);
+    this.leaveClosed(ids);
     this.choices.replies.update(t => new Set(isOpen ? [...t].filter(u => !ids.includes(u)) : [...t, ...ids]));
   }
 
@@ -193,14 +208,14 @@ export class SourceRows {
     if (Object.isNull(source))
       return false;
     if (source.id === message.id)
-      return this.isQuietWake(message) && !this.choices.replies().has(message.id);
+      return this.isQuietWake(message) && !this.isReplyOpen(message);
     const sourceRun = this.runOf(source);
-    return !this.choices.replies().has(message.id) || !Object.isNull(sourceRun) && this.isFoldedAway(sourceRun, source);
+    return !this.isReplyOpen(message) || !Object.isNull(sourceRun) && this.isFoldedAway(sourceRun, source);
   }
 
   public isFolded(message: Message): boolean {
     const run = this.runOf(message);
-    return Object.isNull(run) ? this.hides(message) || this.isEmptyReply(message) && !this.choices.replies().has(message.id)
+    return Object.isNull(run) ? this.hides(message) || this.isEmptyReply(message) && !this.isReplyOpen(message)
       : !this.isOpen(run) && !run.isAnsweredLine(message.id, 0);
   }
 
@@ -209,9 +224,11 @@ export class SourceRows {
     const line = Object.isNull(source) ? message : source;
     const run = this.runOf(line);
     if (!Object.isNull(run) && this.isFolded(line))
-      this.setOpen(run, true);
-    if (!Object.isNull(source))
-      this.choices.replies.update(t => new Set([...t, message.id]));
+      this.unfold(run);
+    if (Object.isNull(source))
+      return;
+    this.leaveClosed([message.id]);
+    this.choices.replies.update(t => new Set([...t, message.id]));
   }
 
   private isFoldedAway(run: SourceRun, message: Message): boolean {
@@ -223,16 +240,44 @@ export class SourceRows {
     this.choices.runs.update(t => new Map([...[...t].filter(([id]) => !ids.has(id)), [run.id, open]]));
   }
 
+  private unfold(run: SourceRun): void {
+    this.setOpen(run, true);
+    this.leaveClosed([...run.members.flatMap(t => [...SourceRows.keysOf(t), ...this.emptyRepliesTo(t.message).map(u => u.id)]),
+      ...run.replies.map(t => t.id)]);
+  }
+
+  private isReplyOpen(reply: Message): boolean {
+    return this.choices.replies().has(reply.id) && !this.choices.closed().has(reply.id);
+  }
+
+  private leaveClosed(keys: readonly string[]): void {
+    this.choices.closed.update(t => new Set([...t].filter(key => !keys.includes(key))));
+  }
+
+  private foldedIn(run: SourceRun, member: SourceMember): readonly string[] {
+    const replies = member.message.id === run.answeredId ? [] : this.emptyRepliesTo(member.message).map(t => t.id);
+    return [...SourceRows.foldedKeysOf(run, member), ...replies];
+  }
+
   private opens(run: SourceRun): boolean {
     const choices = this.choices.runs();
     const chosen = run.members.map(t => choices.get(t.message.id)).filter(t => !Object.isUndefined(t));
     return chosen.includes(true) || chosen.length === 0 && ChatDetails.otherChatsOpen()
-      || run.members.some(t => SourceRows.foldedKeysOf(run, t).some(key => this.isRead(key))
-        || t.message.id !== run.answeredId && this.areRepliesOpen(t.message));
+      || run.members.some(t => this.foldedIn(run, t).some(key => this.isRead(key)))
+      || run.replies.some(t => this.isOpenedReply(t) && !this.choices.closed().has(t.id));
+  }
+
+  private isOpenedReply(reply: Message): boolean {
+    return this.store.messageControlsOf(reply.chatId, reply.id)?.isOpened === true;
+  }
+
+  private sentCountOf(reply: Message, sources: ReadonlyMap<string, Message>): number {
+    return !Object.isNull(reply.inReplyTo) && sources.has(reply.inReplyTo) ? this.sending.sentCountOf(reply) : 0;
   }
 
   private isRead(key: string): boolean {
-    return this.choices.lines().get(key) === true || this.choices.shown().has(key) && ChatDetails.otherChatsOpen();
+    const isChosen = this.choices.lines().get(key) === true || this.choices.replies().has(key);
+    return isChosen && !this.choices.closed().has(key) || this.choices.shown().has(key) && ChatDetails.otherChatsOpen();
   }
 
   private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
