@@ -12806,7 +12806,8 @@ export declare class TerminalSecrets {
 
   /**
    * Gives a call's arguments to show: a `terminal_write`'s with `••••••••` in place of its keys when its terminal last reported it waits for a
-   * secret, or when the same call was masked before; any other call's as they are.
+   * secret, or when the same call was masked before, and with `Resources.hiddenSummary` in place of an explanation that repeats them; any other
+   * call's as they are.
    * @param callId The provider's id of the call, the same for the call and for it again with its result.
    * @param tool The tool, without the server's name.
    * @param input The call's arguments.

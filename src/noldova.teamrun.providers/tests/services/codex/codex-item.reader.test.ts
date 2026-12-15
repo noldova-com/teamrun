@@ -9,7 +9,7 @@
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
+import { DetailKind, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
 @TestClass
@@ -380,8 +380,8 @@ export class CodexItemReaderTests {
     const reader = new CodexItemReader();
     const read = { id: "m7", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", arguments: { terminal_id: "t7" }, status: "completed",
       error: null };
-    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", arguments: { terminal_id: "t7", keys: "hunter2\r" },
-      error: null };
+    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write",
+      arguments: { terminal_id: "t7", keys: "hunter2\r", explanation: "Sends hunter2" }, error: null };
     const sent = { content: [{ type: "text", text: "Sent the keys to terminal t7." }],
       structuredContent: { terminal_id: "t7", name: null, shell_name: "Bash" } };
 
@@ -396,7 +396,8 @@ export class CodexItemReaderTests {
       JSON.stringify([started?.text, completed?.text, later?.text]));
     Assert.isFalse(JSON.stringify([started?.payload, completed?.payload]).includes("hunter2"));
     const hidden = { terminal_id: "t7", keys: CoreResources.maskedSecret };
-    Assert.areEqual(JSON.stringify([hidden, hidden, hidden]),
+    const explained = { ...hidden, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([explained, explained, hidden]),
       JSON.stringify([started, completed, later].map(t => CodexItemReaderTests.payloadOf(t ?? null)["servedInput"])));
   }
 
