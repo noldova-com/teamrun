@@ -872,7 +872,8 @@ export class AcpSubAgentsTests {
 
   private static copilotAsk(toolCallId: string, agentId: string, call: JsonObject = {}): JsonObject {
     return { id: `ask-${toolCallId}`, method: "session/request_permission", params: { toolCall: { toolCallId, kind: "execute", title: "Run",
-      _meta: { "github.com/copilot": { agentId } }, ...call }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
+      _meta: { "github.com/copilot": { agentId } }, ...call },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
   }
 
   private static async play(messages: readonly JsonObject[], listener: RecordingTurnListener, ends: boolean = true, provider: string = "Grok",
