@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { signal } from "@angular/core";
+import { effect, Injector, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -23,6 +23,7 @@ import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
+import { EarlierRead } from "./earlier-read.fixture";
 import { FakeClock } from "./fake-clock.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { HistoryView } from "./history-view.fixture";
@@ -37,7 +38,8 @@ export class OtherChatsFeed {
   private readonly messages: Message[] = [];
   private readonly pages: ListedPages = new ListedPages(() => this.messages);
   private readonly earlier: DeferredResponse = new DeferredResponse();
-  private readonly earlierLimits: number[] = [];
+  private readonly reads: EarlierRead[] = [];
+  private longReadRows: number = Number.POSITIVE_INFINITY;
   private fixture: ComponentFixture<HistoryComponent>;
 
   public readonly context: FakeWindowPartContext;
@@ -181,6 +183,11 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public shortenLongReads(rows: number): this {
+    this.longReadRows = rows;
+    return this;
+  }
+
   public failEarlier(): this {
     this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
       : Promise.reject(new Error("The chat can't be read.")));
@@ -192,8 +199,26 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public earlierReads(): readonly number[] {
-    return [...this.earlierLimits];
+  public longReads(): readonly EarlierRead[] {
+    return this.reads.filter(t => t.rows > Resources.messagePageSize);
+  }
+
+  public listReads(): readonly EarlierRead[] {
+    return this.reads.filter(t => t.rows <= Resources.messagePageSize);
+  }
+
+  public async readsToAsync(sequence: number): Promise<void> {
+    await new Promise<void>(resolve => {
+      const watching = effect(() => {
+        const history = this.view.store().historyOf("c1");
+        history?.revision();
+        if ((history?.held.at(0)?.sequence ?? Number.POSITIVE_INFINITY) > sequence)
+          return;
+        watching.destroy();
+        resolve();
+      }, { injector: TestBed.inject(Injector) });
+    });
+    await this.view.settleAsync();
   }
 
   public async readEarlierAsync(): Promise<void> {
@@ -377,8 +402,9 @@ export class OtherChatsFeed {
   private pageOf(parameters: JsonValue): JsonValue {
     const read = MessagePageParams.fromJson(parameters);
     if (!Object.isNull(read.beforeSequence))
-      this.earlierLimits.push(read.limit);
-    return this.pages.pageOf(parameters);
+      this.reads.push(new EarlierRead(Math.max(0, read.beforeSequence - read.limit), read.beforeSequence));
+    const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
+    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
   }
 
   private textsOf(row: HTMLElement): string[] {
