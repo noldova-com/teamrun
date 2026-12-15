@@ -24,10 +24,18 @@ import { TurnFeed } from "../fixtures/turn-feed.fixture.js";
 @TestClass
 export class RecordedToolStepsTests {
   private static readonly recording: string = readFileSync(join(process.cwd(), "src/noldova.teamrun.window/tests/fixtures/recorded-tool-steps.json"), "utf8");
-  private static readonly terminalInputs: Readonly<Record<string, JsonObject>> = {
+  private static readonly inputs: Readonly<Record<string, JsonObject>> = {
     terminal_run: { terminal_id: "t1", command: "npm test" },
-    terminal_write: { terminal_id: "t1", keys: "y\r" }
+    terminal_write: { terminal_id: "t1", keys: "y\r" },
+    browser_type: { reference: "e1", text: "Ada" },
+    computer_type: { text: "Ada", summary: "Types the name" },
+    computer_batch: { actions: [{ action: "type", text: "Ada" }], summary: "Types the name" }
   };
+  private static readonly hidden: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
+    ["browser_type", { reference: "e1", text: "••••••••" }],
+    ["computer_type", { text: "••••••••", summary: "Types the name" }],
+    ["computer_batch", { actions: [{ action: "type", text: "••••••••" }], summary: "Types the name" }]
+  ]);
   private static readonly terminalReports: Readonly<Record<string, JsonObject>> = {
     terminal_run: { terminal_id: "t1", name: "Tools", shell_name: "Bash", status: "Exited", exit_code: 0, output: "ok\n" },
     terminal_write: { terminal_id: "t1", name: "Tools", shell_name: "Bash" }
@@ -62,7 +70,9 @@ export class RecordedToolStepsTests {
 
   private static recorded(provider: string, step: string, tool: string): string {
     const steps = JsonReader.parse(RecordedToolStepsTests.recording.replaceAll("{tool}", tool)).readObject(provider).readObjectArray(step);
-    return JSON.stringify(steps.map(t => t.toJson()));
+    const recorded = JSON.stringify(steps.map(t => t.toJson()));
+    const hidden = step === "own" ? RecordedToolStepsTests.hidden.get(tool) : undefined;
+    return Object.isUndefined(hidden) ? recorded : recorded.replaceAll("{}", JSON.stringify(hidden));
   }
 
   private static shown(details: readonly (TurnDetail | null)[]): string {
@@ -76,7 +86,7 @@ export class RecordedToolStepsTests {
     await TurnFeed.consume(new ClaudeTurn(listener, null, new DeltaStream(listener, 1)), new FakeClaudeQuery([
       SdkMessages.init("s-1", "none", null, []),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
-        [SdkMessages.toolUse("tu-1", name, RecordedToolStepsTests.terminalInputs[tool] ?? {})], "claude-opus-5"),
+        [SdkMessages.toolUse("tu-1", name, RecordedToolStepsTests.inputs[tool] ?? {})], "claude-opus-5"),
       result,
       SdkMessages.success("s-1", "")
     ]));
@@ -88,7 +98,7 @@ export class RecordedToolStepsTests {
     const isOwn = server === ProtocolResources.mcpServerName;
     return RecordedToolStepsTests.shown([new CodexItemReader().readCompleted(JsonReader.fromValue({
       id: "m1", type: "mcpToolCall", server, tool, status: "completed", error: null,
-      arguments: isOwn ? RecordedToolStepsTests.terminalInputs[tool] ?? {} : {},
+      arguments: isOwn ? RecordedToolStepsTests.inputs[tool] ?? {} : {},
       result: { content: [{ type: "text", text: "Done." }], structuredContent: isOwn ? RecordedToolStepsTests.terminalReports[tool] ?? null : null }
     }))]);
   }

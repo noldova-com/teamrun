@@ -63,6 +63,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     WaitingLineComponent, WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
+  host: { "class": "nol-type-scope" },
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]
 })

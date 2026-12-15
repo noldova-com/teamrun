@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnStart, type TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, QuestionAsk, Resources as CoreResources, TurnDetail, TurnStart, type TurnWake } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, ObservedSettings, type PlanStep, PlanStepStatus, ReplyUsage,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ApprovalQuestion, QuestionAnswer } from "@noldova/teamrun.protocol";
@@ -30,6 +30,7 @@ import type { AcpTerminalLaunch } from "../../models/acp-terminal-launch.js";
 import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
 import { ReadStep } from "../../models/read-step.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { SavedImage } from "../../models/saved-image.js";
 import type { WriteTargets } from "../../models/write-targets.js";
 import { Resources } from "../../resources.js";
@@ -47,6 +48,7 @@ import { WriteTargetReader } from "../write-target.reader.js";
 import { AcpBackgroundReplies } from "./acp-background-replies.js";
 import type { AcpClient } from "./acp-client.js";
 import { AcpSubAgents } from "./acp-sub-agents.js";
+import { AcpTypedCall } from "./acp-typed-call.js";
 
 export class AcpTurn implements IAcpClientListener {
   private readonly kindId: string;
@@ -85,6 +87,7 @@ export class AcpTurn implements IAcpClientListener {
   private readonly cancelled: Set<string> = new Set();
   private readonly grants: AcpTerminalGrant[] = [];
   private readonly tools: Map<string, JsonObject> = new Map();
+  private readonly typedTexts: Map<string, string> = new Map();
   private readonly images: Map<string, SavedImage> = new Map();
   private readonly unreadImages: Map<string, AcpUnreadImage> = new Map();
   private readonly denied: Set<string> = new Set();
@@ -187,6 +190,7 @@ export class AcpTurn implements IAcpClientListener {
     this.active = false;
     if (!this.subAgents.isKeeping) {
       this.tools.clear();
+      this.typedTexts.clear();
       this.parents.clear();
       this.images.clear();
     }
@@ -213,11 +217,12 @@ export class AcpTurn implements IAcpClientListener {
     this.asking.set(id, cancel);
     const allow = new ApprovalOption(Resources.acpTerminalRunOption, Resources.acpTerminalAllowName, ApprovalOutcome.Approved, ApprovalScope.Once);
     const options = [allow, new ApprovalOption(Resources.acpTerminalSkipOption, Resources.acpTerminalRejectName, ApprovalOutcome.Denied, ApprovalScope.Once)];
-    const summary = AcpTurn.cleaned(Resources.formatAcpTerminalAsk(launch.commandLine, launch.directory, launch.assignments));
+    const asked = Resources.formatAcpTerminalAsk(launch.commandLine, launch.directory, launch.assignments);
+    const summary = AcpTurn.cleaned(asked);
     const input = { [Resources.commandField]: launch.commandLine, [Resources.cwdField]: launch.directory,
       ...(launch.assignments.length === 0 ? {} : { [Resources.acpEnvField]: { ...launch.variables } }) };
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Command, Resources.acpExecuteKind, summary,
-      input, options), cancel.signal).finally(() => this.asking.delete(id));
+      input, options, summary === asked && launch.assignments.length === 0), cancel.signal).finally(() => this.asking.delete(id));
     return !cancel.signal.aborted && this.active && choice === allow.id;
   }
 
@@ -456,9 +461,7 @@ export class AcpTurn implements IAcpClientListener {
     if (!this.active && !Object.isNull(requesting ?? scope) && !this.subAgents.keepsChild(requesting))
       return { outcome: { outcome: Resources.acpCancelled } };
     const named = tool.readOptionalString(Resources.titleField);
-    const call = AcpTurn.useToolCallOf(tool);
-    const start = AcpSubAgents.startOf(tool.toJson(), this.kindId);
-    const title = call?.summary ?? (Object.isNull(start) ? named : AcpTurn.cleaned(start)) ?? this.toolTitle;
+    const title = this.titleOf(tool);
     const kind = tool.readOptionalString(Resources.kindField) ?? Resources.acpOtherKind;
     const options = params.readObjectArray(Resources.optionsField).filter(t => {
       const kind = t.readNonBlankString(Resources.kindField);
@@ -488,21 +491,25 @@ export class AcpTurn implements IAcpClientListener {
         return { outcome: { outcome: Resources.acpSelected, optionId: allow.id } };
     }
     if (this.refusesWrites)
-      return this.refuseAsync(tool, options, Resources.formatReadOnlyChatRefused(this.providerName, AcpTurn.cleaned(title)), scope);
+      return this.refuseAsync(tool, options, Resources.formatReadOnlyChatRefused(this.providerName, AcpTurn.cleaned(this.hiddenTitleOf(tool, scope))), scope);
     const writesScratch = kind === Resources.acpEditKind && ScratchFolder.holdsAll(this.scratch, AcpTurn.locationsOf(tool));
     const allowed = (this.allowsAll && !this.planning) || writesScratch ? options.find(t => t.outcome === ApprovalOutcome.Approved) : undefined;
     if (!Object.isUndefined(allowed))
       return { outcome: { outcome: Resources.acpSelected, optionId: allowed.id } };
     const command = kind === Resources.acpExecuteKind ? AcpTurn.commandOf(tool) : null;
-    const summary = AcpTurn.cleaned(Object.isNull(command) || title === command || title === Resources.formatGrokExecuteTitle(command) ? title
-      : Resources.formatToolWithCommand(title, command));
+    const asked = Object.isNull(command) || title === command || title === Resources.formatGrokExecuteTitle(command) ? title
+      : Resources.formatToolWithCommand(title, command);
+    const summary = AcpTurn.cleaned(asked);
+    const isWhole = summary === asked && !Object.isNull(command) && Object.isNull(AcpTurn.useToolCallOf(tool))
+      && Object.isNull(AcpSubAgents.startOf(tool.toJson(), this.kindId)) && Object.isUndefined(asking) && AcpTurn.asksOnlyFor(params, tool, command);
     if (this.cancelled.delete(id))
       return { outcome: { outcome: Resources.acpCancelled } };
     const cancel = new AbortController();
     this.asking.set(id, cancel);
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`,
       kind === Resources.acpExecuteKind ? ApprovalKind.Command : ApprovalKind.Tool, kind, summary, Object.isUndefined(asking) ? params.toJson()
-        : { ...params.toJson(), [Resources.subAgentField]: asking?.agent.description ?? Resources.acpUnnamedSubAgent }, options), cancel.signal).catch((error: unknown) => {
+        : { ...params.toJson(), [Resources.subAgentField]: asking?.agent.description ?? Resources.acpUnnamedSubAgent }, options, isWhole),
+      cancel.signal).catch((error: unknown) => {
       if (FailureDescriber.isClosedRun(error) || cancel.signal.aborted)
         return null;
       throw error;
@@ -515,6 +522,18 @@ export class AcpTurn implements IAcpClientListener {
     if (!Object.isNull(command) && options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Approved))
       this.grants.push(new AcpTerminalGrant(command, AcpTurn.cwdOf(tool)));
     return { outcome: { outcome: Resources.acpSelected, optionId: choice } };
+  }
+
+  private titleOf(tool: JsonReader): string {
+    const start = AcpSubAgents.startOf(tool.toJson(), this.kindId);
+    return AcpTurn.useToolCallOf(tool)?.summary ?? (Object.isNull(start) ? tool.readOptionalString(Resources.titleField) : AcpTurn.cleaned(start))
+      ?? this.toolTitle;
+  }
+
+  private hiddenTitleOf(tool: JsonReader, scope: string | null): string {
+    const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
+    const known = Object.isUndefined(toolCallId) ? undefined : this.tools.get(AcpTurn.keyOf(toolCallId, scope));
+    return this.titleOf(JsonReader.fromValue(AcpTypedCall.read(tool.toJson(), this.mcpToolOf(tool), known).tool));
   }
 
   private static locationsOf(tool: JsonReader): readonly string[] {
@@ -738,13 +757,20 @@ export class AcpTurn implements IAcpClientListener {
     const sent = AcpTurn.contentImageOf(update.toJson());
     if (!Object.isNull(sent))
       this.images.set(id, sent);
-    const merged = AcpTurn.compact({ [Resources.statusField]: Resources.acpPendingStatus, ...this.tools.get(id), ...update.toJson() });
+    const known = this.tools.get(id);
+    const reported = { [Resources.statusField]: Resources.acpPendingStatus, ...known, ...update.toJson() };
+    const call = AcpTypedCall.read(reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.denied.has(id));
+    const typed = call.text === CoreResources.maskedSecret ? this.typedTexts.get(id) ?? null : call.text;
+    if (!Object.isNull(typed))
+      this.typedTexts.set(id, typed);
+    const merged = AcpTurn.compact(call.tool);
     this.tools.set(id, merged);
     if (!Object.isNull(parent))
       this.parents.set(id, parent);
     if (this.tools.size > Resources.acpMaximumPending) {
       for (const oldest of this.tools.keys()) {
         this.tools.delete(oldest);
+        this.typedTexts.delete(oldest);
         this.images.delete(oldest);
         this.denied.delete(oldest);
         this.parents.delete(oldest);
@@ -785,7 +811,9 @@ export class AcpTurn implements IAcpClientListener {
     const name = served?.name ?? mcp?.tool;
     const writes = shell ? AcpTurn.writesOf(merged) : null;
     const payload = {
-      ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
+      ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind,
+      ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served, call.isUnread)),
+      ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(shell ? AcpTurn.shellOf(merged) : { title: Object.isUndefined(name)
         ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths, title) : ToolTitleResources.used(name) }),
@@ -794,7 +822,7 @@ export class AcpTurn implements IAcpClientListener {
     };
     const detailKind = !Object.isNull(served) ? DetailKind.Note : shell ? DetailKind.Command
       : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, title, payload, `${this.kindId}-tool-${id}`, parent?.itemId ?? null));
+    await this.listener.onDetailAsync(new TurnDetail(detailKind, title, payload, `${this.kindId}-tool-${id}`, parent?.itemId ?? null, typed));
     const steps = completed && Object.isNull(parent) && Object.isNull(unnamed) && !Object.isNull(this.sessionId) ? this.toDosOf(tool, this.sessionId) : null;
     if (!Object.isNull(steps))
       await this.listener.onDetailAsync(PlanDetails.detail(steps, undefined, Resources.planDetailId));
@@ -959,7 +987,7 @@ export class AcpTurn implements IAcpClientListener {
     if (!Object.isNull(mcp))
       return mcp.server === ProtocolResources.mcpServerName && Resources.teamRunToolNamePattern.test(mcp.tool)
         ? new AcpServedTool(mcp.tool, Object.isNull(mcp.input) ? input : mcp.input) : null;
-    const routed = Object.isNull(this.routedMcpTool) ? undefined : AcpTurn.objectOf(input)?.[Resources.useToolNameField];
+    const routed = this.isRouted(tool) ? AcpTurn.objectOf(input)?.[Resources.useToolNameField] : undefined;
     const name = Object.isString(routed) ? routed : tool[Resources.titleField];
     const found = Object.isString(name) ? Resources.acpTeamRunToolPattern.exec(name)?.[1] : undefined;
     if (Object.isUndefined(found))
@@ -967,8 +995,17 @@ export class AcpTurn implements IAcpClientListener {
     return new AcpServedTool(found, Object.isString(routed) ? AcpTurn.objectOf(input)?.[Resources.useToolInputField] ?? {} : input);
   }
 
-  private static servedFieldsOf(served: AcpServedTool): JsonObject {
-    return { [Resources.toolField]: Resources.formatTeamRunToolName(served.name), [Resources.inputField]: served.input,
+  private isRouted(tool: JsonObject): boolean {
+    if (Object.isNull(this.routedMcpTool))
+      return false;
+    const own = UsageValues.fieldOf(tool, Resources.acpMetaField, Resources.xaiToolMetaField, Resources.nameField);
+    const title = String(Object.isString(own) ? own : tool[Resources.titleField]);
+    return title.toLowerCase().replaceAll(" ", "_") === this.routedMcpTool || !Object.isString(own) && Resources.acpTeamRunToolPattern.test(title);
+  }
+
+  private static servedFieldsOf(served: AcpServedTool, isUnread: boolean): JsonObject {
+    const tool = Resources.formatTeamRunToolName(served.name);
+    return isUnread ? { [Resources.toolField]: tool } : { [Resources.toolField]: tool, [Resources.inputField]: served.input,
       [ProtocolResources.servedToolField]: served.name, [ProtocolResources.servedInputField]: served.input };
   }
 
@@ -1006,6 +1043,12 @@ export class AcpTurn implements IAcpClientListener {
     const input = AcpTurn.objectOf(tool[Resources.acpRawInputField]);
     const command = Resources.acpCommandFields.map(t => input?.[t]).find(t => Object.isString(t) && !String.isNullOrWhitespace(t));
     return Object.isString(command) ? command : null;
+  }
+
+  private static asksOnlyFor(params: JsonReader, tool: JsonReader, command: string): boolean {
+    return Object.keys(params.toJson()).every(t => Resources.acpPermissionFields.includes(t))
+      && Object.keys(tool.toJson()).every(t => Resources.acpCommandCallFields.includes(t))
+      && RequestSummary.holdsAll(tool.readValue(Resources.acpRawInputField), command);
   }
 
   private static cleaned(text: string): string {

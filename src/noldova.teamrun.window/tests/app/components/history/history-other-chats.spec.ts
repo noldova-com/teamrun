@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import { DatePattern } from "@noldova/desktop.protocol";
-import { DefaultTheme, ThemeMode, TimeFormats } from "@noldova/ui.components.angular";
+import { TimeFormats } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
@@ -15,10 +15,13 @@ import { userEvent } from "vitest/browser";
 
 import { FooterTimeCase } from "../../../fixtures/footer-time-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -381,10 +384,10 @@ describe("HistoryComponent with messages from other chats", () => {
     new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
-  ])("shows a continued row's time $shown on its footer's line after the last button, in a narrow gutter, at $size", async ({ size, format, shown }) => {
+  ])("shows a continued row's time $shown on its footer's line after the last button, in a narrow gutter, with Message text size $size", async ({ size, format, shown }) => {
     feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
       .own("Go.", 55).reply("First.", 55).reply("Second.", 55).replyWithStep("Third.", 55);
-    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
+    SizedChat.paint(TextSizeCase.default.withMessage(size));
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
     const history = feed.view.element().getBoundingClientRect();
@@ -401,7 +404,7 @@ describe("HistoryComponent with messages from other chats", () => {
     expect([label.textContent?.trim(), look.visibility, look.whiteSpace]).toEqual([shown, "visible", "nowrap"]);
     expect([look.fontSize, look.color]).toEqual([footerLook.fontSize, footerLook.color]);
     expect(time.right).toBeLessThanOrEqual(history.right);
-    AppearanceFixture.expectPixels(time.left - last.right, AppearanceFixture.measureLook("space-2"));
+    AppearanceFixture.expectPixels(time.left - last.right, MessageGlyphs.lookIn(feed.view.element(), "space-2"));
     expect(time.top).toBeCloseTo(work.top, 1);
     expect(time.bottom).toBeCloseTo(work.bottom, 1);
   });

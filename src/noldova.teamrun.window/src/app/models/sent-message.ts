@@ -106,6 +106,9 @@ export class SentMessage {
   private static resultTextOf(entry: ActivityEntry): string {
     if (!Object.isNull(entry.result))
       return entry.result.text;
+    const output = SentMessage.readerOf(entry.detail.payload)?.toJson()[ProtocolResources.outputField];
+    if (Object.isString(output))
+      return output;
     const text = entry.detail.text;
     return text.slice(text.indexOf(Resources.lineSeparator) + 1);
   }

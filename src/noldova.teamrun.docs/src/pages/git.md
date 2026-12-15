@@ -72,7 +72,16 @@ See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start w
 A chat's row in the Explorer and in an organization shows an icon for each state of its pull requests, open, draft, merged or closed, with a count when there is more than one.
 A teammate's row in an organization shows those of the chats under it.
 Rest the pointer on the icons for a card of each pull request; choose one to open it.
-A chat's pull requests are those on the branches checked out in its folders and in the folders its replies wrote to, and those its teammates opened.
+A chat's pull requests are those on the branches checked out in its folders and in the folders its replies wrote to, those its teammates opened, and the open ones on GitHub whose branch its teammates pushed, even after they change branches.
+
+TeamRun knows a teammate's push when its command names the push or shows it in its output, and Git's log in that clone shows it too.
+It also reads the pushes of your earlier chats, in the background.
+It can miss a push that a script makes without showing it, one from a clone that is gone, and one to a fork.
+It leaves out the repository's default branch, unless the clone doesn't make clear which one that is: then a pull request from it can show too.
+Your own pushes don't count.
+
+TeamRun asks GitHub for these pull requests right after a push, and again after replies, at most every 5 minutes for each repository.
+For a repository with 100 or more open pull requests, it asks at most every 30 minutes after replies, so one opened later on an earlier push can take that long to show.
 
 The **Changes** view in the right dock lists the shown chat's pull requests with their checks, review and lines added and removed; choose one to open it.
 Under them, each of the chat's repositories shows its uncommitted files and lines.

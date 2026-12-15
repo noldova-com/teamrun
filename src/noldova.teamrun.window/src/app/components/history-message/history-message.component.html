@@ -117,7 +117,7 @@ LICENSE file in the root directory of this source tree.
   @for (note of noteLines(); track note.id) {
     <ng-template [nolMessageSlot]="resources.formatNoteSlot(note.id)" [nolMessageSlotLine]="true">
       @if (waitingOf(note); as waiting) {
-        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" />
+        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" [historyChatId]="message().chatId" />
       } @else if (noteOf(note); as detail) {
         <nol-teamrun-usage-hand-off-line class="reply-note-line" [note]="detail" />
       }

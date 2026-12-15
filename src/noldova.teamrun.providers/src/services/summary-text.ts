@@ -27,7 +27,7 @@ export class SummaryText {
     return Resources.secretInputTools.some(t => t === tool || Resources.formatTeamRunToolName(t) === tool);
   }
 
-  private static textOf(value: JsonValue): string {
+  public static textOf(value: JsonValue): string {
     return Object.isString(value) ? value : JSON.stringify(value);
   }
 }

@@ -10,9 +10,10 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
-  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+  MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -452,6 +453,7 @@ export class Resources {
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
@@ -1163,6 +1165,53 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
   public static readonly waitingChatGone: string = "a deleted chat";
+  public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
+  public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
+    [ApprovalKind.Command]: "Run a command",
+    [ApprovalKind.FileChange]: "Change files",
+    [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Question]: "Answer a question",
+    [ApprovalKind.Permission]: null
+  };
+  public static readonly answerLineCodeKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange];
+  public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
+  public static readonly answerLineWordsSuffix: string = "-words";
+  public static readonly answerLineCardSuffix: string = "-card";
+  public static readonly answerLineLabelSuffix: string = "-line";
+  public static readonly answerLineCardFocusSelector: string = `${Resources.questionControlSelector}, nol-permission-card`;
+  public static readonly answerLineCardAnswerSelector: string = ".nol-permission-card-answer";
+  public static readonly answerLineNextSelector: string = ".nol-teamrun-answer-toggle[data-nol-teamrun-answerable]";
+  public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
+  public static readonly answerLineGuardMilliseconds: number = 500;
+  public static readonly heldKeys: readonly string[] = ["Enter", " "];
+  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreakText: string = " ";
+  public static readonly answerLineHide: string = "Hide the request";
+  public static readonly answerLineReview: string = "Review";
+  public static readonly answerLineAnswer: string = "Answer";
+  public static readonly answerLineClosedGlyph: IconName = "chevron_right";
+  public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
+  public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
+    [PermissionRisk.Low]: "info",
+    [PermissionRisk.Medium]: "warning",
+    [PermissionRisk.High]: "report"
+  };
+  public static readonly answerLineCut: string = "Part of it can't be shown";
+  public static readonly answerLineRefused: string = "Answered before yours arrived";
+  public static readonly answerLineAllowedGlyph: IconName = "check_circle";
+  public static readonly answerLineDeniedGlyph: IconName = "block";
+  public static readonly answerLineWithdrawnGlyph: IconName = "undo";
+  public static readonly answerLineWithdrawn: string = "Withdrawn";
+  public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
+    [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
+    [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
+  };
+  public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
+    [ApprovalStatus.Pending]: "Asked",
+    [ApprovalStatus.Approved]: "Answered",
+    [ApprovalStatus.Denied]: "Skipped",
+    [ApprovalStatus.Cancelled]: "Withdrawn"
+  };
   public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly wakeSource: string = "wake";
   public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
@@ -1583,7 +1632,8 @@ export class Resources {
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
-    [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
+    [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
+    [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
     [ChatAction.AddProvider]: t => `Couldn't add ${t}`,
@@ -2263,6 +2313,14 @@ export class Resources {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
   }
 
+  public static formatPushedRepositoriesUnread(reason: string): string {
+    return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatPushedPullRequestsUnread(path: string, reason: string): string {
+    return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
+  }
+
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
     return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
   }
@@ -2753,6 +2811,18 @@ export class Resources {
 
   public static formatWaitingLine(teammate: string, waiting: boolean): string {
     return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
+  }
+
+  public static formatAnswerLineNext(heading: string | null): string {
+    return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
+  }
+
+  public static formatAnswerLineRisk(risk: PermissionRisk): string {
+    return `${risk} risk`;
+  }
+
+  public static formatAnswerLineDecidedBy(time: string): string {
+    return `${Resources.approvalDecidedBy}, ${time}`;
   }
 
   public static formatNoteLineTime(time: string): string {

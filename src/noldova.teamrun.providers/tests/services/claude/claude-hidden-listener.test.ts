@@ -383,4 +383,16 @@ export class ClaudeHiddenListenerTests {
     diagnostics.keep(new SecretMask(key));
     return diagnostics;
   }
+
+  @TestMethod
+  public async keepsASummaryWholeOnlyWhenItHidNothingInIt(): Promise<void> {
+    const inner = new RecordingTurnListener();
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)];
+
+    for (const [summary, isWhole] of new Map([["Bash: ls", true], [`Bash: echo ${ClaudeHiddenListenerTests.key}`, true], ["Bash: pwd", false]]))
+      await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", summary, null, options, isWhole));
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(inner.asks.map(t => t.isSummaryWhole)));
+  }
 }
