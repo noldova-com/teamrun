@@ -31,13 +31,7 @@ export class SizeAudit {
 
   public static read(root: Element): SizeAudit {
     const shown = [root, ...root.querySelectorAll("*")].filter(t => t instanceof HTMLElement && t.getClientRects().length > 0 && t.clientWidth !== 1);
-    return new SizeAudit(new Map(shown.map(t => {
-      const style = t.computedStyleMap();
-      const texts = [...t.childNodes].some(u => u instanceof Text && u.data.trim().length > 0) ? SizeAudit.texts : [];
-      const unsized = [...SizeAudit.unsized].flatMap(([selector, names]) => t.matches(selector) ? names : []);
-      const borders: readonly (readonly [string, string])[] = [["border-top-width", getComputedStyle(t).borderTopWidth]];
-      return [t, new Map([...borders, ...[...texts, ...SizeAudit.lengths].filter(u => !unsized.includes(u)).map(u => [u, String(style.get(u))] as const)])];
-    })));
+    return new SizeAudit(new Map(shown.map(t => [t, SizeAudit.sizesOf(t)])));
   }
 
   public get count(): number {
@@ -51,6 +45,16 @@ export class SizeAudit {
         .filter(([name, size]) => !SizeAudit.isGrown(name, String(earlier.get(name)), size, SizeAudit.isCodes(element, name) ? 1 : scale))
         .map(([name, size]) => `${SizeAudit.nameOf(element)} ${name} ${String(earlier.get(name))} -> ${size}`);
     });
+  }
+
+  private static sizesOf(element: Element): ReadonlyMap<string, string> {
+    const style = element.computedStyleMap();
+    const texts = [...element.childNodes].some(t => t instanceof Text && t.data.trim().length > 0) ? SizeAudit.texts : [];
+    const unsized = [...SizeAudit.unsized].flatMap(([selector, names]) => element.matches(selector) ? names : []);
+    const sizes = new Map<string, string>();
+    for (const name of [...texts, ...SizeAudit.lengths].filter(t => !unsized.includes(t)))
+      sizes.set(name, String(style.get(name)));
+    return sizes.set("border-top-width", getComputedStyle(element).borderTopWidth);
   }
 
   private static isCodes(element: Element, name: string): boolean {
