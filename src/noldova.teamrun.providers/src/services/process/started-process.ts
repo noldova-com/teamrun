@@ -53,12 +53,20 @@ export class StartedProcess extends EventEmitter {
   }
 
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void {
+    this.listen(output, errors);
+    this.attachInput(processId, input, stop);
+  }
+
+  public listen(output: Readable, errors: Readable): void {
+    output.pipe(this.stdout);
+    errors.pipe(this.stderr);
+  }
+
+  public attachInput(processId: number, input: Writable, stop: () => Promise<void>): void {
     this.processId = processId;
     this.stopper = stop;
     input.on(Resources.errorEvent, (error: Error) => this.stdin.destroy(error));
     this.stdin.pipe(input);
-    output.pipe(this.stdout);
-    errors.pipe(this.stderr);
     this.emit(Resources.spawnEvent);
     const pending = this.pendingStop;
     this.pendingStop = null;
