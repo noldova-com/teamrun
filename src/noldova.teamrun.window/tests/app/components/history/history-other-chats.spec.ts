@@ -13,6 +13,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
+import { FooterTimeCase } from "../../../fixtures/footer-time-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -374,12 +375,12 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it.each([
-    { size: 12, format: "h:mm a", shown: "12:55 PM" },
-    { size: 13, format: "h:mm a", shown: "12:55 PM" },
-    { size: 18, format: "h:mm a", shown: "12:55 PM" },
-    { size: 12, format: "HH:mm:ss", shown: "12:55:00" },
-    { size: 13, format: "HH:mm:ss", shown: "12:55:00" },
-    { size: 18, format: "h:mm:ss a", shown: "12:55:00 PM" }
+    new FooterTimeCase(12, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(13, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(18, "h:mm a", "12:55 PM"),
+    new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
+    new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
+    new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
   ])("shows a continued row's time $shown on its footer's line after the last button, in a narrow gutter, at $size", async ({ size, format, shown }) => {
     feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
       .own("Go.", 55).reply("First.", 55).reply("Second.", 55).replyWithStep("Third.", 55);
