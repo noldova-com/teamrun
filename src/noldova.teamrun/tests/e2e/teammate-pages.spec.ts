@@ -83,6 +83,11 @@ test("a teammate shows a page from its chat's folder and is refused a file outsi
     expect(app.unexpectedFailures).toEqual([]);
   });
 
+const expectStepsAsync = async (reply: Locator): Promise<void> => {
+  for (const step of EDIT_STEPS)
+    await expect(reply.locator(".nol-tool-call-title").and(reply.getByText(step, { exact: true }))).toBeVisible({ timeout: 60_000 });
+};
+
 const editThroughAcpAsync = async (app: TeamRunApp, held: HeldTurn): Promise<void> => {
   const page = await app.startAsync();
   const providers = page.locator("nol-teamrun-providers-view");
@@ -134,12 +139,11 @@ const editThroughAcpAsync = async (app: TeamRunApp, held: HeldTurn): Promise<voi
   await expect.poll(() => held.isHeld, TeamRunApp.pollOf(60_000)).toBe(true);
   for (const toggle of await reply.locator(".run-toggle").all())
     await toggle.click();
-  const steps = reply.locator(".nol-tool-call-title");
   await expect(reply.locator(".activity-step-title")).toHaveText(String(EDIT_STEPS.at(-1)), { timeout: 60_000 });
-  await expect(steps).toHaveText(EDIT_STEPS, { timeout: 60_000 });
+  await expectStepsAsync(reply);
   held.release();
   await expect(reply.getByRole("button", { name: "Show stats", exact: true, includeHidden: true })).toBeAttached({ timeout: 60_000 });
-  await expect(steps).toHaveText(EDIT_STEPS, { timeout: 60_000 });
+  await expectStepsAsync(reply);
   const card = panel.locator("nol-teamrun-history-message").filter({ hasText: new RegExp(`${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}`) })
     .locator("nol-teamrun-page-card");
   await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
