@@ -2858,13 +2858,14 @@ export interface ICreatedPullRequestStore {
   /**
    * Keeps the pull request once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate that opened it, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when it was already kept.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 }
 
 /**
- * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat whose session called it, and
+ * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat and teammate whose session called it, and
  * tells the windows about each new one with `PullRequestCreated`.
  */
 export declare class CreatedPullRequests {
@@ -2882,9 +2883,10 @@ export declare class CreatedPullRequests {
    * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
    * the log and never fail the call; one the chat already kept sends no event.
    * @param chatId The chat whose session called the tool.
+   * @param teammateId The teammate whose session called it, or `null` for the default teammate.
    * @param result The tool's answer.
    */
-  public keepAsync(chatId: string, result: ToolResult): Promise<void>;
+  public keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void>;
 }
 
 /**
@@ -3220,13 +3222,14 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 

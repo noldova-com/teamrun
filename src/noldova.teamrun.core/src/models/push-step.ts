@@ -18,31 +18,24 @@ export class PushStep {
   public readonly branches: readonly string[];
   public readonly unnamed: number;
   public readonly shown: readonly ShownPush[];
-  public readonly opensPullRequest: boolean;
 
-  public constructor(startedAt: number, endedAt: number, isEndKnown: boolean, branches: readonly string[], unnamed: number, shown: readonly ShownPush[],
-    opensPullRequest: boolean = false) {
+  public constructor(startedAt: number, endedAt: number, isEndKnown: boolean, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]) {
     this.startedAt = startedAt;
     this.endedAt = endedAt;
     this.isEndKnown = isEndKnown;
     this.branches = [...branches];
     this.unnamed = unnamed;
     this.shown = [...shown];
-    this.opensPullRequest = opensPullRequest;
   }
 
   public matchesOf(entries: readonly PushLogEntry[]): readonly PushLogEntry[] {
     const first = Math.floor(this.startedAt / 1000);
     const last = Math.floor(this.endedAt / 1000);
     const within = entries.filter(t => t.seconds >= first && t.seconds <= last).toSorted((a, b) => a.seconds - b.seconds);
-    const named = this.branches.flatMap(t => this.limit(within.filter(e => e.branch === t), 1));
+    const named = this.branches.flatMap(t => within.filter(e => e.branch === t).slice(0, this.isEndKnown ? undefined : 1));
     if (this.shown.length > 0)
       return within.filter(t => named.includes(t) || this.shown.some(s => s.shows(t)));
-    const others = this.unnamed === 0 ? [] : this.limit(within.filter(t => !this.branches.includes(t.branch)), this.unnamed);
+    const others = within.filter(t => !this.branches.includes(t.branch)).slice(0, this.unnamed);
     return within.filter(t => named.includes(t) || others.includes(t));
-  }
-
-  private limit(entries: readonly PushLogEntry[], count: number): readonly PushLogEntry[] {
-    return this.isEndKnown ? entries : entries.slice(0, count);
   }
 }

@@ -63,7 +63,7 @@ export class PushStepReader {
   }
 
   public static unnamedIn(command: string): number {
-    return PushStepReader.refsOf(command).filter(t => Object.isNull(t)).length + [...command.matchAll(Resources.pullRequestCreatePattern)].length;
+    return PushStepReader.refsOf(command).filter(t => Object.isNull(t)).length;
   }
 
   public static shownIn(output: string): readonly ShownPush[] {
@@ -103,14 +103,26 @@ export class PushStepReader {
     const output = [PushStepReader.outputOf(detail, payload), result?.text ?? String.empty].join(Resources.lineSeparator);
     const shown = PushStepReader.shownIn(output);
     const branches = Object.isNull(command) ? [] : PushStepReader.branchesIn(command);
-    const unnamed = isTool || Object.isNull(command) ? 1 : PushStepReader.unnamedIn(command);
+    const unnamed = PushStepReader.hasFailed(payload, result) ? 0 : PushStepReader.unnamedOf(command, output);
     if (branches.length === 0 && unnamed === 0 && shown.length === 0)
       return null;
     const ended = PushStepReader.goesOn(payload) ? null : detail.endedAt ?? result?.createdAt ?? null;
     const end = ended ?? replyEnd;
     return Object.isNull(end) ? null
-      : new PushStep(Date.parse(detail.createdAt), Date.parse(end), !Object.isNull(ended), branches, unnamed, shown,
-        PushStepReader.usesTool(payload, Resources.pullRequestToolPattern));
+      : new PushStep(Date.parse(detail.createdAt), Date.parse(end), !Object.isNull(ended), branches, unnamed, shown);
+  }
+
+  private static unnamedOf(command: string | null, output: string): number {
+    if (Object.isNull(command))
+      return 1;
+    return Resources.noOutputPattern.test(output.trim()) ? PushStepReader.unnamedIn(command) : 0;
+  }
+
+  private static hasFailed(payload: JsonObject, result: MessageDetail | undefined): boolean {
+    const code = payload[Resources.exitCodeField];
+    const status = PushStepReader.textOf(payload, ProtocolResources.statusField) ?? String.empty;
+    return Object.isNumber(code) && code !== 0 || Resources.failedStepStatuses.includes(status) || payload[ProtocolResources.isErrorField] === true
+      || !Object.isUndefined(result) && PushStepReader.payloadOf(result)[ProtocolResources.isErrorField] === true;
   }
 
   private static goesOn(payload: JsonObject): boolean {
@@ -147,7 +159,7 @@ export class PushStepReader {
 
   private static mayPush(payload: JsonObject): boolean {
     const command = PushStepReader.commandOf(payload);
-    return PushStepReader.usesTool(payload, Resources.pushToolPattern) || !Object.isNull(command) && (PushStepReader.refsOf(command).length > 0 || PushStepReader.unnamedIn(command) > 0);
+    return PushStepReader.usesTool(payload, Resources.pushToolPattern) || !Object.isNull(command) && PushStepReader.refsOf(command).length > 0;
   }
 
   private static usesTool(payload: JsonObject, tools: RegExp): boolean {

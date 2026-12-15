@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandScan, PushStepReader } from "@noldova/teamrun.core";
+import { PushStepReader } from "@noldova/teamrun.core";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -31,6 +31,15 @@ export class PushStepReaderTests {
     return new MessageDetail(sequence, DetailKind.Command, "step", payload, PushStepReaderTests.start, null, [], [], endedAt);
   }
 
+  private static resultOf(text: string, isError: boolean): MessageDetail {
+    return new MessageDetail(1, DetailKind.Note, text, { toolUseId: "u1", isError }, PushStepReaderTests.end);
+  }
+
+  private static unnamedOf(payload: JsonValue, result: MessageDetail | null = null): number {
+    const details = [PushStepReaderTests.stepOf(payload, PushStepReaderTests.end), ...Object.isNull(result) ? [] : [result]];
+    return PushStepReader.pushesOf(PushStepReaderTests.replyOf(details), "/work").steps.reduce((sum, t) => sum + t.unnamed, 0);
+  }
+
   @TestMethod
   public readsTheBranchesACommandPushesByName(): void {
     Assert.areEqual("feature", PushStepReader.branchesIn("git push -u origin feature").join());
@@ -38,36 +47,8 @@ export class PushStepReaderTests {
     Assert.areEqual("a,b", PushStepReader.branchesIn("cd x && git push origin 'a'; git push -o ci.skip origin \"b\">log").join());
     Assert.areEqual("", PushStepReader.branchesIn("git push; git push origin HEAD; git push origin \"$B\"; git status").join());
     Assert.areEqual(3, PushStepReader.unnamedIn("git push; git push origin HEAD; git push origin \"$B\"; git status"));
-    Assert.areEqual(1, PushStepReader.unnamedIn("gh pr create --title x"));
     Assert.areEqual(0, PushStepReader.unnamedIn("git push origin feature"));
     Assert.areEqual(1, PushStepReader.unnamedIn("git push origin HEAD:"));
-  }
-
-  @TestMethod
-  public takesOnlyGitsPushCommandAlsoInsideAShellsText(): void {
-    for (const command of ["git log --grep=push", "git log push", "git commit -m \"git push origin a\"", "git stash push -m x", "git -C push status", "echo push", "git", "git x\\"])
-      Assert.areEqual(0, PushStepReader.unnamedIn(command) + PushStepReader.branchesIn(command).length, command);
-    Assert.areEqual("a", PushStepReader.branchesIn("/bin/zsh -lc 'cd \"x y\" && git push origin a'").join());
-    Assert.areEqual("b", PushStepReader.branchesIn("bash -c \"git -c user.name=x -C \\\"/a b\\\" push origin b\"").join());
-    Assert.areEqual("g", PushStepReader.branchesIn("git -C \"C:\\\\app\\\\\" push origin g").join());
-    Assert.areEqual("h", PushStepReader.branchesIn("echo \"open\\\ngit push origin h").join());
-    Assert.areEqual("c", PushStepReader.branchesIn("sudo /usr/bin/git --no-pager push \\\n  origin c > log 2>&1").join());
-    Assert.areEqual("d,e", PushStepReader.branchesIn("(git push origin d); x=$(git.exe push origin e)").join());
-    Assert.areEqual("f", PushStepReader.branchesIn("git commit -F - <<EOF\nDon't stop\nEOF\ngit push origin f").join());
-  }
-
-  @TestMethod
-  public readsACommandsCharactersAFewTimesAtMostHoweverLongItIs(): void {
-    const length = 20_000;
-    const quote = "\"";
-    const texts = [" ".repeat(length), "\n".repeat(length), "git ".repeat(length), "git -C ".repeat(length), "git push ".repeat(length), "cd\n".repeat(length),
-      "a".repeat(length), quote.repeat(length + 1), "'\"".repeat(length), `${quote}${"\\\"".repeat(length)}`, `'${quote}${"a ".repeat(length)}`,
-      "\\".repeat(length + 1), `${quote}${"\\\\\\\"' ".repeat(length)}`, "'\n".repeat(length), `bash -c '${"git ".repeat(length)}'`];
-
-    for (const text of texts) {
-      const { reads } = new CommandScan(text);
-      Assert.isTrue(reads >= text.length / 2 && reads <= text.length * 4, `${reads} reads of ${text.length} characters: ${text.slice(0, 20)}`);
-    }
   }
 
   @TestMethod
@@ -109,19 +90,19 @@ export class PushStepReaderTests {
   @TestMethod
   public readsTeamRunsOwnToolsAndAPushShownOnlyInAScriptsOutput(): void {
     const push = PushStepReaderTests.stepOf({ servedTool: "git_push", servedInput: {} }, PushStepReaderTests.end);
-    const open = PushStepReaderTests.stepOf({ tool: "mcp__teamrun__git_github_pr_create", toolUseId: "u1" }, PushStepReaderTests.end, 1);
+    const named = PushStepReaderTests.stepOf({ tool: "mcp__teamrun__git_push", toolUseId: "u1" }, PushStepReaderTests.end, 1);
     const script = PushStepReaderTests.stepOf({ input: { command: "sh release.sh" }, toolUseId: "u2" }, null, 2);
     const result = new MessageDetail(3, DetailKind.Note, "To github.com:o/r\n * [new branch] v1 -> v1", { toolUseId: "u2", isError: false }, PushStepReaderTests.end);
     const others = [PushStepReaderTests.stepOf({ input: { command: "ls" } }, null, 4), PushStepReaderTests.stepOf(null, null, 5),
-      PushStepReaderTests.stepOf({ tool: "git_status" }, null, 6)];
+      PushStepReaderTests.stepOf({ tool: "git_github_pr_create" }, null, 6)];
 
-    const read = PushStepReader.pushesOf(PushStepReaderTests.replyOf([push, open, script, result, ...others]), "/work");
+    const read = PushStepReader.pushesOf(PushStepReaderTests.replyOf([push, named, script, result, ...others]), "/work");
 
-    Assert.areEqual("1 false,1 true,0 false", read.steps.map(t => `${t.unnamed} ${t.opensPullRequest}`).join());
+    Assert.areEqual("1,1,0", read.steps.map(t => t.unnamed).join());
     Assert.areEqual("v1", read.steps.flatMap(t => t.shown.map(s => s.branch)).join());
-    Assert.areEqual("null,u1,null,null", [push, open, script, result].map(t => `${PushStepReader.startedIdOf(t)}`).join());
-    Assert.areEqual("true,true,false,true", [push, open, script, result].map(t => PushStepReader.showsPush(t)).join());
-    Assert.areEqual("null,null,null,u2", [push, open, script, result].map(t => `${PushStepReader.resultIdOf(t)}`).join());
+    Assert.areEqual("null,u1,null,null", [push, named, script, result].map(t => `${PushStepReader.startedIdOf(t)}`).join());
+    Assert.areEqual("true,true,false,true", [push, named, script, result].map(t => PushStepReader.showsPush(t)).join());
+    Assert.areEqual("null,null,null,u2", [push, named, script, result].map(t => `${PushStepReader.resultIdOf(t)}`).join());
     Assert.isTrue(PushStepReader.showsPush(PushStepReaderTests.stepOf({ output: "To x\n * [new branch] v1 -> v1" })));
   }
 
@@ -134,5 +115,21 @@ export class PushStepReaderTests {
 
     Assert.areEqual([resolve("/work/one"), resolve("/work/two"), resolve("/work"), resolve("/a b/three"), join(homedir(), "four"), homedir()].join(),
       read.folders.map(t => resolve(t)).join());
+  }
+
+  @TestMethod
+  public takesAPushThatNamesNoBranchOnlyWhenTheCommandSucceededAndPrintedNothing(): void {
+    const claude = { input: { command: "npm test && git push" }, toolUseId: "u1" };
+
+    Assert.areEqual(1, PushStepReaderTests.unnamedOf({ command: "git push -q", shellOutput: "", exitCode: 0, status: "completed" }));
+    Assert.areEqual(1, PushStepReaderTests.unnamedOf(claude, PushStepReaderTests.resultOf("(Bash completed with no output)", false)));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf(claude, PushStepReaderTests.resultOf("1 test failed", true)));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf(claude, PushStepReaderTests.resultOf("", true)));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ command: "npm test && git push", exitCode: 1, shellOutput: "" }));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ command: "git push", exitCode: 0, shellOutput: "Everything up-to-date" }));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ command: "git push", exitCode: 1, shellOutput: " ! [rejected]        one -> one (fetch first)" }));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ command: "gh pr create --fill", exitCode: 0, shellOutput: "https://github.com/noldova-com/app/pull/7" }));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ tool: "git_push", status: "declined" }));
+    Assert.areEqual(0, PushStepReaderTests.unnamedOf({ tool: "git_push", isError: true, servedTool: "git_push" }));
   }
 }

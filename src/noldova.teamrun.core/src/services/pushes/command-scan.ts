@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import type { CommandLauncher } from "../../models/command-launcher.js";
 import { Resources } from "../../resources.js";
 import { CommandText } from "./command-text.js";
 
@@ -40,35 +41,96 @@ export class CommandScan {
   }
 
   private readCommand(words: readonly string[]): void {
-    const first = words.findIndex(t => !Resources.commandLeads.includes(t));
-    const folder = words[first + 1];
-    if (Resources.folderCommands.includes(words[first] ?? String.empty) && !Object.isUndefined(folder))
-      this.entered.push(folder);
-    let option = String.empty;
-    for (let index = 0; index < words.length; index++) {
-      this.count++;
-      const word = words[index] as string;
-      if (Resources.gitProgramPattern.test(word))
-        index = this.readGit(words, index + 1);
-      else if (Resources.nestedCommandPattern.test(option) && Resources.blankPattern.test(word))
-        this.read(word);
-      option = word;
-    }
+    const start = this.programAt(words);
+    const word = words[start] ?? String.empty;
+    const next = words[start + 1];
+    if (Resources.folderCommands.includes(word) && !Object.isUndefined(next))
+      this.entered.push(next);
+    else if (CommandScan.programOf(word) === Resources.gitLauncher.name)
+      this.readGit(words, start + 1);
   }
 
-  private readGit(words: readonly string[], start: number): number {
+  private programAt(words: readonly string[]): number {
+    let index = 0;
+    while (index < words.length) {
+      this.count++;
+      const word = words[index] as string;
+      const program = CommandScan.programOf(word);
+      const launcher = Resources.commandLaunchers.find(t => t.name === program);
+      if (!Object.isUndefined(launcher))
+        index = this.afterOptions(words, index + 1, launcher);
+      else if (Resources.shellPrograms.includes(program))
+        index = this.readShell(words, index + 1, program);
+      else if (program === Resources.evaluateCommand)
+        index = this.readText(words, index + 1);
+      else {
+        const lead = CommandScan.leadOf(word, words[index + 1]);
+        if (lead === 0)
+          return index;
+        index += lead;
+      }
+    }
+    return index;
+  }
+
+  private readShell(words: readonly string[], start: number, program: string): number {
     let index = start;
-    while (words[index]?.startsWith(Resources.optionMark) === true) {
+    for (; Resources.shellOptionPattern.test(words[index] ?? String.empty); index++) {
+      this.count++;
+      const option = (words[index] as string).toLowerCase();
+      if (Resources.nestedCommandPattern.test(option)) {
+        if (Resources.wordShellPrograms.includes(program))
+          return this.readText(words, index + 1);
+        this.read(words[index + 1] ?? String.empty);
+        return words.length;
+      }
+      if (Resources.shellValueOptionPattern.test(option))
+        index++;
+    }
+    return words.length;
+  }
+
+  private readText(words: readonly string[], index: number): number {
+    const text = words[index] ?? String.empty;
+    if (!Resources.blankPattern.test(text))
+      return index;
+    this.read(text);
+    return words.length;
+  }
+
+  private readGit(words: readonly string[], start: number): void {
+    const end = this.afterOptions(words, start, Resources.gitLauncher);
+    for (let index = start; index < end - 1; index++)
+      if (words[index] === Resources.gitFolderOption)
+        this.entered.push(words[++index] as string);
+    const given = words.slice(end + 1);
+    this.count += given.length;
+    if (words[end] === Resources.gitPushCommand && !given.some(t => Resources.gitPushTrialOptions.includes(t)))
+      this.pushed.push(given.filter(t => t !== Resources.blockEnd));
+  }
+
+  private afterOptions(words: readonly string[], start: number, launcher: CommandLauncher): number {
+    let index = start;
+    for (; words[index]?.startsWith(Resources.optionMark) === true; index++) {
       this.count++;
       const option = words[index] as string;
-      const value = words[index + 1];
-      if (option === Resources.gitFolderOption && !Object.isUndefined(value))
-        this.entered.push(value);
-      index += Resources.gitValueOptions.includes(option) ? 2 : 1;
+      const name = option.split(Resources.optionValueMark, 1).join();
+      if (launcher.valueOptions.includes(name))
+        index += option === name ? 1 : 0;
+      else if (!launcher.flags.includes(option))
+        return words.length;
     }
-    if (words[index] !== Resources.gitPushCommand)
-      return index - 1;
-    this.pushed.push(words.slice(index + 1));
-    return words.length;
+    return Math.min(words.length, index + launcher.operands);
+  }
+
+  private static leadOf(word: string, next: string | undefined): number {
+    if (word === Resources.variableMark && next === Resources.blockStart || word.startsWith(Resources.variableMark) && next === Resources.optionValueMark)
+      return 2;
+    return Resources.commandLeads.includes(word) || Resources.assignmentPattern.test(word) ? 1 : 0;
+  }
+
+  private static programOf(word: string): string {
+    return word.slice(Math.max(word.lastIndexOf(Resources.pathSeparator), word.lastIndexOf(Resources.backslash)) + 1).toLowerCase()
+      .replace(Resources.programSuffixPattern, String.empty);
   }
 }

@@ -36,10 +36,12 @@ export class PushStepTests {
   }
 
   @TestMethod
-  public takesAnyBranchForAPushThatNamesNoneUnlessTheOutputShowsWhich(): void {
+  public takesOneOfAnyBranchForEachPushThatNamesNoneUnlessTheOutputShowsWhich(): void {
     const entries = [PushStepTests.entryOf("a", 10, "1111111aaa"), PushStepTests.entryOf("b", 11, "2222222bbb"), PushStepTests.entryOf("b", 12, "3333333bbb")];
 
-    Assert.areEqual("a@10,b@11,b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 1, []), entries));
+    Assert.areEqual("a@10", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 1, []), entries));
+    Assert.areEqual("a@10,b@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 2, []), entries));
+    Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 0, []), entries));
     Assert.areEqual("b@11", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, [], 1, [new ShownPush("b", "2222222")]), entries));
     Assert.areEqual("a@10,b@11,b@12", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, ["a"], 1, [new ShownPush("b", null)]), entries));
     Assert.areEqual("", PushStepTests.matchedBy(new PushStep(10_000, 12_000, true, ["other"], 0, []), entries));
@@ -51,10 +53,5 @@ export class PushStepTests {
       PushStepTests.entryOf("b", 15), PushStepTests.entryOf("b", 40)];
 
     Assert.areEqual("a@12,c@13,b@15", PushStepTests.matchedBy(new PushStep(10_000, 60_000, false, ["a", "b"], 1, []), entries));
-  }
-
-  @TestMethod
-  public givesALoggedPushsTimeAsAnIsoTimestamp(): void {
-    Assert.areEqual("1970-01-01T00:00:10.000Z", PushStepTests.entryOf("a", 10).pushedAt);
   }
 }

@@ -150,6 +150,25 @@ describe("PushedPullRequests", () => {
     expect([context.requestCount(branch), context.requestCount("teamrun.pushedRepositoryList")]).toEqual([1, 3]);
   });
 
+  it("lists the repositories again when one goes while the first list is read, and asks only about those of the newest list", async () => {
+    const [older, newer] = [new DeferredResponse(), new DeferredResponse()];
+    context.answer(MethodName.PushedRepositoryList, () => older.promise);
+    const starting = pushed.startAsync();
+    context.answer(MethodName.PushedRepositoryList, () => newer.promise);
+    context.emit(EventName.StateInvalidated, null);
+
+    newer.resolve(new PushedRepositoryList([site]).toJson());
+    await Wait.until(() => expect(sent.map(t => t.path)).toEqual([site.path]));
+    older.resolve(new PushedRepositoryList([app, site]).toJson());
+    await starting;
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
+      expect(timer.pending).toBe(1);
+    });
+
+    expect([context.requestCount("teamrun.pushedRepositoryList"), context.requestCount(heads)]).toEqual([2, 1]);
+  });
+
   it("doesn't list the repositories again while it knows none", async () => {
     repositories = [];
     await pushed.startAsync();

@@ -17,6 +17,7 @@ import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import type { CommandExit } from "./models/command-exit.js";
+import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
@@ -287,33 +288,43 @@ export class Resources {
   public static readonly branchPushesTable: string = "branchPushes";
   public static readonly teammatePullRequestsTable: string = "teammatePullRequests";
   public static readonly earlierPushesTable: string = "earlierPushes";
+  public static readonly owedPushesTable: string = "owedPushes";
   public static readonly createBranchPushes: readonly string[] = ["CREATE INDEX IX_branchPushes_host_path_branch ON branchPushes (host, path, branch)",
     "ALTER TABLE createdPullRequests ADD COLUMN isMatched INTEGER NOT NULL DEFAULT 0",
     "INSERT INTO earlierPushes (position) VALUES ('')"];
   public static readonly insertBranchPush: string =
-    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome) "
-    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
+    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, isStart, isShared) "
+    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
+    + "AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
   public static readonly selectSamePushes: string =
     "SELECT id, chatId, teammateId, isHome FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
+  public static readonly sharePushes: string =
+    "UPDATE branchPushes SET isShared = 1 WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
   public static readonly deleteOtherPushes: string =
     "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
   public static readonly selectPushedRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
-  public static readonly selectBranchPushers: string = "SELECT DISTINCT branch, chatId, teammateId FROM branchPushes WHERE host = ? AND path = ?";
-  public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ?";
+  public static readonly selectBranchPushers: string = "SELECT DISTINCT branch, chatId, teammateId FROM branchPushes p WHERE host = ? AND path = ? "
+    + "AND isShared = 0 AND NOT EXISTS (SELECT 1 FROM branchPushes s WHERE s.host = p.host AND s.path = p.path AND s.branch = p.branch "
+    + "AND s.isStart = 1 AND s.pushedAt > p.pushedAt)";
+  public static readonly selectEarlierPushers: string =
+    "SELECT DISTINCT chatId, teammateId FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND pushedAt < ?";
+  public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectLostChatPullRequests: string =
     "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
     + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM branchPushes p WHERE p.chatId = createdPullRequests.chatId "
-    + "AND p.host = json_extract(createdPullRequests.json, '$.host') AND p.path = json_extract(createdPullRequests.json, '$.path') "
-    + "AND p.branch = json_extract(createdPullRequests.json, '$.branch'))";
+    + "AND p.isShared = 0 AND p.host = json_extract(createdPullRequests.json, '$.host') AND p.path = json_extract(createdPullRequests.json, '$.path') "
+    + "AND p.branch = json_extract(createdPullRequests.json, '$.branch') "
+    + "AND NOT EXISTS (SELECT 1 FROM branchPushes s WHERE s.host = p.host AND s.path = p.path "
+    + "AND s.branch = p.branch AND s.isStart = 1 AND s.pushedAt > p.pushedAt AND s.pushedAt <= createdPullRequests.createdAt))";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =
     "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
     + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM branchPushes p WHERE p.teammateId = teammatePullRequests.teammateId "
-    + "AND p.host = json_extract(teammatePullRequests.json, '$.host') AND p.path = json_extract(teammatePullRequests.json, '$.path') "
-    + "AND p.branch = json_extract(teammatePullRequests.json, '$.branch'))";
-  public static readonly selectPullRequestsCreatedWithin: string =
-    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 0 AND createdAt >= ? AND createdAt <= ?";
+    + "AND p.isShared = 0 AND p.host = json_extract(teammatePullRequests.json, '$.host') AND p.path = json_extract(teammatePullRequests.json, '$.path') "
+    + "AND p.branch = json_extract(teammatePullRequests.json, '$.branch') "
+    + "AND NOT EXISTS (SELECT 1 FROM branchPushes s WHERE s.host = p.host AND s.path = p.path "
+    + "AND s.branch = p.branch AND s.isStart = 1 AND s.pushedAt > p.pushedAt AND s.pushedAt <= teammatePullRequests.createdAt))";
   public static readonly insertTeammatePullRequest: string =
     "INSERT INTO teammatePullRequests (teammateId, url, json, createdAt, isMatched) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
     + "ON CONFLICT(teammateId, url) DO UPDATE SET isMatched = 0 WHERE teammatePullRequests.isMatched = 1 AND excluded.isMatched = 0";
@@ -327,17 +338,22 @@ export class Resources {
     + "FROM chats c LEFT JOIN projects p ON p.id = c.projectId WHERE c.id = ?";
   public static readonly selectEarlierPushes: string = "SELECT position FROM earlierPushes";
   public static readonly selectEarlierReplies: string =
-    "SELECT id, instr(json, 'push') > 0 OR instr(json, ' -> ') > 0 OR instr(json, 'gh pr create') > 0 AS mayPush FROM messages WHERE id > ? ORDER BY id LIMIT ?";
+    "SELECT id, instr(json, 'push') > 0 OR instr(json, ' -> ') > 0 AS mayPush FROM messages WHERE id > ? ORDER BY id LIMIT ?";
   public static readonly advanceEarlierPushes: string = "UPDATE earlierPushes SET position = ?";
   public static readonly forgetEarlierPushes: string = "DELETE FROM earlierPushes";
   public static readonly earlierRepliesStep: number = 5;
-  public static readonly openedPullRequestLag: number = 5_000;
   public static readonly pushRemotesWait: number = 10_000;
+  public static readonly owedPushesWait: number = 1_800_000;
+  public static readonly owePushes: string = "INSERT OR IGNORE INTO owedPushes (messageId) VALUES (?)";
+  public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
+  public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
   public static readonly unmatchedBranchLimit: number = 20;
   public static readonly hostColumn: string = "host";
   public static readonly branchColumn: string = "branch";
   public static readonly isHomeColumn: string = "isHome";
+  public static readonly isSharedColumn: string = "isShared";
   public static readonly isMatchedColumn: string = "isMatched";
+  public static readonly messageIdColumn: string = "messageId";
   public static readonly mayPushColumn: string = "mayPush";
   public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly remoteLogsPath: string = "logs/refs/remotes";
@@ -348,22 +364,65 @@ export class Resources {
   public static readonly usualBranchNames: readonly string[] = ["main", "master"];
   public static readonly headLogPath: string = "logs/HEAD";
   public static readonly clonedLogPattern: RegExp = /^[^\n]*\tclone: /u;
-  public static readonly firstPushPattern: RegExp = /^0+ [^\n]*> (\d+) [+-]\d{4}\tupdate by push/u;
-  public static readonly pushLogPattern: RegExp = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
+  public static readonly firstLogPattern: RegExp = /^0+ [^\n]*> (\d+) [+-]\d{4}\t([^\r\n]*)/u;
+  public static readonly noCommitPattern: RegExp = /^0+$/u;
+  public static readonly pushLogReason: string = "update by push";
+  public static readonly pushLogPattern: RegExp = /^([0-9a-f]+) ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
   public static readonly quoteMarks: readonly string[] = ["\"", "'"];
   public static readonly escapableMarks: readonly string[] = ["\"", "'", " "];
-  public static readonly commandEnds: readonly string[] = ["\n", ";", "|", "&", "(", ")", "`"];
+  public static readonly commandEnds: readonly string[] = ["\n", ";", "|", "&", ")"];
+  public static readonly groupStart: string = "(";
+  public static readonly groupEnd: string = ")";
+  public static readonly blockStart: string = "{";
+  public static readonly blockEnd: string = "}";
+  public static readonly commentMark: string = "#";
+  public static readonly substitutionMark: string = "`";
+  public static readonly variableMark: string = "$";
+  public static readonly backgroundMark: string = "&";
+  public static readonly inputMark: string = "<";
+  public static readonly outputMark: string = ">";
+  public static readonly hereStringMark: string = "@";
+  public static readonly optionValueMark: string = "=";
+  public static readonly commandDepthLimit: number = 32;
+  public static readonly lineBreakPattern: RegExp = /^[\r\n]$/u;
+  public static readonly spacePattern: RegExp = /^[ \t]$/u;
+  public static readonly heredocWordPattern: RegExp = /^[^\s;|&()<>`]$/u;
+  public static readonly leadingTabsPattern: RegExp = /^\t+/u;
   public static readonly redirectMarks: readonly string[] = ["<", ">"];
   public static readonly descriptorPattern: RegExp = /^\d+$/u;
-  public static readonly gitProgramPattern: RegExp = /(?:^|[/\\])git(?:\.exe)?$/iu;
-  public static readonly nestedCommandPattern: RegExp = /^(?:-[a-z]*c|-command|\/c|eval)$/iu;
-  public static readonly commandLeads: readonly string[] = ["{", "do", "then", "else", "if", "while", "!"];
+  public static readonly programSuffixPattern: RegExp = /\.exe$/u;
+  public static readonly assignmentPattern: RegExp = /^[a-z_][a-z0-9_]*\+?=/iu;
+  public static readonly commandLeads: readonly string[] = ["{", "do", "then", "else", "elif", "elseif", "if", "while", "until", "!"];
+  public static readonly commandLaunchers: readonly CommandLauncher[] = [
+    new CommandLauncher("builtin"),
+    new CommandLauncher("caffeinate", ["-d", "-i", "-m", "-s", "-u"], ["-t", "-w"]),
+    new CommandLauncher("command", ["-p", "--"]),
+    new CommandLauncher("env", ["-", "-i", "--ignore-environment", "--"], ["-u", "--unset", "-C", "--chdir"]),
+    new CommandLauncher("exec", ["-c", "-l"], ["-a"]),
+    new CommandLauncher("nice", [], ["-n", "--adjustment"]),
+    new CommandLauncher("nohup", ["--"]),
+    new CommandLauncher("stdbuf", [], ["-i", "-o", "-e", "--input", "--output", "--error"]),
+    new CommandLauncher("sudo", ["-A", "-E", "-H", "-n", "-S", "--non-interactive", "--preserve-env", "--"],
+      ["-g", "--group", "-p", "--prompt", "-u", "--user"]),
+    new CommandLauncher("time", ["-p"]),
+    new CommandLauncher("timeout", ["--foreground", "--preserve-status", "-v", "--verbose"], ["-k", "--kill-after", "-s", "--signal"], 1)
+  ];
+  public static readonly shellPrograms: readonly string[] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"];
+  public static readonly wordShellPrograms: readonly string[] = ["pwsh", "powershell", "cmd"];
+  public static readonly evaluateCommand: string = "eval";
+  public static readonly nestedCommandPattern: RegExp = /^(?:-[a-z]*c|-command|\/c)$/u;
+  public static readonly shellOptionPattern: RegExp = /^(?:-.*|\/[a-z])$/iu;
+  public static readonly shellValueOptionPattern: RegExp =
+    /^(?:-[abefhkmnptuvx]*o|-ep|-ex|-executionpolicy|-inputformat|-outputformat|-wd|-workingdirectory|--init-file|--rcfile)$/u;
   public static readonly folderCommands: readonly string[] = ["cd", "pushd", "Set-Location"];
-  public static readonly gitValueOptions: readonly string[] = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"];
+  public static readonly gitLauncher: CommandLauncher = new CommandLauncher("git", ["-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects",
+    "--no-optional-locks", "--no-lazy-fetch", "--no-advice", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs"],
+  ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source", "--exec-path", "--super-prefix"]);
   public static readonly gitPushCommand: string = "push";
-  public static readonly pullRequestCreatePattern: RegExp = /\bgh\s+pr\s+create\b/gu;
-  public static readonly pullRequestToolPattern: RegExp = /(?:^|_)git_github_pr_create$/u;
-  public static readonly pushToolPattern: RegExp = /(?:^|_)git_(?:push|github_pr_create)$/u;
+  public static readonly gitPushTrialOptions: readonly string[] = ["-n", "--dry-run", "-d", "--delete", "-h", "--help"];
+  public static readonly pushToolPattern: RegExp = /(?:^|_)git_push$/u;
+  public static readonly failedStepStatuses: readonly string[] = ["failed", "declined", "cancelled"];
+  public static readonly noOutputPattern: RegExp = /^(?:\([^()\n]*completed with no output\))?$/u;
   public static readonly pushValueOptions: readonly string[] = ["-o", "--push-option", "--repo", "--receive-pack", "--exec"];
   public static readonly unknownBranchPattern: RegExp = /[$`*]/u;
   public static readonly pushedRefPrefixPattern: RegExp = /^(?:\+|refs\/heads\/)+/u;

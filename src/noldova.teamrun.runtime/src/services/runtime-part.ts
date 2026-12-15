@@ -37,6 +37,7 @@ import {
   PersonFlagsService,
   BranchPushesService,
   EarlierPushes,
+  OwedPushes,
   PushRecorder,
   DatabaseContext,
   DraftsService,
@@ -335,7 +336,8 @@ export class RuntimePart implements IRuntimePart {
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
     this.sweeping = Promise.all([engine.sweepFoldersAsync(sweepStop.signal),
-      new EarlierPushes(database, messages, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
+      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
     this.recorder = recorder;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));

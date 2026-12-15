@@ -1,0 +1,89 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import type { JsonObject } from "@noldova/context.json";
+import { PushRecorder, TurnDetail } from "@noldova/teamrun.core";
+import { type Chat, DetailKind, Harness, type Message, MessageAuthor, MessageDetail, MessageListParams, MessageSendParams, MethodName, PullRequestHead,
+  PullRequestsMatch, PullRequestsMatchParams, Request, RequestedSettings, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+
+import type { CoreHost } from "./core-host.fixture.js";
+import { FakePushRemotes } from "./fake-push-remotes.fixture.js";
+import { Listed } from "./listed.fixture.js";
+
+export class PushRecording {
+  public static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
+    return await host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+  }
+
+  public static recorderOf(host: CoreHost, remotes: FakePushRemotes = new FakePushRemotes()): PushRecorder {
+    return new PushRecorder(host.context, host.messages, remotes, host.events, host.log);
+  }
+
+  public static async askAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null, details: readonly TurnDetail[],
+    pushWhileRunning: (() => void) | null = null): Promise<Message> {
+    host.adapter.holdTurn = async () => {
+      for (const [index, detail] of details.entries()) {
+        if (index === details.length / 2)
+          pushWhileRunning?.();
+        await host.adapter.lastListener?.onDetailAsync(detail);
+      }
+    };
+    return await PushRecording.askHeldAsync(host, chat, text, teammate);
+  }
+
+  public static async askHeldAsync(host: CoreHost, chat: Chat, text: string, teammate: Teammate | null = null): Promise<Message> {
+    await host.engine.sendAsync(Object.isNull(teammate)
+      ? new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)
+      : new MessageSendParams(chat.id, text, null, null, [], [teammate.id]));
+    await host.engine.waitForIdle();
+    return Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), -1);
+  }
+
+  public static ended(command: string, id: string, extra: JsonObject = {}): readonly TurnDetail[] {
+    return [new TurnDetail(DetailKind.Command, command, { command, status: "inProgress", ...extra }, id),
+      new TurnDetail(DetailKind.Command, command, { command, status: "completed", ...extra }, id)];
+  }
+
+  public static startedWith(reply: Message, first: Message): Message {
+    const { createdAt } = Listed.at(first.details, 0);
+    return reply.withDetails(reply.details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, createdAt, t.parentSequence,
+      t.clips, t.cuts, t.endedAt)));
+  }
+
+  public static movedTo(reply: Message, from: string, to: string): Message {
+    return reply.withDetails(reply.details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, from, t.parentSequence, t.clips, t.cuts,
+      Object.isNull(t.endedAt) ? null : to)));
+  }
+
+  public static async pushesAsync(host: CoreHost): Promise<string> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT path, branch FROM branchPushes ORDER BY path, branch")))
+      .map(t => `${t.readString("path")}:${t.readString("branch")}`).join();
+  }
+
+  public static async matchAsync(host: CoreHost, path: string, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+    return await PushRecording.matchAfterAsync(host, path, null, ...heads);
+  }
+
+  public static async matchAfterAsync(host: CoreHost, path: string, after: string | null, ...heads: readonly PullRequestHead[]): Promise<PullRequestsMatch> {
+    const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch,
+      new PullRequestsMatchParams("github.com", path, heads, after).toJson()));
+    return PullRequestsMatch.fromJson(answer.payload);
+  }
+
+  public static headOf(number: number, branch: string): PullRequestHead {
+    return new PullRequestHead(number, branch, `https://github.com/pull/${number}`);
+  }
+
+  public static async owedAsync(host: CoreHost): Promise<string> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT messageId FROM owedPushes ORDER BY messageId")))
+      .map(t => t.readString("messageId")).join();
+  }
+}

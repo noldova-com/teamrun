@@ -30,6 +30,8 @@ export class PushedPullRequests {
   private readonly releases: readonly (() => void)[];
   private limitedUntil: number = 0;
   private pushes: number = 0;
+  private listing: number = 0;
+  private isReadOwed: boolean = false;
   private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer = new PullRequestTimer()) {
@@ -46,12 +48,15 @@ export class PushedPullRequests {
   }
 
   public async startAsync(): Promise<void> {
-    if (this.context.isDependencyActive(GitHubNames.moduleId) && await this.listAsync())
-      this.readAll();
+    if (!this.context.isDependencyActive(GitHubNames.moduleId))
+      return;
+    this.isReadOwed = true;
+    await this.listAsync();
   }
 
   public stop(): void {
     this.isStopped = true;
+    this.listing++;
     for (const release of this.releases)
       release();
     for (const entry of this.repositories.values())
@@ -59,23 +64,28 @@ export class PushedPullRequests {
     this.repositories.clear();
   }
 
-  private async listAsync(): Promise<boolean> {
+  private async listAsync(): Promise<void> {
+    const listing = ++this.listing;
     const pushes = this.pushes;
     try {
       const list = PushedRepositoryList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PushedRepositoryList), null));
+      if (listing !== this.listing)
+        return;
       const listed = new Set(list.repositories.map(t => this.entryOf(t)));
       for (const [key, entry] of this.repositories)
         if (!listed.has(entry) && entry.push <= pushes) {
           PushedPullRequests.forget(entry);
           this.repositories.delete(key);
         }
-      return true;
+      if (this.isReadOwed) {
+        this.isReadOwed = false;
+        this.readAll();
+      }
     }
     catch (error) {
       if (!PushedPullRequests.isExpected(error))
         throw error;
       this.context.log(Resources.formatPushedRepositoriesUnread(error.message));
-      return false;
     }
   }
 
@@ -86,7 +96,7 @@ export class PushedPullRequests {
   }
 
   private async onStateAsync(): Promise<void> {
-    if (this.repositories.size > 0)
+    if (this.isReadOwed || this.repositories.size > 0)
       await this.listAsync();
   }
 

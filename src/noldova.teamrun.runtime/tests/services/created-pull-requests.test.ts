@@ -22,14 +22,16 @@ import { SqliteFailure } from "../fixtures/sqlite-failure.fixture.js";
 
 class KeptPullRequests implements ICreatedPullRequestStore {
   public readonly kept: CreatedPullRequest[] = [];
+  public readonly teammates: (string | null)[] = [];
   public failure: Error | null = null;
 
-  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean> {
     if (!Object.isNull(this.failure))
       return Promise.reject(this.failure);
     if (this.kept.some(t => t.chatId === pullRequest.chatId && t.url === pullRequest.url))
       return Promise.resolve(false);
     this.kept.push(pullRequest);
+    this.teammates.push(teammateId);
     return Promise.resolve(true);
   }
 }
@@ -58,8 +60,8 @@ export class CreatedPullRequestsTests {
     const keeper = new CreatedPullRequests(store, events, log, CreatedPullRequestsTests.at);
     const result = new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, "https://github.com")]);
 
-    await keeper.keepAsync("c1", result);
-    await keeper.keepAsync("c1", result);
+    await keeper.keepAsync("c1", "t1", result);
+    await keeper.keepAsync("c1", "t1", result);
 
     Assert.areEqual(JSON.stringify([{ chatId: "c1", host: "github.com", path: "noldova-com/app", number: 7, branch: "feature",
       url: "https://github.com/noldova-com/app/pull/7", createdAt: "2026-12-11T08:00:00.000Z" }]), JSON.stringify(store.kept.map(t => t.toJson())));
@@ -76,11 +78,11 @@ export class CreatedPullRequestsTests {
     const keeper = new CreatedPullRequests(store, events, log);
     const invalid = CreatedPullRequestsTests.ANSWER.replace("https://github.com/noldova-com/app/pull/7", "pull 7");
 
-    await keeper.keepAsync("c1", new ToolResult([]));
-    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText("{\"url\":\"https://github.com/o/r/pull/1\"}", null)]));
-    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(invalid, null)]));
+    await keeper.keepAsync("c1", "t1", new ToolResult([]));
+    await keeper.keepAsync("c1", "t1", new ToolResult([ToolContent.fromText("{\"url\":\"https://github.com/o/r/pull/1\"}", null)]));
+    await keeper.keepAsync("c1", "t1", new ToolResult([ToolContent.fromText(invalid, null)]));
     store.failure = new SqliteFailure("database is locked");
-    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
+    await keeper.keepAsync("c1", "t1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
 
     Assert.areEqual(0, store.kept.length);
     Assert.areEqual(0, events.events.length);
@@ -100,9 +102,9 @@ export class CreatedPullRequestsTests {
     const keeper = new CreatedPullRequests(store, new PublishedEvents(), log);
     store.failure = new TypeError("recordPullRequestAsync is not a function");
 
-    await Assert.throwsAsync(() => keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
+    await Assert.throwsAsync(() => keeper.keepAsync("c1", "t1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
     const stopped = new CreatedPullRequests(new KeptPullRequests(), new PublishedEvents(), log, CreatedPullRequestsTests.stoppedClock);
-    await Assert.throwsAsync(() => stopped.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
+    await Assert.throwsAsync(() => stopped.keepAsync("c1", "t1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
     Assert.areEqual(0, log.lines.length);
   }
 
@@ -117,7 +119,7 @@ export class CreatedPullRequestsTests {
     context.registry.register("git-github", new ToolDescriptor(new PullRequestToolDescriptor(), [name]), tool, [name], new RecordingLog());
     const keeper = new AwaitedCreatedPullRequests(store, new PublishedEvents(), log);
     const sessions = new RuntimeToolSessions(context, [], null, null, undefined, undefined, keeper);
-    const session = sessions.open("c2/t1", "c2", "/work/app", "p1", "Ada", () => undefined);
+    const session = sessions.open("c2/t1", "c2", "t1", "/work/app", "p1", "Ada", () => undefined);
 
     await session.callToolAsync(name, { title: "Change" }, new AbortController().signal);
     await session.callToolAsync(name, { title: "Change" }, new AbortController().signal);
@@ -125,6 +127,7 @@ export class CreatedPullRequestsTests {
     session.end();
 
     Assert.areEqual(["c2#7"].join(), store.kept.map(t => `${t.chatId}#${t.number}`).join());
+    Assert.areEqual("t1", store.teammates.join());
     Assert.areEqual(1, keeper.keeping.length);
     Assert.areEqual(0, log.lines.length);
   }

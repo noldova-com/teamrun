@@ -20,7 +20,6 @@ import type { GitPlace } from "../../models/git-place.js";
 import type { PushLogEntry } from "../../models/push-log-entry.js";
 import type { PushClaim } from "../../models/push-claim.js";
 import type { PushRemote } from "../../models/push-remote.js";
-import type { ReplyPushes } from "../../models/reply-pushes.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessagesService } from "../messages/messages.service.js";
@@ -64,14 +63,26 @@ export class PushRecorder implements IEventListener {
     await this.work;
   }
 
-  public async recordAsync(reply: Message): Promise<void> {
+  public async settleAsync(messageId: string): Promise<void> {
+    let isSettled = false;
+    try {
+      const reply = await this.messages.findAsync(messageId);
+      isSettled = Object.isNull(reply) || await this.recordAsync(reply) && !Object.isNull(reply.endedAt);
+    }
+    catch (error) {
+      this.writeFailure(messageId, error);
+    }
+    await this.markAsync(messageId, isSettled);
+  }
+
+  public async recordAsync(reply: Message): Promise<boolean> {
     const folders = await this.foldersOfAsync(reply.chatId);
     const [home] = folders;
     if (Object.isUndefined(home))
-      return;
+      return true;
     const pushes = PushStepReader.pushesOf(reply, home);
     if (pushes.steps.length === 0)
-      return;
+      return true;
     const reader = new PushLogReader();
     const places: GitPlace[] = [];
     for (const folder of folders)
@@ -87,11 +98,14 @@ export class PushRecorder implements IEventListener {
     const own = await reader.placeOfAsync(home);
     const matched = new Set(pushes.steps.flatMap(t => t.matchesOf(log.entries)));
     const found = await this.pushesOfAsync(reply, [...matched], own?.gitFolder ?? null);
-    const claims = await this.saveAsync(reply, pushes, found);
+    if (matched.size > 0 && !this.remotes.isReady)
+      return false;
+    const claims = await this.saveAsync(found);
     for (const pullRequest of claims.flatMap(t => t.released))
       this.events.publish(new Event(EventName.PullRequestReleased, pullRequest.toJson()));
     for (const repository of new Map(claims.map(t => [JSON.stringify([t.push.host, t.push.path]), t.push])).values())
       this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
+    return true;
   }
 
   private noteStep(messageId: string, detail: MessageDetail): void {
@@ -99,8 +113,11 @@ export class PushRecorder implements IEventListener {
     const result = PushStepReader.resultIdOf(detail);
     const calls = this.pushing.get(messageId);
     const isPush = PushStepReader.showsPush(detail);
-    if (isPush || !Object.isNull(started))
+    if (isPush || !Object.isNull(started)) {
+      if (Object.isUndefined(calls))
+        this.work = this.work.then(() => this.markAsync(messageId, false));
       this.pushing.set(messageId, new Set([...calls ?? [], ...Object.isNull(started) ? [] : [started]]));
+    }
     if (isPush && (!Object.isNull(detail.endedAt) || !Object.isNull(result)) || !Object.isNull(result) && calls?.has(result) === true)
       this.queue(messageId);
   }
@@ -109,19 +126,23 @@ export class PushRecorder implements IEventListener {
     if (this.waiting.has(messageId))
       return;
     this.waiting.add(messageId);
-    this.work = this.work.then(() => this.recordWaitingAsync(messageId));
+    this.work = this.work.then(async () => {
+      this.waiting.delete(messageId);
+      await this.settleAsync(messageId);
+    });
   }
 
-  private async recordWaitingAsync(messageId: string): Promise<void> {
-    this.waiting.delete(messageId);
+  private async markAsync(messageId: string, isSettled: boolean): Promise<void> {
     try {
-      const reply = await this.messages.findAsync(messageId);
-      if (!Object.isNull(reply))
-        await this.recordAsync(reply);
+      await this.context.database.connection.executeAsync(new SqlQuery(isSettled ? Resources.settlePushes : Resources.owePushes, [messageId]));
     }
     catch (error) {
-      this.log.write(Resources.formatPushesNotRecorded(messageId, Resources.formatFailureKind(error)));
+      this.writeFailure(messageId, error);
     }
+  }
+
+  private writeFailure(messageId: string, error: unknown): void {
+    this.log.write(Resources.formatPushesNotRecorded(messageId, Resources.formatFailureKind(error)));
   }
 
   private async foldersOfAsync(chatId: string): Promise<readonly string[]> {
@@ -145,13 +166,8 @@ export class PushRecorder implements IEventListener {
     return pushes;
   }
 
-  private async saveAsync(reply: Message, read: ReplyPushes, pushes: readonly BranchPush[]): Promise<readonly PushClaim[]> {
-    const teammateId = reply.teammateId;
+  private async saveAsync(pushes: readonly BranchPush[]): Promise<readonly PushClaim[]> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (!Object.isNull(teammateId))
-        for (const step of read.steps.filter(t => t.opensPullRequest))
-          await this.context.branchPushes.giveCreatedAsync(reply.chatId, teammateId, new Date(step.startedAt).toISOString(),
-            new Date(step.endedAt + Resources.openedPullRequestLag).toISOString(), transaction);
       const claims: PushClaim[] = [];
       for (const push of pushes) {
         const claim = await this.context.branchPushes.addAsync(push, transaction);

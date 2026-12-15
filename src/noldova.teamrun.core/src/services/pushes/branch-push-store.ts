@@ -29,16 +29,22 @@ export class BranchPushStore {
     if (!push.isHome && others.some(t => t.readInteger(Resources.isHomeColumn) === 1))
       return null;
     if (await transaction.executeAsync(new SqlQuery(Resources.insertBranchPush, [push.id, push.chatId, push.teammateId, push.host, push.path, push.branch,
-      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0, push.chatId, push.teammateId, push.teammateId])) === 0)
+      push.commitId, push.gitFolder, push.folder, push.pushedAt, push.isHome ? 1 : 0, push.isStart ? 1 : 0,
+      push.chatId, push.teammateId, push.teammateId])) === 0)
       return null;
-    const released: CreatedPullRequest[] = [];
-    if (push.isHome) {
+    if (push.isHome)
       await transaction.executeAsync(new SqlQuery(Resources.deleteOtherPushes, key));
-      for (const other of others) {
-        released.push(...await BranchPushStore.releaseAsync(push, other.readNullableString(Resources.chatIdColumn), transaction));
-        await transaction.executeAsync(new SqlQuery(Resources.deleteLostTeammatePullRequests,
-          [other.readNullableString(Resources.teammateIdColumn), push.host, push.path, push.branch]));
-      }
+    const isShared = others.some(t => t.readInteger(Resources.isHomeColumn) === (push.isHome ? 1 : 0)
+      && (Object.isNull(push.teammateId) || t.readNullableString(Resources.teammateIdColumn) !== push.teammateId));
+    if (isShared)
+      await transaction.executeAsync(new SqlQuery(Resources.sharePushes, key));
+    const earlier = push.isStart
+      ? await transaction.queryAsync(new SqlQuery(Resources.selectEarlierPushers, [push.host, push.path, push.branch, push.pushedAt])) : [];
+    const released: CreatedPullRequest[] = [];
+    for (const other of [...push.isHome || isShared ? others : [], ...earlier]) {
+      released.push(...await BranchPushStore.releaseAsync(push, other.readNullableString(Resources.chatIdColumn), transaction));
+      await transaction.executeAsync(new SqlQuery(Resources.deleteLostTeammatePullRequests,
+        [other.readNullableString(Resources.teammateIdColumn), push.host, push.path, push.branch]));
     }
     return new PushClaim(push, released);
   }
@@ -72,12 +78,9 @@ export class BranchPushStore {
     return (await transaction.queryAsync(new SqlQuery(Resources.selectPushedBranches, [host, path]))).map(t => t.readString(Resources.branchColumn));
   }
 
-  public async giveCreatedAsync(chatId: string, teammateId: string, from: string, to: string, transaction: SqlTransaction): Promise<void> {
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectPullRequestsCreatedWithin, [chatId, from, to]))) {
-      const created = CreatedPullRequest.fromReader(JsonReader.parse(record.readString(Resources.jsonColumn)));
-      await this.giveAsync(new TeammatePullRequest(teammateId, created.host, created.path, new PullRequestHead(created.number, created.branch, created.url),
-        created.createdAt), false, transaction);
-    }
+  public async giveCreatedAsync(teammateId: string, created: CreatedPullRequest, transaction: SqlTransaction): Promise<void> {
+    await this.giveAsync(new TeammatePullRequest(teammateId, created.host, created.path, new PullRequestHead(created.number, created.branch, created.url),
+      created.createdAt), false, transaction);
   }
 
   public async listOfTeammateAsync(teammateId: string): Promise<readonly TeammatePullRequest[]> {

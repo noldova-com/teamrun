@@ -70,7 +70,8 @@ export class PushLogReader {
         for (const line of (await readFile(path, Resources.utf8Encoding)).split(Resources.lineSeparator)) {
           const match = Resources.pushLogPattern.exec(line);
           if (!Object.isNull(match))
-            entries.push(new PushLogEntry(place.gitFolder, place.folder, remote, branch, match[1] as string, Number(match[2])));
+            entries.push(new PushLogEntry(place.gitFolder, place.folder, remote, branch, match[2] as string, Number(match[3]),
+              Resources.noCommitPattern.test(match[1] as string)));
         }
       }
     }
@@ -94,17 +95,21 @@ export class PushLogReader {
     if (head.startsWith(prefix))
       return [head.slice(prefix.length).trim()];
     const named = Resources.usualBranchNames.filter(t => logs.has(t));
-    const own = await PushLogReader.metadataAtAsync(join(gitFolder, Resources.headLogPath));
-    if (named.length > 0 || Resources.clonedLogPattern.test(own))
+    if (named.length === 1)
       return named;
-    const firsts = new Map<string, number>();
+    if (Resources.clonedLogPattern.test(await PushLogReader.metadataAtAsync(join(gitFolder, Resources.headLogPath))))
+      return [];
+    const starts = new Map<string, number>();
+    const pushed = new Set<string>();
     for (const [branch, path] of logs) {
-      const first = Resources.firstPushPattern.exec(await PushLogReader.metadataAtAsync(path));
-      if (!Object.isNull(first))
-        firsts.set(branch, Number(first[1]));
+      const first = Resources.firstLogPattern.exec(await PushLogReader.metadataAtAsync(path));
+      starts.set(branch, Number(first?.[1] ?? 0));
+      if (first?.[2] === Resources.pushLogReason)
+        pushed.add(branch);
     }
-    const start = Math.min(...firsts.values());
-    return [...firsts].filter(t => t[1] === start).map(t => t[0]);
+    const start = Math.min(...starts.values());
+    const firsts = [...starts.keys()].filter(t => starts.get(t) === start);
+    return firsts.length === 1 && firsts.every(t => pushed.has(t)) ? firsts : [];
   }
 
   private static async placeAtAsync(folder: string): Promise<GitPlace | null> {
@@ -113,7 +118,7 @@ export class PushLogReader {
       const found = await stat(entry);
       if (found.isDirectory())
         return new GitPlace(folder, entry);
-      const link = found.isFile() ? Resources.gitLinkPattern.exec(await PushLogReader.metadataAtAsync(entry)) : null;
+      const link = Resources.gitLinkPattern.exec(await PushLogReader.metadataAtAsync(entry));
       if (Object.isNull(link))
         return null;
       const own = resolve(folder, (link[1] as string).trim());

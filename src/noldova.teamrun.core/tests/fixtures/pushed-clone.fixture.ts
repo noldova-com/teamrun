@@ -24,6 +24,12 @@ export class PushedClone {
     writeFileSync(join(this.path, ".git", "logs", "HEAD"), `0000000000 abcdef0123 Somebody <somebody@example.com> 1765000000 +0000\t${origin}\n`);
   }
 
+  public cutLog(branch: string, at: string): void {
+    const file = join(this.path, ".git", "logs", "refs", "remotes", "origin", branch);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `abcdef0123 abcdef4567 Somebody <somebody@example.com> ${Math.floor(Date.parse(at) / 1000)} +0000\tupdate by push\n`);
+  }
+
   public push(branch: string, at: string, commit: string = "abcdef0123", event: string = "update by push"): void {
     const file = join(this.path, ".git", "logs", "refs", "remotes", "origin", ...branch.split("/"));
     mkdirSync(dirname(file), { recursive: true });

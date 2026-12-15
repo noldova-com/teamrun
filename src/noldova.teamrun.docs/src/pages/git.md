@@ -77,6 +77,7 @@ A chat's pull requests are those on the branches checked out in its folders and 
 TeamRun knows a teammate's push when its command names the push or shows it in its output, and Git's log in that clone shows it too.
 It also reads the pushes of your earlier chats, in the background.
 It can miss a push that a script makes without showing it, one from a clone that is gone, and one to a fork.
+It leaves out the repository's default branch, unless the clone doesn't make clear which one that is: then a pull request from it can show too.
 Your own pushes don't count.
 
 TeamRun asks GitHub for these pull requests right after a push, and again after replies, at most every 5 minutes for each repository.

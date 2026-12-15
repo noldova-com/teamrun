@@ -102,22 +102,44 @@ export class PushLogReaderTests {
     using folder = new TemporaryDataDirectory();
     const usual = new PushedClone(join(folder.path, "usual"));
     const other = new PushedClone(join(folder.path, "other"));
-    const cloned = new PushedClone(join(folder.path, "cloned"));
     for (const clone of [usual, other])
       clone.forgetDefaultBranch("commit (initial): Start");
-    cloned.forgetDefaultBranch("clone: from github.com:noldova-com/cloned");
     usual.push("feature", "2026-12-15T08:00:00Z");
     usual.push("main", "2026-12-15T08:01:00Z");
-    other.push("fetched", "2026-12-15T07:59:00Z", "bbbbbb", "fetch origin: storing head");
+    other.push("fetched", "2026-12-15T08:00:30Z", "bbbbbb", "fetch origin: storing head");
     other.push("later", "2026-12-15T08:01:00Z");
     other.push("trunk", "2026-12-15T08:00:00Z");
     other.push("trunk", "2026-12-15T08:02:00Z");
-    cloned.push("only", "2026-12-15T08:00:00Z");
     const reader = new PushLogReader();
 
     const log = await reader.readAsync(await reader.placesUnderAsync(folder.path), 0);
 
-    Assert.areEqual("cloned:only,other:later,usual:feature", log.entries.map(t => `${basename(t.folder)}:${t.branch}`).sort().join());
+    Assert.areEqual("other:later,usual:feature", log.entries.map(t => `${basename(t.folder)}:${t.branch}`).sort().join());
+  }
+
+  @TestMethod
+  public async leavesNoBranchOutWhenItCannotTellTheDefaultOne(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const [both, tied, cloned, fetched, cut] = ["both", "tied", "cloned", "fetched", "cut"].map(t => new PushedClone(join(folder.path, t)));
+    for (const clone of [both, tied, fetched, cut])
+      clone?.forgetDefaultBranch("commit (initial): Start");
+    cloned?.forgetDefaultBranch("clone: from github.com:noldova-com/cloned");
+    for (const name of ["main", "master"])
+      both?.push(name, "2026-12-15T08:00:00Z");
+    for (const name of ["feature", "trunk"])
+      tied?.push(name, "2026-12-15T08:00:00Z");
+    cloned?.push("only", "2026-12-15T08:00:00Z");
+    fetched?.push("develop", "2026-12-15T07:59:00Z", "bbbbbb", "fetch origin: storing head");
+    fetched?.push("only", "2026-12-15T08:00:00Z");
+    cut?.cutLog("old", "2026-12-15T07:00:00Z");
+    cut?.push("new", "2026-12-15T08:00:00Z");
+    const reader = new PushLogReader();
+
+    const log = await reader.readAsync(await reader.placesUnderAsync(folder.path), 0);
+
+    Assert.areEqual("both:main,both:master,cloned:only,cut:new,cut:old,fetched:only,tied:feature,tied:trunk",
+      log.entries.map(t => `${basename(t.folder)}:${t.branch}`).sort().join());
+    Assert.areEqual("old", log.entries.filter(t => !t.isStart).map(t => t.branch).join());
   }
 
   @TestMethod

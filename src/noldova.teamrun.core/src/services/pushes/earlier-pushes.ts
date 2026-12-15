@@ -16,24 +16,20 @@ import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
-import type { MessagesService } from "../messages/messages.service.js";
 import { NodeTimer } from "../node-timer.js";
 import { StepPace } from "../step-pace.js";
 import type { PushRecorder } from "./push-recorder.js";
 
 export class EarlierPushes {
   private readonly context: DatabaseContext;
-  private readonly messages: MessagesService;
   private readonly recorder: PushRecorder;
   private readonly remotes: IPushRemotes;
   private readonly log: ILog;
   private readonly timer: ITimer;
   private readonly pace: StepPace;
 
-  public constructor(context: DatabaseContext, messages: MessagesService, recorder: PushRecorder, remotes: IPushRemotes, log: ILog,
-    timer: ITimer = new NodeTimer()) {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer()) {
     this.context = context;
-    this.messages = messages;
     this.recorder = recorder;
     this.remotes = remotes;
     this.log = log;
@@ -76,21 +72,10 @@ export class EarlierPushes {
         return;
       const id = row.readString(Resources.idColumn);
       if (row.readInteger(Resources.mayPushColumn) === 1)
-        await this.recordAsync(id);
+        await this.recorder.settleAsync(id);
       await connection.executeAsync(new SqlQuery(Resources.advanceEarlierPushes, [id]));
     }
     if (rows.length === 0)
       await connection.executeAsync(new SqlQuery(Resources.forgetEarlierPushes));
-  }
-
-  private async recordAsync(messageId: string): Promise<void> {
-    try {
-      const reply = await this.messages.findAsync(messageId);
-      if (!Object.isNull(reply))
-        await this.recorder.recordAsync(reply);
-    }
-    catch (error) {
-      this.log.write(Resources.formatPushesNotRecorded(messageId, Resources.formatFailureKind(error)));
-    }
   }
 }
