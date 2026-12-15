@@ -694,15 +694,17 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
   protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
+  private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();
     const emptyText = this.emptyText();
-    if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.stepEntries().slice(-1).some(t => t.detail.kind === DetailKind.Reasoning))
+    if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.endsWithThought())
       return null;
     const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false, this.rosterOf(message))?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
   });
-  protected readonly outcome: Signal<string | null> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen() ? this.lastStepTitle() : null);
+  protected readonly outcome: Signal<string | null> = computed(() =>
+    this.fold().isLastTextOnly && !this.isActivityOpen() && !this.endsWithThought() ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
   protected readonly sustainNotes: Signal<readonly { readonly sequence: number; readonly glyph: string; readonly text: string; readonly handover: SustainHandover | null }[]> =
     computed(() => this.message().details
