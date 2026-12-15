@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
 import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
@@ -281,17 +281,17 @@ export class PiTurnTests {
   public async namesTheTeamRunToolAStepServedAndItsInputFromItsFirstReportOn(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
-    const input = { ref: "e9", text: "Ada" };
+    const input = { reference: "e9", element: "Pay" };
 
-    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__browser_type", args: input },
-      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__browser_type", result: { content: [{ type: "text", text: "Typed" }] } },
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp__teamrun__browser_click", args: input },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp__teamrun__browser_click", result: { content: [{ type: "text", text: "Typed" }] } },
       { type: "tool_execution_end", toolCallId: "c2", toolName: "mcp__teamrun__teamrun_list_chats" },
       { type: "tool_execution_start", toolCallId: "c3", toolName: "mcp__other__browser_type", args: input },
-      { type: "tool_execution_start", toolCallId: "c4", toolName: "browser_type", args: input },
+      { type: "tool_execution_start", toolCallId: "c4", toolName: "browser_click", args: input },
       { type: "tool_execution_start", toolCallId: "c5", toolName: "mcp__teamrun__", args: input });
     await turn.drainAsync();
 
-    Assert.areEqual(JSON.stringify([["browser_type", input, null], ["browser_type", input, "Typed"], ["teamrun_list_chats", null, null],
+    Assert.areEqual(JSON.stringify([["browser_click", input, null], ["browser_click", input, "Typed"], ["teamrun_list_chats", null, null],
       [null, null, null], [null, null, null], [null, null, null]]),
       JSON.stringify(listener.details.map(t => ["servedTool", "servedInput", "output"].map(field => UsageValues.fieldOf(t.payload, field) ?? null))));
   }
@@ -310,11 +310,11 @@ export class PiTurnTests {
     Assert.areEqual(JSON.stringify([[DetailKind.Command, "c1", "terminal_run", "npm test", "t1", "inProgress"],
       [DetailKind.Command, "c1", "terminal_run", "npm test", "t1", "completed"]]), JSON.stringify(listener.details.map(t =>
       [t.kind, t.providerItemId, ...["tool", "command", "terminalId", "status"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
-    Assert.isTrue(listener.details[1]!.text.includes(" end"));
+    Assert.isTrue(listener.details.at(-1)?.text.includes(" end") === true);
   }
 
   @TestMethod
-  public async keepsKeysTerminalRefusedAtAPasswordPromptOutOfEveryReport(): Promise<void> {
+  public async keepsKeysTypedIntoATerminalOutOfEveryReport(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
     const toolName = "mcp__teamrun__terminal_write";
@@ -327,7 +327,7 @@ export class PiTurnTests {
     await turn.drainAsync();
 
     Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
-    Assert.areEqual(JSON.stringify(["••••••••", "••••••••", "••••••••", "yes"]),
+    Assert.areEqual(JSON.stringify(["••••••••", "••••••••", "••••••••", "••••••••"]),
       JSON.stringify(listener.details.map(t => UsageValues.fieldOf(t.payload, "command"))));
   }
 
@@ -689,6 +689,26 @@ export class PiTurnTests {
 
     Assert.areEqual("[]", JSON.stringify(replies));
     Assert.areEqual(JSON.stringify(reason === "timeout" ? [Resources.formatPiDialogTimedOut("", "Name?")] : []), JSON.stringify(listener.texts));
+  }
+
+  @TestMethod
+  public async hidesTypedTextInEveryReportOfACall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    const args = { tool: "teamrun_terminal_write", args: JSON.stringify({ terminal_id: "t1", keys: "hunter\"2" }) };
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "mcp", args },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "mcp", isError: true, result: { content: [{ type: "text", text: "Bad: hunter\\\"2" }] } },
+      { type: "tool_execution_start", toolCallId: "c2", toolName: "terminal_write", args: { path: "hunter2" } },
+      { type: "tool_execution_end", toolCallId: "c2", toolName: "terminal_write", isError: false, result: { content: [{ type: "text", text: "Sent." }] } },
+      { type: "tool_execution_start", toolCallId: "c3", toolName: "teamrun_browser_type", args: { reference: "e1", text: "hunter2" } });
+    await turn.drainAsync();
+
+    const input = { tool: "teamrun_terminal_write", args: JSON.stringify({ terminal_id: "t1", keys: CoreResources.maskedSecret }) };
+    Assert.areEqual(JSON.stringify([["mcp", input, null], ["mcp", input, "The call failed."], ["terminal_write", null, null], ["terminal_write", null, "Sent."],
+      ["teamrun_browser_type", { reference: "e1", text: CoreResources.maskedSecret }, null]]),
+    JSON.stringify(listener.details.map(t => [t.text, UsageValues.fieldOf(t.payload, "input"), UsageValues.fieldOf(t.payload, "output") ?? null])));
+    Assert.areEqual("hunter2", listener.details.at(-1)?.typed);
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
   }
 
   private static turn(listener: RecordingTurnListener, replies: JsonObject[]): PiTurn {

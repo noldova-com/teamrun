@@ -3430,6 +3430,10 @@ export declare class Resources {
    */
   public static readonly browserTextField: string;
   /**
+   * The field of a browser_type call's input that names the element to type into.
+   */
+  public static readonly browserReferenceField: string;
+  /**
    * The parameter name of a setting refusal's field, `field`.
    */
   public static readonly fieldParameterName: string;
@@ -9066,6 +9070,11 @@ export declare class TurnDetail {
    * The provider's item id of the `SubAgent` detail whose sub-agent this detail belongs to, or `null` for a detail of the reply itself.
    */
   public readonly parentItemId: string | null;
+  /**
+   * The text the step typed into a page, which `payload` holds as `••••••••`, or `null`; only in memory, so it's never part of the detail's JSON.
+   * The reply masks it wherever else the step repeats it, and shows it again once the page's record says the field isn't secret.
+   */
+  public get typed(): string | null;
 
   /**
    * Initializes the detail.
@@ -9075,9 +9084,10 @@ export declare class TurnDetail {
    * @param providerItemId The provider's item id, or `null`; a non-null id must not be blank.
    * @param parentItemId The item id of the sub-agent's `SubAgent` detail it belongs to, or `null`, the default; a non-null id must not be
    * blank, and a `Text` detail names none.
+   * @param typed The text the step typed into a page, or `null`, the default.
    * @throws ArgumentException when a non-null item id is blank, or a `Text` detail names a parent.
    */
-  public constructor(kind: DetailKind, text: string, payload: JsonValue, providerItemId: string | null, parentItemId?: string | null);
+  public constructor(kind: DetailKind, text: string, payload: JsonValue, providerItemId: string | null, parentItemId?: string | null, typed?: string | null);
 }
 
 /**

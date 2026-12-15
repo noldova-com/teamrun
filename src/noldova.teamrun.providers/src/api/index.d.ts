@@ -6450,6 +6450,22 @@ export declare class Resources {
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
   public static readonly terminalAwaitingSecretMark: string;
+  /** TeamRun's tools that type text. */
+  public static readonly typedTools: readonly TypedTool[];
+  /** Matches one of those tools' names at a text's start, alone or as an MCP tool of the server `teamrun`. */
+  public static readonly typedToolNamePattern: RegExp;
+  /** Matches a module's own refusal, other than of an invalid input, which may repeat the input. */
+  public static readonly typedToolRefusalPattern: RegExp;
+  /** What a failed typing call's step keeps when its error isn't a module's own refusal. */
+  public static readonly typedCallFailed: string;
+  /** The MCP server of TeamRun's tools, `teamrun`. */
+  public static readonly typedServer: string;
+  /** The fields agents name a call's MCP server in. */
+  public static readonly typedServerFields: readonly string[];
+  /** The fields agents name a call's tool in. */
+  public static readonly typedNameFields: readonly string[];
+  /** The fields agents wrap a call's arguments in. */
+  public static readonly typedInputFields: readonly string[];
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -12773,6 +12789,95 @@ export declare class TerminalSecrets {
    * @returns The arguments to show.
    */
   public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
+}
+
+/** One of TeamRun's tools that types text, `terminal_write` or `browser_type`, by its input's fields. */
+export declare class TypedTool {
+  /** The tool's name, without the server's. */
+  public readonly name: string;
+  /** The field that says where the text goes, such as `terminal_id`. */
+  public readonly target: string;
+  /** The field that holds the typed text, such as `keys`. */
+  public readonly typed: string;
+  /** The input's other fields, which hold no typed text. */
+  public readonly others: readonly string[];
+  /** Whether the typed text goes beside the step, in memory, so a step whose field turns out not to be secret can show it. */
+  public readonly isRestorable: boolean;
+
+  public constructor(name: string, target: string, typed: string, others: readonly string[], isRestorable: boolean);
+
+  /** Whether an input has both of the tool's fields, whatever they hold. */
+  public isIn(input: JsonObject): boolean;
+
+  /** Whether a text that can't be read as JSON holds both fields' names. */
+  public isNamedIn(text: string): boolean;
+
+  /** Whether both fields hold text. */
+  public isReadable(input: JsonObject): boolean;
+
+  /** Whether both fields hold text and the input has no field the tool doesn't take. */
+  public isWhole(input: JsonObject): boolean;
+
+  /** The input with `••••••••` in place of the typed text. */
+  public hide(input: JsonObject): JsonObject;
+
+  /** The typed text to keep in memory, or `null` when the tool's text is never shown again. */
+  public textOf(input: JsonObject): string | null;
+}
+
+/** A tool call as TeamRun may keep it: without the text it types. */
+export declare class TypedCall {
+  /** The typing tool as the call names it, such as `teamrun__terminal_write`, or `null` for any other call. */
+  public readonly name: string | null;
+  /** The input to keep: as it came for any other call, with the typed text hidden, or `null` when a typing call's input can't be read. */
+  public readonly input: JsonValue;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+
+  public constructor(name: string | null, input: JsonValue, text: string | null);
+
+  /** Whether the call types text with one of TeamRun's tools. */
+  public get isTyped(): boolean;
+}
+
+/**
+ * Takes the typed text out of a call where a provider first reads it, before anything is cut, written as text, noted or stored.
+ * It reads the input's structure, an object or a text of JSON, also inside the fields agents wrap a call's arguments in.
+ * A call that names `terminal_write` or `browser_type` and whose input can't be read, or misses, misnames or adds a field, keeps none of it.
+ */
+export declare class TypedCallReader {
+  /**
+   * @param input The call's input as the provider sent it.
+   * @param tool The tool's name or the call's title, or `null` when the provider gives none.
+   * @returns The call to keep; `input` unchanged when it isn't a typing call.
+   */
+  public static read(input: JsonValue, tool?: string | null): TypedCall;
+
+  /** The name of a typing tool of TeamRun's that a text starts with, as the text writes it, or `null`. */
+  public static nameIn(text: string): string | null;
+
+  /**
+   * What to keep of a failed typing call's output: a tool's own refusal, such as `Refused (terminal.awaitingSecret): …`, or else only that
+   * the call failed.
+   */
+  public static failureOf(text: string): string;
+}
+
+/** An ACP tool call without the text it types, split before its fields are cut, titled or noted. */
+export declare class AcpTypedCall {
+  /** The call to keep: its tool's name as title, and its output only once it ended. */
+  public readonly tool: JsonObject;
+  /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
+  public readonly text: string | null;
+
+  public constructor(tool: JsonObject, text: string | null);
+
+  /**
+   * @param tool The call's merged updates, or a request's tool call.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before, whose title names the tool when a later title doesn't.
+   */
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 }
 
 /**

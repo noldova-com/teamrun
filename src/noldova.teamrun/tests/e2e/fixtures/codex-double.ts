@@ -84,6 +84,7 @@ class HttpMcpClient implements IMcpClient {
 export class CodexDouble {
   public static readonly LOG_VARIABLE: string = "TEAMRUN_E2E_CODEX_LOG";
   public static readonly SCENE_VARIABLE: string = "TEAMRUN_E2E_CODEX_SCENE";
+  public static readonly UNANSWERED_PREFIX: string = "unanswered: ";
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
@@ -185,6 +186,10 @@ export class CodexDouble {
 
   private handleRequest(id: number | string, method: string, params: JsonReader): void {
     CodexDouble.log(`request ${method}`);
+    if (CodexDouble.isUnanswered(method)) {
+      CodexDouble.log(`${CodexDouble.UNANSWERED_PREFIX}${method}`);
+      return;
+    }
     switch (method) {
       case "initialize":
         this.respond(id, { userAgent: `codex-cli/${CodexDouble.VERSION} (double)`, codexHome: process.env["CODEX_HOME"] ?? null });
@@ -553,6 +558,11 @@ export class CodexDouble {
   private static readScene(): JsonReader | null {
     const file = process.env[CodexDouble.SCENE_VARIABLE];
     return file === undefined || file.length === 0 ? null : JsonReader.parse(readFileSync(file, "utf8"));
+  }
+
+  private static isUnanswered(method: string): boolean {
+    const scene = CodexDouble.readScene();
+    return scene?.hasField("unanswered") === true && scene.readStringArray("unanswered").includes(method);
   }
 
   private sceneOf(method: string): Json | null {
