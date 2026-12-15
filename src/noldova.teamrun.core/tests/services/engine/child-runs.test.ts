@@ -3177,7 +3177,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       for (const payload of payloads)
         await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run ls", payload,
-          [ChildRunsTests.allow, ChildRunsTests.deny]));
+          [ChildRunsTests.allow, ChildRunsTests.deny], true));
     };
     const asked: JsonValue[] = [];
 
@@ -3185,6 +3185,7 @@ export class ChildRunsTests {
     for (let count = 1; count <= payloads.length; count++) {
       await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
       for (const approval of await host.approvals.listPendingAsync(reply.id)) {
+        Assert.isFalse(approval.isSummaryWhole);
         asked.push(approval.payload);
         await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
       }
@@ -3669,7 +3670,8 @@ export class ChildRunsTests {
         renameSync(link, join(host.directory.path, "unlinked"));
         symlinkSync(second, link, "junction");
       }));
-      await tryAsync(token, answerAsync(Resources.allowOnceOptionId, () => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
+      await tryAsync(token, host.until("the command's card", () => host.commandCards.length > refusals.length)
+        .then(() => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
       await ChildRunsTests.respondInAsync(host, chat.id, "ask");
       await tryAsync(token, ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops));
     };
@@ -3682,7 +3684,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
-      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
     ]), JSON.stringify(refusals));
     Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);

@@ -12,8 +12,10 @@ import { TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalQuestion, DetailKind, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
+import { CodexFileChange } from "../../models/codex-file-change.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { TypedCall } from "../../models/typed-call.js";
 import { Resources } from "../../resources.js";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
 import { ImageDataReader } from "../image-data.reader.js";
@@ -24,6 +26,7 @@ import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleResources } from "../tool-title-resources.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class CodexItemReader {
@@ -197,14 +200,17 @@ export class CodexItemReader {
       .some(t => Resources.writingCommandWords.includes(t) || t.startsWith(Resources.findPrintOptionPrefix));
   }
 
+  public static changesOf(item: JsonReader): readonly JsonObject[] {
+    return item.readObjectArray(Resources.changesField).map(t => CodexFileChange.fromReader(t).toJson());
+  }
+
   private static readFileChange(item: JsonReader, id: string, denied: boolean): TurnDetail {
     const status = item.readString(Resources.statusField);
-    const changes = item.readObjectArray(Resources.changesField).map(t => CodexItemReader.readChange(t));
+    const changes = item.readObjectArray(Resources.changesField).map(t => CodexFileChange.fromReader(t));
     const groups = new Map<string, string[]>();
     for (const change of changes) {
       const verb = Resources.changeVerbs.get(change.kind) ?? Resources.otherChangeVerb;
-      const name = Object.isNull(change.movePath) ? change.path : Resources.formatMovedFile(change.path, change.movePath);
-      groups.set(verb, [...groups.get(verb) ?? [], name]);
+      groups.set(verb, [...groups.get(verb) ?? [], change.name]);
     }
 
     const text = groups.size === 0
@@ -214,21 +220,6 @@ export class CodexItemReader {
     return new TurnDetail(DetailKind.FileChange, text, { files: changes.map(t => t.path), status,
       title: changes.length > 1 ? ToolTitleResources.edited(changes.map(t => t.path)) : text,
       ...(denied ? { [Resources.deniedField]: true } : {}), changes: described }, id);
-  }
-
-  private static readChange(change: JsonReader): { path: string; kind: string; movePath: string | null; diff: string | null } {
-    const value = change.hasField(Resources.kindField) ? change.readValue(Resources.kindField) : null;
-    const kind = Object.isObject(value) && !Array.isArray(value) ? value as JsonObject : null;
-    const type = Object.isString(value) ? value : kind?.[Resources.typeField];
-    const target = kind?.[Resources.movePathField];
-    const movePath = Object.isString(target) && type === Resources.updateChangeKind ? target : null;
-    const named = Object.isString(type) ? type : Resources.updateChangeKind;
-    return {
-      path: change.readString(Resources.pathField),
-      kind: Object.isNull(movePath) ? named : Resources.moveChangeKind,
-      movePath,
-      diff: change.hasField(Resources.diffField) ? change.readNullableString(Resources.diffField) : null
-    };
   }
 
   private readMcpToolCall(item: JsonReader, id: string, denied: boolean): TurnDetail {
@@ -245,17 +236,22 @@ export class CodexItemReader {
       const shownArgs = this.terminalSecrets.inputOf(id, tool, args);
       this.terminalSecrets.note(report);
       const ended = status === Resources.inProgressItemStatus ? null : new TerminalToolResult(report, text, status === Resources.failedItemStatus);
-      return TerminalToolReader.read(tool, shownArgs, ended, { server, ...deniedPayload }, id);
+      return TerminalToolReader.read(tool, shownArgs, ended, { server, ...TerminalToolReader.servedFieldsOf(tool, shownArgs), ...deniedPayload }, id);
     }
     this.terminalSecrets.note(report);
 
-    const shown = text.slice(0, Resources.maximumToolResultLength);
-    const isKept = !Object.isNull(args) && JSON.stringify(args).length <= Resources.maximumItemJsonLength;
+    const isServed = server === ProtocolResources.mcpServerName;
+    const typed = isServed ? TypedCallReader.read(args, tool) : new TypedCall(null, args, null);
+    const output = Object.isNull(typed.text) ? TypedCallReader.outputOf(typed, text, status === Resources.failedItemStatus, denied) : text;
+    const shown = output.slice(0, Resources.maximumToolResultLength);
+    const input = typed.input;
+    const isKept = !Object.isNull(input) && JSON.stringify(input).length <= Resources.maximumItemJsonLength;
     const call = Resources.formatMcpToolCall(server, tool);
-    const served = server !== ProtocolResources.mcpServerName ? {}
-      : { [ProtocolResources.servedToolField]: tool, ...(isKept ? { [ProtocolResources.servedInputField]: args } : {}) };
+    const served = isServed && !TypedCallReader.isUnreadPage(typed) ? { [ProtocolResources.servedToolField]: tool,
+      ...(isKept ? { [ProtocolResources.servedInputField]: input } : {}) } : {};
     return new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(shown) ? call : `${call}${Resources.lineSeparator}${shown}`,
-      { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: args } : {}), ...deniedPayload, ...served }, id);
+      { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: input } : {}),
+        ...deniedPayload, ...served }, id, null, typed.text);
   }
 
   private static isTerminalStep(item: JsonReader): boolean {
@@ -277,7 +273,11 @@ export class CodexItemReader {
   }
 
   private static objectOf(value: JsonValue | undefined): JsonObject | null {
-    return Object.isObject(value) && !Array.isArray(value) ? value as JsonObject : null;
+    return CodexItemReader.isJsonObject(value) ? value : null;
+  }
+
+  private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static readToolCall(item: JsonReader, id: string): TurnDetail {

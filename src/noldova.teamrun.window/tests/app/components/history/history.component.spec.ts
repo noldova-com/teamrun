@@ -736,7 +736,7 @@ describe("HistoryComponent", () => {
         expect([feed.fromEnd() <= 1, steps.paragraph("Paragraph 0"), steps.stepTitle()]).toEqual([true, undefined, "Paragraph 0"]);
 
         await steps.appearAsync("left-step-end");
-        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
+        await steps.titledAsync("Running a command");
         await feed.settleAsync();
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
@@ -783,7 +783,7 @@ describe("HistoryComponent", () => {
         const moved = await steps.paintedAsync(() => (feed.slotOf(10)?.getBoundingClientRect().top ?? Number.NaN) - steps.viewTop(), async () => {
           for (const turn of turns) {
             context.emit(EventName.DetailAppended, new DetailEventPayload("left-step-end-11", turn).toJson());
-            await Wait.until(() => expect(steps.stepTitle()).toBe(turn.kind === DetailKind.Command ? "Running a command" : turn.text));
+            await steps.titledAsync(turn.kind === DetailKind.Command ? "Running a command" : turn.text);
             await feed.settleAsync();
             expect([ReplyTexts.outsideSteps(Required.of(feed.slotOf(11))), Math.abs(steps.heightOf() - height) < 1]).toEqual([[], true]);
           }
@@ -978,7 +978,7 @@ describe("HistoryComponent", () => {
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         expect(moved).toEqual([0]);
-        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
+        await steps.titledAsync("Running a command");
         expect(steps.paragraph("Paragraph 4")).toBeUndefined();
 
         await steps.backToEndAsync();
@@ -1773,6 +1773,48 @@ describe("HistoryComponent", () => {
     expect(question.draft()).toBeNull();
   });
 
+  it("keeps the pick and typed text of a question answered from the manager's line through a far jump and back, and forgets them once it closes",
+    { timeout: 3 * HistoryView.revealLimit }, async () => {
+      const asking = new Approval("q1", "r9", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null,
+        [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false),
+          new ApprovalQuestion("name", "Name", "Which name?", [], false, true, false)]);
+      const line = new Message("m5000", "c1", 5_000, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" },
+          SampleData.timestamp)],
+        null, SampleData.timestamp, null, SampleData.timestamp);
+      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
+      const question = new QuestionRowFixture(() => feed.store(), () => shown() ?? undefined, "c1", "m5000", "q1");
+      const openAsync = async (): Promise<void> => {
+        await Wait.until(() => expect(shown()?.querySelector(".nol-teamrun-answer-toggle") ?? null).not.toBeNull(),
+          { timeout: HistoryView.revealLimit });
+        shown()!.querySelector<HTMLElement>(".nol-teamrun-answer-toggle")!.click();
+        await Wait.until(() => expect(question.card()).not.toBeNull());
+      };
+      await feed.openAsync("c1");
+      await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
+      arrived.push(line);
+      context.emit(EventName.MessageCreated, line.toJson());
+      context.emit(EventName.ApprovalCreated, asking.toJson());
+      await openAsync();
+
+      question.field(".nol-choice-row input").click();
+      Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
+      await fixture.whenStable();
+      await trip.farAwayAsync(5_000);
+      await Wait.until(() => expect(shown()).toBeNull());
+      feed.list().reveal(5_000, VirtualListAlign.Start);
+      await openAsync();
+      expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
+
+      await trip.farAwayAsync(5_000);
+      await Wait.until(() => expect(shown()).toBeNull());
+      expect(feed.store().waitingControls.draftOf("q1")).not.toBeNull();
+      context.emit(EventName.ApprovalUpdated, asking.withCancellation(SampleData.timestamp).toJson());
+      await fixture.whenStable();
+      expect(feed.store().waitingControls.draftOf("q1")).toBeNull();
+    });
+
   it("keeps a far jump on its row when a message the page doesn't hold changes before the list has drawn the jump", { timeout: 2 * HistoryView.revealLimit }, async () => {
     await feed.openAsync("c1");
     await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
@@ -2501,7 +2543,7 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe(last));
+      await rows.titledAsync(last);
       await feed.settleAsync();
 
       expect(texts.filter(t => t !== "Build and test it." && t !== "Thanks.").map(t => rows.headersIn(rows.shownOf(t, last)))).toEqual([1, 0, 1, 0]);
@@ -2653,7 +2695,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("Started the build.")).toBeDefined());
       await feed.settleAsync();
       context.emit(EventName.MessageCreated, woken.toJson());
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       await feed.settleAsync();
 
       expect([rows.replyOf("Started the build."), rows.lastRow()].map(t => rows.headersIn(t))).toEqual([1, 0]);
@@ -2694,8 +2736,7 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim())
-        .toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       rows.lastRow()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
       await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step")).not.toBeNull());
       await feed.settleAsync();
@@ -2703,7 +2744,7 @@ describe("HistoryComponent", () => {
       const ended: number[] = [];
       for (const [details, title] of [[first, "Build the app"], [second, "Lint the code"]] as const) {
         context.emit(EventName.MessageUpdated, WakeChat.woken(details).toJson());
-        await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe(title));
+        await rows.titledAsync(title);
         await feed.settleAsync();
         places.push(steps.runningPlace());
         ended.push(steps.lastListedPlace());
@@ -2729,7 +2770,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("Started the build.")).toBeDefined());
       await feed.settleAsync();
       context.emit(EventName.MessageCreated, woken.toJson());
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       await feed.settleAsync();
       const toggle = Required.of(rows.lastRow()?.querySelector<HTMLButtonElement>(".activity-step .step-live-toggle"));
       expect(toggle.getAttribute("aria-expanded")).toBe("false");

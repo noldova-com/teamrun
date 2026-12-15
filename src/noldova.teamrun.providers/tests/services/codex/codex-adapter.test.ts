@@ -3811,6 +3811,7 @@ export class CodexAdapterTests {
     try {
       held = (await adapter.runTurn(CodexAdapterTests.toolRequest(host, "background", null, first), listener, new AbortController().signal)).nativeSessionId;
       await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      tokens.close("turn-1");
       now += 13 * 60 * 60 * 1000;
       await adapter.runTurn(CodexAdapterTests.toolRequest(host, "role-payload", held, second), later, new AbortController().signal);
       await adapter.runTurn(CodexAdapterTests.toolRequest(host, "role-payload", held, third), last, new AbortController().signal);
@@ -4218,6 +4219,85 @@ export class CodexAdapterTests {
     Assert.isFalse(restarted.starts[0]?.resumedNativeSession ?? true);
     Assert.areEqual("The native session could not be resumed, so a fresh one was started: thread/resume: thread not found (code -32602)", restarted.texts[0]);
     Assert.areEqual(JSON.stringify({ source: "resume" }), JSON.stringify(restarted.details[0]?.payload));
+  }
+
+  @TestMethod
+  public async resumesAndForksAThreadWhoseHistoryIsOverTheMessageLimit(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
+    const listener = new RecordingTurnListener();
+    const settings = new RequestedSettings("codex", null, "low");
+
+    const result = await adapter.runTurn(host.createRequest("complete", null, "long"), listener, new AbortController().signal);
+    const forked = await adapter.forkSession(new ForkRequest(null, host.directory.path, "long", "turn-7", settings));
+    const command = await adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "long"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("long", result.nativeSessionId);
+    Assert.isTrue(listener.starts[0]?.resumedNativeSession ?? false);
+    Assert.areEqual(0, listener.texts.filter(t => t.includes("could not be resumed")).length);
+    Assert.areEqual("fork-long,fork-long", [forked.nativeSessionId, command.nativeSessionId].join(","));
+    Assert.areEqual(1, host.programs.started.length);
+  }
+
+  @TestMethod
+  @TestData("crashing", "exited")
+  @TestData("endless", Resources.appServerMessageTooLarge)
+  public async answersInAFreshSessionWhenTheAppServerStopsDuringTheResume(threadId: string, reason: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
+    const listener = new RecordingTurnListener();
+    const request = new TurnRequest(null, host.directory.path, "fail", new RequestedSettings("codex", null, null), threadId, [], null, "complete");
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    const next = await adapter.runTurn(host.createRequest("complete", null, result.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    const notes = listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty)));
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("thread-1", result.nativeSessionId);
+    Assert.areEqual(1, listener.starts.length);
+    Assert.isFalse(listener.starts[0]?.resumedNativeSession ?? true);
+    Assert.areEqual(1, notes.length);
+    Assert.isTrue(notes[0]?.text.includes(reason) ?? false, notes[0]?.text);
+    Assert.areEqual(JSON.stringify(Resources.resumeNotePayload), JSON.stringify(notes[0]?.payload));
+    Assert.areEqual(TurnOutcome.Completed, next.outcome);
+    Assert.areEqual(2, host.programs.started.length);
+  }
+
+  @TestMethod
+  @TestData("crashing", 2)
+  @TestData("gone", 1)
+  public async failsWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_THREAD_START: "crash" });
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("complete", null, threadId), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(result.error?.includes("exited (code 4") ?? false, String(result.error));
+    Assert.areEqual(1, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
+    Assert.areEqual(0, listener.starts.length);
+    Assert.areEqual(started, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async failsACompactionWhoseAppServerStopsDuringTheResume(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
+    const listener = new RecordingTurnListener();
+    const request = new TurnRequest(null, host.directory.path, "compact", new RequestedSettings("codex", null, null), "crashing", [], null, null, {}, true);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(result.error?.includes("thread/resume") === true || result.error?.includes("exited") === true, String(result.error));
+    Assert.areEqual(0, listener.details.length);
+    Assert.areEqual(1, host.programs.started.length);
   }
 
   @TestMethod

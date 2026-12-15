@@ -98,7 +98,7 @@
 }
 
 .step-body {
-  max-height: 16rem;
+  max-height: calc(16rem * var(--nol-type-scale));
   overflow: auto;
   padding: var(--nol-space-2);
   border-radius: var(--nol-radius-medium);
@@ -153,5 +153,5 @@
 }
 
 .step-screenshot {
-  max-width: 15rem;
+  max-width: calc(15rem * var(--nol-type-scale));
 }

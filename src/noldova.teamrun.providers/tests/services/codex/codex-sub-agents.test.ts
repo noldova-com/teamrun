@@ -655,6 +655,38 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async namesTheFilesOfAChildsFileChangeFromItsItemUntilItEndsAlsoWhenItCameBeforeTheChildHadItsRow(): Promise<void> {
+    const item = { id: "call-edit", type: "fileChange", status: "inProgress", changes: [{ path: "/w/notes.txt", kind: { type: "add" }, diff: "one" }] };
+    const started = JsonReader.fromValue({ threadId: "child", turnId: "child-turn", item });
+    const ask = JsonReader.fromValue({ threadId: "child", turnId: "child-turn", itemId: "call-edit" });
+    const changesOf = (listener: RecordingTurnListener): readonly (JsonValue | undefined)[] => listener.asks.map(t => (t.payload as JsonObject)["changes"]);
+    const signal = new AbortController().signal;
+    const named = [{ path: "/w/notes.txt", kind: "add", diff: "one" }];
+
+    const listener = new RecordingTurnListener();
+    const agents = CodexSubAgentsTests.create(listener);
+    await agents.handleNotificationAsync("item/started", started);
+    await CodexSubAgentsTests.replayAsync(agents, CodexSubAgentRecording.completed.slice(0, 4));
+    await agents.handleServerRequest("item/fileChange/requestApproval", ask, signal);
+    await agents.handleNotificationAsync("item/started", started);
+    await agents.handleServerRequest("item/fileChange/requestApproval", ask, signal);
+    await agents.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "child", turnId: "child-turn",
+      item: { ...item, status: "completed" } }));
+    await agents.handleServerRequest("item/fileChange/requestApproval", ask, signal);
+
+    const earlyListener = new RecordingTurnListener();
+    const early = CodexSubAgentsTests.create(earlyListener);
+    await early.handleNotificationAsync("turn/started", JsonReader.fromValue({ threadId: "child", turn: { id: "child-turn" } }));
+    await early.handleNotificationAsync("item/started", started);
+    const asked = early.handleServerRequest("item/fileChange/requestApproval", ask, signal);
+    await CodexSubAgentsTests.replayAsync(early, CodexSubAgentV2Recording.completed.slice(0, 1));
+    await asked;
+
+    Assert.areEqual(JSON.stringify([null, named, null]), JSON.stringify(changesOf(listener)));
+    Assert.areEqual(JSON.stringify([named]), JSON.stringify(changesOf(earlyListener)));
+  }
+
+  @TestMethod
   public async cancelsAChildsRequestOnceTheReplyIsStoppedAndDeclinesItWithANoteOnceTheReplyTakesNoMoreApprovals(): Promise<void> {
     const signal = new AbortController().signal;
     const stoppedListener = new RecordingTurnListener();

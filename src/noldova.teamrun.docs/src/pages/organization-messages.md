@@ -68,10 +68,28 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 ## When a teammate waits for you
 
 When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line, with who waits and the chat it waits in.
-Choose the chat in the line to open it and answer there.
-Once you've answered, or the request was withdrawn, the line says that the teammate waited.
+Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
-![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open](/screenshots/organization-teammate-waiting.png)
+- **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
+  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and the row fits it without cutting.
+  When a Codex command runs in another folder than the chat's own, the row names that folder on a line of its own under the command, after an icon and **Folder**, so no command's own text can pass for it.
+  An ACP agent's terminal command shows its folder the same way.
+  The row leaves out two things that change nothing in what runs: the provider's own kind of request, which the card names, and Claude's own note about a command.
+- **Review** shows instead of **Allow** for everything else.
+  That includes a command with a time limit or another input the row doesn't show, a second line, a warning, a reason, a sub-agent, and a request from an earlier version.
+  A request that nests too deeply to show whole also says **Part of it can't be shown**.
+  It opens the request's own card under the row, with every option it offers.
+- **Answer** opens a question's card.
+
+Only the oldest request can be answered; the ones after it say **Next:** and can be opened to read until their turn comes.
+A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
+After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
+Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
+If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
+Choose the chat in the line to open it and answer there instead.
+Once every request is answered, or withdrawn, the line says that the teammate waited.
+
+![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
 
 ## Organization chats
 

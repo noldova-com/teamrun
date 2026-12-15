@@ -336,8 +336,9 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
-  public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence): Promise<boolean> {
+    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note])))
+      .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {
@@ -346,7 +347,7 @@ export class ParticipantContext {
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }
 
-  private static steeredIntoOf(message: Message): string | null {
+  public static steeredIntoOf(message: Message): string | null {
     const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
     return Object.isString(into) ? into : null;
   }

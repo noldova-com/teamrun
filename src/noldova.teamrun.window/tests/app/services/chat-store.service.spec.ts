@@ -288,10 +288,10 @@ describe("ChatStoreService", () => {
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
-      "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
+      "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
@@ -700,7 +700,7 @@ describe("ChatStoreService", () => {
     expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
   });
 
-  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when one of its steps changes", async () => {
+  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when a step that edits files comes, not a text", async () => {
     const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const cut = whole.withDetails(details.slice(-1), true).withFiles([new FileChangeSummary("a.ts", "update", 3, 1, true)]);
@@ -714,9 +714,12 @@ describe("ChatStoreService", () => {
     const updated = messages().at(-1)?.files?.map(t => t.path);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(3, DetailKind.Text, "part 3")).toJson());
-
-    expect([completed, updated]).toEqual([["a.ts"], ["a.ts"]]);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3]"));
+    const said = messages().at(-1)?.files?.map(t => t.path);
+    context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(4, DetailKind.FileChange, "Changed files")).toJson());
+
+    expect([completed, updated, said]).toEqual([["a.ts"], ["a.ts"], ["a.ts"]]);
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3,4]"));
     expect(messages().at(-1)?.files).toBeNull();
   });
 
@@ -3125,23 +3128,23 @@ describe("ChatStoreService", () => {
     const release = store.showConversation("c1");
     await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
 
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 1]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 1]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     isFolder = false;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 2).toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 3]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 3]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 4]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 4]);
     isFolder = false;
     release();
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 5]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 5]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 6]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 6]);
     isFolder = false;
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 7]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 7]);
   });
 
   it("drops a chat another window or the CLI deleted, forgetting its tab and telling the deletion watchers", async () => {
@@ -3873,6 +3876,36 @@ describe("ChatStoreService", () => {
     expect(store.approvalsOf("m2").map(t => [t.id, t.status])).toEqual([["ap1", ApprovalStatus.Approved], ["ap2", ApprovalStatus.Pending]]);
   });
 
+  const tied = (id: string): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null, SampleData.approval.options,
+    ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a refresh", async () => {
+    const ids = (): readonly string[] => store.approvalsOf("m2").map(t => t.id);
+    context.answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    for (const id of ["z", "m", "b"])
+      context.emit(EventName.ApprovalCreated, tied(id).toJson());
+    const live = ids();
+    context.emit(EventName.ApprovalUpdated, tied("z").withCancellation(SampleData.timestamp).toJson());
+    const decided = ids();
+
+    context.answer(MethodName.ApprovalListPending, () => [tied("m").toJson(), tied("b").toJson(), tied("a").toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(ids()).toContain("a"));
+
+    const order = ["z", "m", "b"];
+    expect([live, decided, ids()]).toEqual([order, order, [...order, "a"]]);
+  });
+
+  it("lists a reply's requests of one moment in the order they were asked after a reload, whatever their ids", async () => {
+    context.answer(MethodName.ApprovalListPending, () => [tied("b").toJson()]);
+    context.answer(MethodName.ApprovalList, () => [tied("z").withCancellation(SampleData.timestamp), tied("m"), tied("b"), tied("a")].map(t => t.toJson()));
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    expect(store.approvalsOf("m2").map(t => t.id)).toEqual(["z", "m", "b", "a"]);
+  });
+
   it("counts a person's decision that another window's beat as settled, with no error", async () => {
     context.refuse(MethodName.ApprovalDecide, ErrorCode.Conflict, "Approval ap1 is not pending.", "ap1");
     await store.initialize();
@@ -4174,7 +4207,17 @@ describe("ChatStoreService", () => {
       const reported: string[] = [];
 
       expect(await store.discoverProfiles(t => reported.push(t), ["codex"])).toEqual([found]);
-      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"] }, []]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: true }, []]);
+    });
+
+    it("asks for the folders alone, without their sign-ins", async () => {
+      const found = new DiscoveredProfile("codex", "D:\\profiles\\codex-home", "codex-home", false, AuthStatus.Unknown);
+      context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([found]).toJson());
+      await store.initialize();
+      const reported: string[] = [];
+
+      expect(await store.discoverProfiles(t => reported.push(t), ["codex"], false)).toEqual([found]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: false }, []]);
     });
 
     it("answers no folders and reports the reason when the search fails", async () => {

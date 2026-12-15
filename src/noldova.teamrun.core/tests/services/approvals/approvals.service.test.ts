@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity } from "@noldova/teamrun.core";
 import {
   Approval,
+  ApprovalContentReadParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -20,12 +23,15 @@ import {
   ApprovalStatus,
   ChatIdParams,
   DetailKind,
+  ErrorCode,
   Message,
   MessageAuthor,
   MessageDetail,
   MessageStatus,
-  QuestionOption
+  QuestionOption,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -97,6 +103,25 @@ export class ApprovalsServiceTests {
   }
 
   @TestMethod
+  public async listsEveryRequestOfOneReplyOfAnyStatusOnlyInItsChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m2", 1));
+    for (const [id, messageId] of [["c3", "m1"], ["x9", "m2"], ["a1", "m1"], ["b2", "m1"]] as const)
+      await host.approvals.insertAsync(ApprovalsServiceTests.approval(id, messageId));
+    await host.approvals.updateAsync(ApprovalsServiceTests.approval("c3", "m1").withDecision("accept", "t2"));
+    await host.approvals.updateAsync(ApprovalsServiceTests.approval("a1", "m1").withCancellation("t2"));
+
+    Assert.areEqual("c3,a1,b2", (await host.approvals.listAsync(new ChatIdParams(chat.id), null, "m1")).map(t => t.id).join(","));
+    Assert.areEqual("b2", (await host.approvals.listAsync(new ChatIdParams(chat.id), "a1", "m1")).map(t => t.id).join(","));
+    Assert.areEqual("x9", (await host.approvals.listAsync(new ChatIdParams(chat.id), null, "m2")).map(t => t.id).join(","));
+    Assert.areEqual("x9,b2", (await host.approvals.listAsync(new ChatIdParams(chat.id))).map(t => t.id).join(","));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(other.id), null, "m1")).length);
+  }
+
+  @TestMethod
   public async storesEachApprovalWithItsMessagesChatAndDropsThemWithTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -115,12 +140,57 @@ export class ApprovalsServiceTests {
     Assert.areEqual("a2", (await host.approvals.listAsync(new ChatIdParams(other.id))).map(t => t.id).join(","));
   }
 
+  @TestMethod
+  public async readsAnInputInRangesAndRefusesAnUnknownApprovalOrAPathWithNoText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const text = `a${"b".repeat(ProtocolResources.contentRangeLength)}`;
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.Tool, "Write", "Write notes.md", { input: { text, count: 2 } },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const path = "$.\"payload\".\"input\".\"text\"";
+    const failureOf = async (id: string, at: string): Promise<string | undefined> => {
+      const error = await Assert.throwsAsync(() => host.approvals.readContentAsync(new ApprovalContentReadParams(id, [at], 0)), ServiceException);
+      return error.info.name;
+    };
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path, "$.\"payload\".\"input\".\"count\""], 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path], first.reduce((_, t) => t.next, 0)));
+
+    Assert.isTrue([...first, ...last].map(t => t.text).join("") === text);
+    Assert.areEqual("false,true", [...first, ...last].map(t => t.isEnd).join(","));
+    Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound].join(","),
+      [await failureOf("gone", path), await failureOf("a1", "$.\"payload\".\"input\".\"count\"")].join(","));
+  }
+
+  @TestMethod
+  public async readsManyInputsWithOneLoadAsFarAsOneAnswerHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const half = ProtocolResources.contentRangeLength / 2;
+    const texts = ["", "a".repeat(half), "b".repeat(half + 1), "c", "d"];
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.FileChange, "fileChange", "Apply file changes", { changes: texts },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const paths = texts.map((_, index) => `$.\"payload\".\"changes\"[${String(index)}]`);
+    const find = mock.method(host.approvals, "findAsync");
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths, 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths.slice(2), half));
+
+    Assert.areEqual(`0:true,${String(half)}:true,${String(half)}:false`, first.map(t => `${String(t.next)}:${String(t.isEnd)}`).join(","));
+    Assert.areEqual("b,c,d", last.map(t => t.text).join(","));
+    Assert.areEqual(2, find.mock.callCount());
+    find.mock.restore();
+  }
+
   private static async listChatsAsync(host: CoreHost): Promise<string> {
     return (await host.context.database.connection.queryAsync(new SqlQuery(ApprovalsServiceTests.selectChats))).map(t => t.readString("chat")).join(",");
   }
 
-  private static message(chatId: string, id: string): Message {
-    return new Message(id, chatId, 0, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Hi", null, "t")], null, "t", null, "t");
+  private static message(chatId: string, id: string, sequence: number = 0): Message {
+    return new Message(id, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Hi", null, "t")], null, "t", null, "t");
   }
 
   private static approval(id: string, messageId: string): Approval {

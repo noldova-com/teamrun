@@ -35,7 +35,7 @@ LICENSE file in the root directory of this source tree.
         <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (waitingOf(item); as waiting) {
-        <nol-teamrun-waiting-line [note]="waiting" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-waiting-line [note]="waiting" [historyChatId]="chatId()" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"

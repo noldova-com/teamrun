@@ -1,0 +1,376 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {
+  ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+} from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PartShifts } from "../../../fixtures/part-shifts.fixture";
+import { RefusedError } from "../../../fixtures/refused-error.fixture";
+import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+import { WatchedPart } from "../../../fixtures/watched-part.fixture";
+
+describe("HistoryComponent with the edited files of replies joined under one header", () => {
+  const first = JoinedFiles.edit("a.ts", "@@ -1 +1,2 @@\n-one\n+two\n+three\n");
+  const second = JoinedFiles.edit("a.ts", "@@ -2 +2 @@\n-three\n+four\n");
+  const added = JoinedFiles.edit("b.ts", "new\n", "add", 1);
+  const firstDiff = "@@ -1 +1,2 @@\n-one\n+two\n+three\n";
+  const secondDiff = "@@ -2 +2 @@\n-three\n+four\n";
+  const grownDiff = "@@ -1 +1,3 @@\n-one\n-zero\n+two\n+three\n+four\n";
+  const firstLines = ["@@ -1 +1,2 @@", "-one", "+two", "+three"];
+  const edited = new FileChangeSummary("a.ts", "update", 2, 1, true);
+  const editedTwice = new FileChangeSummary("a.ts", "update", 3, 2, true);
+  let newer: DeferredResponse;
+  let feed: OtherChatsFeed;
+  let joined: JoinedFiles;
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Check the release.", 0);
+    joined = new JoinedFiles(feed);
+    newer = new DeferredResponse();
+  });
+
+  afterEach(() => feed.release());
+
+  it("shows one card, under the last of the replies, that lists each file once with its counts added up", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2).reply("I added a test.", 3, second, added);
+    await feed.openAsync();
+    const folded = joined.files.length;
+
+    await joined.openListAsync();
+
+    expect([joined.owners, joined.summaries, folded]).toEqual([["m3"], ["Added 1 file, edited 1 file +4 -2"], 0]);
+    expect(joined.files).toEqual(["a.ts Edited +3 -2", "b.ts Added +1 -0"]);
+  });
+
+  it("shows the card under the last reply also when that one edited nothing, and with Show only a reply's last text on", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("Nothing is left.", 2);
+    await feed.openAsync();
+    const open = [joined.owners, joined.summaries];
+
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+
+    expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
+  });
+
+  it.each([1, 3])("keeps the gap between two texts from the last text to the card, and from the card to the footer, with %i replies", async count => {
+    for (let minute = 1; minute <= count; minute++)
+      joined.reply("I fixed the link.", minute, first);
+    await feed.openAsync();
+    const open = joined.gaps;
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+    const lastTextOnly = joined.gaps;
+
+    for (const gaps of [open, lastTextOnly]) {
+      expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
+      AppearanceFixture.expectPixels(gaps.text, gaps.expected);
+      AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
+    }
+  });
+
+  it("keeps that gap under the reply above too, while the reply with the card has no text yet", async () => {
+    joined.reply("I checked it.", 1);
+    await feed.openAsync();
+    await feed.playAsync(JoinedFiles.momentOf("edits", 2, [first], MessageStatus.Running));
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+
+    expect(joined.owners).toEqual(["m2"]);
+    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected);
+  });
+
+  it("starts a new card after another teammate's reply and after a message from the person", async () => {
+    joined.reply("I fixed the link.", 1, first);
+    feed.reply("Thanks.", 2, "Bob");
+    joined.reply("I fixed it again.", 3, second);
+    feed.own("Go on.", 4);
+    joined.reply("I added a test.", 5, added);
+    await feed.openAsync();
+
+    expect([joined.owners, joined.summaries]).toEqual([["m1", "m3", "m5"], ["Edited 1 file +2 -1", "Edited 1 file +1 -1", "Added 1 file +1 -0"]]);
+  });
+
+  it("shows each reply's change to a chosen file, in the replies' order, with a line between them", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I fixed it again.", 2, second);
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("a.ts");
+
+    expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]);
+  });
+
+  it("shows no line between the replies' changes when the later one deleted the file and brings none of its lines", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I dropped the page.", 2, JoinedFiles.edit("a.ts", "", "delete"));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("a.ts");
+
+    expect([joined.files, joined.lines]).toEqual([["a.ts Deleted +2 -1"], ["@@ -1 +1,2 @@", "-one", "+two", "+three"]]);
+  });
+
+  it("keeps the card under the reply above until a running reply shows something, then grows under that one and moves no text above", async () => {
+    joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2);
+    await feed.openAsync();
+    const parts = ["m1", "m2"].map(id => new WatchedPart(id, () => feed.all(`[data-message-id=${id}] .nol-markdown-paragraph`)[0]));
+    const seen: string[] = [];
+    const moments = [JoinedFiles.momentOf("waits", 3, [], MessageStatus.Pending), JoinedFiles.momentOf("runs", 3, [], MessageStatus.Running),
+      JoinedFiles.momentOf("edits", 3, [second], MessageStatus.Running), JoinedFiles.momentOf("edits more", 3, [second, added], MessageStatus.Running),
+      JoinedFiles.momentOf("ended", 3, [second, added, JoinedFiles.said("Done.", 2)], MessageStatus.Completed)];
+    for (const moment of moments) {
+      const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playAsync(moment));
+      seen.push(`${moment.name}: ${joined.owners.join(" ")}, ${joined.summaries.join()}, ${shifts.join(", ")}`);
+    }
+
+    expect(seen).toEqual(["waits: m2, Edited 1 file +2 -1, m1 0 px, m2 0 px", "runs: m2, Edited 1 file +2 -1, m1 0 px, m2 0 px",
+      "edits: m3, Edited 1 file +3 -2, m1 0 px, m2 0 px", "edits more: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px",
+      "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
+  });
+
+  it("moves the card under a woken reply that only ran steps and then edits, changes in order, with Show only a reply's last text on", async () => {
+    const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
+    feed.set(Resources.showLastTextOnlySetting, true);
+    await feed.openAsync();
+    await feed.playAsync(JoinedFiles.momentOf("edits", 1, [first, JoinedFiles.said("I fixed the link.")], MessageStatus.Running));
+    await feed.playAsync(new ReplyMoment("looks", 2, "m1", woken, MessageStatus.Running));
+    const looked = [joined.owners, joined.summaries];
+    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)], MessageStatus.Running));
+    const moved = [joined.owners, joined.summaries];
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    const lines = joined.lines;
+    await feed.reopenAsync();
+
+    expect([looked, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
+    expect(lines).toEqual([...firstLines, "next reply: @@ -2 +2 @@", "-three", "+four"]);
+    expect([joined.owners, joined.summaries]).toEqual(moved);
+  });
+
+  it("keeps what the person opened when another reply joins, and what they folded", async () => {
+    joined.reply("I fixed the link.", 1, first);
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+
+    await feed.playAsync(JoinedFiles.momentOf("joins", 2, [second, JoinedFiles.said("I fixed it again.")], MessageStatus.Completed));
+    const opened = [joined.owners.join(), joined.files.length, joined.lines.length];
+    await joined.openFileAsync("a.ts");
+    await joined.openListAsync();
+    await feed.playAsync(JoinedFiles.momentOf("joins too", 3, [added, JoinedFiles.said("I added a test.", 2)], MessageStatus.Completed));
+
+    expect([opened, [joined.owners.join(), joined.files.length, joined.lines.length]]).toEqual([["m2", 1, 7], ["m3", 0, 0]]);
+  });
+
+  it("loads the rest of an earlier reply's cut diff for the card, says when that failed, and loads it once Retry is pressed", async () => {
+    const whole = "@@ -1 +1,2 @@\n-one\n+two\n+three\n";
+    const failing = new DeferredResponse();
+    const reads = [failing.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new ContentRange(whole, whole.length, true).toJson());
+    joined.reply("I fixed the link.", 1, JoinedFiles.cut("a.ts", whole)).reply("I fixed it again.", 2, second);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.shownTexts(".clipped-note")).toEqual([Resources.loadingRestLabel]));
+    const loading = joined.summaries;
+
+    failing.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    await feed.clickAsync(".clipped-retry");
+    await Wait.until(() => expect(joined.summaries).toEqual(["Edited 1 file +3 -2"]));
+
+    expect(loading).toEqual(["Edited 1 file +1 -1"]);
+    expect(feed.all(".clipped-note, .clipped-retry")).toEqual([]);
+  });
+
+  it("adds up the counts shortened replies came with, and reads only an opened file's diffs, from each of the replies that changed it", async () => {
+    const diff = "@@ -1 +1,2 @@\n-one\n+two\n+three\n";
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+    joined.shortened("I fixed the link.", 1, [new FileChangeSummary("a.ts", "update", 7, 2, true), new FileChangeSummary("c.ts", "update", 5, 1, true)],
+      JoinedFiles.cut("a.ts", diff), JoinedFiles.cut("c.ts", diff, 1))
+      .reply("I fixed it again.", 2, second)
+      .shortened("I dropped c.ts.", 3, [new FileChangeSummary("c.ts", "delete", 0, 9, true)], JoinedFiles.cut("c.ts", diff));
+    await feed.openAsync();
+    await joined.openListAsync();
+    const counts = joined.files;
+    const unopened = feed.context.count(MethodName.MessageContentRead);
+
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]));
+    const reads = feed.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters)).map(t => `${t.messageId} ${t.sequence}`);
+    await joined.openFileAsync("c.ts");
+    await Wait.until(() => expect(joined.lines).toHaveLength(15));
+
+    expect([counts, joined.files]).toEqual([["a.ts Edited +8 -3", "c.ts Deleted +5 -10"], ["a.ts Edited +8 -3", "c.ts Deleted +5 -10"]]);
+    expect([unopened, reads, feed.context.count(MethodName.MessageContentRead)]).toEqual([0, ["m1 0"], 3]);
+  });
+
+  it("keeps an open file's lines in place while its growing edit is read again, and when that fails, until Retry has read it", async () => {
+    const reads = [new ContentRange(firstDiff, firstDiff.length, true).toJson(), newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new ContentRange(grownDiff, grownDiff.length, true).toJson());
+    await feed.openAsync();
+    await feed.playShortenedAsync(JoinedFiles.momentOf("edits", 1, [JoinedFiles.cut("a.ts", firstDiff)], MessageStatus.Running), [edited]);
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+    const edits = [JoinedFiles.cut("a.ts", grownDiff)];
+    const line = new WatchedPart("line", () => feed.all("nol-teamrun-edited-files .diff > div")[3]);
+
+    const shifts = await PartShifts.duringAsync(feed.view, [line], async () => {
+      await feed.playShortenedAsync(JoinedFiles.momentOf("edits again", 1, edits, MessageStatus.Running), [editedTwice]);
+      await Wait.until(() => expect(feed.shownTexts(".clipped-note")).toEqual([Resources.loadingRestLabel]));
+    });
+    const loading = [joined.files, joined.lines];
+    newer.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const failed = [joined.files, joined.lines];
+    const asked = feed.context.count(MethodName.MessageContentRead);
+    for (const text of ["I", "I fixed", "I fixed it."])
+      await feed.playShortenedAsync(JoinedFiles.momentOf("says", 1, [...edits, JoinedFiles.said(text)], MessageStatus.Running), [editedTwice]);
+    const streamed = [feed.context.count(MethodName.MessageContentRead), feed.all(".clipped-retry").length, joined.lines];
+    await feed.clickAsync(".clipped-retry");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1,3 @@", "-one", "-zero", "+two", "+three", "+four"]));
+
+    expect(shifts).toEqual(["line 0 px"]);
+    expect([loading, failed]).toEqual([[["a.ts Edited +3 -2"], firstLines], [["a.ts Edited +3 -2"], firstLines]]);
+    expect([asked, streamed, feed.context.count(MethodName.MessageContentRead)]).toEqual([2, [2, 1, firstLines], 3]);
+    expect(feed.all(".clipped-note, .clipped-retry")).toEqual([]);
+  });
+
+  it("keeps an open file's lines when another reply joins while edits of both are unread, and asks for none again as it writes", async () => {
+    const reads = [new ContentRange(firstDiff, firstDiff.length, true).toJson(), newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new DeferredResponse().promise);
+    await feed.openAsync();
+    await feed.playShortenedAsync(JoinedFiles.momentOf("edits", 1, [JoinedFiles.cut("a.ts", firstDiff)], MessageStatus.Running), [edited]);
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+    const parts = [new WatchedPart("header", () => feed.all("nol-teamrun-edited-files .header")[0]),
+      new WatchedPart("line", () => feed.all("nol-teamrun-edited-files .diff > div")[3])];
+    const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playShortenedAsync(JoinedFiles.momentOf("edits again", 1,
+      [JoinedFiles.cut("a.ts", firstDiff), JoinedFiles.cut("a.ts", secondDiff, 1)], MessageStatus.Running), [editedTwice]));
+    await feed.playShortenedAsync(JoinedFiles.momentOf("ends", 1, [JoinedFiles.cut("a.ts", firstDiff), JoinedFiles.cut("a.ts", secondDiff, 1),
+      JoinedFiles.said("I fixed it.", 2)], MessageStatus.Completed), [editedTwice]);
+    newer.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+
+    await feed.playShortenedAsync(JoinedFiles.momentOf("joins", 2, [JoinedFiles.cut("a.ts", secondDiff)], MessageStatus.Running), [edited]);
+    const asked = feed.context.count(MethodName.MessageContentRead);
+    for (const text of ["I", "I checked", "I checked it."])
+      await feed.playShortenedAsync(JoinedFiles.momentOf("says", 2, [JoinedFiles.cut("a.ts", secondDiff), JoinedFiles.said(text)], MessageStatus.Running),
+        [edited]);
+
+    expect(shifts[1]).toBe(shifts[0]?.replace("header", "line"));
+    expect([joined.owners, joined.files, joined.lines]).toEqual([["m2"], ["a.ts Edited +5 -3"], firstLines]);
+    expect([asked, feed.context.count(MethodName.MessageContentRead)]).toEqual([3, 3]);
+  });
+
+  it("says that the steps left out of a reply far above couldn't be read, with Retry, and shows its change once they are", async () => {
+    const answers = [(): Promise<never> => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))];
+    const whole = JoinedFiles.replyOf(1, "I fixed the link.", first);
+    const rest = new Message("m1", "c1", 1, whole.author, "m0", whole.status, whole.details, whole.provenance, whole.createdAt, whole.startedAt,
+      whole.endedAt, [], "lead", "Lead");
+    feed.context.answer(MethodName.MessageDetailsPage, () => answers.shift()?.() ?? newer.promise);
+    joined.shortened("I fixed the link.", 1, [edited]);
+    feed.leaveOutSteps();
+    for (let minute = 2; minute <= 30; minute++)
+      joined.reply("I checked it. ".repeat(60), minute);
+    await feed.openAsync();
+    await feed.scrollToEndAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const failed = [feed.messageIds().includes("m1"), feed.shownTexts(".clipped-note .nol-teamrun-note-line-text"), joined.lines,
+      feed.context.count(MethodName.MessageDetailsPage)];
+    await feed.clickAsync(".clipped-retry");
+    const retried = [feed.shownTexts(".clipped-note"), feed.all(".clipped-retry")];
+    newer.resolve(rest.toJson());
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+
+    expect(failed).toEqual([false, [Resources.clippedDiffsNote], [], 1]);
+    expect(retried).toEqual([[Resources.loadingRestLabel], []]);
+    expect([feed.context.count(MethodName.MessageDetailsPage), feed.all(".clipped-note, .clipped-retry")]).toEqual([2, []]);
+  });
+
+  it("keeps the counts and an open file's lines while a live event's new edit is read and after that failed, and shows both once Retry read it", async () => {
+    const reads = [newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new ContentRange(secondDiff, secondDiff.length, true).toJson());
+    await feed.openAsync();
+    await feed.playAsync(JoinedFiles.momentOf("edits", 1, [first], MessageStatus.Running));
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    const seen: (readonly string[])[] = [];
+
+    await feed.appendAsync(1, JoinedFiles.cut("a.ts", secondDiff, 1));
+    seen.push(joined.files, joined.lines, feed.shownTexts(".clipped-note"));
+    await feed.appendAsync(1, JoinedFiles.said("I", 2));
+    seen.push(joined.files, joined.lines);
+    newer.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    await feed.appendAsync(1, JoinedFiles.said("I fixed it.", 2));
+    seen.push(joined.files, joined.lines);
+    const asked = feed.context.count(MethodName.MessageContentRead);
+    await feed.clickAsync(".clipped-retry");
+    await Wait.until(() => expect(joined.lines).toEqual([...firstLines, "@@ -2 +2 @@", "-three", "+four"]));
+
+    const counts = ["a.ts Edited +2 -1"];
+    expect(seen).toEqual([counts, firstLines, [Resources.loadingRestLabel], counts, firstLines, counts, firstLines]);
+    expect([asked, joined.files, feed.all(".clipped-note, .clipped-retry")]).toEqual([1, ["a.ts Edited +3 -2"], []]);
+  });
+
+  it("keeps the counts a shortened reply came with through live events, and an open file's lines while its edit grows by one", async () => {
+    const reads = [new ContentRange(firstDiff, firstDiff.length, true).toJson(), newer.promise];
+    feed.context.answer(MethodName.MessageContentRead, () => reads.shift() ?? new DeferredResponse().promise);
+    await feed.openAsync();
+    await feed.playShortenedAsync(JoinedFiles.momentOf("edits", 1, [JoinedFiles.cut("a.ts", firstDiff)], MessageStatus.Running), [edited]);
+    await feed.appendAsync(1, JoinedFiles.said("I", 1));
+    const unopened = [joined.summaries, feed.context.count(MethodName.MessageContentRead)];
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+
+    await feed.appendAsync(1, JoinedFiles.cut("a.ts", grownDiff));
+    await feed.appendAsync(1, JoinedFiles.said("I fixed it.", 1));
+    const loading = [joined.files, joined.lines, feed.shownTexts(".clipped-note")];
+    newer.resolve(new ContentRange(grownDiff, grownDiff.length, true).toJson());
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1,3 @@", "-one", "-zero", "+two", "+three", "+four"]));
+
+    expect([unopened, loading]).toEqual([[["Edited 1 file +2 -1"], 0], [["a.ts Edited +2 -1"], firstLines, [Resources.loadingRestLabel]]]);
+    expect([joined.files, feed.context.count(MethodName.MessageContentRead)]).toEqual([["a.ts Edited +3 -2"], 2]);
+  });
+
+  it("reads a cut list of changes only for an open file, and after that failed not again when the chat is opened again, until Retry", async () => {
+    const whole = { path: "a.ts", kind: "update", diff: firstDiff };
+    const answers = [(): Promise<never> => Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m1"))];
+    feed.context.answer(MethodName.MessageCutRead, () => answers.shift()?.() ?? new CutRange([whole], 1, true).toJson());
+    joined.shortened("I fixed the link.", 1, [edited], JoinedFiles.cutList("a.ts", 1));
+    await feed.openAsync();
+    const folded = feed.context.count(MethodName.MessageCutRead);
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+
+    await feed.view.showAsync("c2");
+    await Wait.until(() => expect(feed.messageIds()).toEqual([]));
+    await feed.view.showAsync("c1");
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
+    const reopened = feed.context.count(MethodName.MessageCutRead);
+    await feed.clickAsync(".clipped-retry");
+    await Wait.until(() => expect(joined.lines).toEqual(firstLines));
+
+    expect([folded, reopened, feed.context.count(MethodName.MessageCutRead)]).toEqual([0, 1, 2]);
+  });
+});

@@ -35,6 +35,10 @@ import {
   ApiKeysService,
   InstructionsService,
   PersonFlagsService,
+  BranchPushesService,
+  EarlierPushes,
+  OwedPushes,
+  PushRecorder,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -42,6 +46,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   type ILog,
+  type ITimer,
   MessagesService,
   PlanUsageService,
   ProjectsService,
@@ -77,6 +82,7 @@ import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
+import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
@@ -157,6 +163,7 @@ export class RuntimePart implements IRuntimePart {
   private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
+  private readonly databaseTimer: ITimer;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -168,6 +175,7 @@ export class RuntimePart implements IRuntimePart {
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
+  private recorder: PushRecorder | null = null;
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
@@ -176,11 +184,13 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
-    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t)) {
+    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
+    databaseTimer: ITimer = new NodeTimer()) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
     this.endpoints = endpoints;
+    this.databaseTimer = databaseTimer;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -234,6 +244,7 @@ export class RuntimePart implements IRuntimePart {
     finally {
       try {
         await this.sweeping;
+        await this.recorder?.whenIdleAsync();
         await this.tasks?.closeAsync();
       }
       finally {
@@ -247,6 +258,7 @@ export class RuntimePart implements IRuntimePart {
           this.registry = null;
           this.awaited = [];
           this.sweepStop = null;
+          this.recorder = null;
           this.sweeping = Promise.resolve();
         }
       }
@@ -257,7 +269,7 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
@@ -324,7 +336,13 @@ export class RuntimePart implements IRuntimePart {
     await pages.serveAsync(context, new NodeTimer());
     const sweepStop = new AbortController();
     this.sweepStop = sweepStop;
-    this.sweeping = engine.sweepFoldersAsync(sweepStop.signal);
+    const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
+    const recorder = new PushRecorder(database, messages, remotes, events, context.log);
+    this.subscriptions.push(events.subscribe(recorder));
+    this.sweeping = Promise.all([engine.sweepFoldersAsync(sweepStop.signal),
+      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
+    this.recorder = recorder;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
     const grants = Object.isNull(this.answerer) ? null
@@ -332,7 +350,7 @@ export class RuntimePart implements IRuntimePart {
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
-      new InstructionsService(database, events), new PersonFlagsService(database, events));
+      new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));

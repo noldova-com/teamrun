@@ -32,9 +32,10 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileChangeSummary, type FileEdit, MentionResolver,
+  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
   type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
-  AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
+  AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
+  WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -92,6 +93,9 @@ import type { GroupChoice } from "../../models/group-choice";
 import { HeaderGroup } from "../../models/header-group";
 import type { HeaderGroups } from "../../models/header-groups";
 import { MessageHeaders } from "../../models/message-headers";
+import { JoinedFileEdit } from "../../models/joined-file-edit";
+import type { ReplyExpansion } from "../../models/reply-expansion";
+import type { ReplyFiles } from "../../models/reply-files";
 import { LinePlace } from "../../models/line-place";
 import { LinkCard } from "../../models/link-card";
 import { FileMenuTarget } from "../../models/file-menu-target";
@@ -116,6 +120,7 @@ import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import { LabelledStats } from "../../models/labelled-stats";
+import { OpenFilePart } from "../../models/open-file-part";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import type { RunningWork } from "../../models/running-work";
@@ -123,6 +128,7 @@ import { SentGroup } from "../../models/sent-group";
 import { SentMessage } from "../../models/sent-message";
 import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
+import type { StepRoster } from "../../models/step-roster";
 import { TimeSpan } from "../../models/time-span";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
@@ -368,9 +374,10 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(running) || !this.hasLiveLine())
       return null;
     if (running === this.message())
-      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing());
+      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing(), this.rosterOf(running));
 
-    return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity);
+    return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
+      this.rosterOf(running));
   });
   protected readonly opensFoldedRun: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.isGroupActive() && this.isActivityOpen());
   protected readonly listsLiveStep: Signal<boolean> = computed(() => this.opensFoldedRun() && this.isActive());
@@ -378,22 +385,36 @@ export class HistoryMessageComponent implements OnInit {
     const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
     return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
   });
-  protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => {
-    const message = this.message();
-    if (!Object.isNull(message.files))
-      return message.files.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path));
-    return message.hasEarlierDetails || this.clippedChanges().length > 0 ? [] : this.readEdits();
+  private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.message()));
+  private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().files.length > 0 || this.changesLeftOf(this.ownFiles()).length > 0);
+  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter() ? this.sharers().filter(t => t !== this.message()) : [],
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
+  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => this.holdsFooter()
+    ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
+  protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => JoinedFileEdit.of(this.cardFiles().flatMap(t => t.files)));
+  protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
+    const own = this.state().expansion;
+    return this.otherReplies().map(t => this.store.messageControlsOf(t.chatId, t.id)?.expansion).find(t => t?.hasFileChanges === true) ?? own;
   });
   private readonly openFiles: Signal<readonly string[]> = computed(() => {
-    const expansion = this.state().expansion;
-    const files = Object.isNull(this.message().files) || !expansion.fileList() ? [] : this.edits();
-    return files.map(t => t.path).filter(t => expansion.files().has(t));
+    const expansion = this.filesExpansion();
+    return expansion.fileList() ? this.edits().map(t => t.path).filter(t => expansion.files().has(t)) : [];
   });
-  protected readonly openEdits: Signal<readonly FileEdit[]> = computed(() => {
-    const message = this.message();
-    const whole = message.hasEarlierDetails ? [] : this.openFiles().filter(t => this.clipped.changesLeftOf(message, t).length === 0);
-    return whole.length === 0 ? [] : this.readEdits().filter(t => whole.includes(t.path));
+  private readonly openParts: Signal<readonly OpenFilePart[]> = linkedSignal<readonly OpenFilePart[], readonly OpenFilePart[]>({
+    source: () => this.openFiles().flatMap(path => this.cardFiles().filter(t => t.changes(path)).map(t => {
+      const isWhole = !t.reply.hasEarlierDetails && this.clipped.changesLeftOf(t.reply, path).length === 0;
+      return new OpenFilePart(path, t.reply.id, isWhole ? t.editsOf(path) : [], isWhole);
+    })),
+    computation: (parts, previous) => {
+      const shown = previous?.value ?? [];
+      return OpenFilePart.shownOf(parts, shown.length > 0 ? shown : untracked(() => this.filesExpansion().fileParts()));
+    }
   });
+  protected readonly openEdits: Signal<readonly FileEdit[]> = computed(() =>
+    this.openFiles().flatMap(path => JoinedFileEdit.joined(this.openParts().filter(t => t.path === path).flatMap(t => t.edits))));
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {
     if (t.kind === DetailKind.Plan && t.clips.length > 0)
       return [new ClippedNote(t.sequence, Resources.clippedPlanNote)];
@@ -403,9 +424,13 @@ export class HistoryMessageComponent implements OnInit {
     const clip = t.kind === DetailKind.Text || t.kind === DetailKind.Error ? t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
-  protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
-    Object.isNull(this.message().files) ? this.clipped.changesLeftOf(this.message())
-      : [...new Set(this.openFiles().flatMap(t => this.clipped.changesLeftOf(this.message(), t)))]);
+  private readonly cutReplies: Signal<readonly Message[]> = computed(() =>
+    this.otherFiles().filter(t => t.reply.hasEarlierDetails && this.openFiles().some(path => t.changes(path))).map(t => t.reply));
+  protected readonly clippedChangesState: Signal<ToolCallOutputState> = computed(() => {
+    const states = [...this.cardFiles().map(t => this.clipped.stateOf(t.reply.id, this.changesLeftOf(t))),
+      ...this.cutReplies().map(t => this.store.hasUnreadRest(t.id) ? ToolCallOutputState.Failed : ToolCallOutputState.Loading)];
+    return [ToolCallOutputState.Loading, ToolCallOutputState.Failed].find(t => states.includes(t)) ?? ToolCallOutputState.Idle;
+  });
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
     const rootPath = this.rootPath();
@@ -537,6 +562,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
   protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
+  protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
     const message = this.message();
@@ -644,7 +670,7 @@ export class HistoryMessageComponent implements OnInit {
     return rows.slice(0, next + 1).reduce((_, row) => row);
   });
   protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.fold().isLastTextOnly
-    ? this.continued() && this.blocks().length === 0
+    ? this.continued() && !this.hasOwnFiles() && !this.blocks().some(t => this.isOwnBlock(t))
     : this.isActive() && this.followsText() && !this.hasOwnContent()));
   private readonly worksBelow: Signal<boolean> = linkedSignal<LinePlace, boolean>({
     source: () => {
@@ -690,15 +716,17 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
   protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
+  private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();
     const emptyText = this.emptyText();
-    if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.stepEntries().slice(-1).some(t => t.detail.kind === DetailKind.Reasoning))
+    if (this.isActive() || this.copiedOf(message).length > 0 || !Object.isNull(emptyText) && this.endsWithThought())
       return null;
-    const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false)?.title ?? null;
+    const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false, this.rosterOf(message))?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
   });
-  protected readonly outcome: Signal<string | null> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen() ? this.lastStepTitle() : null);
+  protected readonly outcome: Signal<string | null> = computed(() =>
+    this.fold().isLastTextOnly && !this.isActivityOpen() && !this.endsWithThought() ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
   protected readonly sustainNotes: Signal<readonly { readonly sequence: number; readonly glyph: string; readonly text: string; readonly handover: SustainHandover | null }[]> =
     computed(() => this.message().details
@@ -764,7 +792,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() =>
     this.worksBelow() ? this.contentBlocks() : [...this.contentBlocks(), ...this.noteBlocks()]);
   private readonly hasOwnContent: Signal<boolean> = computed(() =>
-    this.segments().length > 0 || [...this.startBlocks(), ...this.contentParts(), ...this.endBlocks()].length > 0 || this.noteLines().length > 0);
+    this.segments().length > 0
+    || [...this.startBlocks(), ...this.contentParts(), ...this.endBlocks()].some(t => this.isOwnBlock(t)) || this.noteLines().length > 0);
   private readonly noteBlocks: Signal<readonly MessageBlock[]> = computed(() => this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id))));
   private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isPerson())
@@ -851,9 +880,19 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.clipped.loadShown(this, message, Object.isNull(message.files)));
     });
     effect(() => {
-      const message = this.message();
-      const changes = this.openFiles().length > 0 ? this.clippedChanges() : [];
-      untracked(() => void this.clipped.loadAsync(message, changes));
+      const others = this.otherReplies();
+      untracked(() => this.clipped.holdChanges(this, others));
+    });
+    effect(() => {
+      this.cardFiles();
+      this.openFiles();
+      untracked(() => this.loadNewChanges());
+    });
+    effect(() => {
+      const parts = this.openParts();
+      const expansion = this.filesExpansion();
+      if (this.holdsFooter())
+        untracked(() => expansion.fileParts.set(parts));
     });
     effect(() => {
       if (this.hasOutsideImage())
@@ -1001,6 +1040,10 @@ export class HistoryMessageComponent implements OnInit {
       this.stepEntries().forEach(t => this.shownSteps.add(String(t.detail.sequence)));
   }
 
+  private rosterOf(message: Message): StepRoster {
+    return this.formatter.rosterOf(message, this.store.teammates());
+  }
+
   protected stepTitleOf(step: ActivityStep): string {
     this.stepFrame();
     return this.stepReveal.shownOf(String(step.sequence), step.title);
@@ -1052,6 +1095,13 @@ export class HistoryMessageComponent implements OnInit {
 
   protected retryClipped(sequences: readonly number[]): void {
     void this.clipped.loadAsync(this.message(), sequences);
+  }
+
+  protected retryChanges(): void {
+    for (const files of this.cardFiles())
+      void this.clipped.loadAsync(files.reply, this.changesLeftOf(files));
+    for (const reply of this.cutReplies().filter(t => this.store.hasUnreadRest(t.id)))
+      this.store.retryRest(reply);
   }
 
   protected planSlotOf(key: number): string {
@@ -1265,7 +1315,7 @@ export class HistoryMessageComponent implements OnInit {
       const path = reader.linkedPathOf(t, rootPath);
       return Object.isNull(path) ? [] : [{ target: t, path }];
     });
-    void this.store.linkedFoldersAsync(this.message(), located.map(t => t.path)).then(folders => {
+    void this.store.linkedFoldersAsync(this.message().chatId, located.map(t => t.path)).then(folders => {
       if (this.filePaths === targets)
         this.folderLinks.set(new Set(located.filter(t => folders.has(t.path)).map(t => t.target)));
     });
@@ -1432,6 +1482,11 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(returned) ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))];
   }
 
+  private isOwnBlock(block: MessageBlock): boolean {
+    return this.hasOwnFiles() || !(block instanceof MessageSlot)
+      || block.id !== Resources.filesSlot && block.id !== Resources.clippedFilesSlot;
+  }
+
   private contentParts(): readonly MessageBlock[] {
     const blocks: MessageBlock[] = [];
     const latest = this.timedSegments().at(-1)?.key ?? -1;
@@ -1445,7 +1500,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.pagesSlot));
     if (this.edits().length > 0)
       blocks.push(new MessageSlot(Resources.filesSlot));
-    if (this.clippedChanges().length > 0)
+    if (this.cutReplies().length > 0 || this.cardFiles().some(t => this.changesLeftOf(t).length > 0))
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
     if (this.writtenImages().length > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
@@ -1573,10 +1628,18 @@ export class HistoryMessageComponent implements OnInit {
     return loaded.some(t => this.partialsOf(t).length > 0) || !Object.isNull(this.readableBefore()) ? null : this.copyTextsOf(loaded);
   }
 
-  private readEdits(): readonly FileEdit[] {
-    const reader = new FileChangeReader();
-    const message = this.message();
-    return [...reader.editedFilesOf(message), ...reader.commandOutputsOf(message).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
+  private filesOf(message: Message): ReplyFiles {
+    return this.clipped.filesOf(message);
+  }
+
+  private loadNewChanges(): void {
+    for (const files of this.cardFiles())
+      this.clipped.loadNew(files.reply, this.changesLeftOf(files));
+  }
+
+  private changesLeftOf(files: ReplyFiles): readonly number[] {
+    return Object.isNull(files.reply.files) ? this.clipped.changesLeftOf(files.reply)
+      : [...new Set(this.openFiles().filter(t => files.changes(t)).flatMap(t => this.clipped.changesLeftOf(files.reply, t)))];
   }
 
   private clippedBlocks(detail: MessageDetail): readonly MessageBlock[] {

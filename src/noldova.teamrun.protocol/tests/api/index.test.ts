@@ -106,6 +106,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PermissionDetail);
     Assert.isDefined(api.PermissionDetailKind);
     Assert.isDefined(api.PermissionPayload);
+    Assert.isDefined(api.TypedSummary);
     Assert.isDefined(api.PermissionRisk);
     Assert.isDefined(api.ApprovalStatus);
     Assert.isDefined(api.QuestionAnswer);
@@ -158,6 +159,13 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatWrittenFoldersParams);
     Assert.isDefined(api.CreatedPullRequest);
     Assert.isDefined(api.CreatedPullRequestList);
+    Assert.isDefined(api.PullRequestCommits);
+    Assert.isDefined(api.PullRequestHead);
+    Assert.isDefined(api.PullRequestsMatch);
+    Assert.isDefined(api.PullRequestsMatchParams);
+    Assert.isDefined(api.PushedRepository);
+    Assert.isDefined(api.PushedRepositoryList);
+    Assert.isDefined(api.TeammatePullRequest);
     Assert.isDefined(api.PersonFlag);
     Assert.isDefined(api.PersonFlagsPayload);
     Assert.isDefined(api.PersonFlagList);
@@ -211,6 +219,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageDetailsPageParams);
     Assert.isDefined(api.ApprovalListParams);
     Assert.isDefined(api.WaitingListParams);
+    Assert.isDefined(api.ApprovalContentReadParams);
     Assert.isDefined(api.ApprovalPendingParams);
     Assert.isDefined(api.MessageContentReadParams);
     Assert.isDefined(api.ContentClip);
@@ -229,6 +238,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);
     Assert.isDefined(api.DiffLine);

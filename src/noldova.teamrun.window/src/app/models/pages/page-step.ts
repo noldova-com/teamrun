@@ -28,8 +28,9 @@ export class PageStep {
   public static of(payload: JsonValue, text: string, result: string | null): PageStep | null {
     const fields = PageStep.objectOf(payload);
     const tool = fields?.[ChatPagesResources.toolField];
-    const name = Object.isString(tool) ? ChatPagesResources.toolNameEnd.exec(tool)?.[1] ?? String.empty : String.empty;
-    const labels = ChatPagesResources.stepLabels.get(name);
+    const name = Object.isString(tool) ? ChatPagesResources.toolName.exec(tool)?.[1] ?? String.empty : String.empty;
+    const server = fields?.[ChatPagesResources.serverField];
+    const labels = Object.isString(server) && server !== ChatPagesResources.teamRunServer ? undefined : ChatPagesResources.stepLabels.get(name);
     if (Object.isUndefined(labels) || Object.isNull(fields))
       return null;
     const input = PageStep.objectOf(fields[ChatPagesResources.inputField] ?? fields[ChatPagesResources.argumentsField] ?? null);

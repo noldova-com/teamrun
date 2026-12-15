@@ -12,10 +12,12 @@ export class TerminalToolResult {
   public readonly report: JsonObject | null;
   public readonly text: string;
   public readonly isError: boolean;
+  public readonly isDenied: boolean;
 
-  public constructor(report: JsonObject | null, text: string, isError: boolean) {
+  public constructor(report: JsonObject | null, text: string, isError: boolean, isDenied: boolean = false) {
     this.report = report;
     this.text = text;
     this.isError = isError;
+    this.isDenied = isDenied;
   }
 }

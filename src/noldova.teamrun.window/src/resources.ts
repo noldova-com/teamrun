@@ -10,9 +10,10 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, type PersonFlag,
-  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+  MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -30,6 +31,7 @@ import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
+import { ToolStepWords } from "./app/models/tool-step-words";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
@@ -450,6 +452,7 @@ export class Resources {
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
@@ -682,7 +685,10 @@ export class Resources {
     /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
     new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
-  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
+  public static readonly tabCharacter: string = "\t";
+  public static readonly quotationMark: string = "\"";
+  public static readonly literalCodes: RegExp = new RegExp(`\\\\+(?=u\\{[0-9A-F]{4,6}\\}|${Resources.unseenCharacters.source})`, "gu");
+  public static readonly backslashesBeforeLineBreak: RegExp = /\\+(?=\n)/gu;
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -753,6 +759,7 @@ export class Resources {
   public static readonly shownPlanWindows: number = 2;
   public static readonly dayMilliseconds: number = 86_400_000;
   public static readonly weekMilliseconds: number = 604_800_000;
+  public static readonly secondMilliseconds: number = 1_000;
   public static readonly minuteMilliseconds: number = 60_000;
   public static readonly hourMinutes: number = 60;
   public static readonly dayHours: number = 24;
@@ -863,9 +870,103 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
-  public static readonly sendingStepTitle: string = "Sending a message";
-  public static readonly sentStepTitle: string = "Sent a message";
-  public static readonly notSentStepTitle: string = "Couldn't send a message";
+  public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
+    ["teamrun_list_projects", new ToolStepWords("Listing the projects", "Listed the projects", "list the projects")],
+    ["teamrun_list_chats", new ToolStepWords("Listing the chats", "Listed the chats", "list the chats")],
+    ["teamrun_list_messages", new ToolStepWords("Reading a chat's messages", "Read a chat's messages", "read a chat's messages")],
+    ["teamrun_read_content", new ToolStepWords("Reading the rest of a long text", "Read the rest of a long text", "read the rest of a long text")],
+    ["teamrun_read_cut", new ToolStepWords("Reading the rest of a list", "Read the rest of a list", "read the rest of a list")],
+    ["teamrun_list_approvals", new ToolStepWords("Listing the approvals", "Listed the approvals", "list the approvals")],
+    ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
+    ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
+    ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
+    ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
+    ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
+    ["teamrun_forget_project", new ToolStepWords("Removing a project", "Removed a project", "remove a project")],
+    ["teamrun_create_chat", new ToolStepWords("Starting a chat", "Started a chat", "start a chat")],
+    ["teamrun_rename_chat", new ToolStepWords("Renaming a chat", "Renamed a chat", "rename a chat")],
+    ["teamrun_move_chat", new ToolStepWords("Moving a chat", "Moved a chat", "move a chat")],
+    ["teamrun_delete_chat", new ToolStepWords("Deleting a chat", "Deleted a chat", "delete a chat")],
+    ["teamrun_add_teammate_to_chat", new ToolStepWords("Adding a teammate to a chat", "Added a teammate to a chat", "add a teammate to a chat")],
+    ["teamrun_remove_teammate_from_chat", new ToolStepWords("Removing a teammate from a chat", "Removed a teammate from a chat",
+      "remove a teammate from a chat")],
+    ["teamrun_attach_chat_folder", new ToolStepWords("Attaching a folder to a chat", "Attached a folder to a chat", "attach a folder to a chat")],
+    ["teamrun_add_chat_folder", new ToolStepWords("Adding a folder to a chat", "Added a folder to a chat", "add a folder to a chat")],
+    ["teamrun_remove_chat_folder", new ToolStepWords("Removing a folder from a chat", "Removed a folder from a chat", "remove a folder from a chat")],
+    ["teamrun_send_message", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_message_report", new ToolStepWords("Sending a message", "Sent a message", "send a message")],
+    ["teamrun_reset_session", new ToolStepWords("Resetting a session", "Reset a session", "reset a session")],
+    ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
+      "move a command to the background")],
+    ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
+    ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
+    ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
+      "change a teammate's settings in a chat")],
+    ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
+      "read its place in the organization")],
+    ["teamrun_read_organization", new ToolStepWords("Reading the organization", "Read the organization", "read the organization")],
+    ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
+    ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
+    ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
+    ["teamrun_run_in_background", new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
+    ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
+    ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
+    ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
+    ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
+    ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],
+    ["teamrun_move_organization", new ToolStepWords("Moving an organization", "Moved an organization", "move an organization")],
+    ["teamrun_delete_organization", new ToolStepWords("Deleting an organization", "Deleted an organization", "delete an organization")],
+    ["teamrun_create_unit_type", new ToolStepWords("Creating a unit type", "Created a unit type", "create a unit type")],
+    ["teamrun_rename_unit_type", new ToolStepWords("Renaming a unit type", "Renamed a unit type", "rename a unit type")],
+    ["teamrun_delete_unit_type", new ToolStepWords("Deleting a unit type", "Deleted a unit type", "delete a unit type")],
+    ["teamrun_create_unit", new ToolStepWords("Creating a unit", "Created a unit", "create a unit")],
+    ["teamrun_update_unit", new ToolStepWords("Changing a unit", "Changed a unit", "change a unit")],
+    ["teamrun_move_unit", new ToolStepWords("Moving a unit", "Moved a unit", "move a unit")],
+    ["teamrun_delete_unit", new ToolStepWords("Deleting a unit", "Deleted a unit", "delete a unit")],
+    ["teamrun_place_teammate", new ToolStepWords("Placing a teammate in an organization", "Placed a teammate in an organization",
+      "place a teammate in an organization")],
+    ["teamrun_remove_teammate_from_organization", new ToolStepWords("Removing a teammate from an organization", "Removed a teammate from an organization",
+      "remove a teammate from an organization")],
+    ["git_status", new ToolStepWords("Checking the Git status", "Checked the Git status", "check the Git status")],
+    ["git_diff", new ToolStepWords("Reading the changes", "Read the changes", "read the changes")],
+    ["git_log", new ToolStepWords("Reading the commits", "Read the commits", "read the commits")],
+    ["git_branches", new ToolStepWords("Listing the branches", "Listed the branches", "list the branches")],
+    ["git_stage", new ToolStepWords("Staging changes", "Staged changes", "stage changes")],
+    ["git_unstage", new ToolStepWords("Unstaging changes", "Unstaged changes", "unstage changes")],
+    ["git_create_branch", new ToolStepWords("Creating a branch", "Created a branch", "create a branch")],
+    ["git_switch_branch", new ToolStepWords("Switching the branch", "Switched the branch", "switch the branch")],
+    ["git_commit", new ToolStepWords("Committing changes", "Committed changes", "commit changes")],
+    ["git_push", new ToolStepWords("Pushing commits", "Pushed commits", "push commits")],
+    ["git_pull", new ToolStepWords("Pulling commits", "Pulled commits", "pull commits")],
+    ["git_github_read", new ToolStepWords("Reading from GitHub", "Read from GitHub", "read from GitHub")],
+    ["git_github_pr_checks", new ToolStepWords("Reading a pull request's checks", "Read a pull request's checks", "read a pull request's checks")],
+    ["git_github_pr_create", new ToolStepWords("Opening a pull request", "Opened a pull request", "open a pull request")],
+    ["terminal_list", new ToolStepWords("Listing the terminals", "Listed the terminals", "list the terminals")],
+    ["terminal_read", new ToolStepWords("Reading a terminal", "Read a terminal", "read a terminal")],
+    ["terminal_open", new ToolStepWords("Opening a terminal", "Opened a terminal", "open a terminal")],
+    ["terminal_run", new ToolStepWords("Running a command in a terminal", "Ran a command in a terminal", "run a command in a terminal")],
+    ["terminal_write", new ToolStepWords("Sending keys to a terminal", "Sent keys to a terminal", "send keys to a terminal")],
+    ["terminal_interrupt", new ToolStepWords("Interrupting a terminal", "Interrupted a terminal", "interrupt a terminal")],
+    ["terminal_close", new ToolStepWords("Closing a terminal", "Closed a terminal", "close a terminal")],
+    ["computer_list_displays", new ToolStepWords("Listing the displays", "Listed the displays", "list the displays")],
+    ["computer_list_apps", new ToolStepWords("Listing the apps", "Listed the apps", "list the apps")],
+    ["computer_request_apps", new ToolStepWords("Asking to use apps", "Asked to use apps", "ask to use apps")],
+    ["computer_screenshot", new ToolStepWords("Taking a screenshot", "Took a screenshot", "take a screenshot")],
+    ["computer_zoom", new ToolStepWords("Zooming in on the screen", "Zoomed in on the screen", "zoom in on the screen")],
+    ["computer_read_window", new ToolStepWords("Reading a window", "Read a window", "read a window")],
+    ["computer_click", new ToolStepWords("Clicking on the screen", "Clicked on the screen", "click on the screen")],
+    ["computer_scroll", new ToolStepWords("Scrolling on the screen", "Scrolled on the screen", "scroll on the screen")],
+    ["computer_move", new ToolStepWords("Moving the pointer", "Moved the pointer", "move the pointer")],
+    ["computer_drag", new ToolStepWords("Dragging on the screen", "Dragged on the screen", "drag on the screen")],
+    ["computer_type", new ToolStepWords("Typing on the computer", "Typed on the computer", "type on the computer")],
+    ["computer_key", new ToolStepWords("Pressing keys", "Pressed keys", "press keys")],
+    ["computer_batch", new ToolStepWords("Doing several steps on the screen", "Did several steps on the screen", "do several steps on the screen")]
+  ]);
+  public static readonly ownToolPattern: RegExp = /^mcp__teamrun__([a-z_]+)$/;
+  public static readonly mcpServerField: string = "server";
+  public static readonly namedRecipients: number = 3;
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
@@ -933,16 +1034,88 @@ export class Resources {
   public static readonly unreadableStepGlyph: IconName = "info";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
+  public static readonly approvalPartialNote: string = "Part of this request isn't shown here. If you allow it, the tool gets all of it.";
+  public static readonly approvalLineBreakText: string = "\\u{000A}";
   public static readonly approvalInputField: string = "input";
+  public static readonly approvalInputLabel: string = "Input";
+  public static readonly approvalToolField: string = "tool";
+  public static readonly approvalPlainToolName: RegExp = /^[a-z]+$/u;
+  public static readonly approvalMessageField: string = "message";
+  public static readonly approvalServerField: string = "server";
+  public static readonly approvalArgumentsField: string = "arguments";
+  public static readonly approvalOtherFieldsField: string = "otherFields";
+  public static readonly approvalCodexCommandKind: string = "commandExecution";
+  public static readonly approvalFileChangeKind: string = "fileChange";
+  public static readonly approvalUnnamedProvider: string = "The provider";
+  public static readonly approvalSummaryPrefixes: ReadonlyMap<string, string> =
+    new Map([["command", "Run command: "], ["reason", "Apply file changes: "]]);
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
   public static readonly approvalCwdField: string = "cwd";
-  public static readonly approvalEnvField: string = "env";
+  public static readonly approvalBashTool: string = "Bash";
+  public static readonly approvalDescriptionField: string = "description";
+  public static readonly approvalChangesField: string = "changes";
+  public static readonly approvalPathField: string = "path";
+  public static readonly approvalChangeKindField: string = "kind";
+  public static readonly approvalDiffField: string = "diff";
+  public static readonly approvalChangeVerbs: ReadonlyMap<string, string> =
+    new Map([["add", "Add"], ["delete", "Delete"], ["update", "Edit"], ["move", "Move"]]);
+  public static readonly approvalOtherChangeVerb: string = "Change";
+  public static readonly approvalFileTextLabels: ReadonlyMap<string, string> = new Map([["content", "Content"],
+    ["oldText", "Old text"], ["newText", "New text"], ["old_text", "Old text"], ["new_text", "New text"],
+    ["old_string", "Old text"], ["new_string", "New text"]]);
+  public static readonly approvalInputLabels: ReadonlyMap<string, string> = new Map([...Resources.approvalFileTextLabels,
+    ["terminal_id", "Terminal"], ["text", "Text"]]);
+  public static readonly approvalTypedLabel: string = "Text";
+  public static readonly approvalTerminalIdField: string = "terminal_id";
+  public static readonly approvalKeysField: string = "keys";
+  public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
+  public static readonly approvalTimeLimitField: string = "timeout";
+  public static readonly approvalTimeLimitLabel: string = "Time limit";
+  public static readonly approvalFurtherPermissionsField: string = "additionalPermissions";
+  public static readonly approvalFurtherPermissionsLabel: string = "Further permissions";
+  public static readonly approvalNetworkField: string = "network";
+  public static readonly approvalEnabledField: string = "enabled";
+  public static readonly approvalNetworkAccess: string = "network access";
+  public static readonly approvalUnnamedKinds: readonly string[] = ["commandExecution", "fileChange", "elicitation", "execute"];
   public static readonly approvalTerminalNativeKind: string = "execute";
+  public static readonly approvalVariablesField: string = "env";
+  public static readonly approvalVariableLabel: string = "Variable";
+  public static readonly approvalNameLabels: Readonly<Record<string, string>> = {
+    [Resources.approvalMessageField]: "Message",
+    [Resources.approvalServerField]: "Server",
+    [Resources.approvalToolField]: "Tool"
+  };
+  public static readonly approvalFieldLabels: Readonly<Record<string, string>> = {
+    [Resources.approvalCwdField]: "Folder",
+    grantRoot: "Folder it can write in",
+    description: "Description",
+    reason: "Reason"
+  };
+  public static readonly approvalPlumbingFields: readonly string[] = ["toolCallId", "sessionUpdate", "_meta"];
+  public static readonly approvalCallFields: readonly string[] = [...Resources.approvalPlumbingFields, "kind", "status", Resources.approvalRawInputField];
+  public static readonly approvalCallArgumentsField: string = "args";
+  public static readonly approvalCallTitleField: string = "title";
+  public static readonly approvalCallContentField: string = "content";
+  public static readonly approvalCallLocationsField: string = "locations";
+  public static readonly approvalContentTypeField: string = "type";
+  public static readonly approvalContentDiffType: string = "diff";
+  public static readonly approvalContentTextField: string = "text";
+  public static readonly approvalContentOldTextField: string = "oldText";
+  public static readonly approvalEditPathNames: readonly string[] = ["path", "filepath", "file"];
+  public static readonly approvalEditOldNames: readonly string[] = ["oldtext", "oldstring", "oldstr"];
+  public static readonly approvalEditNewNames: readonly string[] = ["newtext", "newstring", "newstr", "content", "contents"];
+  public static readonly approvalFieldSeparators: RegExp = /[_-]/gu;
+  public static readonly approvalContentNewTextField: string = "newText";
+  public static readonly approvalUpdateChangeKind: string = "update";
+  public static readonly approvalKnownFields: readonly string[] = [...Object.keys(Resources.approvalNameLabels), Resources.approvalInputField,
+    Resources.approvalArgumentsField, Resources.approvalOtherFieldsField, Resources.askReasonField, Resources.subAgentField, Resources.subAgentTeammateField,
+    Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
+    ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
-  public static readonly paragraphSeparator: string = "\n\n";
+  public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
   public static readonly accentProperty: string = "--nol-accent";
@@ -1067,8 +1240,58 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
   public static readonly waitingChatGone: string = "a deleted chat";
+  public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
+  public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
+    [ApprovalKind.Command]: "Run a command",
+    [ApprovalKind.FileChange]: "Change files",
+    [ApprovalKind.Tool]: "Use a tool",
+    [ApprovalKind.Question]: "Answer a question",
+    [ApprovalKind.Permission]: null
+  };
+  public static readonly answerLineCodeKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange];
+  public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
+  public static readonly answerLineWordsSuffix: string = "-words";
+  public static readonly answerLineCardSuffix: string = "-card";
+  public static readonly answerLineLabelSuffix: string = "-line";
+  public static readonly answerLineCardFocusSelector: string = `${Resources.questionControlSelector}, nol-permission-card`;
+  public static readonly answerLineCardAnswerSelector: string = ".nol-permission-card-answer";
+  public static readonly answerLineNextSelector: string = ".nol-teamrun-answer-toggle[data-nol-teamrun-answerable]";
+  public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
+  public static readonly answerLineGuardMilliseconds: number = 500;
+  public static readonly heldKeys: readonly string[] = ["Enter", " "];
+  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreakText: string = " ";
+  public static readonly answerLineHide: string = "Hide the request";
+  public static readonly answerLineReview: string = "Review";
+  public static readonly answerLineAnswer: string = "Answer";
+  public static readonly answerLineClosedGlyph: IconName = "chevron_right";
+  public static readonly answerLineFolderGlyph: IconName = "folder";
+  public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineFolderSuffix: string = "-folder";
+  public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
+  public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
+    [PermissionRisk.Low]: "info",
+    [PermissionRisk.Medium]: "warning",
+    [PermissionRisk.High]: "report"
+  };
+  public static readonly answerLineCut: string = "Part of it can't be shown";
+  public static readonly answerLineRefused: string = "Answered before yours arrived";
+  public static readonly answerLineAllowedGlyph: IconName = "check_circle";
+  public static readonly answerLineDeniedGlyph: IconName = "block";
+  public static readonly answerLineWithdrawnGlyph: IconName = "undo";
+  public static readonly answerLineWithdrawn: string = "Withdrawn";
+  public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
+    [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
+    [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
+  };
+  public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
+    [ApprovalStatus.Pending]: "Asked",
+    [ApprovalStatus.Approved]: "Answered",
+    [ApprovalStatus.Denied]: "Skipped",
+    [ApprovalStatus.Cancelled]: "Withdrawn"
+  };
   public static readonly steeredIntoField: string = "steeredInto";
-  public static readonly wakeSource: string = "wake";
+  public static readonly wakeSource: string = ProtocolResources.wakeSource;
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
@@ -1109,8 +1332,6 @@ export class Resources {
   public static readonly enableWordWrapLabel: string = "Enable word wrap";
   public static readonly disableWordWrapLabel: string = "Disable word wrap";
   public static readonly wordWrapIcon: IconName = "wrap_text";
-  public static readonly expandIcon: IconName = "keyboard_arrow_down";
-  public static readonly collapseIcon: IconName = "keyboard_arrow_up";
   public static readonly teammatesDocumentName: string = "teamrun.teammates";
   public static readonly teammatesDocumentInstance: string = "teammates";
   public static readonly teammatesViewIcon: IconName = "group";
@@ -1487,7 +1708,8 @@ export class Resources {
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
-    [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block"
+    [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
+    [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
   public static readonly providerActionTitles: Readonly<Record<ProviderAction, (name: string) => string>> = {
     [ChatAction.AddProvider]: t => `Couldn't add ${t}`,
@@ -2167,6 +2389,14 @@ export class Resources {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
   }
 
+  public static formatPushedRepositoriesUnread(reason: string): string {
+    return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatPushedPullRequestsUnread(path: string, reason: string): string {
+    return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
+  }
+
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
     return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
   }
@@ -2480,12 +2710,43 @@ export class Resources {
     return `Kind: ${nativeKind}`;
   }
 
-  public static formatApprovalTerminalLine(command: string, folder: string, assignments: readonly string[]): string {
-    return assignments.length === 0 ? `${command} in ${folder}` : `${command} in ${folder} with ${assignments.join(", ")}`;
+  public static formatApprovalListed(name: string): string {
+    return `${name} (`;
   }
 
-  public static formatApprovalTerminalVariable(name: string, value: string): string {
+  public static formatApprovalChange(kind: string, path: string): string {
+    return `${Resources.approvalChangeVerbs.get(kind) ?? Resources.approvalOtherChangeVerb} ${path}`;
+  }
+
+  public static formatTimeLimit(milliseconds: number): string {
+    const seconds = milliseconds / Resources.secondMilliseconds;
+    const minutes = Math.floor(seconds / 60);
+    return [minutes > 0 ? Resources.formatCount(minutes, "minute", "minutes") : String.empty,
+      seconds % 60 > 0 ? Resources.formatCount(seconds % 60, "second", "seconds") : String.empty].filter(t => !String.isNullOrEmpty(t)).join(" ");
+  }
+
+  public static formatApprovalServerName(server: string): string {
+    return `the ${server} MCP server`;
+  }
+
+  public static formatApprovalToolName(tool: string): string {
+    return `tool "${tool}"`;
+  }
+
+  public static formatApprovalFilesUnnamed(provider: string): string {
+    return `${provider} didn't say which files it wants to change. If you allow this, it can change any of them.`;
+  }
+
+  public static formatApprovalTarget(tool: string): string {
+    return `${tool}: `;
+  }
+
+  public static formatVariable(name: string, value: string): string {
     return `${name}=${value}`;
+  }
+
+  public static formatQuoted(text: string): string {
+    return `"${text}"`;
   }
 
   public static formatAcpListOld(failure: string): string {
@@ -2582,6 +2843,15 @@ export class Resources {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
   }
 
+  public static formatSendStep(title: string, names: readonly string[]): string {
+    if (names.length === 0)
+      return title;
+    const others = names.length - Resources.namedRecipients;
+    const last = others > 0 ? `${others} ${others === 1 ? "other" : "others"}` : names.at(-1);
+    const first = names.slice(0, others > 0 ? Resources.namedRecipients : -1);
+    return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
+  }
+
   public static formatSentGroup(count: number, names: readonly string[]): string {
     return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
   }
@@ -2633,6 +2903,18 @@ export class Resources {
 
   public static formatWaitingLine(teammate: string, waiting: boolean): string {
     return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
+  }
+
+  public static formatAnswerLineNext(heading: string | null): string {
+    return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
+  }
+
+  public static formatAnswerLineRisk(risk: PermissionRisk): string {
+    return `${risk} risk`;
+  }
+
+  public static formatAnswerLineDecidedBy(time: string): string {
+    return `${Resources.approvalDecidedBy}, ${time}`;
   }
 
   public static formatNoteLineTime(time: string): string {
@@ -3236,6 +3518,12 @@ export class Resources {
 
   public static formatSentences(parts: readonly string[]): string {
     return parts.map(t => `${t}.`).join(" ");
+  }
+
+  public static formatRewindRemoved(replies: number): string {
+    if (replies === 0)
+      return Resources.rewindRemovedText;
+    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
   }
 
   public static formatReplyCount(count: number): string {

@@ -12,18 +12,23 @@ import { Resources } from "../../resources.js";
 
 export class ChatRewindScope {
   public readonly wholeFolderReason: string | null;
+  public readonly replies: number | null;
 
-  public constructor(wholeFolderReason: string | null) {
+  public constructor(wholeFolderReason: string | null, replies: number | null = null) {
     this.wholeFolderReason = wholeFolderReason;
+    this.replies = replies;
   }
 
   public static fromJson(value: unknown, path?: string): ChatRewindScope {
-    return new ChatRewindScope(JsonReader.fromValue(value, path).readNullableString(Resources.wholeFolderReasonField));
+    const reader = JsonReader.fromValue(value, path);
+    return new ChatRewindScope(reader.readNullableString(Resources.wholeFolderReasonField),
+      reader.hasField(Resources.repliesField) ? reader.readNullableInteger(Resources.repliesField) : null);
   }
 
   public toJson(): JsonObject {
     return {
-      [Resources.wholeFolderReasonField]: this.wholeFolderReason
+      [Resources.wholeFolderReasonField]: this.wholeFolderReason,
+      [Resources.repliesField]: this.replies
     };
   }
 }

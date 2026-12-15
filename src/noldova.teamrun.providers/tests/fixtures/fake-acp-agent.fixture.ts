@@ -785,6 +785,17 @@ export class FakeAcpAgent {
         this.respond(id, { stopReason: "end_turn" });
         return;
       }
+      if (prompt === "typing calls") {
+        for (const reference of ["e1", "e2"])
+          this.update({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "in_progress",
+            rawInput: { reference, text: "hunter2" } });
+        this.whenReleased("typing-released.txt", () => {
+          for (const reference of ["e1", "e2"])
+            this.update({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+          this.respond(id, { stopReason: "end_turn" });
+        });
+        return;
+      }
       if (prompt === "failed image") {
         const tool = { "x.ai/tool": { version: 1, name: "image_gen", kind: "image_gen", namespace: "grok_build", label: "Generate Image", read_only: false } };
         this.update({ sessionUpdate: "tool_call", toolCallId: "i2", title: "image_gen", rawInput: { prompt: "a square", aspect_ratio: "7:1" }, _meta: tool });
@@ -1089,6 +1100,26 @@ export class FakeAcpAgent {
     this.xaiUpdate({ sessionUpdate: "subagent_finished", subagent_id: "grok-child", attempt_id: "attempt", child_session_id: "grok-child", status, tool_calls: 1,
       turns: 1, duration_ms: 3067, ...status === "completed" ? { output: "The capture's first line." } : {}, will_wake: willWake });
     if (!willWake) return;
+    if (!end.hasField("types")) {
+      this.endSubAgentWake();
+      return;
+    }
+    for (const reference of ["e1", "e2"])
+      this.updateWake({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "pending",
+        rawInput: { reference, text: "hunter2" } });
+    this.whenReleased("typing-released.txt", () => {
+      for (const reference of ["e1", "e2"])
+        this.updateWake({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+      this.endSubAgentWake();
+    });
+  }
+
+  private updateWake(update: JsonObject): void {
+    this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId, update,
+      _meta: { promptId: "subagent-completed-grok-child" } } });
+  }
+
+  private endSubAgentWake(): void {
     this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId,
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The sub-agent answered: The capture's first line." } },
       _meta: { promptId: "subagent-completed-grok-child" } } });

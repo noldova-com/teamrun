@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 <nol-dialog [title]="resources.rewindTitle" (dismissed)="dismiss()">
   <form id="nol-teamrun-rewind-form" class="nol-teamrun-form" (submit)="rewind($event)">
     <div class="nol-teamrun-rewind-choice">
-      <span class="nol-teamrun-rewind-text nol-teamrun-muted" nolDialogDescription>{{ resources.rewindRemovedText }} {{ forkUnavailable() ?? resources.rewindKeptText }}</span>
+      <span class="nol-teamrun-rewind-text nol-teamrun-muted" nolDialogDescription>{{ removed() }} {{ forkUnavailable() ?? resources.rewindKeptText }}</span>
       <nol-checkbox class="nol-teamrun-restore-files" [checked]="restoreFiles()" [disabled]="rewinding()" (checkedChange)="restoreFiles.set($event)">
         {{ resources.restoreFilesLabel }}
       </nol-checkbox>

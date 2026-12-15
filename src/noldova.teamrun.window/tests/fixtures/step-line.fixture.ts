@@ -82,8 +82,12 @@ export class StepLine {
     await Wait.until(() => expect(this.view.slotOf(10)).not.toBeNull());
     await this.view.settleAsync();
     this.left.create(StepLine.replyOf(conversationId, MessageStatus.Running, details));
-    await Wait.until(() => expect(this.view.slotOf(11)?.textContent).toContain(end));
+    await Wait.grown(() => this.view.slotOf(11)?.textContent, end);
     await this.view.settleAsync();
+  }
+
+  public titledAsync(title: string): Promise<void> {
+    return Wait.typed(() => this.stepTitle(), title);
   }
 
   public workAsync(conversationId: string): Promise<void> {

@@ -37,14 +37,14 @@ export class RuntimeToolSessions implements ITurnToolSessions {
     this.pullRequests = pullRequests;
   }
 
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession {
     const windows = this.windows;
     const pullRequests = this.pullRequests;
     return new RuntimeToolSession(this.tools.openSession(scope, RuntimeToolSessions.bindings(chatId, workFolder, projectId, agentName)),
       Object.isNull(windows) ? null : async signal => {
         await windows.requestAsync(PanelName.Page, chatId, true, chatId, signal);
-      }, this.timer, record, this.calls, Object.isNull(pullRequests) ? null : result => void pullRequests.keepAsync(chatId, result));
+      }, this.timer, record, this.calls, Object.isNull(pullRequests) ? null : result => void pullRequests.keepAsync(chatId, teammateId, result));
   }
 
   private static bindings(chatId: string, workFolder: string, projectId: string | null, agentName: string): JsonObject {

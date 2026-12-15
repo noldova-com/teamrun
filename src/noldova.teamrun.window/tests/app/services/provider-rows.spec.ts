@@ -323,10 +323,10 @@ describe("ProviderRows", () => {
     });
 
   it("describes an unchecked found profile as checked once added, a signed-out one by its status, and a signed-in one by its account, organization and plan", () => {
-    const unchecked = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.Unknown));
-    const signedOut = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedOut));
+    const unchecked = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.Unknown), false);
+    const signedOut = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedOut), false);
     const signedIn = rows
-      .foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", "MAX", "Acme")));
+      .foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", "MAX", "Acme")), false);
 
     expect([[unchecked.account, unchecked.state, unchecked.isNote, unchecked.plan, unchecked.accountDetail],
       [signedOut.account, signedOut.state, signedOut.isNote], [signedIn.account, signedIn.isNote, signedIn.plan, signedIn.accountDetail.includes("Acme")]])

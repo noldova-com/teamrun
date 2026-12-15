@@ -22,6 +22,7 @@ import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { ChatPullRequest } from "../models/chat-pull-request";
 import { ChatPullRequestList } from "../models/chat-pull-request-list";
 import { ChatPullRequestsEntry } from "../models/chat-pull-requests-entry";
+import { CreatedPullRequestChange } from "../models/created-pull-request-change";
 import { PullRequestBranch } from "../models/pull-request-branch";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
@@ -45,6 +46,8 @@ export class ChatPullRequests {
   private readonly releases: readonly (() => void)[];
   private created: ReadonlyMap<string, readonly CreatedPullRequest[]> = new Map();
   private createdRead: Promise<void> | null = null;
+  private createdReading: number = 0;
+  private createdChanges: CreatedPullRequestChange[] | null = null;
   private accessRead: number = 0;
 
   public constructor(context: IWindowPartContext, foldersOf: (chatId: string) => readonly string[], watch: PullRequestWatch) {
@@ -53,7 +56,8 @@ export class ChatPullRequests {
     this.watch = watch;
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
-      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onCreated(CreatedPullRequest.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onChanged(CreatedPullRequest.fromJson(t), false)),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestReleased), t => this.onChanged(CreatedPullRequest.fromJson(t), true)),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatRewound), t => this.refreshWhole(ChatRewoundPayload.fromJson(t).chatId)),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(GitNames.changedEvent, t => this.onGitChanged(GitChanged.fromJson(t).folder)),
@@ -161,10 +165,10 @@ export class ChatPullRequests {
       this.refresh(message.chatId, message.id);
   }
 
-  private onCreated(pullRequest: CreatedPullRequest): void {
-    const created = new Map(this.created);
-    created.set(pullRequest.chatId, [pullRequest, ...(created.get(pullRequest.chatId) ?? []).filter(t => t.url !== pullRequest.url)]);
-    this.created = created;
+  private onChanged(pullRequest: CreatedPullRequest, isReleased: boolean): void {
+    const change = new CreatedPullRequestChange(pullRequest, isReleased);
+    this.createdChanges?.push(change);
+    this.created = change.applyTo(this.created);
     this.refresh(pullRequest.chatId, null);
   }
 
@@ -321,22 +325,30 @@ export class ChatPullRequests {
   }
 
   private async listCreatedAsync(): Promise<void> {
+    const reading = ++this.createdReading;
+    const changes: CreatedPullRequestChange[] = [];
+    this.createdChanges = changes;
     try {
       const list = CreatedPullRequestList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.CreatedPullRequestList), null));
+      if (reading !== this.createdReading)
+        return;
       const created = new Map<string, CreatedPullRequest[]>();
       for (const pullRequest of list.pullRequests)
         created.set(pullRequest.chatId, [...created.get(pullRequest.chatId) ?? [], pullRequest]);
-      for (const [chatId, arrived] of this.created) {
-        const listed = created.get(chatId) ?? [];
-        created.set(chatId, [...arrived.filter(t => !listed.some(u => u.url === t.url)), ...listed]);
-      }
-      this.created = created;
+      this.created = changes.reduce<ReadonlyMap<string, readonly CreatedPullRequest[]>>((t, change) => change.applyTo(t), created);
+      this.createdChanges = null;
       this.createdFailure.set(null);
     }
     catch (error) {
-      this.createdRead = null;
+      const isNewest = reading === this.createdReading;
+      if (isNewest) {
+        this.createdRead = null;
+        this.createdChanges = null;
+      }
       if (!ChatPullRequests.isReadFailure(error))
         throw error;
+      if (!isNewest)
+        return;
       this.createdFailure.set(this.logged(Resources.formatCreatedPullRequestsUnread(error.message)));
     }
   }

@@ -20,7 +20,7 @@ export class TitleReveal {
   public follow(titles: ReadonlyMap<string, string>, initial: ReadonlySet<string>, streaming: boolean, motionAllowed: boolean): void {
     for (const [key, title] of titles) {
       const known = this.shown.get(key);
-      const text = new GraphemeText(title);
+      const text = known?.[0].text === title ? known[0] : new GraphemeText(title);
       if (!Object.isUndefined(known) && title.startsWith(known[0].text)) {
         this.shown.set(key, [text, known[1]]);
         known[1].follow(text.count, !streaming, motionAllowed);
