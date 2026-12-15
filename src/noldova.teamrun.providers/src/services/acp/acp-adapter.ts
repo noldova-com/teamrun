@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, PlanReading, type ProfileSearch, SharedMcpFailure,
   SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type McpEndpoint, type TurnRequest, TurnOutcome, TurnResult,
   type TurnSteer, type TurnTools, UsageLimit, type WakeTurn }
@@ -754,7 +754,7 @@ export class AcpAdapter implements IProviderAdapter {
   private async settle(steers: readonly Promise<boolean>[]): Promise<void> {
     const elapsed = new AbortController();
     try {
-      await Promise.race([Promise.all(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
+      await Promise.race([Promise.allSettled(steers), this.timer.delayAsync(this.timings.requestTimeout, elapsed.signal)]);
     }
     finally {
       elapsed.abort();
@@ -762,12 +762,22 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async steer(client: AcpClient, steering: IAcpSteering, sessionId: string, steer: TurnSteer): Promise<boolean> {
+    let params: JsonObject | null;
     try {
-      const params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
-      return !Object.isNull(params) && steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+      params = steering.paramsOf(sessionId, steer, await this.blocksOf(steer.text, steer.attachments));
     }
     catch {
       return false;
+    }
+    if (Object.isNull(params) || !client.isConnected)
+      return false;
+    try {
+      return steering.took(JsonReader.fromValue(await this.requestFirst(client, steering.methods, params, null)));
+    }
+    catch (error) {
+      if (error instanceof AcpRequestException)
+        return false;
+      throw error;
     }
   }
 

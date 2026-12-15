@@ -84,13 +84,13 @@ export class OtherChatsFeed {
     new MessageSender("c2", "t1", Required.of(names[0])));
   }
 
-  public taskWake(text: string, minute: number, origin: string = "m0"): this {
+  public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
     const at = OtherChatsFeed.at(minute);
     const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
-      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at),
-        SampleData.detail(1, DetailKind.Text, text)], minute, "Lead", null);
+      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...steps,
+        SampleData.detail(steps.length + 1, DetailKind.Text, text)], minute, "Lead", null);
   }
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
@@ -101,8 +101,20 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, null);
   }
 
+  public steer(text: string, minute: number, into: string): this {
+    return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, text, { steeredInto: into }, OtherChatsFeed.at(minute))], minute, null, null);
+  }
+
   public reply(text: string, minute: number, name: string = "Lead"): this {
     return this.add(MessageAuthor.Provider, [SampleData.detail(0, DetailKind.Text, text)], minute, name, null);
+  }
+
+  public replyFor(text: string, minute: number, seconds: number): this {
+    const sequence = this.messages.length;
+    const at = OtherChatsFeed.at(minute);
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, "m0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
+      SampleData.provenance, at, at, new Date(Date.parse(at) + seconds * 1_000).toISOString(), [], "lead", "Lead", [], null));
+    return this;
   }
 
   public unasked(text: string, minute: number): this {
@@ -168,6 +180,17 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public failEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pages.pageOf(t)
+      : Promise.reject(new Error("The chat can't be read.")));
+    return this;
+  }
+
+  public allowEarlier(): this {
+    this.context.answer(MethodName.MessagePage, t => this.pages.pageOf(t));
+    return this;
+  }
+
   public async readEarlierAsync(): Promise<void> {
     this.earlier.resolve(null);
     await this.view.settleAsync();
@@ -176,7 +199,7 @@ export class OtherChatsFeed {
   public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
     const at = OtherChatsFeed.at(minute);
     const isNew = sequence === this.messages.length;
-    const endedAt = status === MessageStatus.Completed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
     const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
     this.messages[sequence] = message;
@@ -344,7 +367,7 @@ export class OtherChatsFeed {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     const isReply = author === MessageAuthor.Provider;
-    const endedAt = status === MessageStatus.Running ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
+    const endedAt = [MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
     const previous = this.messages.findLast(t => t.author === MessageAuthor.User);
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, isReply ? Required.of(previous).id : null, status, details,
       isReply ? SampleData.provenance : null, at, isReply ? at : null, endedAt, [],

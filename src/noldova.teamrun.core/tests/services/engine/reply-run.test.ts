@@ -18,7 +18,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
-  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
+  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
@@ -2484,19 +2484,21 @@ export class ReplyRunTests {
       const offered = run.isSteerable;
       run.onSteerable(() => Promise.reject(new Error("closed")));
       const failed = await run.steer(steer);
+      run.onSteerable(() => Promise.resolve(false));
+      const refused = await run.steer(steer);
       run.onSteerable(null);
       const withdrawn = run.isSteerable;
       run.onSteerable(() => Promise.resolve(true));
-      seen.push([before, taken, offered, failed, withdrawn, run.isSteerable].join("|"));
+      seen.push([before, taken, offered, failed, refused, withdrawn, run.isSteerable].join("|"));
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const ended = run.isSteerable;
     run.onSteerable(() => Promise.resolve(true));
 
-    Assert.areEqual("Look again|false|true|true|false|false|true", seen.join("|"));
-    Assert.areEqual("false|false|false", [ended, run.isSteerable, await run.steer(steer)].join("|"));
-    Assert.areEqual(JSON.stringify([Resources.formatSteerRefused(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
+    Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
+    Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
+    Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
   }
 
   @TestMethod

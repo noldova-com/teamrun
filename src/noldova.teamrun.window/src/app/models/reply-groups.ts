@@ -34,6 +34,11 @@ export class ReplyGroups {
     return this.isPlain(message) && this.isLinked(message);
   }
 
+  public earlierOf(message: Message): Message | null {
+    this.revision();
+    return this.continues(message) ? this.shownBefore(message.sequence, null) : null;
+  }
+
   public followersOf(message: Message): readonly Message[] {
     this.revision();
     const followers: Message[] = [];

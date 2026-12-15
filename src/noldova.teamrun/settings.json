@@ -119,7 +119,18 @@
     {
       "name": "teamrun.groupOtherChatMessages",
       "title": "Group messages from other chats in a row",
-      "description": "Folds two or more messages in a row that come from other chats, with the replies to them that count as empty, into one line with how many there are, who sent them and when. The line opens to every message. A reply with something to read ends the group, and the message it answers stays in view above it. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
+      "description": "Folds two or more messages in a row that come from other chats, with the replies to them that count as empty or only send messages to other chats, into one line with how many it hides, who sent them and when. The line opens to every message. A reply with something to read ends the group, and the message it answers stays in view above it. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.groupSentMessages",
+      "title": "Group messages sent to other chats in a row",
+      "description": "Folds two or more messages a reply sends to other chats, with nothing to read between them, into one line with how many there are and who they went to. The line opens to every message. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
       "type": { "kind": "Boolean" },
       "default": true,
       "locality": "Shared",
