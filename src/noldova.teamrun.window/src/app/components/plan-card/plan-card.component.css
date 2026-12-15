@@ -88,13 +88,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-2);
-  padding: calc(0.875rem - var(--nol-border-width)) 0.875rem 0.875rem;
+  padding: calc(0.875rem * var(--nol-type-scale) - var(--nol-border-width)) calc(0.875rem * var(--nol-type-scale)) calc(0.875rem * var(--nol-type-scale));
   border-top: var(--nol-border-width) solid var(--nol-card-border);
 }
 
 .actions {
   display: flex;
-  padding: calc(var(--nol-space-2) - var(--nol-border-width)) 0.875rem var(--nol-space-2);
+  padding: calc(var(--nol-space-2) - var(--nol-border-width)) calc(0.875rem * var(--nol-type-scale)) var(--nol-space-2);
   border-top: var(--nol-border-width) solid var(--nol-card-border);
 }
 

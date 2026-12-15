@@ -452,6 +452,7 @@ export class Resources {
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
@@ -2309,6 +2310,14 @@ export class Resources {
 
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPushedRepositoriesUnread(reason: string): string {
+    return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatPushedPullRequestsUnread(path: string, reason: string): string {
+    return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
   }
 
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
