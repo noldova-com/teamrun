@@ -49,6 +49,7 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
@@ -109,6 +110,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
 import { GeometryCase } from "../../../fixtures/geometry-case.fixture";
 import { HintCase } from "../../../fixtures/hint-case.fixture";
@@ -124,6 +126,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -312,6 +315,7 @@ describe("ComposerComponent", () => {
     SampleData.abilities({ [ProviderAbility.ChooseEffort]: AbilityCell.cannot("its models each have one fixed setting"),
       [ProviderAbility.ChooseSpeed]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet"), [ProviderAbility.PlanMode]: AbilityCell.cannot("it has no plan mode") }));
   const tooltip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-tooltip");
+  const tooltipParts = (): (string | undefined)[] => [".nol-tooltip-title", ".nol-tooltip-description"].map(t => tooltip()?.querySelector(t)?.textContent?.trim());
   const shownTooltip = (): HTMLElement => {
     const found = tooltip();
     if (Object.isNull(found))
@@ -1831,6 +1835,219 @@ describe("ComposerComponent", () => {
     });
   });
 
+  describe("flags for the person", () => {
+    const branch = SampleFlags.of("f1", "Which branch should I release from?");
+    const price = SampleFlags.of("f2", "The price page needs your words.", "bob");
+    const line = (): string | undefined => root().querySelector("nol-teamrun-person-flags .line")?.textContent?.trim();
+    const button = (name: string): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(`nol-teamrun-person-flags .${name}`));
+    const answering = (): string[] => sent().map(t => t.answeredFlagIds.join(","));
+    const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
+      .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
+
+    beforeEach(() => {
+      new TeammateFixture(context);
+      SampleFlags.listIn(context, price, branch);
+      context.answer(MethodName.MessageSend, answered);
+    });
+
+    it("answers a flag with its line quoted and the name of the teammate who raised it, and sends that flag's id alone with the message", async () => {
+      await prepare();
+      await render();
+      await type("From main.");
+
+      await click(button("answer"));
+      const quoted = [box().value, document.activeElement === box()];
+      await click(button("answer"));
+      const again = box().value;
+      await send();
+
+      await Wait.until(() => expect(box().value).toBe(""));
+      await type(`> ${branch.line}\n\nAnother matter`);
+      await send();
+
+      const text = `> ${branch.line}\n\n@Alice\n\nFrom main.`;
+      await Wait.until(() => expect(answering()).toEqual(["f1", ""]));
+      expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
+    });
+
+    it("names only the flag it answers when another teammate raised the same line", async () => {
+      const same = SampleFlags.of("f4", branch.line, "bob");
+      SampleFlags.listIn(context, same, branch);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      SampleFlags.emitIn(context, "c1", same);
+      await fixture.whenStable();
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1", "f4"]));
+      expect(sent().map(t => t.text)).toEqual([`> ${branch.line}\n\n@Alice`, `> ${branch.line}\n\n@Bob`]);
+    });
+
+    it("answers two flags from a teammate who doesn't answer the chat, each quote on its own line and the name once after them", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      SampleFlags.listIn(context, tests, price, branch);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+      await type(`${box().value}Main, after the tests.`);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n@Alice\n\nMain, after the tests.`);
+    });
+
+    it("names the teammate whose name the draft only shows inside code", async () => {
+      await prepare();
+      await render();
+      await type("```\n@Alice\n```");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(sent()[0]?.text).toBe(`> ${branch.line}\n\n@Alice\n\n\`\`\`\n@Alice\n\`\`\``);
+    });
+
+    it("names a teammate whose name has a space once, however many of their flags are answered", async () => {
+      const data = new TeammateFixture(context);
+      data.teammates.push(data.reviewer);
+      const first = SampleFlags.of("f5", "Which tests should run?", "reviewer");
+      const second = SampleFlags.of("f6", "Is the change log written?", "reviewer");
+      SampleFlags.listIn(context, first, second);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+
+      expect(box().value).toBe(`> ${second.line}\n\n> ${first.line}\n\n@Code Reviewer\n\n`);
+    });
+
+    it.each([
+      new FlagAnswerDraftCase("plain text", "From main."),
+      new FlagAnswerDraftCase("a code fence", "```\nnpm test\n```"),
+      new FlagAnswerDraftCase("a code fence indented by three spaces", "   ```\nnpm test\n   ```"),
+      new FlagAnswerDraftCase("a tilde fence", "~~~\nnpm test\n~~~"),
+      new FlagAnswerDraftCase("indented code", "    npm test"),
+      new FlagAnswerDraftCase("a quotation", "> first\n> second\n\nMy note"),
+      new FlagAnswerDraftCase("a heading", "# Plan\n\nMain."),
+      new FlagAnswerDraftCase("an issue number", "#1455 first."),
+      new FlagAnswerDraftCase("a list", "- main\n- tests"),
+      new FlagAnswerDraftCase("a numbered list", "1. Run the tests\n2. Merge"),
+      new FlagAnswerDraftCase("a table", "| Branch |\n| --- |\n| main |")
+    ])("puts the flag's quote and then the name on a line of its own above a draft that starts with $kind, and keeps the draft as it is", async ({ draft }) => {
+      await prepare();
+      await render();
+      await type(draft);
+
+      await click(button("answer"));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n@Alice\n\n${draft}`);
+    });
+
+    it("leaves the name out when the teammate who raised the flag answers the chat already", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+
+      await click(button("answer"));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n`);
+    });
+
+    it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      SampleFlags.listIn(context, tests, price, branch);
+      await prepare();
+      await render();
+      await answerAs("Alice");
+
+      await click(button("answer"));
+      await click(button("more"));
+      await click(Required.of(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .others .row .answer")));
+
+      expect(box().value).toBe(`> ${branch.line}\n\n> ${tests.line}\n\n`);
+    });
+
+    it("answers no flag whose line the person quoted without Answer, or whose quote was taken out before sending", async () => {
+      await prepare();
+      await render();
+      await type(`> ${branch.line}\n\nAnother matter`);
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      await click(button("answer"));
+      await type("@Alice something else");
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["", ""]));
+    });
+
+    it("answers no flag whose quote was taken out and then pasted again without Answer", async () => {
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const quoted = box().value;
+      await type("");
+      await type(quoted);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+    });
+
+    it("still answers the flag when the message goes on the second try", async () => {
+      await prepare();
+      await render();
+      context.fail(MethodName.MessageSend, "Busy.");
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(context.count(MethodName.MessageSend)).toBe(1));
+      await fixture.whenStable();
+      context.answer(MethodName.MessageSend, answered);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+    });
+
+    it("gives the box the focus when the person is done with a flag", async () => {
+      await prepare();
+      await render();
+
+      await click(button("done"));
+
+      await Wait.until(() => expect(line()).toBe(price.line));
+      expect([document.activeElement === box(), done()]).toEqual([true, ["f1"]]);
+    });
+
+    it("leaves the box, its text and the caret where they are when a flag comes or goes while the person types", async () => {
+      await prepare();
+      await render();
+      const host = root();
+      Object.assign(host.style, { position: "fixed", insetInline: "0", bottom: "0" });
+      await type("Half a sentence");
+      box().focus();
+      box().setSelectionRange(4, 4);
+      const before = box().getBoundingClientRect();
+
+      for (const flags of [[], [branch], [price, branch, SampleFlags.of("f3", "One more.")], []]) {
+        SampleFlags.emitIn(context, "c1", ...flags);
+        await fixture.whenStable();
+        expect(line()).toBe(flags.at(-1)?.line);
+        expectSameRect(box().getBoundingClientRect(), before);
+      }
+
+      expect([box().value, box().selectionStart, document.activeElement === box()]).toEqual(["Half a sentence", 4, true]);
+    });
+  });
+
   describe("with /reset", () => {
     beforeEach(async () => {
       new TeammateFixture(context).teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t"),
@@ -1993,7 +2210,7 @@ describe("ComposerComponent", () => {
 
       expect([row.getAttribute("aria-disabled"), row.getAttribute("aria-checked")]).toEqual(["true", "false"]);
       await userEvent.hover(row);
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       await click(row);
       expect([plansFirst(), modeLabel()]).toEqual([[], "Default"]);
       await userEvent.unhover(row);
@@ -2005,7 +2222,7 @@ describe("ComposerComponent", () => {
       await userEvent.keyboard("{Enter}");
       await reach(shownPlanFirstRow);
 
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       await closeMenu();
     });
 
@@ -3432,6 +3649,53 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.ChatCancel)).toBe(0);
       await escape();
       expect(context.count(MethodName.ChatCancel)).toBe(1);
+    });
+
+    it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const quote = `> ${flag.line}`;
+      const message = (text: string): WaitingMessage => new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text,
+        SampleData.provenance.requested, "a1", [], [], null, null, false, [flag.id]), SampleData.timestamp);
+      const answersOf = (method: MethodName): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(method))
+        .map(t => method === MethodName.WaitingMessageAdd ? WaitingMessageAddParams.fromJson(t.parameters).message
+          : WaitingMessageEditParams.fromJson(t.parameters).message).map(t => t.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(`${quote}\n\nFrom main.`);
+      await write(`${quote}\n\nAnother matter`);
+      await listed(message(`${quote}\n\nFrom main.`));
+      await key("ArrowUp");
+      await write(`${quote}\n\nFrom the release branch.`);
+      await key("ArrowUp");
+      await write("Never mind.");
+
+      expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
+        .toEqual([["f1", ""], ["f1", ""], 0]);
+    });
+
+    it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const text = `> ${flag.line}\n\nFrom main.`;
+      const answering = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageAdd))
+        .map(t => WaitingMessageAddParams.fromJson(t.parameters).message.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(text);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1", [], [], null,
+        null, false, [flag.id]), SampleData.timestamp));
+
+      await key("ArrowUp");
+      const edited = box().value;
+      await escape();
+      await listed();
+      await write(text);
+
+      expect([edited, answering()]).toEqual([text, ["f1", ""]]);
     });
 
     it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {
@@ -6224,7 +6488,7 @@ describe("ComposerComponent", () => {
       const row = shownPlanFirstRow();
 
       await userEvent.hover(row);
-      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe("Codex can't plan first: it has no plan mode."));
+      await Wait.until(() => expect(tooltipParts()).toEqual(["Codex can't plan first: it has no plan mode.", Resources.planFirstDescription]));
       expectAbove(row);
       await userEvent.unhover(row);
     });

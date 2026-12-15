@@ -895,6 +895,16 @@ export declare class PiRpcException extends ProvidersException {
 }
 
 /**
+ * Pi didn't take a command: it refused it, or it wasn't running, so the command was never sent.
+ */
+export declare class PiRefusedException extends PiRpcException {
+  /**
+   * The exception's name, `"PiRefusedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+}
+
+/**
  * The Codex app-server is not running, did not answer in time, or exited.
  */
 export declare class AppServerUnavailableException extends ProvidersException {
@@ -3437,6 +3447,7 @@ export declare class Resources {
    * The ACP session update that sends the agent's plan: `plan`.
    */
   public static readonly acpPlanUpdate: string;
+  public static readonly acpPromptWorkUpdates: readonly string[];
   public static readonly acpCurrentModeUpdate: string;
   public static readonly acpEntriesField: string;
   public static readonly acpPlanStatuses: Readonly<Record<string, PlanStepStatus>>;
@@ -13740,6 +13751,16 @@ export declare class AcpClient {
   public get isStopping(): boolean;
 
   /**
+   * How many notifications have arrived from the agent; each gets the next number as it is read, before it waits its turn to be handled.
+   */
+  public get receivedNotifications(): number;
+
+  /**
+   * The number the notification being handled now got on arrival, or 0 before the first.
+   */
+  public get handlingNotification(): number;
+
+  /**
    * Settles once the agent's process has closed.
    */
   public get processClosed(): Promise<void>;
@@ -14265,7 +14286,8 @@ export declare class PiRpcClient {
 
   /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
-   * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
+   * @throws {PiRefusedException} When Pi refuses the command, or isn't running, so the command isn't sent.
+   * @throws {PiRpcException} When Pi exits first or doesn't answer within the timeout, so it may have taken the command.
    */
   public request(type: string, fields: JsonObject, timeoutMilliseconds: number): Promise<JsonReader>;
 
@@ -15494,8 +15516,8 @@ export interface IAcpToolGate {
 
 /**
  * How an ACP agent's running turn takes a person's message. `AcpAdapter` offers it once its turn's prompt is sent and withdraws it when the
- * turn ends; a request that fails counts as refused. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
- * up to the request timeout, before the agent's process closes, so a steer the agent took isn't counted as refused and sent again.
+ * turn ends; a request the agent answers with an error counts as refused, and one it never answers is unknown. A steer still unanswered when the turn ends, as fx answers at its turn's end, is waited for,
+ * up to the request timeout, before the agent's process closes, which makes it unknown, so it isn't sent again by itself.
  */
 export interface IAcpSteering {
   /**
@@ -19422,6 +19444,16 @@ export declare class AcpTurn implements IAcpClientListener {
    * go on in a new prompt in the chat's mode: that answer ends the text so far without finishing the turn.
    */
   public restartAfterCancel(): void;
+
+  /**
+   * Resolves at the first `session/update` for the turn's own session that `client` received after this call and that carries the prompt's own work
+   * (an echoed user message, text, thinking, a tool call or a plan), so the adapter can count steers held for a restarted prompt as taken once the agent
+   * has begun answering it; a usage, title, mode or compaction update doesn't count, and each call starts a new wait. It goes by the number the client gave
+   * each notification on arrival, not by when it is handled, so the adapter calls it in the same step as it sends the prompt, and an update for the
+   * cancelled prompt that arrived before, even one handled later behind a slow save, never counts.
+   * @param client The client the prompt is sent on.
+   */
+  public whenUpdated(client: AcpClient): Promise<void>;
 
   /**
    * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,

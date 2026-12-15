@@ -12,7 +12,6 @@ import type { Department, Teammate } from "@noldova/teamrun.protocol";
 import { PopoverDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { TeammateStatus } from "../../enums/teammate-status";
 import { OrganizationRunningReply } from "../../models/organization-running-reply";
 import { OrganizationSaid } from "../../models/organization-said";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -75,8 +74,7 @@ export class OrganizationDetailsComponent {
   protected readonly running: Signal<readonly OrganizationRunningReply[]> = computed(() =>
     this.statuses.activitiesOf(this.teammate().id)().map(t => new OrganizationRunningReply(t.chatId, this.store.conversation(t.chatId)?.title ?? Resources.organizationNowReplying,
       Resources.formatOrganizationNowFor(this.time() - Date.parse(t.startedAt), 0))));
-  protected readonly idle: Signal<string> = computed(() => this.statuses.statusOf(this.teammate().id)() === TeammateStatus.Stopped
-    ? Resources.teammateStatusLabels[TeammateStatus.Stopped] : Resources.organizationNothingRunning);
+  protected readonly idle: Signal<string> = computed(() => this.statuses.stopTextOf(this.teammate().id) ?? Resources.organizationNothingRunning);
 
   public constructor() {
     effect(onCleanup => {

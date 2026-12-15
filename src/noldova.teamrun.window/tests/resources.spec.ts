@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { MessageStatus, NodeType, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
+import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -151,6 +152,18 @@ describe("Resources", () => {
   it("sums up a department by its people's statuses in the status key's order, and says nothing when it has no one", () => {
     expect([Resources.formatOrganizationDepartmentSummary([TeammateStatus.Idle, TeammateStatus.Working, TeammateStatus.Idle, TeammateStatus.UsageLimit]),
       Resources.formatOrganizationDepartmentSummary([])]).toEqual(["1 working · 2 idle · 1 usage limit", ""]);
+  });
+
+  it("says why a teammate can't work, by its provider's name unless the provider is gone", () => {
+    expect(Object.values(TeammateStopReason).map(t => Resources.formatStopReason(t, "Work"))).toEqual(["Its provider was deleted", "Work is turned off",
+      "Work is signed out", "TeamRun doesn't know Work's kind of provider"]);
+  });
+
+  it("quotes a flag in its answer, before the name of who is asked on a line of its own and what is already written", () => {
+    const flag = new PersonFlag("f1", "c1", "alice", "m1", 1, "Which branch?", "2026-12-14T08:00:00.000Z");
+
+    expect([Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], undefined, ""), Resources.formatFlagAnswer(["> First?", Resources.formatFlagQuote(flag)], "Alice", "main")])
+      .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice\n\nmain"]);
   });
 
   it("says how long a card's work has run in seconds, minutes, or hours and minutes, with how many more run, and what share of usage is used", () => {
