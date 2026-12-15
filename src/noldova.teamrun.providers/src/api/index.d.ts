@@ -64,7 +64,6 @@ import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanSte
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
-  ApprovalOption,
   ApprovalQuestion,
   ProviderSignInCommand,
   QuestionAnswer,
@@ -6555,8 +6554,8 @@ export declare class Resources {
   public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
   /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
   public static readonly acpTypedMetaFields: readonly string[];
-  /** What a request for such a call offers in place of the agent's options, whose names and ids may repeat the text. */
-  public static readonly acpTypedOptions: readonly ApprovalOption[];
+  /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
+  public static readonly acpAllowOnceLabel: string;
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -8893,6 +8892,9 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatToolWithCommand(tool: string, command: string): string;
+
+  /** The label of one of several options of a kind while its request waits: TeamRun's words, then the agent's. */
+  public static formatOptionInAgentsWords(label: string, words: string): string;
 
   /**
    * Formats Grok's title for an `execute` tool call: Execute and the command in backticks, which already shows it.

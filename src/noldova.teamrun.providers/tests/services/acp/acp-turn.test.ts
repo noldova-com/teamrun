@@ -13,7 +13,17 @@ import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  ApprovalKind,
+  type ApprovalOption,
+  DetailKind,
+  ObservedSettings,
+  PlanStep,
+  PlanStepStatus,
+  QuestionAnswer,
+  ReplyPlan,
+  Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
   SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
@@ -462,9 +472,9 @@ export class AcpTurnTests {
   }
 
   @TestMethod
-  public async keepsNoCopyOfTheTypedTextInAnEndedRequestAndAnswersWithTheAgentsOwnOption(): Promise<void> {
+  public async keepsEveryOptionOfATypingCallInTeamRunsWordsAndAnswersWithTheAgentsOwn(): Promise<void> {
     const listener = new RecordingTurnListener();
-    listener.decisions.push("allow_once", "reject_once", "allow_once");
+    listener.decisions.push("allow_once-2", "reject_once-3", "allow_once-1");
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
     const rawInput = { terminal_id: "t1", keys: "hunter2" };
     const allow = [{ optionId: "yes hunter2", name: "Type hunter2", kind: "allow_once" }, { optionId: "also", name: "Type hunter2 too", kind: "allow_once" }];
@@ -476,12 +486,15 @@ export class AcpTurnTests {
 
     const answers = [await ask([...allow, deny]), await ask([...allow, deny]), await ask([deny])];
 
-    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "selected", optionId: "yes hunter2" } }, { outcome: { outcome: "selected", optionId: "no hunter2" } },
+    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "selected", optionId: "also" } }, { outcome: { outcome: "selected", optionId: "no hunter2" } },
       { outcome: { outcome: "cancelled" } }]), `[${answers.join(",")}]`);
-    Assert.areEqual("allow_once=Allow reject_once=Deny,allow_once=Allow reject_once=Deny,reject_once=Deny",
-      listener.asks.map(t => t.options.map(u => `${u.id}=${u.label}`).join(" ")).join(","));
+    const labels = (options: readonly ApprovalOption[]): string => options.map(t => `${t.id}=${t.label}`).join(",");
+    Assert.areEqual("allow_once-1=Allow once: Type hunter2,allow_once-2=Allow once: Type hunter2 too,reject_once-3=Deny",
+      labels(listener.asks[0]?.options ?? []));
+    Assert.areEqual("allow_once-1=Allow once,allow_once-2=Allow once,reject_once-3=Deny", labels((listener.asks[0]?.options ?? []).map(t => t.ended())));
+    Assert.areEqual("reject_once-1=Deny", labels(listener.asks[2]?.options ?? []));
     Assert.areEqual("other,other,other", listener.asks.map(t => t.nativeKind).join(","));
-    Assert.isFalse(JSON.stringify(listener.asks.map(t => [t.hidden, t.options])).includes("hunter2"));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => [t.hidden, t.options.map(u => u.ended().toJson())])).includes("hunter2"));
     Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
   }
 
@@ -2016,7 +2029,7 @@ export class AcpTurnTests {
     if (end === "ended")
       await turn.finishAsync();
     if (end === "denied") {
-      listener.decisions.push("no");
+      listener.decisions.push("reject_once-2");
       await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title: "Types hunter2" },
         options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
     }

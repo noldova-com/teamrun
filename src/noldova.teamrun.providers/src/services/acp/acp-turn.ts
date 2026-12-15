@@ -524,8 +524,7 @@ export class AcpTurn implements IAcpClientListener {
     this.asking.set(id, cancel);
     const subAgent = Object.isUndefined(asking) ? null : asking?.agent.description ?? Resources.acpUnnamedSubAgent;
     const hidden = this.hiddenRequestOf(tool, scope, subAgent);
-    const offered = Object.isNull(hidden) ? options : Resources.acpTypedOptions.flatMap(t => options.filter(u => u.outcome === t.outcome).slice(0, 1));
-    const shown = Object.isNull(hidden) ? options : Resources.acpTypedOptions.filter(t => offered.some(u => u.outcome === t.outcome));
+    const shown = Object.isNull(hidden) ? options : AcpTurn.typedOptionsOf(options);
     const nativeKind = Object.isNull(hidden) || Resources.acpTypedCallValues.get(Resources.kindField)?.includes(kind) === true ? kind : Resources.acpOtherKind;
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`,
       kind === Resources.acpExecuteKind ? ApprovalKind.Command : ApprovalKind.Tool, nativeKind, summary, Object.isNull(subAgent) ? params.toJson()
@@ -535,7 +534,7 @@ export class AcpTurn implements IAcpClientListener {
         return null;
       throw error;
     }).finally(() => this.asking.delete(id));
-    const chosen = offered[shown.findIndex(t => t.id === choice)];
+    const chosen = options[shown.findIndex(t => t.id === choice)];
     if (cancel.signal.aborted || Object.isUndefined(chosen))
       return { outcome: { outcome: Resources.acpCancelled } };
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
@@ -550,6 +549,16 @@ export class AcpTurn implements IAcpClientListener {
     const start = AcpSubAgents.startOf(tool.toJson(), this.kindId);
     return AcpTurn.useToolCallOf(tool)?.summary ?? (Object.isNull(start) ? tool.readOptionalString(Resources.titleField) : AcpTurn.cleaned(start))
       ?? this.toolTitle;
+  }
+
+  private static typedOptionsOf(options: readonly ApprovalOption[]): readonly ApprovalOption[] {
+    return options.map((option, index) => {
+      const isAllow = option.outcome === ApprovalOutcome.Approved;
+      const label = isAllow ? Resources.acpAllowOnceLabel : Resources.denyLabel;
+      const isOnly = options.filter(t => t.outcome === option.outcome).length === 1;
+      return new ApprovalOption(`${isAllow ? Resources.acpAllowOnce : Resources.acpRejectOnce}-${index + 1}`,
+        isOnly ? label : Resources.formatOptionInAgentsWords(label, AcpTurn.cleaned(option.label)), option.outcome, option.scope, isOnly ? null : label);
+    });
   }
 
   private hiddenTitleOf(tool: JsonReader, scope: string | null): string {

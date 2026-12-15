@@ -146,8 +146,8 @@ export class Approval {
   private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null): Approval {
     const { summary, payload } = this.hidden ?? this;
     const isSummaryWhole = this.isSummaryWhole && Object.isNull(this.hidden);
-    return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options, status, decision, this.createdAt,
-      decidedAt, this.questions, answers, isSummaryWhole);
+    return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options.map(t => t.ended()), status, decision,
+      this.createdAt, decidedAt, this.questions, answers, isSummaryWhole);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

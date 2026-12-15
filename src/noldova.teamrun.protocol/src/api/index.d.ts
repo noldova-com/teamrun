@@ -5028,6 +5028,11 @@ export declare class ApprovalOption {
    * How long the answer lasts.
    */
   public readonly scope: ApprovalScope;
+  /**
+   * The text to keep in place of the label once the request has ended, for a label that may repeat text the call types; `null` when the label
+   * stays.
+   */
+  public readonly endedLabel: string | null;
 
   /**
    * Initializes the approval option.
@@ -5036,13 +5041,20 @@ export declare class ApprovalOption {
    * @param label The text shown to the user.
    * @param outcome Whether choosing it grants or refuses the request.
    * @param scope How long the answer lasts.
-   * @throws ArgumentException when the id or label is blank.
+   * @param endedLabel The text to keep in place of the label once the request has ended, or `null` (the default) to keep the label.
+   * @throws ArgumentException when the id or a label is blank.
    */
-  public constructor(id: string, label: string, outcome: ApprovalOutcome, scope: ApprovalScope);
+  public constructor(id: string, label: string, outcome: ApprovalOutcome, scope: ApprovalScope, endedLabel?: string | null);
+
+  /**
+   * The option as an ended request and the change feed keep it.
+   * @returns The option with `endedLabel` as its label, or this option when it has none.
+   */
+  public ended(): ApprovalOption;
 
   /**
    * Reads an approval option from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`, `label`, `outcome`, and `scope`.
+   * @param value The untrusted value, expected to carry `id`, `label`, `outcome`, and `scope`, and optionally `endedLabel`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval option.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5052,7 +5064,7 @@ export declare class ApprovalOption {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `id`, `label`, `outcome`, and `scope`.
+   * @returns The object with `id`, `label`, `outcome`, and `scope`, and `endedLabel` when the option has one.
    */
   public toJson(): JsonObject;
 }

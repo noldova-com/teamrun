@@ -68,7 +68,8 @@ export class ApprovalTests {
   public replacesItsSummaryAndPayloadWithTheHiddenVersionHoweverItEnds(): void {
     const hidden = new HiddenRequest("terminal_write", { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } });
     const pending = Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
-      { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, ApprovalTests.options,
+      { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, [ApprovalTests.decline,
+        new ApprovalOption("accept", "Allow once: Type hunter2", ApprovalOutcome.Approved, ApprovalScope.Once, "Allow once")],
       ApprovalStatus.Pending, null, "t", null, [], null, true, hidden).toJson());
 
     const recorded = pending.withoutTypedText();
@@ -83,6 +84,7 @@ export class ApprovalTests {
       Assert.areEqual(JSON.stringify([hidden.summary, hidden.payload]), JSON.stringify([approval.summary, approval.payload]));
       Assert.isNull(approval.hidden);
       Assert.isFalse(approval.isSummaryWhole);
+      Assert.areEqual("Allow once", approval.options.at(-1)?.label);
       Assert.isFalse(JSON.stringify(approval.toJson()).includes("hunter2"));
     }
   }

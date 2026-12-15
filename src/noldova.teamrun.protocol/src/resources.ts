@@ -838,6 +838,7 @@ export class Resources {
   public static readonly typedTextEnds: RegExp = /^[\s\p{Cc}]+|[\s\p{Cc}]+$/gu;
   public static readonly maskedText: string = "••••••••";
   public static readonly hiddenField: string = "hidden";
+  public static readonly endedLabelField: string = "endedLabel";
   public static readonly hiddenRequestEnded: string = "Only a pending request holds a hidden version.";
   public static readonly typedDetailLabels: ReadonlyMap<string, readonly string[]> = new Map([["terminal", ["Keys"]],
     ["computer-use", ["text", "arguments"]], ["browser", ["Text"]]]);

@@ -9,16 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import {
-  ApprovalOption,
-  ApprovalOutcome,
-  ApprovalScope,
-  BackgroundTaskStatus,
-  InstructionKey,
-  PlanStepStatus,
-  Resources as ProtocolResources,
-  SubAgentStatus
-} from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -2602,10 +2593,7 @@ export class Resources {
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
     Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
-  public static readonly acpTypedOptions: readonly ApprovalOption[] = [
-    new ApprovalOption(Resources.acpAllowOnce, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-    new ApprovalOption(Resources.acpRejectOnce, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)
-  ];
+  public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -4003,6 +3991,10 @@ export class Resources {
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
+  }
+
+  public static formatOptionInAgentsWords(label: string, words: string): string {
+    return `${label}: ${words}`;
   }
 
   public static formatToolWithCommand(tool: string, command: string): string {
