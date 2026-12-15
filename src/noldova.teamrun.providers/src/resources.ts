@@ -2019,8 +2019,9 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
-  public static readonly codexCommandRequestFields: readonly string[] =
-    ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "command", "commandActions", "availableDecisions"];
+  public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
+  public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
+  public static readonly codexOtherFieldsField: string = "otherFields";
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -2088,6 +2089,7 @@ export class Resources {
   public static readonly threadUnarchiveMethod: string = "thread/unarchive";
   public static readonly threadUnsubscribeMethod: string = "thread/unsubscribe";
   public static readonly threadForkMethod: string = "thread/fork";
+  public static readonly excludeTurnsField: string = "excludeTurns";
   public static readonly lastTurnIdField: string = "lastTurnId";
   public static readonly threadNameSetMethod: string = "thread/name/set";
   public static readonly threadNotFoundMarker: string = "thread not found";

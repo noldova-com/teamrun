@@ -4145,9 +4145,10 @@ export declare class RuntimePart implements IRuntimePart {
    * @param endpoints Makes, as the part activates, TeamRun's MCP endpoint with the part's log; by default one on its own HTTP server.
    * When it can't listen, the part writes a line to its log and goes on without it, and every teammate's turn fails,
    * saying so.
+   * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer);
 
   /**
    * Returns the command or method handler registered under the name.

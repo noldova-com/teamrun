@@ -24,7 +24,7 @@ import { FailureDescriber } from "../failure-describer.js";
 import { PlanDetails } from "../plan-details.js";
 import { SummaryText } from "../summary-text.js";
 import { UsageValues } from "../usage-values.js";
-import type { CodexItemReader } from "./codex-item.reader.js";
+import { CodexItemReader } from "./codex-item.reader.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
@@ -33,6 +33,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
   private readonly toolNames: Map<string, string> = new Map();
+  private readonly fileChanges: Map<string, readonly JsonObject[]> = new Map();
   private readonly itemReader: CodexItemReader;
   private readonly stream: DeltaStream;
   private readonly completion: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -181,6 +182,15 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     }
   }
 
+  public keepFileChange(item: JsonReader): void {
+    if (item.readNonBlankString(Resources.typeField) === Resources.fileChangeItemType && item.hasField(Resources.changesField))
+      this.fileChanges.set(item.readNonBlankString(Resources.idField), CodexItemReader.changesOf(item));
+  }
+
+  public dropFileChange(item: JsonReader): void {
+    this.fileChanges.delete(item.readNonBlankString(Resources.idField));
+  }
+
   public hasDeclined(itemId: string): boolean {
     return this.declined.has(itemId);
   }
@@ -211,6 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       this.toolCalls.set(item.readNonBlankString(Resources.idField), item.readString(Resources.serverField));
       this.toolNames.set(item.readNonBlankString(Resources.idField), item.readString(Resources.toolField));
     }
+    this.keepFileChange(item);
     if (type === Resources.reasoningItemType)
       this.listener.onThinking();
     else if (type === Resources.contextCompactionItemType)
@@ -222,6 +233,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private async handleCompletedItemAsync(item: JsonReader): Promise<void> {
     this.toolCalls.delete(item.readNonBlankString(Resources.idField));
     this.toolNames.delete(item.readNonBlankString(Resources.idField));
+    this.dropFileChange(item);
     await this.reportAsync(this.itemReader.readCompleted(item, this.declined.has(item.readNonBlankString(Resources.idField))));
     const posted = await this.readPostedQuestionsAsync(item);
     if (posted.length > 0)
@@ -419,11 +431,17 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return decision;
   }
 
+  private static otherFieldsOf(params: JsonReader, named: readonly string[]): JsonObject {
+    const others = Object.entries(params.toJson()).filter(([key, value]) => !Object.isNull(value) && !named.includes(key));
+    return others.length === 0 ? {} : { [Resources.codexOtherFieldsField]: Object.fromEntries(others) };
+  }
+
   private createCommandAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {
     const command = params.hasField(Resources.commandField) ? params.readNullableString(Resources.commandField) : null;
     const cwd = params.hasField(Resources.cwdField) ? params.readValue(Resources.cwdField) : null;
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
-    const isAlone = Object.entries(params.toJson()).every(([key, value]) => Object.isNull(value) || Resources.codexCommandRequestFields.includes(key));
+    const isAlone = Object.entries(params.toJson()).every(([key, value]) => Object.isNull(value) || key === Resources.cwdField
+      || Resources.codexCommandRequestFields.includes(key));
     const summary = new RequestSummary(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`,
       !Object.isNull(command) && isAlone && Object.isNull(subAgent));
 
@@ -432,7 +450,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       ApprovalKind.Command,
       Resources.codexCommandKind,
       summary.text,
-      { command, cwd, reason, ...CodexTurn.askerOf(subAgent) },
+      { command, cwd, reason, ...CodexTurn.otherFieldsOf(params, [...Resources.codexCommandRequestFields, Resources.cwdField, Resources.reasonField]),
+        ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions(),
       summary.isWhole);
   }
@@ -441,13 +460,16 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
     const grantRoot = params.hasField(Resources.grantRootField) ? params.readNullableString(Resources.grantRootField) : null;
     const summary = SummaryText.cut(Resources.formatFileChangeApproval(reason, grantRoot));
+    const changes = this.fileChanges.get(params.readString(Resources.itemIdField));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
       ApprovalKind.FileChange,
       Resources.codexFileChangeKind,
       summary,
-      { reason, grantRoot, ...CodexTurn.askerOf(subAgent) },
+      { reason, grantRoot, ...(Object.isUndefined(changes) ? {} : { [Resources.changesField]: changes }),
+        ...CodexTurn.otherFieldsOf(params, [...Resources.codexRequestFields, Resources.reasonField, Resources.grantRootField]),
+        ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions());
   }
 

@@ -1747,7 +1747,7 @@ describe("HistoryMessageComponent", () => {
   ])("$name", async ({ kind, tool, text, title, line = title, shown }) => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, kind, text, { tool, title })]));
     await fixture.whenStable();
-    await Wait.until(() => expect(textOf(".activity-step-title")).toBe(line));
+    await Wait.typed(() => textOf(".activity-step-title"), line);
     const toggle = one(".activity-step .step-live-toggle");
     const tooltip = Required.of(getDebugNode(one(".activity-step-title"))).injector.get(TooltipDirective);
     await click(toggle);
@@ -3054,9 +3054,9 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [call]));
 
     await rename("Bob");
-    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Bob"]));
+    await Wait.typed(() => titles(".activity-step-title").join(), "Sending a message to Bob");
     await rename("Robert");
-    await Wait.until(() => expect(titles(".activity-step-title")).toEqual(["Sending a message to Robert"]));
+    await Wait.typed(() => titles(".activity-step-title").join(), "Sending a message to Robert");
 
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));

@@ -35,6 +35,7 @@ import {
   type PseudoTerminalRequest,
   type RequestContext,
   type RuntimeCommand,
+  type WaitingHandle,
   WorkItem
 } from "@noldova/desktop.runtime";
 import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
@@ -142,6 +143,10 @@ export class RecordingPartContext implements IRuntimePartContext {
       this.workEnded.resolve();
       this.workEnded = Promise.withResolvers<void>();
     });
+  }
+
+  public reportWaiting(): WaitingHandle {
+    throw new Error("The fixture shows nothing that waits for the person.");
   }
 
   public keepAwake(reason: string): WorkItem {

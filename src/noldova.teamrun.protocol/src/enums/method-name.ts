@@ -138,6 +138,7 @@ export enum MethodName {
   ChatCancel = "ChatCancel",
   ApprovalList = "ApprovalList",
   ApprovalListPending = "ApprovalListPending",
+  ApprovalContentRead = "ApprovalContentRead",
   ApprovalDecide = "ApprovalDecide",
   PlanUsageList = "PlanUsageList",
   PlanUsageRead = "PlanUsageRead",

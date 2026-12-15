@@ -91,6 +91,8 @@ export class CodexDouble {
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
   public static readonly HOLD_PREFIX: string = "hold: ";
+  public static readonly FLAG_PREFIX: string = "flag: ";
+  public static readonly FLAG_SEPARATOR: string = " | ";
   public static readonly TOOLS_PROMPT: string = "tools";
   public static readonly TOOLS_PREFIX: string = "tools: ";
   public static readonly BROWSER_PREFIX: string = "browser: ";
@@ -352,6 +354,12 @@ export class CodexDouble {
       this.held.set(threadId, turnId);
       return;
     }
+    const flag = prompt.lastIndexOf(CodexDouble.FLAG_PREFIX);
+    if (flag !== -1) {
+      const asked = prompt.slice(flag + CodexDouble.FLAG_PREFIX.length).split("\n")[0] ?? "";
+      await this.flagAsync(new DoubleTurn(threadId, turnId), asked.split(CodexDouble.FLAG_SEPARATOR));
+      return;
+    }
     if (prompt.startsWith(CodexDouble.CODE_PREFIX)) {
       this.answer(turn, `\`\`\`ts\n${prompt.slice(CodexDouble.CODE_PREFIX.length).trim()}\n\`\`\``);
       return;
@@ -383,6 +391,19 @@ export class CodexDouble {
       client.stop();
     }
     this.answer(turn, `${CodexDouble.BROWSER_PREFIX}${tool} ended.`);
+  }
+
+  private async flagAsync(turn: DoubleTurn, lines: readonly string[]): Promise<void> {
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      for (const [index, line] of lines.entries())
+        await this.callAsync(client, turn.toJson(), `flag-${index}`, "teamrun_flag_for_person", { line });
+    }
+    finally {
+      client.stop();
+    }
+    this.held.set(turn.threadId, turn.turnId);
   }
 
   private async commitAsync(turn: { threadId: string; turnId: string }, message: string): Promise<void> {

@@ -18,6 +18,7 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  ContentClip,
   QuestionAnswer,
   QuestionOption
 } from "@noldova/teamrun.protocol";
@@ -222,5 +223,21 @@ export class ApprovalTests {
     Assert.isFalse([of(false), of(true, deep), Approval.fromJson(ApprovalTests.json)].some(t => t.isSummaryWhole));
     Assert.isFalse("summaryWhole" in of(false).toJson());
     Assert.areEqual("$.summaryWhole", Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, summaryWhole: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsWhatWasCutOnTheWayToAWindowThroughJsonAndADecisionAndIsThenNeverWhole(): void {
+    const of = (clips: readonly ContentClip[], cuts: readonly ContentClip[]): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Write",
+      "Write notes.md", { input: { text: "abc", rows: [1] } }, ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, true, clips, cuts);
+    const clip = new ContentClip('$."payload"."input"."text"', 5_000);
+    const cut = new ContentClip('$."payload"."input"."rows"', 900);
+    const partial = of([clip], [cut]);
+    const copies = [partial, Approval.fromJson(partial.toJson()), partial.withDecision("accept", "t2"), partial.withCancellation("t2")];
+
+    Assert.isTrue(copies.every(t => t.isPartial && !t.isSummaryWhole));
+    Assert.areEqual(JSON.stringify(copies.map(() => [[clip.toJson()], [cut.toJson()]])),
+      JSON.stringify(copies.map(t => [t.clips.map(u => u.toJson()), t.cuts.map(u => u.toJson())])));
+    Assert.isTrue(of([clip], []).isPartial && of([], [cut]).isPartial);
+    Assert.isFalse(of([], []).isPartial || ["clips", "cuts"].some(t => t in of([], []).toJson()));
   }
 }
