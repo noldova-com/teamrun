@@ -6481,6 +6481,10 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What an ended request keeps in place of a typing call's input that can't be read. */
+  public static readonly unreadTypedInput: string;
+  /** The summary an ended request keeps when its typing call names no tool. */
+  public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */

@@ -3927,6 +3927,10 @@ export declare class Resources {
   public static readonly typedSummaryFields: ReadonlyMap<string, string>;
   /** Matches the spaces and control characters at a typed text's ends, which don't count when a summary is searched for the text. */
   public static readonly typedTextEnds: RegExp;
+  /** What stands in place of a typed text. */
+  public static readonly maskedText: string;
+  /** The label of the detail that says why a request is asked although the teammate's mode asks for nothing. */
+  public static readonly askedReasonLabel: string;
   /** What stands in place of a summary that repeats the typed text. */
   public static readonly hiddenSummary: string;
   /**
