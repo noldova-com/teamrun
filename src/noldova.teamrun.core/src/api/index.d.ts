@@ -1381,9 +1381,9 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
-   * @returns When the gate is done with the session.
+   * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }
 
 /**
@@ -1965,9 +1965,10 @@ export interface IMessagesService {
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
+   * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
-  pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
@@ -2741,7 +2742,8 @@ export interface IChatEngine {
 
   /**
    * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes.
+   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
+   * default teammate and that teammate would answer in a mode neither has.
    * @param params The send, as a client other than the window's process sent it.
    * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
    */
@@ -6885,6 +6887,11 @@ export declare class Resources {
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
   /**
+   * The log line when a step stopping a reply whose provider didn't confirm a turn it started while its chat planned first was planning fails, with the
+   * reply's id and the failure's kind; the other steps still run.
+   */
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string;
+  /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
   public static formatPlanFirstNotConfirmed(provider: string): string;
@@ -9987,6 +9994,13 @@ export declare class StepPace {
   public static yieldAsync(): Promise<void>;
 
   /**
+   * Lets the event loop turn, so a stop that is waiting is heard between two steps of a read. Without a signal it does nothing.
+   * @param signal Stops the read.
+   * @throws The signal's reason once it aborted.
+   */
+  public static hearStopAsync(signal?: AbortSignal): Promise<void>;
+
+  /**
    * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
    * `Resources.reclaimRestLimit`.
    * @param milliseconds How long the step took.
@@ -11608,7 +11622,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * @inheritdoc
@@ -13624,6 +13638,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
+   * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
+   * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
    */
   public constructor(
     message: Message,
@@ -13646,7 +13662,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
-    ceiling?: ModeCeiling);
+    ceiling?: ModeCeiling,
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -13716,8 +13733,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Runs a turn the provider began on its own as this reply, as `executeAsync` does a turn it asked for: the turn's kept reports first, then the
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
+   * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    */
-  public followAsync(wake: WakeTurn): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
 
   /**
    * The reply's id.
@@ -16584,8 +16602,9 @@ export declare class MessageTable {
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
+   * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
-  public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
@@ -16635,6 +16654,8 @@ export declare class PersonFlagStore {
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
   public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
+  /** Gives the chat's open flags with these ids, leaving out an id that names none of them. */
+  public answeredAsync(chatId: string, ids: readonly string[], transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Keeps a flag. */
   public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
   /** Removes a flag, or does nothing when it isn't kept. */
@@ -17020,10 +17041,10 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
-  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   /**
    * Takes back a flag of the reply's teammate.
    * @throws ServiceException `NotFound` when the teammate has no such open flag.
@@ -17037,7 +17058,7 @@ export interface IPersonFlagsService {
 export declare class PersonFlagsService implements IPersonFlagsService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<readonly PersonFlag[]>;
-  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   public removeAsync(reply: Message, flagId: string): Promise<void>;
   public endAsync(params: PersonFlagIdParams): Promise<void>;
 }

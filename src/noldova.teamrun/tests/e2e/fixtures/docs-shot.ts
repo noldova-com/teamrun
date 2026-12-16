@@ -11,6 +11,9 @@ import path from "node:path";
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { DocsWords } from "./docs-words.ts";
+import type { IDocsFrame } from "./i-docs-frame.ts";
+
 export class DocsShot {
   public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
   public static readonly DARK_SUFFIX: string = "-dark";
@@ -30,9 +33,9 @@ export class DocsShot {
 
   public static async takeAsync(page: Page, name: string, target: Locator | null = null,
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
-    await DocsShot.shootAsync(page, name, showAsync, () => Object.isNull(target)
+    await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
-      : target.screenshot({ animations: "disabled", caret: "hide" }));
+      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
@@ -45,7 +48,18 @@ export class DocsShot {
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
   }
 
-  private static async fromAsync(target: Locator, from: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  private static async insideAsync(target: Locator): Promise<IDocsFrame> {
+    await target.scrollIntoViewIfNeeded();
+    return target.evaluate(t => {
+      const box = t.getBoundingClientRect();
+      const scale = window.devicePixelRatio;
+      const x = Math.ceil(box.left * scale - 0.01) / scale;
+      const y = Math.ceil(box.top * scale - 0.01) / scale;
+      return { x, y, width: Math.floor(box.right * scale + 0.01) / scale - x, height: Math.floor(box.bottom * scale + 0.01) / scale - y };
+    });
+  }
+
+  private static async fromAsync(target: Locator, from: Locator): Promise<IDocsFrame> {
     const box = await target.boundingBox();
     const start = await from.boundingBox();
     if (Object.isNull(box) || Object.isNull(start))
@@ -54,7 +68,7 @@ export class DocsShot {
     return { x: box.x, y: top, width: box.width, height: box.y + box.height - top };
   }
 
-  private static async rowOfAsync(message: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  private static async rowOfAsync(message: Locator): Promise<IDocsFrame> {
     return message.evaluate(t => {
       const box = t.getBoundingClientRect();
       const style = getComputedStyle(t);
@@ -79,7 +93,9 @@ export class DocsShot {
         await document.fonts.ready;
         await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
       });
+      const words = await DocsWords.holdAsync(page);
       const shot = await shootAsync();
+      await DocsWords.releaseAsync(words);
       expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
       if (!Object.isNull(folder)) {
         mkdirSync(folder, { recursive: true });

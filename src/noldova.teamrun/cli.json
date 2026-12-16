@@ -339,9 +339,12 @@
       "arguments": [
         { "name": "line", "description": "What to decide or look at, the rest of the line, at most 200 characters.", "variadic": true }
       ],
-      "options": [],
+      "options": [
+        { "name": "answer", "description": "The answer you recommend, in one line of at most 200 characters; the person's Answer puts it into their message box.", "type": "Text" }
+      ],
       "examples": [
-        { "arguments": "Which of the two names do you prefer?", "description": "Flags the question for the person." }
+        { "arguments": "Which of the two names do you prefer?", "description": "Flags the question for the person." },
+        { "arguments": "--answer \"Yes, release it.\" Release 1.2 today?", "description": "Flags the question and suggests the answer." }
       ]
     },
     {
