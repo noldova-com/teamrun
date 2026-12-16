@@ -140,11 +140,11 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
     await reply.expectEndedAsync();
     const card = panel.locator("nol-teamrun-history-message").filter({ hasText: new RegExp(`${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}`) })
       .locator("nol-teamrun-page-card");
-    await expect(card.locator(".meta-text")).toHaveText(new RegExp(`^v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
+    await expect(card.getByRole("button")).toHaveAccessibleName(new RegExp(`^${CodexDouble.PAGE_TITLE}, v2 · Made by .+ · Edited by ${SECOND} · `), { timeout: 60_000 });
     expect(pagesOf(path.join(pages, chatId))).toEqual(["<h1>Final</h1>"]);
 
     await expect(pageTab).toHaveAttribute("aria-selected", "false");
-    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(card.getByRole("button")).toHaveAttribute("aria-current", "true");
     await TeamRunApp.showTabAsync(page, CodexDouble.PAGE_TITLE);
     await expect(pageTab).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
     const pageDocument = page.locator("nol-teamrun-page-document");

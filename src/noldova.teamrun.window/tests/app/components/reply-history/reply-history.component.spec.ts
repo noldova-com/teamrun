@@ -996,8 +996,8 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(files.top - text.bottom, AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(files.left, header.left);
       for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
-        AppearanceFixture.expectPixels(row.left, files.left + AppearanceFixture.measureLook("border-width"));
-        AppearanceFixture.expectPixels(row.right, files.right - AppearanceFixture.measureLook("border-width"));
+        AppearanceFixture.expectPixels(row.left, files.left);
+        AppearanceFixture.expectPixels(row.right, files.right);
       }
       if (forcedColors !== "active")
         expect(getComputedStyle(note).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
