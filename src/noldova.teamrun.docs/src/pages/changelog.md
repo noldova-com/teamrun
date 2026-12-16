@@ -25,11 +25,14 @@ A smaller database, a message box that takes text at once, and a Stop that keeps
 - **Stop keeps your message.**
   A message whose reply you stop before the teammate got it is no longer counted as sent, so the next reply brings it.
   Stop now stops only the replies that run, and teammates waiting for their turn keep their place.
-  A Claude Code reply that doesn't end within 8 seconds of Stop now ends anyway.
+  If a Claude Code reply hasn't ended 8 seconds after Stop, TeamRun closes Claude Code, which also ends the background tasks it was running.
+  It doesn't do that while Claude Code works on another reply that you haven't stopped.
 - **Your messages go first.**
   A message you write while a teammate replies is answered right after that reply, before waiting messages from other chats and finished background work.
-- **Typed text stays private.**
-  Keys a teammate types into a terminal, a page or an app are stored hidden, and a request keeps its typed text only while it waits.
+- **Less typed text in the history.**
+  Keys a teammate types into a terminal, a page or an app are stored hidden when TeamRun recognizes the call.
+  A new request to type keeps its text only while it waits.
+  Requests stored before this version stay as they are, and a call that leaves out a required field can still keep its text.
   Turning a mode down, or turning **Plan first** on, closes the permission requests the new mode refuses.
 - **A chat keeps its pull requests.**
   The pull requests of the branches its teammates pushed stay in the Explorer and the Changes view after the clone moves to another branch.
