@@ -130,13 +130,19 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
       throw new UnscriptedRequestError(method);
     if (Object.isUndefined(signal))
       return handler(parameters);
-    return new Promise((resolve, reject) => {
+    const settled = new AbortController();
+    const left = new Promise<never>((_resolve, reject) => {
       signal.addEventListener("abort", () => {
         this.cancelled.push(request);
         reject(FakeWindowPartContext.cancelledRequest());
-      }, { once: true });
-      Promise.resolve(handler(parameters)).then(resolve, reject);
+      }, { once: true, signal: settled.signal });
     });
+    try {
+      return await Promise.race([handler(parameters), left]);
+    }
+    finally {
+      settled.abort();
+    }
   }
 
   public override onEvent(event: string, listener: (payload: JsonValue) => void): () => void {

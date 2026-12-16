@@ -16,7 +16,7 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
+import { ChangeEntity, FolderState, Resources, StepPace } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
   ChatPlanFirstParams,
@@ -289,42 +289,58 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsNothingMoreOfAPageOnceItsReadIsCancelled(): Promise<void> {
+  public async runsNoStatementOfAPageReadAfterTheOneItsCancelCameIn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     for (let sequence = 1; sequence <= 5; sequence++)
       await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? Resources.shortenedReadLength : 1), null, "t")]));
-    const params = new MessagePageParams(chat.id, null, null, 50, true);
-    const [waiting, folding, reading] = [new AbortController(), new AbortController(), new AbortController()];
-    const connection = host.context.database.connection;
-    const release = Promise.withResolvers<undefined>();
-    let cancelledAt: string = String.empty;
-    let cancelled = folding;
-    using trap = new StatementTrap(connection, t => {
-      if (t.text === cancelledAt)
-        setImmediate(() => cancelled.abort());
+    const open = PlanReplies.reply(chat.id, 6, MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, "One.", null, "t")]);
+    await host.messages.insertAsync(open);
+    await host.messages.updateAsync(open);
+    await host.messages.updateAsync(open.withDetails([...open.details, new MessageDetail(1, DetailKind.Text, "Two.", null, "t")]));
+    const statements = [Resources.selectUnjoinedRepliesByChat, Resources.joinOpenReplySteps, Resources.deleteOpenReplySteps,
+      Resources.selectNewestMessagesByChat, Resources.selectMessagesBeforeSequence, Resources.selectEarlierMessageExists, Resources.selectLaterMessageExists];
+    let stop = new AbortController();
+    let cancelledIn: string = String.empty;
+    using trap = new StatementTrap(host.context.database.connection, t => {
+      if (t.text === cancelledIn)
+        setImmediate(() => stop.abort());
       return t;
     });
-    const readsOf = (): string => [Resources.selectNewestMessagesByChat, Resources.selectMessagesBeforeSequence, Resources.selectEarlierMessageExists]
-      .map(t => trap.count(t)).join(" ");
+
+    const last: string[] = [];
+    for (const statement of statements) {
+      cancelledIn = statement;
+      stop = new AbortController();
+      await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true), undefined, stop.signal), DOMException);
+      last.push(Listed.at(trap.statements, trap.statements.length - 1));
+    }
+
+    Assert.areEqual(statements.join("\n"), last.join("\n"));
+  }
+
+  @TestMethod
+  public async runsNoStatementOfAPageReadCancelledBeforeOrWhileItWaitsForTheConnection(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const params = new MessagePageParams(chat.id, null, null, 50, true);
+    const [early, queued] = [new AbortController(), new AbortController()];
+    const connection = host.context.database.connection;
+    const release = Promise.withResolvers<undefined>();
+    using trap = new StatementTrap(connection);
 
     const holding = connection.runInTransactionAsync(() => release.promise);
-    const waited = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, waiting.signal), DOMException);
-    waiting.abort();
+    const left = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, early.signal), DOMException);
+    early.abort();
+    await left;
+    const waiting = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, queued.signal), DOMException);
+    await StepPace.yieldAsync();
+    queued.abort();
     release.resolve(undefined);
-    await Promise.all([holding, waited]);
-    const afterWaiting = readsOf();
-    cancelledAt = Resources.selectMessagesBeforeSequence;
-    await Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, folding.signal), DOMException);
-    const afterFolding = readsOf();
-    cancelledAt = Resources.selectNewestMessagesByChat;
-    cancelled = reading;
-    await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50), undefined, reading.signal), DOMException);
+    await Promise.all([holding, waiting]);
 
-    Assert.areEqual("0 0 0", afterWaiting);
-    Assert.areEqual("1 1 0", afterFolding);
-    Assert.areEqual("2 1 0", readsOf());
+    Assert.areEqual(0, trap.statements.length);
   }
 
   @TestMethod
@@ -333,10 +349,12 @@ export class MessagesServiceTests {
     const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
     await host.context.database.connection.runInTransactionAsync(async transaction => {
-      for (const [index, length] of [15, 15, 15, 15, 11].entries())
-        await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
+      for (const [index, length] of [1, 15, 15, 15, 1].entries()) {
+        const reply = PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
           [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
-          new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]), transaction);
+          new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]);
+        await host.context.messageTable.insertAsync(reply, JSON.stringify(reply.toJson()), transaction);
+      }
     });
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));

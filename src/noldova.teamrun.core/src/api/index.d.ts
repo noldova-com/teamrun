@@ -1962,7 +1962,7 @@ export interface IMessagesService {
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
-   * @param signal Stops the read before its next query once it aborts; a query already running ends first.
+   * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
@@ -9952,6 +9952,13 @@ export declare class StepPace {
   public static yieldAsync(): Promise<void>;
 
   /**
+   * Lets the event loop turn, so a stop that is waiting is heard between two steps of a read. Without a signal it does nothing.
+   * @param signal Stops the read.
+   * @throws The signal's reason once it aborted.
+   */
+  public static hearStopAsync(signal?: AbortSignal): Promise<void>;
+
+  /**
    * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
    * `Resources.reclaimRestLimit`.
    * @param milliseconds How long the step took.
@@ -16483,8 +16490,9 @@ export declare class MessageTable {
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
+   * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
-  public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
