@@ -1001,21 +1001,29 @@ describe("HistoryComponent", () => {
           .toEqual([true, false, true]);
       });
 
-      it("folds and unfolds a finished reply at once, also while the reader is scrolled up, and keeps the reply's top where it was unless the chat became too short to scroll there, when only a reply's last text is turned on and off", async () => {
+      it("folds and unfolds a finished reply at once while the reader is scrolled up, and keeps the reply's top exactly where it was, when only a reply's last text is turned on and off", async () => {
         const id = "left-step-ended";
+        const at = SampleData.timestamp;
         await steps.workAsync(id);
         await steps.appearAsync(id);
         await steps.finishAsync(id);
         context.changeSetting(Resources.showLastTextOnlySetting, false);
         await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeDefined());
         const reply = await steps.readAsync(() => feed.slotOf(11) ?? undefined);
+        leaving.create(new Message("u12", id, 12, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Go on.")], null, at, null, at));
+        leaving.create(new Message("r13", id, 13, MessageAuthor.Provider, "u12", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, LeftChat.paragraphs(100))],
+          SampleData.provenance, at, at, at));
+        await Wait.until(() => expect(feed.fromEnd()).toBeGreaterThan(Required.of(feed.viewport()).clientHeight));
+        await feed.settleAsync();
+        expect(Math.round(reply.read() - 40) || 0).toBe(0);
 
         for (const isOn of [true, false, true]) {
+          expect(feed.fromEnd()).toBeGreaterThan(1);
           context.changeSetting(Resources.showLastTextOnlySetting, isOn);
           await Wait.until(() => expect(Object.isUndefined(steps.paragraph("Paragraph 4"))).toBe(isOn));
           await feed.settleAsync();
           expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
-            Math.round(reply.read() - 40) === 0 || feed.fromEnd() <= 1]).toEqual(isOn ? [0, "false", true] : [1, undefined, true]);
+            Math.round(reply.read() - 40) || 0]).toEqual(isOn ? [0, "false", 0] : [1, undefined, 0]);
         }
       });
 
