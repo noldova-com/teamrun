@@ -84,6 +84,10 @@ export class PersonFlagStoreService {
     return PersonFlagStoreService.quotedIn(this.linkedIn(chatId), text);
   }
 
+  public isReading(chatId: string): boolean {
+    return this.unread.has(chatId);
+  }
+
   public startReading(chatId: string): void {
     if (this.unread.has(chatId))
       return;

@@ -2214,6 +2214,37 @@ describe("ComposerComponent", () => {
       expect(early).toBe("");
     });
 
+    it("still answers the flag when its chat is shown again during the save that follows a read no tab saw end", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      box().value = "typed";
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      const saves = context.count(MethodName.DraftSave);
+      const save = stored.holdSave();
+
+      read.resolve(null);
+      await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(saves));
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const shown = box().value;
+      save.resolve(null);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(shown).toContain(`> ${branch.line}`);
+    });
+
     it("still answers the flag on the second try when the chat's other tab typed while the first one was sent", async () => {
       const stored = new StoredDrafts(context);
       const sending = new DeferredResponse();

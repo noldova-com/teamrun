@@ -99,9 +99,11 @@ describe("PersonFlagStoreService", () => {
     store.startReading("c1");
     store.answer(same, "");
     store.answer(branch, quote);
+    const reading = store.isReading("c1");
     store.endReading("c1", `${quote}\n${quote}`);
 
-    expect([during, cut, ids(store.answeredIn("c1", `${quote}\n${quote}`))]).toEqual([[[], true, true], ["f1"], ["f4", "f1"]]);
+    expect([during, cut, ids(store.answeredIn("c1", `${quote}\n${quote}`)), reading, store.isReading("c1")])
+      .toEqual([[[], true, true], ["f1"], ["f4", "f1"], true, false]);
   });
 
   it("drops only the answered flags whose quotes an edit took out of its own text", async () => {

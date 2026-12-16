@@ -1336,6 +1336,8 @@ export class ComposerComponent {
       this.flags.startReading(conversationId);
     const { text, attachments } = this.draft.take();
     this.value.set(text);
+    if (!this.isArriving && this.flags.isReading(conversationId))
+      this.flags.endReading(conversationId, this.text());
     this.attachments.set(attachments);
     this.attachmentError.set(null);
     this.showPreviews(attachments);
