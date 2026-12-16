@@ -67,6 +67,7 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
+  private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
   private static readonly PID_SUFFIX: string = ".pid";
   private static readonly REMOVE_RETRIES: number = 5;
@@ -627,8 +628,7 @@ export class TeamRunApp {
   }
 
   public run(args: readonly string[]): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, TeamRunApp.QUIT_TIMEOUT);
-    return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
+    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT);
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -681,9 +681,7 @@ export class TeamRunApp {
     await testInfo.attach(`${name}.txt`, { body: tree, contentType: "text/plain" });
     if (testInfo.errors.length === 0)
       return;
-    const chats = this.run(["teamrun", "list-chats", "--json"]);
-    const messages = [...chats.matchAll(/"id":"([0-9a-f-]{36})"/g)].flatMap(t => t.slice(1)).map(t => this.run(["teamrun", "list-messages", t, "--json"]));
-    process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\nchats:\n${chats}\nmessages:\n${messages.join("\n")}\n`);
+    process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\n${this.readStoredMessages()}\n`);
   }
 
   public async attachAsync(testInfo: TestInfo, failed: boolean): Promise<void> {
@@ -700,6 +698,12 @@ export class TeamRunApp {
       await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}\n${tree}`, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
+      if (!failed)
+        continue;
+      const composer = await TeamRunApp.withinAsync(TeamRunApp.readComposersAsync(window), TeamRunApp.SNAPSHOT_TIMEOUT,
+        `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach(`composers-${index}.txt`, { body: composer, contentType: "text/plain" });
+      process.stdout.write(`composers of window ${index}:\n${composer}\n`);
     }
     if (!Object.isNull(application)) {
       const views = await TeamRunApp.withinAsync(TeamRunApp.readWebViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT, `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
@@ -723,6 +727,55 @@ export class TeamRunApp {
       if (failed)
         process.stdout.write(`${path.basename(file)}:\n${body.toString("utf8")}\n`);
     }
+    if (failed && !Object.isNull(application)) {
+      const stored = this.readStoredMessages();
+      await testInfo.attach("messages.txt", { body: stored, contentType: "text/plain" });
+      process.stdout.write(`messages:\n${stored}\n`);
+    }
+  }
+
+  public readStoredMessages(): string {
+    const until = Date.now() + TeamRunApp.STORED_TIMEOUT;
+    const chats = this.readWithin(["teamrun", "list-chats", "--json"], until);
+    const messages = [...chats.matchAll(/"id":"([0-9a-f-]{36})"/g)].flatMap(t => t.slice(1))
+      .map(t => `${t}: ${this.readWithin(["teamrun", "list-messages", t, "--json"], until)}`);
+    return [`chats: ${chats}`, ...messages].join("\n");
+  }
+
+  private readWithin(args: readonly string[], until: number): string {
+    const left = until - Date.now();
+    if (left <= 0)
+      return `not read, as reading the stored messages took over ${TeamRunApp.STORED_TIMEOUT} ms`;
+    try {
+      return this.runFor(args, left);
+    }
+    catch (error) {
+      return String(error);
+    }
+  }
+
+  private runFor(args: readonly string[], limit: number): string {
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, limit);
+    return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
+  }
+
+  public static readComposersAsync(window: Page): Promise<string> {
+    return window.evaluate(() => [...document.querySelectorAll("nol-teamrun-composer")].map(composer => {
+      const box = composer.querySelector(".nol-teamrun-composer-text");
+      const send = composer.querySelector(".nol-teamrun-composer-send");
+      const deliver = composer.querySelector(".nol-teamrun-composer-deliver .nol-split-button-main");
+      const active = document.activeElement;
+      return JSON.stringify({
+        text: box instanceof HTMLTextAreaElement ? box.value : null,
+        selection: box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd] : null,
+        isReadOnly: box instanceof HTMLTextAreaElement ? box.readOnly : null,
+        isListOpen: box?.getAttribute("aria-expanded") ?? null,
+        isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
+        isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.disabled : null,
+        loading: composer.querySelector(".nol-teamrun-composer-loading")?.textContent ?? null,
+        focus: active === null ? null : `${active.tagName.toLowerCase()}.${[...active.classList].join(".")}`
+      });
+    }).join("\n")).catch((error: unknown) => String(error));
   }
 
   public static readLogs(files: readonly string[]): readonly (readonly [string, Buffer])[] {
