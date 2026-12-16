@@ -1338,10 +1338,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const before = this.memberBefore;
     if (Object.isNull(this.chats) || Object.isNullOrUndefined(before))
       return;
-    const params = new ChatMemberParams(before.chatId, before.teammateId);
-    const current = await this.chats.findMemberAsync(params);
-    if (current?.nativeSessionId === started)
-      await this.chats.setMemberSessionAsync(params, before.nativeSessionId, before.resumedNativeSession, before.sessionProviderId);
+    await this.chats.restoreMemberSessionAsync(started, before);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {

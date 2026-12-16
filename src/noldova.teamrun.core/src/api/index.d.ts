@@ -1565,6 +1565,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
     transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
+   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   */
+  restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
@@ -11322,6 +11327,11 @@ export declare class ChatsService implements IChatsService {
    */
   public setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
     sessionProviderId?: string | null, transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   */
+  public restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
