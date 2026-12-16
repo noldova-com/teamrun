@@ -67,7 +67,8 @@ export class BranchPushStore {
       const given = new Map(giving.map(t => [BranchPushStore.pusherOf(t), t]));
       for (const push of given.values())
         created.push(...await this.givePushedAsync(push, found, pullRequest.head, createdAt, transaction));
-      if (!pullRequest.isWhole && pushes.some(t => !given.has(BranchPushStore.pusherOf(t))))
+      if (!pullRequest.isWhole && giving.length < pushes.length && (await transaction.queryAsync(new SqlQuery(Resources.selectUntiedPush,
+        [found.host, found.path, pullRequest.head.branch, pullRequest.head.url]))).length > 0)
         undecided.push(pullRequest.head.url);
     }
     return new PullRequestClaims(created, undecided);

@@ -1209,6 +1209,21 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForACallThatTypesAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } },
+      { name: "teamrun_rename", arguments: { name: "Parser" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+    turn.listener.decisions.push("allow", "allow");
+
+    await turn.runAsync({ mode: null, tools: new TurnTools(host, []) });
+
+    Assert.areEqual(JSON.stringify([{ tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } },
+      { summary: "terminal_write", payload: { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } } }, null]),
+      JSON.stringify([turn.listener.asks[0]?.payload, ...turn.listener.asks.map(t => t.hidden)]));
+  }
+
+  @TestMethod
   public async keepsNoTextTypedOnTheComputerInItsStepsAndStillTypesItAsync(): Promise<void> {
     const text = "hunter&<2>\"'\\é";
     const input = { text, summary: "Types the name" };

@@ -150,6 +150,23 @@ describe("OrganizationDetailsComponent", () => {
       ["Now"], ["Nothing running"]]);
   });
 
+  it("stands each label level with its value, the status with its dot too", async () => {
+    await create();
+
+    const details = await focus("Alice");
+
+    const topOf = (element: HTMLElement): number => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().top;
+    };
+    const label = one("dt", details);
+    const value = one("dd .label", details);
+    expect([label.textContent, value.textContent]).toEqual(["Status", "Idle"]);
+    AppearanceFixture.expectPixels(topOf(value), topOf(label));
+    AppearanceFixture.expectPixels(one("dd", details).getBoundingClientRect().height, label.getBoundingClientRect().height);
+  });
+
   it("names as whom a teammate reports to the nearest leader above it, skipping departments without one, and you when none is", async () => {
     await create();
     const reportsTo = async (name: string): Promise<string[]> => {

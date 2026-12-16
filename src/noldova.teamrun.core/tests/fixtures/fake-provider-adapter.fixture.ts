@@ -116,6 +116,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly plannedSessions: (readonly string[])[] = [];
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
+  public sendsBeforeAbort: boolean = true;
   public error: string | null = null;
   public code: number | null = null;
   public action: ReplyAction | null = null;
@@ -334,7 +335,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (this.holdUntilAbort)
       await FakeProviderAdapter.waitForAbort(signal);
     if (signal.aborted)
-      return new TurnResult(this.outcomeOnAbort, sessionId, observed, null, turnId);
+      return new TurnResult(this.outcomeOnAbort, sessionId, observed, null, turnId, null, null, null, this.sendsBeforeAbort);
 
     const limit = this.limits.get(request.provider?.id ?? String.empty);
     if (!Object.isNullOrUndefined(limit))

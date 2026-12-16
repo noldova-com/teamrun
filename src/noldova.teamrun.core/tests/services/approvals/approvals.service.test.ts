@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity } from "@noldova/teamrun.core";
 import {
   Approval,
+  ApprovalContentReadParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -20,12 +23,16 @@ import {
   ApprovalStatus,
   ChatIdParams,
   DetailKind,
+  ErrorCode,
+  HiddenRequest,
   Message,
   MessageAuthor,
   MessageDetail,
   MessageStatus,
-  QuestionOption
+  QuestionOption,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -62,6 +69,27 @@ export class ApprovalsServiceTests {
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);
     Assert.areEqual(4, changes.length);
     Assert.areEqual(ChangeOperation.Update, changes.at(-1)?.operation);
+  }
+
+  @TestMethod
+  public async keepsTypedTextOnlyInARequestThatWaitsAndNeverInTheChangeFeed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const approval = new Approval("a1", "m1", ApprovalKind.Tool, "terminal_write", "Sends hunter2", { keys: "hunter2" }, [ApprovalsServiceTests.accept],
+      ApprovalStatus.Pending, null, "t", null, [], null, false, [], [], new HiddenRequest("terminal_write", { keys: "••••••••" }));
+
+    await host.approvals.insertAsync(approval);
+    const waiting = await host.approvals.findAsync("a1");
+    await host.approvals.updateAsync((waiting ?? approval).withCancellation("t2"));
+
+    const ended = await host.approvals.findAsync("a1");
+    const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Approval);
+    Assert.areEqual(JSON.stringify({ keys: "hunter2" }), JSON.stringify(waiting?.payload));
+    Assert.areEqual(JSON.stringify(["terminal_write", { keys: "••••••••" }, "Cancelled"]),
+      JSON.stringify([ended?.summary, ended?.payload, ended?.status]));
+    Assert.areEqual(2, changes.length);
+    Assert.isFalse(JSON.stringify(changes).includes("hunter2"));
   }
 
   @TestMethod
@@ -132,6 +160,74 @@ export class ApprovalsServiceTests {
     Assert.areEqual(`a2:${other.id}`, await ApprovalsServiceTests.listChatsAsync(host));
     Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual("a2", (await host.approvals.listAsync(new ChatIdParams(other.id))).map(t => t.id).join(","));
+  }
+
+  @TestMethod
+  public async readsAnInputInRangesAndRefusesAnUnknownApprovalOrAPathWithNoText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const text = `a${"b".repeat(ProtocolResources.contentRangeLength)}`;
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.Tool, "Write", "Write notes.md", { input: { text, count: 2 } },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const path = "$.\"payload\".\"input\".\"text\"";
+    const failureOf = async (id: string, at: string): Promise<string | undefined> => {
+      const error = await Assert.throwsAsync(() => host.approvals.readContentAsync(new ApprovalContentReadParams(id, [at], 0)), ServiceException);
+      return error.info.name;
+    };
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path, "$.\"payload\".\"input\".\"count\""], 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path], first.reduce((_, t) => t.next, 0)));
+
+    Assert.isTrue([...first, ...last].map(t => t.text).join("") === text);
+    Assert.areEqual("false,true", [...first, ...last].map(t => t.isEnd).join(","));
+    Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound].join(","),
+      [await failureOf("gone", path), await failureOf("a1", "$.\"payload\".\"input\".\"count\"")].join(","));
+  }
+
+  @TestMethod
+  public async readsTypedTextInRangesOnlyWhileItsRequestWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const approval = new Approval("a1", "m1", ApprovalKind.Tool, "terminal_write", "Sends hunter2", { input: { keys: "hunter2" }, reason: "Types hunter2" },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null, [], null, false, [], [],
+      new HiddenRequest("terminal_write", { input: { keys: "••••••••" } }));
+    await host.approvals.insertAsync(approval);
+    const readAsync = async (path: string): Promise<string | undefined> =>
+      (await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", [path], 0)))[0]?.text;
+    const keys = "$.\"payload\".\"input\".\"keys\"";
+    const reason = "$.\"payload\".\"reason\"";
+
+    const waiting = [await readAsync(keys), await readAsync("$.\"summary\""), await readAsync(reason)];
+    await host.approvals.updateAsync(approval.withCancellation("t2"));
+    const ended = [await readAsync(keys), await readAsync("$.\"summary\"")];
+    const gone = await Assert.throwsAsync(() => readAsync(reason), ServiceException);
+
+    Assert.areEqual("hunter2,Sends hunter2,Types hunter2", waiting.join());
+    Assert.areEqual("••••••••,terminal_write", ended.join());
+    Assert.areEqual(ErrorCode.NotFound, gone.info.name);
+  }
+
+  @TestMethod
+  public async readsManyInputsWithOneLoadAsFarAsOneAnswerHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const half = ProtocolResources.contentRangeLength / 2;
+    const texts = ["", "a".repeat(half), "b".repeat(half + 1), "c", "d"];
+    await host.approvals.insertAsync(new Approval("a1", "m1", ApprovalKind.FileChange, "fileChange", "Apply file changes", { changes: texts },
+      [ApprovalsServiceTests.accept], ApprovalStatus.Pending, null, "t", null));
+    const paths = texts.map((_, index) => `$.\"payload\".\"changes\"[${String(index)}]`);
+    const find = mock.method(host.approvals, "findAsync");
+
+    const first = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths, 0));
+    const last = await host.approvals.readContentAsync(new ApprovalContentReadParams("a1", paths.slice(2), half));
+
+    Assert.areEqual(`0:true,${String(half)}:true,${String(half)}:false`, first.map(t => `${String(t.next)}:${String(t.isEnd)}`).join(","));
+    Assert.areEqual("b,c,d", last.map(t => t.text).join(","));
+    Assert.areEqual(2, find.mock.callCount());
+    find.mock.restore();
   }
 
   private static async listChatsAsync(host: CoreHost): Promise<string> {

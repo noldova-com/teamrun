@@ -2019,8 +2019,9 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
-  public static readonly codexCommandRequestFields: readonly string[] =
-    ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "command", "commandActions", "availableDecisions"];
+  public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
+  public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
+  public static readonly codexOtherFieldsField: string = "otherFields";
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -2088,6 +2089,7 @@ export class Resources {
   public static readonly threadUnarchiveMethod: string = "thread/unarchive";
   public static readonly threadUnsubscribeMethod: string = "thread/unsubscribe";
   public static readonly threadForkMethod: string = "thread/fork";
+  public static readonly excludeTurnsField: string = "excludeTurns";
   public static readonly lastTurnIdField: string = "lastTurnId";
   public static readonly threadNameSetMethod: string = "thread/name/set";
   public static readonly threadNotFoundMarker: string = "thread not found";
@@ -2583,7 +2585,17 @@ export class Resources {
       Resources.antigravityMcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
-  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
+  public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
+  public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
+  public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
+    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
+  ]);
+  public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+  public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -3981,6 +3993,10 @@ export class Resources {
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
+  }
+
+  public static formatOptionInAgentsWords(label: string, words: string): string {
+    return `${label}: ${words}`;
   }
 
   public static formatToolWithCommand(tool: string, command: string): string {

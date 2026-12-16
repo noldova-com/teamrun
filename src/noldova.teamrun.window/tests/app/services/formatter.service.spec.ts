@@ -1322,14 +1322,14 @@ describe("FormatterService", () => {
       .map(t => formatter().canStop(t))).toEqual([true, false, true, false]);
   });
 
-  it("names the replies that run as those Stop stops, those that wait when none runs, and else those with a running sub-agent", () => {
+  it("names the replies that run as those Stop stops, those that wait for an answer when none runs, then those that wait for their turn, and else those with a running sub-agent", () => {
     const running = reply([], MessageStatus.Running);
     const asking = reply([], MessageStatus.AwaitingApproval);
     const waiting = reply([], MessageStatus.Pending);
     const helped = reply([detail(1, DetailKind.SubAgent, "Explore", new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson())]);
 
-    expect([[helped, running, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
-      .toEqual([[running, asking], [waiting], [helped], []]);
+    expect([[helped, running, asking, waiting], [helped, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
+      .toEqual([[running], [asking], [waiting], [helped], []]);
   });
 
   it("finds a last text that counts as empty, or, while the reply runs, could still become one", () => {

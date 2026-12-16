@@ -814,6 +814,7 @@ These parameters take the operation that sets a timing no product boundary contr
 | Parameter | Why no product boundary controls it |
 |---|---|
 | `ProcessTree`'s `contextTree`, in `src/noldova.teamrun.providers/src/services/process/process-tree.ts` | Whether context's process lister is ready in time, and whether a tree outlasts the end's limit, depend on how fast the machine starts and lists processes. context offers no way to make a read or an end fail, so `process-tree.test.ts` passes one whose read and ends throw, to show that each failure is logged and the kill falls back. |
+| `RuntimePart`'s `databaseTimer`, in `src/noldova.teamrun.runtime/src/services/runtime-part.ts` | The module's database shows what the clean-up and the search index have done, but can't shorten the pauses `StepPace` makes between their steps. `runtime-part.test.ts` passes a timer without pauses; the app keeps Node's timer. |
 
 ### Global mocks
 

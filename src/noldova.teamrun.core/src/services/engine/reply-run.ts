@@ -31,6 +31,7 @@ import { ChatMemberParams,
   MessageIdParams,
   MessageStatus,
   type ObservedSettings,
+  PermissionPayload,
   type PlanUsage,
   type PlanWindow,
   type Provenance,
@@ -38,6 +39,7 @@ import { ChatMemberParams,
   ReplyPlan,
   ReplyRetryingPayload,
   type RequestedSettings,
+  HiddenRequest,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -161,8 +163,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
   private readonly helperApprovals: Map<string, string> = new Map();
+  private readonly readOnlyAsks: Set<string> = new Set();
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
+  private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
   private dispatched: boolean = false;
+  private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
 
@@ -190,7 +195,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly()) {
-    this.message = message;
+    this.message = message.withProvenance(provenance);
+    this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
     this.leaveGrant = ceiling.grantLeave();
     this.chain = chain;
@@ -363,8 +369,40 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict> {
     const gated = this.gated;
-    return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
-      : this.gate.decisionPathOf(gated.kind, approval.nativeKind), this.helperApprovals.get(approval.id) ?? null);
+    const path = Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision : this.gate.decisionPathOf(gated.kind, approval.nativeKind);
+    for (;;) {
+      const verdict = await this.grantVerdictAsync(path, this.helperApprovals.get(approval.id) ?? null);
+      if (!Object.isNull(verdict.refusal) || this.readOnlyAsks.has(approval.id))
+        return verdict;
+      const reads = await this.readsAsync();
+      if (this.modeGeneration === verdict.generation)
+        return Object.isNull(reads) || !ReplyRun.isRefusedReading(approval, reads) ? verdict
+          : new ModeGateVerdict(Resources.formatApprovalWithdrawn(approval.id), false, verdict.generation);
+    }
+  }
+
+  public followReads(readsAsync: () => Promise<readonly string[] | null>): void {
+    this.readsAsync = readsAsync;
+  }
+
+  public async withdrawRefusedAsync(): Promise<void> {
+    for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
+      if (!Object.isNull(ReplyRun.replyToOf(approval)) || !ReplyRun.offersGrant(approval) || !this.run.hasDecision(approval.id))
+        continue;
+      const verdict = await this.decisionVerdictAsync(approval);
+      if (Object.isNull(verdict.refusal) || !this.run.hasDecision(approval.id))
+        continue;
+      const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
+      if (Object.isUndefined(denial))
+        this.run.withdraw(approval.id);
+      else
+        this.run.decide(new ApprovalDecideParams(approval.id, denial.id));
+      const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
+      await this.approvals.updateAsync(effective);
+      this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
+      if (verdict.stops)
+        this.stopRefused(verdict.refusal);
+    }
   }
 
   public async onPlanLeavingAsync(helper: string | null = null): Promise<boolean> {
@@ -504,7 +542,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
-      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole);
+      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole, [], [], ask.hidden);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;
@@ -534,28 +572,39 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return approval.kind === ApprovalKind.Question && Object.isString(replyTo) ? replyTo : null;
   }
 
-  public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
-    const answer = await this.decideAsync(ask, signal);
+  public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal, readsOnly: boolean = false): Promise<PermissionAnswer> {
+    const answer = await this.decideAsync(ask, signal, readsOnly);
     return Object.isNull(answer) ? PermissionAnswer.Denied : answer;
   }
 
-  public async decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null> {
+  public async decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly: boolean = false): Promise<PermissionAnswer | null> {
     if (signal.aborted)
       return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
-      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
+      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, false, [], [], ReplyRun.hiddenOf(ask));
+    if (readsOnly)
+      this.readOnlyAsks.add(approval.id);
     try {
       return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
       return null;
     }
+    finally {
+      this.readOnlyAsks.delete(approval.id);
+    }
+  }
+
+  private static hiddenOf(ask: PermissionAsk): HiddenRequest | null {
+    const payload = PermissionPayload.fromJson(ask.payload);
+    const hidden = payload.withoutTypedText();
+    return hidden === payload ? null : new HiddenRequest(ask.title, hidden.toJson());
   }
 
   public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
     await this.startAsync();
-    return await this.onPermissionRequested(ask, signal);
+    return await this.onPermissionRequested(ask, signal, !Object.isNull(await this.readsAsync()));
   }
 
   public async onObservedAsync(observed: ObservedSettings): Promise<void> {
@@ -872,7 +921,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(t => t.withStart(this.run.startOnce(ReplyRun.now())));
+    const startedAt = this.run.startOnce(ReplyRun.now());
+    if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
+      await this.updateAsync(t => t.withStart(startedAt));
+    this.provenanceStored = true;
   }
 
   private async captureAsync(): Promise<string | null> {
@@ -1103,9 +1155,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async completeAsync(result: TurnResult): Promise<void> {
     const nativeSessionId = Object.isNull(result.nativeSessionId) ? this.provenance.nativeSessionId : result.nativeSessionId;
     const nativeTurnId = Object.isNull(result.nativeTurnId) ? this.provenance.nativeTurnId : result.nativeTurnId;
-    this.provenance = this.provenance.withObserved(result.observed).withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId);
+    const observed = this.provenance.withObserved(result.observed);
+    this.provenance = result.isSent ? observed.withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId)
+      : observed.withNativeSession(null, false, null);
     this.message = this.message.withProvenance(this.provenance);
-    await this.saveMemberSessionAsync();
+    if (result.isSent)
+      await this.saveMemberSessionAsync();
     if (result.outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
@@ -1279,6 +1334,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return decided;
   }
 
+  public static readsWith(payload: JsonValue, reads: readonly string[]): boolean {
+    const { served } = PermissionPayload.fromJson(payload);
+    return !Object.isNull(served) && reads.includes(served.tool);
+  }
+
+  private static isRefusedReading(approval: Approval, reads: readonly string[]): boolean {
+    return approval.kind === ApprovalKind.Permission && approval.nativeKind !== Resources.gitHubAccountAction && !ReplyRun.readsWith(approval.payload, reads);
+  }
+
+  private static offersGrant(approval: Approval): boolean {
+    return approval.kind !== ApprovalKind.Question && approval.options.some(t => t.outcome === ApprovalOutcome.Approved);
+  }
+
   private static grants(approval: Approval, decided: ApprovalDecideParams): boolean {
     return approval.kind !== ApprovalKind.Question && approval.options.some(t => t.id === decided.optionId && t.outcome === ApprovalOutcome.Approved);
   }
@@ -1325,7 +1393,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
   }
 
-  private get isTurnOpen(): boolean {
+  public get isTurnOpen(): boolean {
     return !this.finished && Object.isNull(this.message.endedAt);
   }
 

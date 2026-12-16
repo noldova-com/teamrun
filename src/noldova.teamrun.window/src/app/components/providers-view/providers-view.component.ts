@@ -88,8 +88,9 @@ export class ProvidersViewComponent {
   protected readonly rows: Signal<readonly ProviderRow[]> = computed(() => this.groups().flatMap(t => t.rows));
   protected readonly found: Signal<readonly ProviderFoundRow[]> = computed(() => {
     const providers = this.store.providers();
+    const checking = this.checkingKinds();
     const left = this.profiles().filter(t => !providers.some(u => ProfileFolderPath.isSame(u.profileDir, t.profileDir)));
-    return NameOrder.sort(left, t => t.label).map(t => this.builder.foundRowOf(t));
+    return NameOrder.sort(left, t => t.label).map(t => this.builder.foundRowOf(t, checking.has(t.kind)));
   });
   protected readonly foundGroups: Signal<readonly ProviderListGroup[]> = computed(() => {
     const found = this.found();
@@ -158,6 +159,7 @@ export class ProvidersViewComponent {
       return new ProviderInstallLine(t, name, Resources.formatKindInstalling(name, t));
     }));
   private readonly profiles: WritableSignal<readonly DiscoveredProfile[]> = signal([]);
+  private readonly checkingKinds: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly hiddenTerminals: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly shownTerminals: Signal<readonly ProviderTerminalComponent[]> = viewChildren(ProviderTerminalComponent);
   private readonly searchRunning: WritableSignal<boolean> = signal(false);
@@ -339,7 +341,21 @@ export class ProvidersViewComponent {
   }
 
   private async searchKind(kind: string): Promise<void> {
-    const found = await this.store.discoverProfiles(this.report, [kind]) ?? [];
+    const folders = await this.store.discoverProfiles(this.report, [kind], false);
+    if (Object.isNull(folders)) {
+      this.showFound(kind, []);
+      return;
+    }
+    const known = new Map(this.profiles().filter(t => t.kind === kind).map(t => [t.profileDir, t]));
+    this.checkingKinds.update(t => new Set([...t, kind]));
+    this.showFound(kind, folders.map(t => known.get(t.profileDir) ?? t));
+    const checked = await this.store.discoverProfiles(this.report, [kind]);
+    this.checkingKinds.update(t => new Set([...t].filter(u => u !== kind)));
+    if (!Object.isNull(checked))
+      this.showFound(kind, checked);
+  }
+
+  private showFound(kind: string, found: readonly DiscoveredProfile[]): void {
     this.profiles.update(t => [...t.filter(u => u.kind !== kind), ...found.filter(u => u.kind === kind)]);
   }
 

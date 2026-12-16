@@ -736,7 +736,7 @@ describe("HistoryComponent", () => {
         expect([feed.fromEnd() <= 1, steps.paragraph("Paragraph 0"), steps.stepTitle()]).toEqual([true, undefined, "Paragraph 0"]);
 
         await steps.appearAsync("left-step-end");
-        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
+        await steps.titledAsync("Running a command");
         await feed.settleAsync();
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
@@ -783,7 +783,7 @@ describe("HistoryComponent", () => {
         const moved = await steps.paintedAsync(() => (feed.slotOf(10)?.getBoundingClientRect().top ?? Number.NaN) - steps.viewTop(), async () => {
           for (const turn of turns) {
             context.emit(EventName.DetailAppended, new DetailEventPayload("left-step-end-11", turn).toJson());
-            await Wait.until(() => expect(steps.stepTitle()).toBe(turn.kind === DetailKind.Command ? "Running a command" : turn.text));
+            await steps.titledAsync(turn.kind === DetailKind.Command ? "Running a command" : turn.text);
             await feed.settleAsync();
             expect([ReplyTexts.outsideSteps(Required.of(feed.slotOf(11))), Math.abs(steps.heightOf() - height) < 1]).toEqual([[], true]);
           }
@@ -978,7 +978,7 @@ describe("HistoryComponent", () => {
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         expect(moved).toEqual([0]);
-        await Wait.until(() => expect(steps.stepTitle()).toBe("Running a command"));
+        await steps.titledAsync("Running a command");
         expect(steps.paragraph("Paragraph 4")).toBeUndefined();
 
         await steps.backToEndAsync();
@@ -2543,7 +2543,7 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe(last));
+      await rows.titledAsync(last);
       await feed.settleAsync();
 
       expect(texts.filter(t => t !== "Build and test it." && t !== "Thanks.").map(t => rows.headersIn(rows.shownOf(t, last)))).toEqual([1, 0, 1, 0]);
@@ -2695,7 +2695,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("Started the build.")).toBeDefined());
       await feed.settleAsync();
       context.emit(EventName.MessageCreated, woken.toJson());
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       await feed.settleAsync();
 
       expect([rows.replyOf("Started the build."), rows.lastRow()].map(t => rows.headersIn(t))).toEqual([1, 0]);
@@ -2736,8 +2736,7 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim())
-        .toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       rows.lastRow()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
       await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step")).not.toBeNull());
       await feed.settleAsync();
@@ -2745,7 +2744,7 @@ describe("HistoryComponent", () => {
       const ended: number[] = [];
       for (const [details, title] of [[first, "Build the app"], [second, "Lint the code"]] as const) {
         context.emit(EventName.MessageUpdated, WakeChat.woken(details).toJson());
-        await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe(title));
+        await rows.titledAsync(title);
         await feed.settleAsync();
         places.push(steps.runningPlace());
         ended.push(steps.lastListedPlace());
@@ -2771,7 +2770,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("Started the build.")).toBeDefined());
       await feed.settleAsync();
       context.emit(EventName.MessageCreated, woken.toJson());
-      await Wait.until(() => expect(rows.lastRow()?.querySelector(".activity-step-title")?.textContent?.trim()).toBe("The tests are running."));
+      await rows.titledAsync("The tests are running.");
       await feed.settleAsync();
       const toggle = Required.of(rows.lastRow()?.querySelector<HTMLButtonElement>(".activity-step .step-live-toggle"));
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -2908,7 +2907,7 @@ describe("HistoryComponent", () => {
             cancels.push(MessageIdParams.fromJson(t).messageId);
             return held.promise;
           })
-          .answer(MethodName.ChatCancel, () => held.promise)
+          .answer(MethodName.RunningRepliesStop, () => held.promise)
           .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
         const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
         const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
@@ -2917,7 +2916,7 @@ describe("HistoryComponent", () => {
         await feed.openAsync("c3");
         await Wait.until(() => expect(stops()).toHaveLength(1));
         if (group.stopsChat)
-          void TestBed.inject(ChatStoreService).stop("c3");
+          void TestBed.inject(ChatStoreService).stopRunning("c3");
         else
           Required.of(stops()[0]).click();
         await Wait.until(() => expect([labels(), stops().map(t => t.getAttribute("aria-disabled"))]).toEqual([[Resources.stoppingLabel], ["true"]]));

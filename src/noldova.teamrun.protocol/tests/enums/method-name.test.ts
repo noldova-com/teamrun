@@ -78,6 +78,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
+    Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);
     Assert.areEqual("MessageCutRead", MethodName.MessageCutRead);
     Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
@@ -85,6 +86,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageCommandMove", MethodName.MessageCommandMove);
     Assert.areEqual("ReportCommandMove", MethodName.ReportCommandMove);
     Assert.areEqual("ChatCancel", MethodName.ChatCancel);
+    Assert.areEqual("RunningRepliesStop", MethodName.RunningRepliesStop);
     Assert.areEqual("ApprovalList", MethodName.ApprovalList);
     Assert.areEqual("ApprovalDecide", MethodName.ApprovalDecide);
     Assert.areEqual("BackgroundTaskList", MethodName.BackgroundTaskList);
