@@ -86,13 +86,15 @@ export class WaitingLineComponent {
   protected readonly time: Signal<string> = computed(() => Resources.formatNoteLineTime(formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale)));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
-    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId));
+    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
+      t => this.store.terminalNameOf(chatId, t));
   });
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
   protected readonly request: Signal<PermissionRequest | null> = computed(() => {
     const row = this.openRow();
     return Object.isNull(row) || row.isQuestion ? null
-      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null);
+      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
+        row.hiddenKeys);
   });
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;
@@ -116,6 +118,12 @@ export class WaitingLineComponent {
       this.store.resyncs();
       if (!Object.isNull(messageId))
         untracked(() => void this.store.readReplyApprovals(chatId, messageId));
+    });
+    effect(() => {
+      const { chatId, messageId } = this.note();
+      const isUnnamed = this.rows().some(({ terminalId }) => !Object.isNull(terminalId) && Object.isNull(this.store.terminalNameOf(chatId, terminalId)));
+      if (isUnnamed && !Object.isNull(messageId))
+        untracked(() => void this.store.readTerminalNames(chatId, messageId));
     });
     effect(() => {
       const row = this.openRow();
