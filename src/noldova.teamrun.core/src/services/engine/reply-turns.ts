@@ -262,7 +262,7 @@ export class ReplyTurns {
         : state === FolderState.Missing
           ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)
           : isAttached ? Resources.formatAttachedFolderUnreachable(folder.path) : Resources.formatWorkFolderUnreachable(folder.path);
-    if (Object.isNull(reason) || item.isEnded)
+    if (Object.isNull(reason) || item.isEnded || item.run.isCancelled)
       return;
     const now = new Date().toISOString();
     const note = new MessageDetail(item.message.details.length, DetailKind.Error, reason, null, now);

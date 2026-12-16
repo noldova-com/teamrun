@@ -30,6 +30,7 @@ export class MessageReadCheck implements ICheck {
     ["models/migrations/listed-approvals-index-migration.ts", ["fillApprovalChats"]],
     ["models/migrations/message-text-migration.ts", ["createMessageText"]],
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
+    ["services/message-change-cut.ts", ["selectMessageChangeStepRows", "selectCopiedMessages"]],
     ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]]
   ]);
 

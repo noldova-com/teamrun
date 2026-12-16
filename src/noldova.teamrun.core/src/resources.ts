@@ -760,6 +760,12 @@ export class Resources {
   public static readonly selectUnjoinedRepliesByChat: string =
     `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
+  public static readonly selectUnjoinedRepliesByIds: string =
+    "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyStepsByIds: string =
+    "SELECT messageId AS id, json, position FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyParts: string =
+    `SELECT id, json, ${Resources.headerPosition} AS position FROM messages WHERE id = ? UNION ALL SELECT messageId, json, position FROM openReplySteps WHERE messageId = ?`;
   public static readonly upsertOpenReplyStep: string =
     "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -806,6 +812,20 @@ export class Resources {
   public static readonly createChangeUpdatesCoalesce: string = "CREATE TRIGGER changeUpdatesCoalesce AFTER INSERT ON __changes "
     + `WHEN new.operation = '${ChangeOperation.Update}' BEGIN DELETE FROM __changes WHERE entity = new.entity AND entityId = new.entityId `
     + `AND operation = '${ChangeOperation.Update}' AND sequence < new.sequence; END`;
+  public static readonly messageChangeIdsMigrationId: string = "20261215190000_MessageChangeIds";
+  public static readonly changesWork: string = "changes";
+  public static readonly isMessageCopy: string = `entity = '${ChangeEntity.Message}' AND operation <> '${ChangeOperation.Delete}' AND payload <> json_object('id', entityId)`;
+  public static readonly oweMessageChanges: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.changesWork}', 1 `
+    + `WHERE EXISTS (SELECT 1 FROM __changes WHERE ${Resources.isMessageCopy})`;
+  public static readonly selectOwedMessageChanges: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.changesWork}'`;
+  public static readonly advanceMessageChanges: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.changesWork}'`;
+  public static readonly selectMessageChangeStepRows: string = "SELECT sequence AS id, octet_length(payload) "
+    + "+ coalesce((SELECT octet_length(json) FROM messages WHERE id = __changes.entityId), 0) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectCopiedMessages: string = "SELECT copied.id AS id, messages.json AS json FROM "
+    + `(SELECT DISTINCT entityId AS id FROM __changes WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy}) copied `
+    + "LEFT JOIN messages ON messages.id = copied.id";
+  public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
+    + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1442,6 +1462,12 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
+  public static readonly beginEmptyStatement: string = "BEGIN";
+  public static readonly savepointStatement: string = "SAVEPOINT failed";
+  public static readonly rollbackStatement: string = "ROLLBACK";
+  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
+  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
+  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
@@ -1507,6 +1533,7 @@ export class Resources {
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
+  public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
   public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
@@ -2404,6 +2431,14 @@ export class Resources {
 
   public static formatMessageTextNotRemade(reason: string): string {
     return `The search index couldn't be made again: ${reason}; search isn't ready until the next search, delete or start has the reclaim carry on.`;
+  }
+
+  public static formatMessageChangesNotCut(reason: string): string {
+    return `The change feed's copies of messages couldn't all be removed: ${reason}; the next delete or start carries on.`;
+  }
+
+  public static formatMessageChangesKept(count: number): string {
+    return `The change feed keeps its copies of ${count} messages, since the stored messages are gone or can't be read.`;
   }
 
   public static formatVacuumFailed(reason: string): string {

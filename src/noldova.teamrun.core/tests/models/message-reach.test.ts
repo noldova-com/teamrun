@@ -49,4 +49,27 @@ export class MessageReachTests {
     Assert.areEqual(Resources.selectUnjoinedReplyById, reach.unjoined?.text);
     Assert.areEqual(messageId, reach.unjoined?.parameters.join());
   }
+
+  @TestMethod
+  @TestData("m1", true)
+  @TestData("m2", true)
+  @TestData("m3", false)
+  public someMessagesMeetOnlyThemselves(messageId: string, expected: boolean): void {
+    const reach = MessageReach.ofReadable(["m1", "m2"]);
+
+    Assert.areEqual(expected, reach.includes(new SteppedReply(messageId, "c1")));
+    Assert.areEqual(Resources.selectUnjoinedRepliesByIds, reach.unjoined?.text);
+    Assert.areEqual("[\"m1\",\"m2\"]", reach.unjoined?.parameters.join());
+    Assert.isTrue(reach.skipsUnreadable);
+  }
+
+  @TestMethod
+  public aReachWithoutSomeMessagesMeetsTheOthers(): void {
+    const reply = new SteppedReply("m2", "c1");
+
+    Assert.isFalse(MessageReach.ofReadable(["m1", "m2"]).without(["m2"]).includes(reply));
+    Assert.isTrue(MessageReach.ofReadable(["m1", "m2"]).without(["m1"]).includes(reply));
+    Assert.isTrue(MessageReach.all.without(["m1"]).includes(reply));
+    Assert.isFalse(MessageReach.all.skipsUnreadable);
+  }
 }
