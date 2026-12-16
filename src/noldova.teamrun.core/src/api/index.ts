@@ -105,6 +105,7 @@ export { OwedReclaimsMigration } from "../models/migrations/owed-reclaims-migrat
 export { CoalescedChangesMigration } from "../models/migrations/coalesced-changes-migration.js";
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
 export { MessageChangeIdsMigration } from "../models/migrations/message-change-ids-migration.js";
+export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
 export { OpenReplyStepsMigration } from "../models/migrations/open-reply-steps-migration.js";
 export { PersonFlagsMigration } from "../models/migrations/person-flags-migration.js";
 export { BranchPushesMigration } from "../models/migrations/branch-pushes-migration.js";

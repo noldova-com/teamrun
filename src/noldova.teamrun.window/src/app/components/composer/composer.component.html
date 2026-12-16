@@ -9,8 +9,8 @@ LICENSE file in the root directory of this source tree.
 <form #form class="nol-teamrun-composer" [class.nol-teamrun-composer-tight]="fold() >= folds.tight" [class.nol-teamrun-composer-panel]="inPanel()" [attr.aria-label]="resources.composerLabel"
   (submit)="submit($event)" (paste)="paste($event)" (dragover)="dragOver($event)" (dragleave)="dragLeave()" (drop)="drop($event)">
   <nol-teamrun-person-flags [chatId]="isFanOut() ? null : conversationId()" (answer)="answerFlag($event)" (ended)="box.focus()" />
-  <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
-  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="!canCompose()">
+  <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="!restoring() && text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
+  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing()">
     <input #filePicker type="file" multiple hidden (change)="pickFiles(filePicker)">
     @if (attachments().length > 0) {
       <ul class="nol-teamrun-composer-attachments" [attr.aria-label]="resources.attachmentsLabel">
@@ -85,7 +85,8 @@ LICENSE file in the root directory of this source tree.
     }
     <textarea #box class="nol-teamrun-composer-text" name="text" rows="1" [nolMentionField]="candidates()"
       [nolMentionFieldLabel]="resources.mentionListLabel" [nolMentionValue]="value()" [placeholder]="resources.composerPlaceholder"
-      [attr.aria-label]="resources.composerLabel" [attr.aria-describedby]="isFanOut() ? reachId : null" [readonly]="!canCompose()" (nolMentionValueChange)="edit($event)" (input)="onInput($event)" (keydown)="onKeyDown($event)"></textarea>
+      [attr.aria-label]="resources.composerLabel" [attr.aria-describedby]="isFanOut() ? reachId : null" [readonly]="preparing()"
+      (nolMentionValueChange)="edit($event)" (input)="onInput($event)" (keydown)="onKeyDown($event)" (compositionstart)="startComposing()" (compositionend)="endComposing()" (blur)="endComposing()"></textarea>
     <div #bar class="nol-teamrun-composer-bar">
       <button #add type="button" nol-icon-button class="nol-teamrun-composer-add" [icon]="resources.addGlyph" [label]="resources.addFilesLabel" [nolTooltip]="resources.addFilesLabel"
         [disabled]="!canCompose() || editing() !== null" (click)="filePicker.click()"></button>

@@ -12,9 +12,11 @@ import { WindowException } from "./window.exception";
 export class DraftUnreadableException extends WindowException {
   public override readonly name: string = "DraftUnreadableException";
   public readonly conversationId: string;
+  public readonly reason: string;
 
   public constructor(conversationId: string, cause: Error) {
     super(Resources.formatDraftUnreadable(cause.message), cause);
     this.conversationId = conversationId;
+    this.reason = cause.message;
   }
 }

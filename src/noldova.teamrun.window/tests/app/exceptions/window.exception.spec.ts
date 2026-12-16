@@ -8,6 +8,7 @@
 
 import { Exception } from "@noldova/context.exceptions";
 
+import { AttachmentLimitException } from "../../../src/app/exceptions/attachment-limit.exception";
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { FileGrantException } from "../../../src/app/exceptions/file-grant.exception";
 import { HistoryReadException } from "../../../src/app/exceptions/history-read.exception";
@@ -21,7 +22,8 @@ import { WindowException } from "../../../src/app/exceptions/window.exception";
 describe("WindowException", () => {
   it("is the base of every window exception, Pages' among them, with no cause", () => {
     const exceptions = [
-      new DraftNotSavedException(),
+      new AttachmentLimitException(),
+      new DraftNotSavedException(["First"], ["The disk is full."]),
       new FileGrantException("notes.txt"),
       new HistoryReadException(0, 2),
       new ImageCopyException(),

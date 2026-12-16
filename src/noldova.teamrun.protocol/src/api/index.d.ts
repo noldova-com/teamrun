@@ -754,11 +754,11 @@ export declare enum MethodName {
    * through a symbolic link, is gone or isn't a regular file fails with NotFound.
    */
   LinkedFileRead = "LinkedFileRead",
-  /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
+  /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out; `Conflict` when the draft has another revision. */
   DraftSave = "DraftSave",
-  /** Reads a chat's unsent draft; ChatIdParams in, Draft or null out. */
+  /** Reads a chat's unsent draft, its revision and the asking window's last applied write; DraftReadParams in, DraftState out. */
   DraftRead = "DraftRead",
-  /** Discards a chat's unsent draft, at a revision or whatever it holds; DraftDiscardParams in, null out. */
+  /** Discards a chat's unsent draft, at a revision or whatever it holds; DraftDiscardParams in, DraftState out; `Conflict` when the draft has another revision. */
   DraftDiscard = "DraftDiscard",
   /** Lists every chat's stored reading position; no parameters, ChatPosition array out. */
   ReadingPositionList = "ReadingPositionList",
@@ -2031,6 +2031,22 @@ export declare class Resources {
    */
   public static readonly attachmentSourceRequired: string;
   /**
+   * Name of the field holding a draft: `draft`.
+   */
+  public static readonly draftField: string;
+  /**
+   * Name of the field naming a draft's write: `write`.
+   */
+  public static readonly writeField: string;
+  /**
+   * Name of the field naming the draft write a window got no answer to: `unansweredId`.
+   */
+  public static readonly unansweredIdField: string;
+  /**
+   * Name of the field holding a window's last applied write of a draft: `lastWrite`.
+   */
+  public static readonly lastWriteField: string;
+  /**
    * Too many attachments in a draft diagnostic.
    */
   public static readonly draftAttachmentsTooMany: string;
@@ -2039,7 +2055,7 @@ export declare class Resources {
    */
   public static readonly draftRevisionInvalid: string;
   /**
-   * Invalid draft save revision diagnostic.
+   * Invalid diagnostic of the revision a draft's write is based on.
    */
   public static readonly draftBaseRevisionInvalid: string;
   /**
@@ -3111,6 +3127,10 @@ export declare class Resources {
    * Name of the field naming a window: `windowId`.
    */
   public static readonly windowIdField: string;
+  /**
+   * Name of the field holding Desktop's key of a window, which stays the same through its reloads and restarts: `windowKey`.
+   */
+  public static readonly windowKeyField: string;
   /**
    * Name of the field naming a panel request: `requestId`.
    */
@@ -8794,22 +8814,27 @@ export declare class DraftSaveParams {
    */
   public readonly attachments: readonly AttachmentInput[];
   /**
-   * The revision of the draft this one replaces, 0 when it replaces none, or `null` to replace whatever the draft holds;
+   * The revision of the draft this one replaces, 0 when it was never written, or `null` to replace whatever the draft holds;
    * a save whose revision is no longer the draft's is refused with `Conflict`, and the draft and its files stay.
    */
   public readonly revision: number | null;
+  /**
+   * Which write this is, for a window that may lose the answer and ask later whether it was applied, or `null`.
+   */
+  public readonly write: DraftWriteId | null;
   /**
    * Initializes the parameters.
    * @param chatId Nonblank chat id.
    * @param text The text.
    * @param attachments The files; none by default.
    * @param revision Non-negative safe integer revision, or `null`, the default.
+   * @param write Which write this is, or `null`, the default.
    * @throws ArgumentException when the id is blank, there are more than 10 files or the revision is not a non-negative safe integer.
    */
-  public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null);
+  public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null, write?: DraftWriteId | null);
   /**
    * Decodes the parameters.
-   * @param value Object with conversationId, text, attachments and an optional nullable revision.
+   * @param value Object with chatId, text, attachments and an optional nullable revision and write.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The parameters.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -8818,7 +8843,7 @@ export declare class DraftSaveParams {
   public static fromJson(value: unknown, path?: string): DraftSaveParams;
   /**
    * Encodes the parameters.
-   * @returns The conversationId, text, attachments and revision wire fields.
+   * @returns The chatId, text, attachments, revision and write wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -9039,7 +9064,8 @@ export declare class AttachmentReadParams {
 }
 
 /**
- * Discards a chat's unsent draft: at a revision, so a draft saved again since a send stays, or whatever it holds.
+ * Discards a chat's unsent draft: at a revision, so a draft saved again since a send stays and the discard is refused with `Conflict`, or
+ * whatever it holds. A discard raises the revision too, so a late copy of an earlier write is refused.
  */
 export declare class DraftDiscardParams {
   /**
@@ -9047,19 +9073,24 @@ export declare class DraftDiscardParams {
    */
   public readonly chatId: string;
   /**
-   * The revision to discard, or `null` for whatever the draft holds.
+   * The revision to discard, 0 when the draft was never written, or `null` for whatever the draft holds.
    */
   public readonly revision: number | null;
   /**
+   * Which write this is, for a window that may lose the answer and ask later whether it was applied, or `null`.
+   */
+  public readonly write: DraftWriteId | null;
+  /**
    * Initializes the parameters.
    * @param chatId Nonblank chat id.
-   * @param revision Positive safe integer revision, or `null`, the default.
-   * @throws ArgumentException when the id is blank or the revision is not a positive safe integer.
+   * @param revision Non-negative safe integer revision, or `null`, the default.
+   * @param write Which write this is, or `null`, the default.
+   * @throws ArgumentException when the id is blank or the revision is not a non-negative safe integer.
    */
-  public constructor(chatId: string, revision?: number | null);
+  public constructor(chatId: string, revision?: number | null, write?: DraftWriteId | null);
   /**
    * Decodes the parameters.
-   * @param value Object with conversationId and a nullable revision.
+   * @param value Object with chatId, a nullable revision and an optional nullable write.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The parameters.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -9068,7 +9099,47 @@ export declare class DraftDiscardParams {
   public static fromJson(value: unknown, path?: string): DraftDiscardParams;
   /**
    * Encodes the parameters.
-   * @returns The conversationId and revision wire fields.
+   * @returns The chatId, revision and write wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Reads a chat's unsent draft for one window. A window that got no answer to its last write names it, and the read settles it: either
+ * the write is the window's last applied one, or it raises the draft's revision, so the write is refused if it arrives later.
+ */
+export declare class DraftReadParams {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * Desktop's key of the asking window, whose last applied write the answer carries.
+   */
+  public readonly windowKey: string;
+  /**
+   * The id of the window's write that got no answer, or `null` when it has none.
+   */
+  public readonly unansweredId: string | null;
+  /**
+   * Initializes the parameters.
+   * @param chatId Nonblank chat id.
+   * @param windowKey Nonblank window key.
+   * @param unansweredId Nonblank write id, or `null`, the default.
+   * @throws ArgumentException when one is blank.
+   */
+  public constructor(chatId: string, windowKey: string, unansweredId?: string | null);
+  /**
+   * Decodes the parameters.
+   * @param value Object with chatId, windowKey and a nullable unansweredId.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The parameters.
+   * @throws JsonException for missing, blank or incorrectly typed fields.
+   */
+  public static fromJson(value: unknown, path?: string): DraftReadParams;
+  /**
+   * Encodes the parameters.
+   * @returns The chatId, windowKey and unansweredId wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -14162,7 +14233,8 @@ export declare class Draft {
    */
   public readonly missing: readonly string[];
   /**
-   * The draft's revision, which each save raises by one from 1 and which never repeats for a chat, even after a discard.
+   * The draft's revision, which each save and discard raises by one from 1, as does a read that settles an unanswered write, and which never
+   * repeats for a chat.
    */
   public readonly revision: number;
   /**
@@ -14191,8 +14263,136 @@ export declare class Draft {
    */
   public static fromJson(value: unknown, path?: string): Draft;
   /**
+   * Reads the draft from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The draft.
+   * @throws JsonException for missing or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): Draft;
+  /**
    * Encodes the draft.
    * @returns The wire fields, without file bytes.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names one save or discard of a draft: the window that sends it and an id no other write has.
+ */
+export declare class DraftWriteId {
+  /**
+   * Desktop's key of the window, which stays the same through its reloads and restarts.
+   */
+  public readonly windowKey: string;
+  /**
+   * The write's own id.
+   */
+  public readonly id: string;
+  /**
+   * Initializes the name.
+   * @param windowKey Nonblank window key.
+   * @param id Nonblank id, new for each write.
+   * @throws ArgumentException when either is blank.
+   */
+  public constructor(windowKey: string, id: string);
+  /**
+   * Reads the name from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The name.
+   * @throws JsonException for missing, blank or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): DraftWriteId;
+  /**
+   * Encodes the name.
+   * @returns The windowKey and id wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The last save or discard of a chat's draft that was applied for one window.
+ */
+export declare class DraftWrite {
+  /**
+   * The write's id, as the window sent it.
+   */
+  public readonly id: string;
+  /**
+   * The revision the write gave the draft.
+   */
+  public readonly revision: number;
+  /**
+   * The files as the write stored them, in the order the window sent them; none for a discard.
+   */
+  public readonly attachments: readonly MessageAttachment[];
+  /**
+   * Initializes the write.
+   * @param id Nonblank id.
+   * @param revision Positive safe integer revision.
+   * @param attachments The stored files.
+   * @throws ArgumentException when the id is blank or the revision is not a positive safe integer.
+   */
+  public constructor(id: string, revision: number, attachments: readonly MessageAttachment[]);
+  /**
+   * Decodes a write.
+   * @param value Object with id, revision and attachments.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The write; does not access the filesystem.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): DraftWrite;
+  /**
+   * Reads the write from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The write.
+   * @throws JsonException for missing or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): DraftWrite;
+  /**
+   * Encodes the write.
+   * @returns The id, revision and attachments wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a window learns about a chat's draft in one read: the draft, its revision and the window's own last applied write, so a window that
+ * lost an answer knows whether that write was applied.
+ */
+export declare class DraftState {
+  /**
+   * The draft's revision, which a discard raises too; 0 when it was never written.
+   */
+  public readonly revision: number;
+  /**
+   * The draft, or `null` when there is none.
+   */
+  public readonly draft: Draft | null;
+  /**
+   * The window's last applied write, or `null` when it has none.
+   */
+  public readonly lastWrite: DraftWrite | null;
+  /**
+   * Initializes the state.
+   * @param revision Non-negative safe integer revision.
+   * @param draft The draft, or `null`.
+   * @param lastWrite The window's last applied write, or `null`.
+   * @throws ArgumentException when the revision is not a non-negative safe integer.
+   */
+  public constructor(revision: number, draft: Draft | null, lastWrite: DraftWrite | null);
+  /**
+   * Decodes a state.
+   * @param value Object with revision and a nullable draft and lastWrite.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The state; does not access the filesystem.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): DraftState;
+  /**
+   * Encodes the state.
+   * @returns The revision, draft and lastWrite wire fields.
    */
   public toJson(): JsonObject;
 }

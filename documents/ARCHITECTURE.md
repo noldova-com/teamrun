@@ -342,10 +342,42 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A Send with a file the draft hasn't saved yet first waits for the draft save under way, or writes the pending one, then sends each file by the path that save stored, so a file's bytes go to the runtime once; if that save fails, Send sends the file from its data.
   The window drops a chat's unsaved draft before its tab closes, so the draft isn't saved to a chat that is gone.
   A draft save that Core refuses because the chat is gone drops the chat, with no error and no second save.
-  Each draft save names the revision it replaces, the one the window read or saved last, or 0 when it read no draft; Core refuses a save whose revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window drops what it had pending and reads the draft again, with no error.
-  A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it saves nothing over it and shows it in the composer, as for a refused save, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
+  Each draft save names the revision it replaces, the one the window read or wrote last, or 0 when it was never written; a discard names and raises it too, and Core refuses either when its revision is no longer the draft's with `Conflict`, before it writes a file, so another window's newer draft and its files stay, and the window reads the draft again and merges what changed here since its own last save into it, with no error.
+  The merge compares whole lines: lines changed here replace the same lines in the newer draft, found by the unchanged lines just above and below them, and go below it when that place can't be told: the newer draft no longer has those lines, or it or the draft the box showed has them more than once.
+  So a line both sides changed stays in both versions, and a line that only looks like it stays as it is.
+  Files are matched by the path they were saved under, so a saved file removed here stays removed after the merge although the newer draft is read again.
+  Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
+  Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
+  A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
+  When it is the window's last recorded write, it was applied, so the window compares with exactly that text and knows its new files' stored paths; otherwise it wasn't, and the read raises the revision in the same transaction, so a copy of it that arrives later is refused.
+  A new file of that write which another window's newer draft no longer holds stays in the box and is stored again, since the window never learned that it was saved.
+  So a window has at most one write without an answer, and nothing is added twice or lost.
+  A row of `draftWrites` is old only when Desktop no longer knows its window: each time Desktop gives the keys of its windows through `onWindowKeys`, Core deletes the rows of all others.
+  A window that is open, reloads or is kept for a restart is among those keys, so its row outlives a restart of the runtime, however long ago it wrote; a deleted chat's rows go with the chat.
+  The message box takes text as soon as its tab shows, before the chat and its draft have loaded.
+  When the draft arrives it goes first, then an empty line, then what was typed meanwhile, with the caret, the scroll and an open list of teammates kept at the typed text; an input method's unfinished word holds the draft back until the word ends.
+  Each chat's unsent message has one owner in the window, a `ChatDraft` that `ComposerDraftService` keeps until nothing of it is unsaved and no tab shows it; a tab only attaches to it, so closing a tab and opening it again gives the same one back.
+  It reads and saves one step at a time and takes the text at the moment it writes, so text typed in a tab that closes or moves to another chat during the read is saved below the draft too.
+  A save that fails keeps the text unsaved for the next save, the next tab of the chat and the window's save step, which refuses to close the window meanwhile.
+  That step first ends each waiting message's edit that holds changed words and adds those words to the draft, so they are saved like it and an open edit never stops the close; the waiting message stays as it was.
+  It first waits, within that step's second, for an edit whose save is under way, also one whose tab has closed, and adds its words the same way when that save fails.
+  It then waits for a save or a discard already under way, so text that came back during a slow discard is saved after it.
+  It fails at once, so the window stays open, while typed text waits for its chat's draft to be read.
+  It waits for a save under way for 1 second, less than the 4 after which Noldova Desktop closes without it, then fails too.
+  Its one error names the chats, gives the reasons and says to copy the text if it is needed and to close again to quit without it; no `SaveDraft` notice shows beside it, neither an earlier one nor one for a save that fails later on the same text.
+  The next close tries each save once more, for at most that second, and then lets the window close even when a save fails, so a save that keeps failing or a draft that never loads keeps nobody from closing.
+  When more was typed since the error, in any chat, that close counts as a first one again; text merged in from another window's draft doesn't count as typed.
+  A window that is blocked for the 5 seconds Noldova Desktop's main process waits for its answer closes all the same.
+  Two tabs of one chat, such as its own and the Organization view's, show the same text, also while the draft is read.
+  Only what is being sent, or waits for a command's confirmation, is held apart from that text, in its own tab; text that isn't sent goes back below the draft, also when its tab has closed.
+  While a word is composed in one tab, its box stays as it is, and each change to it is merged into the shared text the same way.
+  A waiting message's edit is never part of the draft: the composer holds it, the draft below it stays as it is in every tab, and a saved edit clears only itself.
+  An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat, or whose window closes, are added to the draft; Escape and Cancel drop it.
+  Files and Send wait for the draft.
+  Until then Enter does nothing, the text stays, and nothing on the screen says so.
+  A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
   The window keeps one unsaved draft per chat, so a chat's draft that couldn't be saved stays pending while another chat's is typed and saved.
-  A message sent from a window discards its draft only when no other window's draft reached that window while it sent, by a refused save or a read, so a send never removes a newer draft it didn't show.
+  While a message is sent its text is kept apart from the chat's draft, and a send that succeeds removes only that text, so a draft that reached the window meanwhile stays and shows in the box.
   A window that missed the event drops the chat the same way: a resync keeps each chat it no longer lists, in a project it still lists, until Core answers about it, and drops the ones Core no longer has, and a tab whose chat the window doesn't list, such as one restored when the window opens, asks Core, which answers `NotFound` for a deleted chat.
   When Core can't answer about a chat, the chat stays listed, and the resync finishes before it shows why.
 - The window's one search, Noldova Desktop's `desktop.search`, gets two sources from `TeamRunSearchSources`: Chats, `teamrun.chats`, and Messages, `teamrun.messages`.
@@ -1175,6 +1207,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Under code that isn't finished, the quote and the answer would be code and a name wouldn't count, so they go above the draft instead, and so they do where a lone backtick in the flag's line would hide the name (`AnswerSuggestion`).
   Nothing in it acts before the person sends it.
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing; an undo or redo that itself brings the quote back takes the id up again while the flag is open.
+  The quote is part of the chat's draft like typed text, so the id stays while that draft is read, apart from the ids answered meanwhile until the read ends; an edit drops only the ids whose quotes it took out of its own box.
+  When the read ends while no tab shows the chat, the next tab that shows it ends the read for the ids, so a send from it still answers them.
+  A send takes only the ids of the quotes in its message and puts them back when it fails, so one answered in the chat's other tab meanwhile stays.
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
   The engine gives a person's message to the teammates that raised the open flags it answers, beside those it names and otherwise instead of the chat's chosen teammate, so the flags' ids decide it and the added name only shows the person who gets it; the default teammate has no name to add (`SendPlanner.planSendAsync`).
   A message that names someone carries no settings for the default teammate, so the engine then takes those the chat has for it now (`Chat.defaultSettings`), which a chat also keeps while a named teammate answers it (`Chat.defaultResponder`).

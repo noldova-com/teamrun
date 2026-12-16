@@ -18,6 +18,7 @@ import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-na
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
 import { ChatTitlesMigration } from "../../models/migrations/chat-titles-migration.js";
 import { ChatWakesMigration } from "../../models/migrations/chat-wakes-migration.js";
+import { DraftWritesMigration } from "../../models/migrations/draft-writes-migration.js";
 import { DraftsMigration } from "../../models/migrations/drafts-migration.js";
 import { ForgottenSessionsMigration } from "../../models/migrations/forgotten-sessions-migration.js";
 import { InitialMigration } from "../../models/migrations/initial-migration.js";
@@ -78,5 +79,5 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration()];
+    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration()];
 }

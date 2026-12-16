@@ -88,7 +88,9 @@ import type {
   DetailKind,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
+  DraftState,
   Event,
   ForkedSession,
   Message,
@@ -5122,6 +5124,20 @@ export declare class Resources {
    * Draft storage literal.
    */
   public static readonly deleteDraft: string;
+  /** Raises the revision of a chat's draft without changing the draft, by chat id and time. */
+  public static readonly raiseDraftRevision: string;
+  /** The draft writes migration's fixed id: `20261216020000_DraftWrites`. */
+  public static readonly draftWritesMigrationId: string;
+  /** The draft writes table's name: `draftWrites`. */
+  public static readonly draftWritesTable: string;
+  /** Selects a window's last applied write of a chat's draft, by chat id and window key. */
+  public static readonly selectDraftWrite: string;
+  /** Inserts or replaces a window's last applied write of a chat's draft, by chat id, window key and JSON. */
+  public static readonly upsertDraftWrite: string;
+  /** Deletes the last writes of a chat's draft, by chat id. */
+  public static readonly deleteDraftWrites: string;
+  /** Deletes the last writes of every window whose key isn't in a JSON array of keys. */
+  public static readonly deleteDraftWritesOfOtherWindows: string;
   /**
    * Directory within attachments holding each conversation's draft files, in a folder named by its id.
    */
@@ -15530,8 +15546,9 @@ export declare class ReadingPositionsService implements IReadingPositionsService
  */
 export interface IDraftsService {
   /**
-   * Saves the draft with the next revision; the conversation must exist.
-   * @throws ServiceException `NotFound` for an unknown conversation or a reference whose file is gone.
+   * Saves the draft with the next revision; the conversation must exist. A write that names its window is recorded as that window's last one.
+   * @throws ServiceException `NotFound` for an unknown conversation or a reference whose file is gone; `Conflict` when the draft has another
+   * revision than the one the save is based on.
    */
   saveAsync(params: DraftSaveParams): Promise<Draft>;
 
@@ -15541,13 +15558,19 @@ export interface IDraftsService {
   readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
-   * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
-   * the draft is still at it.
+   * Returns the draft, its revision and the asking window's last applied write, all from one transaction. When the window names an unanswered
+   * write that isn't that last one, the transaction raises the revision too, so the write is refused if it arrives later.
    */
-  discardAsync(params: DraftDiscardParams): Promise<void>;
+  readStateAsync(params: DraftReadParams): Promise<DraftState>;
 
   /**
-   * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
+   * Discards the draft and its files with the next revision, and records the write as its window's last one, as a save does.
+   * @throws ServiceException `Conflict` when the draft has another revision than the one the discard is based on, and the draft stays.
+   */
+  discardAsync(params: DraftDiscardParams): Promise<DraftState>;
+
+  /**
+   * Deletes a conversation's draft row and its windows' last writes in the caller's transaction, or on the connection when none is given.
    */
   forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
@@ -15577,7 +15600,8 @@ export declare class DraftsService implements IDraftsService {
   public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog);
 
   /**
-   * Writes the files first, then the row, in one transaction with the read of the revision; a failed write leaves the earlier draft as it was.
+   * Writes the files first, then the row and the window's last write, in one transaction with the read of the revision; a failed write leaves
+   * the earlier draft and the earlier last write as they were.
    */
   public saveAsync(params: DraftSaveParams): Promise<Draft>;
 
@@ -15587,13 +15611,18 @@ export declare class DraftsService implements IDraftsService {
   public readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
-   * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
-   * the draft is still at it.
+   * Returns the draft, its revision and the asking window's last applied write, all from one transaction. When the window names an unanswered
+   * write that isn't that last one, the transaction raises the revision too, so the write is refused if it arrives later.
    */
-  public discardAsync(params: DraftDiscardParams): Promise<void>;
+  public readStateAsync(params: DraftReadParams): Promise<DraftState>;
 
   /**
-   * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
+   * Discards the draft and its files with the next revision, and records the write as its window's last one, as a save does.
+   */
+  public discardAsync(params: DraftDiscardParams): Promise<DraftState>;
+
+  /**
+   * Deletes a conversation's draft row and its windows' last writes in the caller's transaction, or on the connection when none is given.
    */
   public forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
@@ -15619,6 +15648,11 @@ export declare class DraftsService implements IDraftsService {
    * writes a line to the log.
    */
   public sweepAsync(): Promise<void>;
+
+  /**
+   * Deletes the last writes of windows Desktop has forgotten: those whose key isn't in the live set of keys it gives.
+   */
+  public sweepWritesAsync(windowKeys: ReadonlySet<string>): Promise<void>;
 }
 
 /**
@@ -16660,6 +16694,18 @@ export declare class HistoryIndexesMigration extends SqlMigration {
   /**
    * Creates the indexes.
    */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the `draftWrites` table, empty: each window's last applied save or discard of a chat's draft as JSON, keyed by the chat and Desktop's key
+ * of the window.
+ */
+export declare class DraftWritesMigration extends SqlMigration {
+  /** Uses the fixed draft writes migration id. */
+  public constructor();
+
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

@@ -12,6 +12,13 @@ Shift+Enter starts a new line.
 If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a message with** in [Settings](settings.md#composer).
 
 What you type stays in the box as a draft, per chat, also across a restart.
+You can type as soon as a chat opens: if its draft is still loading, the draft goes above what you typed, after an empty line.
+You can send once it's there.
+
+When you close the window, unsent text is saved first, also the changed words of a waiting message you're editing.
+If a save fails, for example because TeamRun is offline or the disk is full, the window stays open and one error names the chat and the reason.
+Copy the text if you need it, then close again: the second close tries once more and then quits without it.
+If you type again after the error, the next close starts over.
 
 ## Who answers
 
@@ -212,6 +219,7 @@ Each one's menu has:
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
   Enter saves; Escape or **Cancel** leaves it as it was.
+  If you close the tab or open another chat first, your changed text goes into the message box as a draft.
   You can't add files to a waiting message.
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.

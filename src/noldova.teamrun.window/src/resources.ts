@@ -38,6 +38,7 @@ export class Resources {
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly leadingLineSeparators: RegExp = /^\n+/u;
   public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
@@ -67,6 +68,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly draftCloseTimeout: number = 1000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -126,6 +128,8 @@ export class Resources {
   public static readonly attachmentLinkRefused: string = "The attachment can't be kept: the attachments folder, or a folder or file in it, is reached through a link to a network share or a device, or one TeamRun can't read. Replace that link with a folder on this computer, then send again.";
   public static readonly draftNotSaved: string = "The unsent message could not be saved.";
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
+  public static readonly draftStillLoading: string = "It is still loading.";
+  public static readonly draftStillSaving: string = "Saving takes longer than usual.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
@@ -1746,6 +1750,7 @@ export class Resources {
   public static readonly whileReplyingSetting: string = "teamrun.whileReplying";
   public static readonly escapeKey: string = "Escape";
   public static readonly terminalEscape: string = "\u001b";
+  public static readonly keyUpEvent: string = "keyup";
   public static readonly arrowUpKey: string = "ArrowUp";
   public static readonly ctrlModifierKey: string = "Ctrl";
   public static readonly macModifierKey: string = "Cmd";
@@ -1956,7 +1961,6 @@ export class Resources {
   public static readonly insertTextCommand: string = "insertText";
   public static readonly selectionEnd: SelectionMode = "end";
   public static readonly inputEvent: string = "input";
-  public static readonly keyUpEvent: string = "keyup";
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
   public static readonly codeProbeName: string = "end";
@@ -2720,7 +2724,7 @@ export class Resources {
     return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
   }
 
-  public static formatAbilityReason(reason: string): string {
+  public static formatReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
     return Resources.sentenceEnds.includes(sentence.slice(-1)) ? sentence : `${sentence}.`;
   }
@@ -3026,6 +3030,17 @@ export class Resources {
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  }
+
+  public static formatDraftsNotSaved(titles: readonly string[], reasons: readonly string[]): string {
+    const named = new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
+    const why = reasons.map(t => Resources.formatReason(t)).join(Resources.hintSeparator);
+    return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. ${why} Copy its text if you need it, then close again to quit without it.`
+      : `Your unsent messages in ${named} couldn't be saved. ${why} Copy their text if you need it, then close again to quit without them.`;
+  }
+
+  public static formatClosedUnsaved(failure: string): string {
+    return `TeamRun closed a window although saving an unsent message failed: ${failure}`;
   }
 
   public static formatDraftNotSaved(error: string): string {
