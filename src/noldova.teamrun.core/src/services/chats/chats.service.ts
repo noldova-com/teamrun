@@ -543,6 +543,16 @@ export class ChatsService implements IChatsService {
     return this.updateMemberAsync(params, t => t.withSession(nativeSessionId, resumedNativeSession, sessionProviderId), transaction);
   }
 
+  public async restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.restoreMemberSessionAsync(expected, before, t));
+    const params = new ChatMemberParams(before.chatId, before.teammateId);
+    if ((await this.findMemberAsync(params, transaction))?.nativeSessionId !== expected)
+      return false;
+    await this.setMemberSessionAsync(params, before.nativeSessionId, before.resumedNativeSession, before.sessionProviderId, transaction);
+    return true;
+  }
+
   public async setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat> {
     return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
   }

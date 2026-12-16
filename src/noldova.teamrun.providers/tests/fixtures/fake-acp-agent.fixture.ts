@@ -393,6 +393,10 @@ export class FakeAcpAgent {
       else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) { this.fail(id, "Authentication required", -32000); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "museLoggedOut") { this.fail(id, "Please log in to Muse before opening a session."); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "fail") { this.fail(id, "Session refused"); return; }
+      else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "crash") process.exit(9);
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "noId") { this.respond(id, {}); return; }
       else this.sessionId = COPILOT ? "copilot-session" : "grok-session";

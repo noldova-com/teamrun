@@ -12,7 +12,8 @@ import { join, relative } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatMemberParams,
+import { type ChatMember,
+  ChatMemberParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -158,6 +159,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private unconfirmed: string | null = null;
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
+  private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
@@ -1201,11 +1203,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const nativeSessionId = Object.isNull(result.nativeSessionId) ? this.provenance.nativeSessionId : result.nativeSessionId;
     const nativeTurnId = Object.isNull(result.nativeTurnId) ? this.provenance.nativeTurnId : result.nativeTurnId;
     const observed = this.provenance.withObserved(result.observed);
+    const started = this.provenance.nativeSessionId;
     this.provenance = result.isSent ? observed.withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId)
       : observed.withNativeSession(null, false, null);
     this.message = this.message.withProvenance(this.provenance);
     if (result.isSent)
       await this.saveMemberSessionAsync();
+    else
+      await this.restoreMemberSessionAsync(started);
     const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
@@ -1318,6 +1323,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
+    if (Object.isUndefined(this.memberBefore))
+      this.memberBefore = current;
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
@@ -1325,6 +1332,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
     if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
       await this.chats.setMemberSessionAsync(params, null, false, null);
+  }
+
+  private async restoreMemberSessionAsync(started: string | null): Promise<void> {
+    const before = this.memberBefore;
+    if (Object.isNull(this.chats) || Object.isNullOrUndefined(before))
+      return;
+    await this.chats.restoreMemberSessionAsync(started, before);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
