@@ -258,7 +258,7 @@ The line shows above the message box:
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
   The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
-  An answer you send while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
+  An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
   An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
   When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
