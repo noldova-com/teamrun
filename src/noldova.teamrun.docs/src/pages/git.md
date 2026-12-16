@@ -88,6 +88,16 @@ Under them, each of the chat's repositories shows its uncommitted files and line
 Without the Git or GitHub module, or signed out of GitHub, the view says so.
 When a read fails, it says which, under the pull requests it could read.
 
+Each teammate above the chat has a count of its open pull requests, whichever chat they came from.
+Beside it stands how many have a failing check or, when none does, how many have checks running; a teammate with no open pull request has no count.
+Rest the pointer on the count, or reach it with `Tab`, for a card of them: failing ones first, each with its title, repository and number, its failed checks, and its review.
+Choose a title to open the pull request, or a failed check to open its page.
+The card shows five at first and **Show more** for the rest, and **Changes** opens the Changes view.
+
+![Three teammates above a chat: Builder has 4 open pull requests, one failing, and its card is open with the failing one first; Reviewer has 2, one with checks running](/screenshots/git-teammate-pull-requests.png)
+
+A warning sign by the count means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
+
 ## What teammates can do
 
 - **Git**, in the chat's folder: status, diff, log and branches; stage and unstage; create and switch a branch; commit, push and pull.

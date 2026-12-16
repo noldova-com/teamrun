@@ -167,6 +167,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PullRequestsMatchParams);
     Assert.isDefined(api.PushedRepository);
     Assert.isDefined(api.PushedRepositoryList);
+    Assert.isDefined(api.TeammatePullRequestList);
     Assert.isDefined(api.TeammatePullRequest);
     Assert.isDefined(api.PersonFlag);
     Assert.isDefined(api.PersonFlagsPayload);

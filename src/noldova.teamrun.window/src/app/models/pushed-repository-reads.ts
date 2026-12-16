@@ -23,6 +23,9 @@ export class PushedRepositoryReads {
   public commits: Map<string, KnownCommits> = new Map();
   public commitReads: number = 0;
   public failures: number = 0;
+  public open: ReadonlySet<number> | null = null;
+  public readonly found: Map<string, number> = new Map();
+  public failure: string | null = null;
 
   public constructor(repository: PushedRepository) {
     this.repository = repository;

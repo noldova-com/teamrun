@@ -81,6 +81,7 @@ export { CreatedPullRequestList } from "../models/methods/created-pull-request-l
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";
 export { PullRequestsMatchParams } from "../models/methods/pull-requests-match-params.js";
 export { PushedRepositoryList } from "../models/methods/pushed-repository-list.js";
+export { TeammatePullRequestList } from "../models/methods/teammate-pull-request-list.js";
 export { ChatSearchHit } from "../models/methods/chat-search-hit.js";
 export { ChatSearchParams } from "../models/methods/chat-search-params.js";
 export { ChatSearchResult } from "../models/methods/chat-search-result.js";

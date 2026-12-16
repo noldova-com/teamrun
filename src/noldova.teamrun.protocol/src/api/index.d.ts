@@ -1154,7 +1154,7 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
-   * Lists the repositories teammates pushed branches to, the one with the latest push first. Parameters: none. Result:
+   * Lists the repositories teammates pushed branches to or have pull requests in, the latest first. Parameters: none. Result:
    * `PushedRepositoryList`.
    */
   PushedRepositoryList = "PushedRepositoryList",
@@ -1164,6 +1164,11 @@ export declare enum MethodName {
    * `PullRequestsMatchParams`. Result: `PullRequestsMatch`.
    */
   PullRequestsMatch = "PullRequestsMatch",
+  /**
+   * Lists a teammate's recorded pull requests, the newest first, with the repositories it pushed to and what isn't known yet. Parameters:
+   * `TeammateIdParams`. Result: `TeammatePullRequestList`.
+   */
+  TeammatePullRequestList = "TeammatePullRequestList",
   /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
@@ -1588,6 +1593,11 @@ export declare enum EventName {
    * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
    */
   BranchPushed = "BranchPushed",
+  /**
+   * A `TeammatePullRequestList` answer changed: a teammate got a pull request or pushed, or a log of pushes couldn't be read or could
+   * again. Payload: none.
+   */
+  TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -3237,6 +3247,10 @@ export declare class Resources {
   public static readonly commitIdsField: string;
   /** JSON field: `isWhole`. */
   public static readonly isWholeField: string;
+  /**
+   * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
+   */
+  public static readonly unreadFoldersField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -17711,6 +17725,40 @@ export declare class PushedRepositoryList {
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): PushedRepositoryList;
+
+  /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `TeammatePullRequestList`: the pull requests TeamRun recorded for a teammate, open or not any more, and what isn't known.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class TeammatePullRequestList {
+  /** The pull requests, the newest first. */
+  public readonly pullRequests: readonly TeammatePullRequest[];
+  /** The repositories the teammate pushed to, the one with the latest push first. */
+  public readonly repositories: readonly PushedRepository[];
+  /** The checkouts whose log of pushes couldn't be read since the app started, so pull requests may be missing. */
+  public readonly unreadFolders: readonly string[];
+
+  /**
+   * Initializes it.
+   * @param pullRequests The pull requests, the newest first.
+   * @param repositories The repositories the teammate pushed to, the one with the latest push first.
+   * @param unreadFolders The checkouts whose log of pushes couldn't be read since the app started.
+   */
+  public constructor(pullRequests: readonly TeammatePullRequest[], repositories: readonly PushedRepository[], unreadFolders: readonly string[]);
+
+  /**
+   * Reads it from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): TeammatePullRequestList;
 
   /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;

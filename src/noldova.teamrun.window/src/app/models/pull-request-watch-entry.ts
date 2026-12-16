@@ -14,6 +14,7 @@ import type { PullRequestRead } from "./pull-request-read";
 export class PullRequestWatchEntry {
   public readonly branch: PullRequestBranch;
   public readonly read: WritableSignal<PullRequestRead | null> = signal(null);
+  public readonly numbers: Map<number, number> = new Map();
   public holders: number = 0;
   public failures: number = 0;
   public reading: number = 0;

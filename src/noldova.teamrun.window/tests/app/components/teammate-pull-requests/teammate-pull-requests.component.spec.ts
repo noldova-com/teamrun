@@ -1,0 +1,246 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Component, signal, type WritableSignal } from "@angular/core";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostItem, HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind,
+  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { page as screen, userEvent } from "vitest/browser";
+
+import { TeammatePullRequestsComponent } from "../../../../src/app/components/teammate-pull-requests/teammate-pull-requests.component";
+import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
+import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+@Component({
+  imports: [TeammatePullRequestsComponent],
+  template: "<nol-teamrun-teammate-pull-requests [teammateId]=\"teammateId()\" name=\"Builder\" />"
+})
+class CountsHostComponent {
+  public readonly teammateId: WritableSignal<string> = signal("t1");
+}
+
+describe("TeammatePullRequestsComponent", () => {
+  const app = new PushedRepository("github.com", "noldova-com/app");
+  let context: FakeWindowPartContext;
+  let page: PullRequestViewPage<CountsHostComponent>;
+  let answers: Map<string, BranchPullRequest>;
+  let heads: HostPullRequestHeads;
+  let signIn: HostSignIn;
+
+  const record = (): void => {
+    const recorded = [...answers.keys()].map(t => PullRequestSamples.recorded("app", Number(t.slice(1)), t));
+    context.answer(MethodName.TeammatePullRequestList, t => (JSON.stringify(t).includes("t1") ? new TeammatePullRequestList(recorded, [app], [])
+      : new TeammatePullRequestList([], [], [])).toJson());
+  };
+  const put = (number: number, checks: readonly CheckState[], decision?: ReviewDecision, state: ReferenceState = ReferenceState.Open): void => {
+    answers.set(`b${number}`, PullRequestSamples.answer(PullRequestSamples.item("app", number, state), checks, decision));
+  };
+  const counts = (): string[] => [...page.element.querySelectorAll(".group")].map(t => `${t.getAttribute("data-count") ?? ""} ${t.textContent.trim()}`.trim());
+  const button = (): HTMLElement => PartReads.one(page.element, ".counts");
+  const openCard = (): HTMLElement => {
+    button().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    return PartReads.one(document, ".card");
+  };
+  const texts = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map(t => t.textContent.trim().replace(/\s+/gu, " "));
+  const showAsync = async (): Promise<void> => {
+    record();
+    heads = PullRequestSamples.heads("app", [...answers.keys()].map(t => Number(t.slice(1))));
+    page = await PullRequestViewPage.renderAsync(CountsHostComponent, context);
+  };
+
+  beforeEach(() => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    answers = new Map();
+    signIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"]));
+    context = SampleData.createContext()
+      .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
+      .answerModule("git-github.readSignIn", () => signIn.toJson())
+      .answerModule("git-github.readPullRequestHeads", () => heads.toJson())
+      .answerModule("git-github.readBranchPullRequest", t => (answers.get(BranchQuery.fromJson(t).branch) ?? new BranchPullRequest(null, [])).toJson());
+    context.changeDependency("git", true);
+    context.changeDependency("git-github", true);
+  });
+
+  afterEach(() => {
+    page.fixture.destroy();
+    ChatPullRequests.release(context);
+    PushedPullRequests.release(context);
+    ChatStoreService.release(context);
+    AppearanceFixture.reset();
+  });
+
+  it("shows how many pull requests a teammate has and how many run, then how many fail, and nothing for a teammate with none", async () => {
+    put(1, [CheckState.Running]);
+    put(2, [CheckState.Queued]);
+    put(3, [CheckState.Succeeded]);
+    await showAsync();
+
+    await Wait.until(() => expect(counts()).toEqual(["open 3", "running 2"]));
+    expect(button().getAttribute("aria-label")).toBe("Builder: 3 pull requests, 2 running");
+    put(3, [CheckState.Failed]);
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+    await Wait.until(() => expect(counts()).toEqual(["open 3", "failing 1"]));
+    expect(button().getAttribute("aria-label")).toBe("Builder: 3 pull requests, 1 failing");
+
+    page.fixture.componentInstance.teammateId.set("t2");
+    await Wait.until(() => expect(page.element.querySelector(".counts")).toBeNull());
+  });
+
+  it("lists failing pull requests first, each with its repository, number, checks and review, and opens what is pressed", async () => {
+    put(1, [], ReviewDecision.Waiting, ReferenceState.Draft);
+    put(2, [CheckState.Succeeded], ReviewDecision.Approved);
+    put(3, [CheckState.Neutral], ReviewDecision.ChangesRequested);
+    put(4, [CheckState.Running]);
+    put(5, [CheckState.Failed, CheckState.Failed]);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 5", "failing 1"]));
+
+    const card = openCard();
+
+    expect([card.getAttribute("aria-label"), PartReads.text(card, ".name"), PartReads.text(card, ".total")]).toEqual(["Builder", "Builder", "5 pull requests"]);
+    expect(texts(card, ".heading")).toEqual(["Failing", "Pull requests"]);
+    expect(texts(card, ".title")).toEqual(["Change 5", "Change 4", "Change 3", "Change 2", "Change 1"]);
+    expect(texts(card, ".place")).toEqual(["app#5", "app#4", "app#3", "app#2", "app#1"]);
+    expect([...card.querySelectorAll(".state")].map(t => texts(t, ".check, .checks-state, .review"))).toEqual([
+      ["Check 1 failed", "Check 2 failed", "Waiting for review"], ["Checks running", "Waiting for review"], ["Changes requested"],
+      ["Checks passed", "Approved"], ["Draft"]]);
+    expect(card.querySelector(".more")).toBeNull();
+    PartReads.one(card, ".title").click();
+    PartReads.one(card, ".check-link").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/5", "https://github.com/noldova-com/app/actions/runs/5"]);
+    expect(texts(card, ".check-name")).toEqual(["Check 2 failed"]);
+  });
+
+  it("shows five pull requests, 16 px apart, and the rest after a press, moving the focus to the first of them", async () => {
+    for (let number = 1; number <= 7; number++)
+      put(number, [CheckState.Succeeded]);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 7"]));
+    let card = openCard();
+
+    const rows = [...card.querySelectorAll("nol-teamrun-pull-request-row")].map(t => t.getBoundingClientRect());
+    expect(rows).toHaveLength(5);
+    expect(rows.slice(1).map((t, index) => Math.round(t.top - (rows[index]?.bottom ?? 0)))).toEqual([16, 16, 16, 16]);
+    expect(PartReads.text(card, ".more")).toBe("Show 2 more pull requests");
+    PartReads.one(card, ".more").click();
+    await Wait.until(() => expect(document.activeElement?.textContent).toBe("Change 2"));
+    expect([card.querySelectorAll("nol-teamrun-pull-request-row").length, card.querySelector(".more")]).toEqual([7, null]);
+
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
+    answers.delete("b7");
+    record();
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(counts()).toEqual(["open 6"]));
+    card = openCard();
+    await Wait.until(() => expect(PartReads.text(card, ".more")).toBe("Show 1 more pull request"));
+  });
+
+  it("says a signed-out GitHub in the card and shows no number", async () => {
+    put(1, []);
+    signIn = HostSignIn.signedOut();
+    await showAsync();
+
+    await Wait.until(() => expect(page.element.querySelector(".unread")).not.toBeNull());
+    expect([counts(), button().getAttribute("aria-label")]).toEqual([["open"], "Builder: some pull requests couldn't be read"]);
+    const card = openCard();
+    expect([texts(card, ".note"), card.querySelector(".total")]).toEqual([["Sign in to GitHub to see pull requests"], null]);
+  });
+
+  it("shows an older open pull request of one branch as a row with its title and number alone, counted, and opens it", async () => {
+    put(1, []);
+    put(2, [CheckState.Succeeded]);
+    await showAsync();
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
+    const card = openCard();
+    expect([texts(card, ".title"), texts(card, ".place"), texts(card, ".state"), texts(card, ".note")]).toEqual([["Change 1"], ["app#1"], [""], []]);
+    PartReads.one(card, ".title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("counts a pull request it knows only by its number, shows its repository and number, and opens it", async () => {
+    put(2, []);
+    await showAsync();
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2"),
+        PullRequestSamples.recorded("app", 2, "b2")], [app], []).toJson());
+    heads = PullRequestSamples.heads("app", [1, 2]);
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    context.emit(EventName.BranchPushed, app.toJson());
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 2"], "Builder: 2 pull requests"]));
+    const card = openCard();
+    expect([texts(card, ".title"), PartReads.one(card, ".numbered .title").getAttribute("aria-label"), card.querySelector(".unread")])
+      .toEqual([["Change 2", "app#1"], "app #1", null]);
+    PartReads.one(card, ".numbered .title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("cuts a long repository name of a pull request known by its number and keeps its number inside the card", async () => {
+    const name = "customer-notifications-and-preferences-service-for-every-region";
+    const repository = new PushedRepository("github.com", `noldova-com/${name}`);
+    await showAsync();
+    heads = PullRequestSamples.heads(name, [1]);
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded(name, 1, "b1")], [repository], []).toJson());
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+
+    const card = openCard();
+    const [label, number] = [".numbered .repository", ".numbered .number"].map(t => PartReads.one(card, t));
+    expect([(label?.scrollWidth ?? 0) > (label?.clientWidth ?? 0), PartReads.text(card, ".numbered .number")]).toEqual([true, "#1"]);
+    expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+    expect(card.scrollWidth).toBe(card.clientWidth);
+  });
+
+  it("opens the Changes view and closes", async () => {
+    put(1, []);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const changes = PartReads.one(openCard(), ".changes");
+
+    expect(changes.getAttribute("aria-label")).toBe("Changes");
+    changes.click();
+    await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
+    expect(context.shownViews).toEqual(["teamrun.chatChanges"]);
+  });
+
+  it("opens when the pointer rests on the counts and the keyboard reaches them, cuts a long name and keeps the number", async () => {
+    const reference = new HostReference("git-github", "noldova-com", "customer-notifications-and-preferences-service-for-every-region", 1);
+    answers.set("b1", PullRequestSamples.answer(new HostItem(reference, ReferenceKind.PullRequest, ReferenceState.Open, "CustomerNotification".repeat(12),
+      "https://github.com/noldova-com/app/pull/1", null, 1, null, 0, new HostChanges(1, 1, 1, "b1", "main", "a".repeat(40))), []));
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+
+    await screen.elementLocator(button()).hover();
+    await Wait.until(() => expect(document.querySelector(".card")).not.toBeNull());
+    const card = PartReads.one(document, ".card");
+    const [repository, number, title] = [".repository", ".number", ".title"].map(t => PartReads.one(card, t));
+    expect((repository?.scrollWidth ?? 0) > (repository?.clientWidth ?? 0)).toBe(true);
+    expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+    expect(title?.getBoundingClientRect().height).toBe(36);
+    await screen.elementLocator(title as HTMLElement).hover();
+    await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe("CustomerNotification".repeat(12)));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.tab();
+    await Wait.until(() => expect([document.activeElement, document.querySelector(".card") === null]).toEqual([button(), false]));
+  });
+});
