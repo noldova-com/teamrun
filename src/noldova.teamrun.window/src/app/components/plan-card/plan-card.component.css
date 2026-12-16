@@ -105,3 +105,22 @@
 :host(.selected) .body {
   background-color: var(--nol-panel);
 }
+
+:host(:not(.authored)) {
+  border: 0;
+  background-color: var(--nol-raised);
+}
+
+:host(:not(.authored)) .header {
+  background: none;
+}
+
+:host(:not(.authored)) .body {
+  padding: var(--nol-space-1) var(--nol-space-3) var(--nol-space-3);
+  border: 0;
+}
+
+:host(:not(.authored)) .actions {
+  padding: 0 var(--nol-space-3) var(--nol-space-2);
+  border: 0;
+}

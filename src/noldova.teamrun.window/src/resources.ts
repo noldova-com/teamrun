@@ -739,6 +739,7 @@ export class Resources {
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
   public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
+  public static readonly attachedFilesSlot: string = "attachedFiles";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
@@ -3087,6 +3088,20 @@ export class Resources {
 
   public static formatImageFileName(name: string, mediaType: string): string {
     return Resources.imageExtensionPattern.test(name) ? name : `${name}${Resources.imageExtensions[mediaType] ?? String.empty}`;
+  }
+
+  public static readonly previewLoadFailed: string = "The preview could not be loaded.";
+
+  public static namesFile(text: string, name: string): boolean {
+    return text.includes(`\`${name}\``) || text.includes(`/${name}\``) || text.includes(`/${name})`) || text.includes(`(${name})`);
+  }
+
+  public static formatFileSize(bytes: number): string {
+    const kilobyte = 1024;
+    const units = ["B", "KB", "MB"];
+    const unit = bytes < kilobyte ? 0 : bytes < kilobyte * kilobyte ? 1 : 2;
+    const value = bytes / kilobyte ** unit;
+    return `${unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit] ?? String.empty}`;
   }
 
   public static formatImageLoadFailed(name: string): string {

@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Page, PageAuthor } from "@noldova/teamrun.protocol";
+import type { Page } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -38,9 +38,10 @@ describe("PageCardComponent", () => {
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const text = (selector: string): string => element().querySelector(selector)?.textContent?.trim() ?? "";
-  const open = (): HTMLButtonElement => element().querySelector(".open") as HTMLButtonElement;
+  const title = (): HTMLButtonElement => element().querySelector(".title") as HTMLButtonElement;
+  const meta = (): string => [...element().querySelectorAll<HTMLElement>(".meta")].filter(t => !t.classList.contains("hidden")).map(t => t.textContent?.trim()).join(" · ");
   const box = (selector: string): DOMRect => (element().querySelector(selector) as HTMLElement).getBoundingClientRect();
-  const create = async (inputs: { readonly pageId?: string; readonly page?: Page | null; readonly editor?: string } = {}, pages: readonly Page[] = [options]):
+  const create = async (inputs: { readonly pageId?: string; readonly page?: Page | null; readonly editor?: string; readonly byline?: string } = {}, pages: readonly Page[] = [options]):
     Promise<void> => {
     context = SamplePages.context(pages);
     const clock = { now: (): number => clockNow, every: (_: number, tick: () => void): (() => void) => {
@@ -57,6 +58,7 @@ describe("PageCardComponent", () => {
     fixture.componentRef.setInput("chatId", SamplePages.chatId);
     fixture.componentRef.setInput("pageId", inputs.pageId ?? options.id);
     fixture.componentRef.setInput("page", Object.isUndefined(inputs.page) ? options : inputs.page);
+    fixture.componentRef.setInput("byline", inputs.byline ?? null);
     fixture.autoDetectChanges();
     await Wait.until(() => expect(ChatPages.of(context).isLoaded(SamplePages.chatId)).toBe(true));
     await fixture.whenStable();
@@ -72,47 +74,45 @@ describe("PageCardComponent", () => {
     ChatPages.release(context);
   });
 
-  it("shows a new page's title, its version, maker and age, and Open as the kit's plain text button, on its maker's card too, that opens its document", async () => {
+  it("shows a new page on one line, its title as a link that opens its document, then its version, maker and age", async () => {
     await create();
 
-    const variant = [open().classList.contains("nol-button-text"), open().classList.contains("nol-button-primary")];
-    open().click();
+    title().click();
 
-    expect([text(".title"), text(".meta-text"), text(".open"), open().getAttribute("aria-label"), variant])
-      .toEqual(["Onboarding options", "Page · v1 · Made by Opus · just now", "Open", "Open Onboarding options", [true, false]]);
+    expect([text(".title"), meta(), title().getAttribute("aria-label"), element().querySelector(".open")])
+      .toEqual(["Onboarding options", "v1 · Made by Opus · just now", "Onboarding options, Page · v1 · Made by Opus · just now", null]);
     expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([["teamrun.page", "p1", "Onboarding options"]]);
   });
 
-  it("keeps the plain text Open whoever edited the page last, its maker or another teammate", async () => {
-    await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
+  it("leaves out a maker or editor the byline above already names, and keeps one that differs", async () => {
+    await create({ byline: "Opus" }, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
 
-    const edited = [open().classList.contains("nol-button-text"), open().classList.contains("nol-button-primary"), text(".meta-text")];
-    context.emitModule(SamplePages.updated, SamplePages.page("p1", "Onboarding options", 3, 0, SamplePages.opus).toJson());
+    const edited = meta();
+    fixture.componentRef.setInput("byline", "Sol");
     await fixture.whenStable();
 
-    expect([edited, [open().classList.contains("nol-button-text"), open().classList.contains("nol-button-primary")]])
-      .toEqual([[true, false, "v2 · Made by Opus · Edited by Sol · just now"], [true, false]]);
+    expect([edited, meta()]).toEqual(["v2 · Edited by Sol · just now", "v2 · Made by Opus · just now"]);
   });
 
-  it("shows no Open while the page is open in a tab, keeping who is editing it with its spinner, and shows Open again once the tab closes", async () => {
-    await create({ editor: "Sol" });
+  it("marks its title current while the page is open in a tab, keeps it a link that brings the tab forward, and drops the mark once the tab closes", async () => {
+    await create();
 
-    open().click();
+    title().click();
     await fixture.whenStable();
-    const opened = [element().querySelectorAll("button").length, text(".meta-text"), element().querySelectorAll("nol-spinner").length];
+    const opened = [title().getAttribute("aria-current"), element().querySelectorAll("button").length];
+    title().click();
     for (const listener of context.documentClosedListeners)
       listener("p1");
     await fixture.whenStable();
 
-    expect([opened, element().querySelectorAll("button").length, open().classList.contains("nol-button-text")])
-      .toEqual([[0, "Sol is editing · v1", 1], 1, true]);
+    expect([opened, title().getAttribute("aria-current"), context.openedDocuments.map(t => t.instance)]).toEqual([["true", 1], null, ["p1", "p1"]]);
   });
 
-  it("names the card by its title and meta, as a group", async () => {
-    await create();
+  it("shows who is editing the page with its spinner in place of its maker and age", async () => {
+    await create({ editor: "Sol" });
 
-    expect([element().getAttribute("role"), element().getAttribute("aria-label")])
-      .toEqual(["group", "Onboarding options, Page · v1 · Made by Opus · just now"]);
+    expect([meta(), element().querySelectorAll("nol-spinner").length, title().getAttribute("aria-label")])
+      .toEqual(["Sol is editing · v1", 1, "Onboarding options, Sol is editing · v1"]);
   });
 
   it("ages its meta as minutes pass, in minutes, then hours, then days", async () => {
@@ -124,20 +124,20 @@ describe("PageCardComponent", () => {
       for (const tick of ticks)
         tick();
       await fixture.whenStable();
-      ages.push(text(".meta-text"));
+      ages.push(meta());
     }
 
-    expect(ages).toEqual(["Page · v1 · Made by Opus · 5 min ago", "Page · v1 · Made by Opus · 3 h ago", "Page · v1 · Made by Opus · 2 d ago"]);
+    expect(ages).toEqual(["v1 · Made by Opus · 5 min ago", "v1 · Made by Opus · 3 h ago", "v1 · Made by Opus · 2 d ago"]);
   });
 
   it("names who made the page and who edited it last once it has a later version, and an older card follows the latest", async () => {
     await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
 
-    expect(text(".meta-text")).toBe("v2 · Made by Opus · Edited by Sol · just now");
+    expect(meta()).toBe("v2 · Made by Opus · Edited by Sol · just now");
     context.emitModule(SamplePages.updated, SamplePages.page("p1", "Onboarding options, phone", 3, 0, SamplePages.opus).toJson());
     await fixture.whenStable();
 
-    expect([text(".title"), text(".meta-text")]).toEqual(["Onboarding options, phone", "v3 · Made by Opus · Edited by Opus · just now"]);
+    expect([text(".title"), meta()]).toEqual(["Onboarding options, phone", "v3 · Made by Opus · just now"]);
   });
 
   it("shows who is editing the page on every card for it, with a spinner, while the window names an editor", async () => {
@@ -148,14 +148,13 @@ describe("PageCardComponent", () => {
     other.autoDetectChanges();
     await other.whenStable();
 
-    expect([text(".meta-text"), (other.nativeElement as HTMLElement).querySelector(".meta-text")?.textContent?.trim(), element().querySelectorAll("nol-spinner").length])
+    expect([meta(), (other.nativeElement as HTMLElement).querySelector(".meta")?.textContent?.trim(), element().querySelectorAll("nol-spinner").length])
       .toEqual(["Sol is editing · v1", "Sol is editing · v1", 1]);
-    expect(element().getAttribute("aria-label")).toBe("Onboarding options, Sol is editing · v1");
 
     editors.set(new Map());
     await fixture.whenStable();
     await other.whenStable();
-    expect((other.nativeElement as HTMLElement).querySelector(".meta-text")?.textContent?.trim()).toBe("Page · v1 · Made by Opus · just now");
+    expect((other.nativeElement as HTMLElement).querySelector(".title")?.getAttribute("aria-label")).toBe("Onboarding options, Page · v1 · Made by Opus · just now");
     other.destroy();
   });
 
@@ -166,7 +165,7 @@ describe("PageCardComponent", () => {
     context.emitModule(SamplePages.shown, SamplePages.page("p9", "Launch checklist").toJson());
     await fixture.whenStable();
 
-    expect([text(".title"), text(".meta-text")]).toEqual(["Launch checklist", "Sol is editing · v1"]);
+    expect([text(".title"), meta()]).toEqual(["Launch checklist", "Sol is editing · v1"]);
   });
 
   describe("stepOf", () => {
@@ -220,102 +219,53 @@ describe("PageCardComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("moves the focus to the card, ringed one border inside its edge, when Enter presses its focused Open", async () => {
+    it("rings its title one border wide when Enter opens the page from the keyboard, and keeps the focus on it", async () => {
       await create();
-      open().focus();
+      title().focus();
 
       await userEvent.keyboard("{Enter}");
       await fixture.whenStable();
 
       const unit = FocusRing.borderWidthOf(element());
-      const ring = new FocusRing(element());
-      expect([document.activeElement === element(), element().querySelector(".open"), ring.style, ring.width, ring.color, ring.offset])
-        .toEqual([true, null, "solid", (forcedColors === "active" ? 2 : 1) * unit,
-          FocusRing.colorOf(element(), forcedColors === "active" ? "Highlight" : "var(--nol-accent)"), -unit]);
+      const ring = new FocusRing(title());
+      expect([document.activeElement === title(), ring.style, ring.width, ring.color])
+        .toEqual([true, "solid", (forcedColors === "active" ? 2 : 1) * unit, FocusRing.colorOf(element(), forcedColors === "active" ? "Highlight" : "var(--nol-accent)")]);
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["p1"]);
     });
 
-    it("moves the focus to the card with no ring and keeps its border when the pointer clicks Open", async () => {
-      await create();
-      const border = getComputedStyle(element()).borderTopColor;
+    it("hides its maker first, then its age, as the row narrows, keeps its version, and cuts the title last with an ellipsis", async () => {
+      await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
+      const shown: string[] = [];
 
-      try {
-        await userEvent.click(open());
+      for (const width of [40, 15, 11]) {
+        element().style.width = `${width}rem`;
+        await Wait.until(() => expect(element().clientWidth).toBe(AppearanceFixture.toPixels(width)));
         await fixture.whenStable();
-
-        const style = getComputedStyle(element());
-        expect([document.activeElement === element(), element().querySelector(".open"), style.outlineStyle, style.borderTopColor])
-          .toEqual([true, null, "none", border]);
-        expect(context.openedDocuments.map(t => t.instance)).toEqual(["p1"]);
+        await AccessibilityFixture.framesAsync(2);
+        shown.push(meta());
       }
-      finally {
-        await userEvent.unhover(element());
-      }
-    });
-
-    it("draws Open with no fill or border, keeps its border while the page is open in a tab, with no Open, and runs its text to the card's end inset, then shows Open again once the tab closes",
-      async () => {
-        await create();
-        element().style.width = "20rem";
-        await fixture.whenStable();
-        const border = (): string => getComputedStyle(element()).borderTopColor;
-        const closed = border();
-        const inset = AppearanceFixture.measureLook("space-3") + AppearanceFixture.measureLook("border-width");
-        const button = getComputedStyle(open());
-        const look = [button.borderTopWidth, button.backgroundColor];
-
-        open().click();
-        await fixture.whenStable();
-        const opened = [border(), element().querySelector(".open")];
-        AppearanceFixture.expectPixels(element().getBoundingClientRect().right - box(".text").right, inset);
-        for (const listener of context.documentClosedListeners)
-          listener("p1");
-        await fixture.whenStable();
-
-        expect([opened, border(), open().textContent?.trim()]).toEqual([[closed, null], closed, "Open"]);
-        if (forcedColors === "none")
-          expect([closed === AppearanceFixture.readColor(FixtureTheme.theme, mode, "card-border"), closed === AppearanceFixture.readColor(FixtureTheme.theme, mode, "accent"), look])
-            .toEqual([true, false, ["0px", "rgba(0, 0, 0, 0)"]]);
-      });
-
-    it("in a 20rem reply, insets its icon, text and Open by the same space, centers them, and cuts a long title and meta with an ellipsis", async () => {
-      await create({}, [SamplePages.page("p1", `Onboarding options ${"a".repeat(80)}`, 2, 0, new PageAuthor("t3", `Sol ${"b".repeat(80)}`))]);
-      fixture.componentRef.setInput("page", null);
-      element().style.width = "20rem";
+      element().style.width = "6rem";
       await fixture.whenStable();
+      await AccessibilityFixture.framesAsync(2);
 
-      const host = element().getBoundingClientRect();
-      const inset = AppearanceFixture.measureLook("space-3");
-      const border = AppearanceFixture.measureLook("border-width");
-      const title = element().querySelector(".title") as HTMLElement;
-
-      AppearanceFixture.expectPixels(host.width, AppearanceFixture.toPixels(20));
-      AppearanceFixture.expectPixels(box(".glyph").left - host.left, inset + border);
-      AppearanceFixture.expectPixels(host.right - box(".open").right, inset + border);
-      AppearanceFixture.expectPixels(box(".text").left - box(".glyph").right, inset);
-      AppearanceFixture.expectPixels(box(".open").left - box(".text").right, inset);
-      for (const part of [".glyph", ".text", ".open"])
-        AppearanceFixture.expectPixels(box(part).top + box(part).height / 2, host.top + host.height / 2);
-      AppearanceFixture.expectTruncates(title);
-      AppearanceFixture.expectTruncates(element().querySelector(".meta-text") as HTMLElement);
+      expect(shown).toEqual(["v2 · Made by Opus · Edited by Sol · just now", "v2 · just now", "v2"]);
+      AppearanceFixture.expectTruncates(title());
+      expect([element().scrollWidth <= element().clientWidth + 1, title().getAttribute("aria-label")])
+        .toEqual([true, "Onboarding options, v2 · Made by Opus · Edited by Sol · just now"]);
     });
 
-    it("in a 40rem reply, stops at 26.25rem, pads its 2.5rem icon tile 0.625rem by 0.75rem inside its border, and lines its text 18 px apart", async () => {
+    it("stands its icon, title and meta on one line 0.5rem apart, with no border or fill", async () => {
       await create();
       element().style.width = "40rem";
       await fixture.whenStable();
 
-      const host = element().getBoundingClientRect();
-      const border = AppearanceFixture.measureLook("border-width");
-
-      AppearanceFixture.expectPixels(host.width, AppearanceFixture.toPixels(26.25));
-      AppearanceFixture.expectPixels(host.height, AppearanceFixture.toPixels(2.5 + 2 * 0.625) + 2 * border);
-      AppearanceFixture.expectPixels(box(".glyph").left - host.left, AppearanceFixture.measureLook("space-3") + border);
-      AppearanceFixture.expectPixels(box(".glyph").top - host.top, AppearanceFixture.toPixels(0.625) + border);
-      AppearanceFixture.expectPixels(host.bottom - box(".glyph").bottom, AppearanceFixture.toPixels(0.625) + border);
-      expect([box(".glyph").width, box(".glyph").height]).toEqual([AppearanceFixture.toPixels(2.5), AppearanceFixture.toPixels(2.5)]);
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(element().querySelector(".glyph") as HTMLElement).fontSize), AppearanceFixture.toPixels(1.375));
-      AppearanceFixture.expectPixels(box(".meta").top - box(".title").top, AppearanceFixture.measureLook("line-panel"));
+      const gap = AppearanceFixture.measureLook("space-2");
+      const style = getComputedStyle(element());
+      AppearanceFixture.expectPixels(box(".title").left - box(".glyph").right, gap);
+      AppearanceFixture.expectPixels(box(".version").left - box(".title").right, gap);
+      for (const part of [".glyph", ".title", ".version"])
+        AppearanceFixture.expectPixels(box(part).top + box(part).height / 2, box(".title").top + box(".title").height / 2);
+      expect([style.borderTopStyle, style.backgroundColor.endsWith(", 0)")]).toEqual(["none", true]);
     });
 
     it("keeps its controls reachable and ringed, and fits a 200% zoom", async () => {
@@ -326,61 +276,24 @@ describe("PageCardComponent", () => {
     });
   });
 
-  it("names each control for a screen reader, and marks the card current while its page is open in a tab", async () => {
+  it("names each control for a screen reader, and keeps its title visible and ringed under forced colours", async () => {
     await create();
-    const named = AccessibilityFixture.expectNamed(element());
-    const before = element().getAttribute("aria-current");
 
-    open().click();
-    await fixture.whenStable();
-    const opened = element().getAttribute("aria-current");
-    for (const listener of context.documentClosedListeners)
-      listener("p1");
-    await fixture.whenStable();
-
-    expect([named > 0, before, opened, element().getAttribute("aria-current")]).toEqual([true, null, "true", null]);
+    expect([AccessibilityFixture.expectNamed(element()) > 0, await AccessibilityFixture.expectVisibleForcedAsync(element())]).toEqual([true, 1]);
   });
-
-  it("keeps its border, its Open and its focus ring visible under forced colours, and keeps the border in the text colour, never the highlight, while the page is open",
-    async () => {
-      await create();
-
-      expect(await AccessibilityFixture.expectVisibleForcedAsync(element())).toBe(1);
-      const { closed, opened, canvasText, highlight } = await AccessibilityFixture.forcedAsync(async () => {
-        const resolve = (color: string): string => {
-          const probe = document.body.appendChild(document.createElement("span"));
-          probe.style.cssText = `forced-color-adjust: none; color: ${color}`;
-          const resolved = getComputedStyle(probe).color;
-          probe.remove();
-          return resolved;
-        };
-        const read = (): readonly [string, string, number] => {
-          const style = getComputedStyle(element());
-          return [style.borderTopColor, style.borderTopWidth, element().getBoundingClientRect().height];
-        };
-        const before = read();
-        open().click();
-        await fixture.whenStable();
-        return { closed: before, opened: read(), canvasText: resolve("CanvasText"), highlight: resolve("Highlight") };
-      });
-
-      expect([closed[0], opened[0], opened[1], opened[2]]).toEqual([canvasText, canvasText, closed[1], closed[2]]);
-      expect(canvasText).not.toBe(highlight);
-    });
 
   describe.each([ThemeMode.Light, ThemeMode.Dark])("in the fixture theme's %s mode", mode => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("fills the card with the raised colour, its icon tile with the selected one under a text-coloured icon, and sets its title in the strong colour at the emphasis weight", async () => {
+    it("sets its title in the link colour at the emphasis weight, and its icon and meta in the muted colour", async () => {
       await create();
-      const glyph = getComputedStyle(element().querySelector(".glyph") as HTMLElement);
-      const title = getComputedStyle(element().querySelector(".title") as HTMLElement);
+      const color = (part: string): string => getComputedStyle(element().querySelector(part) as HTMLElement).color;
 
-      expect([getComputedStyle(element()).backgroundColor, glyph.backgroundColor, glyph.color, title.color, title.fontWeight]).toEqual([
-        AppearanceFixture.readColor(FixtureTheme.theme, mode, "raised"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"),
-        AppearanceFixture.readColor(FixtureTheme.theme, mode, "text"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-strong"), "500"]);
+      expect([color(".title"), getComputedStyle(title()).fontWeight, color(".glyph"), color(".version")]).toEqual([
+        AppearanceFixture.readColor(FixtureTheme.theme, mode, "link"), "500",
+        AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted")]);
     });
   });
 });

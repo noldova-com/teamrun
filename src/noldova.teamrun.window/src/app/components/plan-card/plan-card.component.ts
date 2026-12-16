@@ -56,7 +56,7 @@ export class PlanCardComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly byline: AvatarSize = AvatarSize.Byline;
-  protected readonly title: Signal<string> = computed(() => this.formatter.planTitle(this.plan()));
+  protected readonly title: Signal<string> = computed(() => this.isOpen() ? Resources.planTitle : this.formatter.planTitle(this.plan()));
   protected readonly progress: Signal<string | null> = computed(() => this.formatter.planProgress(this.plan()));
   protected readonly checklist: Signal<Plan | null> = computed(() => this.formatter.checklistOf(this.plan()));
   protected readonly isOpen: Signal<boolean> = computed(() => !this.collapsible() || this.open());

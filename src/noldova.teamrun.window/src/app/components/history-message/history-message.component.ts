@@ -33,7 +33,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
-  type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
+  type Message, type MessageAttachment, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
@@ -45,6 +45,7 @@ import {
   ChipKind,
   ContextMenuTriggerDirective,
   DialogService,
+  FileBadgeComponent,
   IconButtonComponent,
   type ILinkReferenceSource,
   type LinkReference,
@@ -56,7 +57,6 @@ import {
   MenuComponent,
   MenuItemComponent,
   MessageActionDirective,
-  MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
   type MessageBlock,
   MessageBlockKind,
@@ -179,6 +179,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history-message",
   imports: [
+    FileBadgeComponent,
     ActivityBlockComponent, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
@@ -495,7 +496,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly plan: Signal<ReplyPlan | null> = computed(() => this.formatter.planOf(this.message()));
   protected readonly planSegment: Signal<ReplySegment | undefined> = computed(() => this.segments().find(t => t.kind === SegmentKind.Plan));
-  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan());
+  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan() ?? this.awaitsPlanApproval());
   protected readonly approvalGroups: Signal<readonly ApprovalGroup[]> = computed(() => {
     const timed = this.timedSegments();
     const groups = new Map<number, string[]>();
@@ -1303,6 +1304,15 @@ export class HistoryMessageComponent implements OnInit {
     this.links.showChatPage(this.message().chatId);
   }
 
+  protected attachedFiles(): readonly MessageAttachment[] {
+    return this.message().attachments.filter(t => !t.isImage);
+  }
+
+  protected isNamedAbove(image: ViewedImage): boolean {
+    const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
+    return this.writtenImages().length === 1 && Resources.namesFile(above, image.name);
+  }
+
   protected openAttachment(path: string): void {
     const name = this.message().attachments.find(t => t.path === path)?.name;
     void this.context.openFileAsync(path).catch(() => this.showInFolderAsync(path, name, true));
@@ -1590,7 +1600,9 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private ownBlocks(): readonly MessageBlock[] {
-    return [...this.attachmentBlocks(), ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)])];
+    const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
+    const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
+    return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
   }
 
   private copiedOf(message: Message): readonly MessageDetail[] {
@@ -1652,7 +1664,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private attachmentBlocks(): readonly MessageBlock[] {
-    const files = this.message().attachments.filter(t => !t.isImage).map(t => new AttachmentBlock(t.path, t.name, t.size, t.mediaType, null, t.path));
+    const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot), ...files] : files;
   }
 

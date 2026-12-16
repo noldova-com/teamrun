@@ -11,25 +11,25 @@
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
-  border: var(--nol-border-width) solid var(--nol-card-border);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-raised);
   color: var(--nol-text);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
 }
 
 .header {
   display: flex;
-  gap: var(--nol-space-3);
+  gap: var(--nol-space-2);
   align-items: center;
-  padding: var(--nol-space-2) var(--nol-space-4);
+  box-sizing: border-box;
+  min-height: var(--nol-code-header-height);
+  padding: 0 var(--nol-space-3);
   color: var(--nol-text-muted);
 }
 
 button.header {
-  box-sizing: border-box;
   width: 100%;
   border: 0;
   background: none;
@@ -44,7 +44,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 
 .chevron {
   flex-shrink: 0;
-  margin-inline: auto calc((var(--nol-icon-button-target) - var(--nol-icon)) / 2);
+  margin-inline-start: auto;
   color: var(--nol-text-muted);
 }
 
@@ -63,7 +63,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   display: flex;
   gap: var(--nol-space-1);
   align-items: center;
-  padding-inline-end: var(--nol-space-4);
+  padding-inline-end: calc(var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
 }
 
 .name {
@@ -71,9 +71,11 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   flex: 1;
   gap: var(--nol-space-3);
   align-items: center;
+  align-self: stretch;
   min-width: 0;
-  min-height: var(--nol-pointer-target);
-  padding: var(--nol-space-2) var(--nol-space-4);
+  min-height: var(--nol-code-header-height);
+  padding: 0;
+  padding-inline-start: var(--nol-space-3);
   border: 0;
   background: none;
   color: var(--nol-text);
@@ -104,7 +106,6 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 
 .glyph {
   flex-shrink: 0;
-  margin-inline-end: calc(var(--nol-space-2) - var(--nol-space-3));
   color: var(--nol-text-muted);
 }
 
@@ -146,7 +147,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 }
 
 .diff > div {
-  padding-inline: var(--nol-space-4);
+  padding-inline: var(--nol-space-3);
 }
 
 .diff > .reply-start {
@@ -169,5 +170,27 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 
 .more {
   display: flex;
-  padding: var(--nol-space-1);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--nol-code-header-height);
+  padding: 0 var(--nol-space-3);
+  padding-inline-start: calc(var(--nol-space-3) + var(--nol-icon) + var(--nol-space-2));
+  border: 0;
+  border-top: var(--nol-border-width) solid var(--nol-card-border);
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.more:hover {
+  background-color: var(--nol-hover);
+}
+
+@media (forced-colors: active) {
+  :host {
+    border: var(--nol-border-width) solid CanvasText;
+  }
 }

@@ -336,7 +336,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector("a")).not.toBeNull(), MarkdownWait.coldImport);
     expect([Object.isNull(element().querySelector(".nol-message-bubble")), textOf(".nol-message-author"), element().querySelectorAll(".nol-message-avatar").length]).toEqual([false, null, 0]);
     expect(element().querySelector("#label-1")).not.toBeNull();
-    expect(textOf(".nol-message-attachment-name")).toBe("notes.txt");
+    expect(textOf(".attached-file-name")).toBe("notes.txt");
     expect(element().querySelector(".run-toggle, .activity-label")).toBeNull();
     await click(element().querySelector("a"));
     expect(context.links).toEqual(["https://example.com/docs"]);
@@ -434,7 +434,7 @@ describe("HistoryMessageComponent", () => {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const frame = box(".nol-teamrun-image-frame");
     const area = box(column);
-    expect([...element().querySelectorAll(".nol-message-attachment-name")].map(t => t.textContent?.trim())).toEqual(["notes.txt"]);
+    expect([...element().querySelectorAll(".attached-file-name")].map(t => t.textContent?.trim())).toEqual(["notes.txt"]);
     expect(textOf(".nol-teamrun-image-caption")).toBe(caption);
     expect(box(".nol-teamrun-image-preview").bottom).toBeCloseTo(Object.isNull(caption) ? frame.bottom : box(".nol-teamrun-image-caption").bottom, 0);
     expect(frame.width).toBeGreaterThan(0);
@@ -4122,8 +4122,8 @@ describe("HistoryMessageComponent", () => {
 
     const cards = [...element().querySelectorAll<HTMLElement>("nol-teamrun-page-card")];
     const text = [...element().querySelectorAll<HTMLElement>(".nol-markdown-view")].at(-1);
-    expect(cards.map(t => [t.querySelector(".title")?.textContent?.trim(), t.querySelector(".meta-text")?.textContent?.trim()]))
-      .toEqual([["Onboarding options", "v2 · Made by Opus · Edited by Opus · just now"], ["Launch checklist", "Page · v1 · Made by Opus · just now"]]);
+    expect(cards.map(t => [t.querySelector(".title")?.textContent?.trim(), [...t.querySelectorAll(".meta:not(.hidden)")].map(u => u.textContent?.trim()).join(" · ")]))
+      .toEqual([["Onboarding options", "v2 · Made by Opus · just now"], ["Launch checklist", "v1 · Made by Opus · just now"]]);
     expect(cards.map(t => Object.isUndefined(text) ? null : text.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING))
       .toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
     const firstCard = Required.of(cards[0]).getBoundingClientRect();
@@ -4137,11 +4137,12 @@ describe("HistoryMessageComponent", () => {
     const call = detail(0, DetailKind.Note, "Edit a page", { tool: "mcp__teamrun__teamrun_edit_page", toolUseId: "u1", input: { page_id: "p1", base_version: 1 } });
 
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [call]));
-    await Wait.until(() => expect(element().querySelector("nol-teamrun-page-card .meta-text")?.textContent?.trim()).toBe("Page · v1 · Made by Opus · just now"));
+    const meta = (): string => [...element().querySelectorAll("nol-teamrun-page-card .meta:not(.hidden)")].map(t => t.textContent?.trim()).join(" · ");
+    await Wait.until(() => expect(meta()).toBe("v1 · Made by Opus · just now"));
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
       [call, detail(1, DetailKind.Note, JSON.stringify(SamplePages.page("p1", "Onboarding options", 2).toJson()), { toolUseId: "u1" })]));
 
-    await Wait.until(() => expect(element().querySelector("nol-teamrun-page-card .meta-text")?.textContent?.trim()).toBe("v2 · Made by Opus · Edited by Opus · just now"));
+    await Wait.until(() => expect(meta()).toBe("v2 · Made by Opus · just now"));
   });
 
   it("shows no one editing a page once the running reply's edit of it failed", async () => {
@@ -4162,7 +4163,7 @@ describe("HistoryMessageComponent", () => {
       .toEqual([["Launch checklist"], 0]);
   });
 
-  it("shows the images a finished reply wrote in its project after the files it edited, each opening in the viewer among them", async () => {
+  it("shows the images a finished reply wrote in its project after the files it edited, side by side three quarters of a rem apart, each opening in the viewer among them", async () => {
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const canvas = document.createElement("canvas");
     canvas.width = 30;
@@ -4193,7 +4194,8 @@ describe("HistoryMessageComponent", () => {
     const graphPreview = Required.of(previews[1]);
     expect(Object.isNull(files) ? null : files.compareDocumentPosition(chartPreview) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect((chartPreview.getBoundingClientRect().top - Required.of(files).getBoundingClientRect().bottom) / rem).toBeCloseTo(1.25, 1);
-    expect((graphPreview.getBoundingClientRect().top - chartPreview.getBoundingClientRect().bottom) / rem).toBeCloseTo(0.75, 1);
+    expect((graphPreview.getBoundingClientRect().left - chartPreview.getBoundingClientRect().right) / rem).toBeCloseTo(0.75, 1);
+    AppearanceFixture.expectPixels(graphPreview.getBoundingClientRect().top, chartPreview.getBoundingClientRect().top);
     expect(context.count(MethodName.WrittenImageRead)).toBe(2);
     expect(context.parametersOf(MethodName.WrittenImageRead))
       .toEqual(new WrittenImageReadParams("c1", SampleData.reply.id, "D:\\repo\\out\\chart.png").toJson());
@@ -4651,8 +4653,8 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the file.")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment(name, "application/octet-stream", 2048, saved)]));
-    await Wait.until(() => expect(element().querySelector(".nol-message-attachment")).not.toBeNull(), MarkdownWait.coldImport);
-    return PartReads.buttonOf(element().querySelector(".nol-message-attachment"));
+    await Wait.until(() => expect(element().querySelector(".attached-file")).not.toBeNull(), MarkdownWait.coldImport);
+    return PartReads.buttonOf(element().querySelector(".attached-file"));
   };
   for (const file of [
     new AttachedFileCase("opens a message's attached file with the system's default app when its button is clicked", "notes.txt", stored, null, null, true, [], null),
@@ -4710,7 +4712,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(described).toContain(stored);
     expect(button.getAttribute("aria-label")).toBeNull();
-    expect(button.querySelector(".nol-message-attachment-name")?.textContent?.trim()).toBe("notes.txt");
+    expect(button.querySelector(".attached-file-name")?.textContent?.trim()).toBe("notes.txt");
     expect(button.textContent).not.toContain(stored);
   });
 
@@ -5767,58 +5769,49 @@ describe("HistoryMessageComponent", () => {
       expect(chips()).toEqual([Resources.awaitingApprovalLabel]);
     });
 
-    it("frames a reply's plan at its text's width like its code block, with the code block's border, corners, colours and header, its glyph, title, progress and chevron 0.5rem apart, folded to its header alone", async () => {
+    it("shows a reply's plan at its text's width as a raised card like its files card, with no stroke or glyph, its title, progress and chevron 0.5rem apart on a code header's height three quarters of a rem inside, folded to its header alone", async () => {
       const title = `${"Move the cache to the new store ".repeat(8)}now`;
       const text = detail(4, DetailKind.Plan, title, new ReplyPlan([], null, title).toJson());
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan.\n\n```text\nnpm test\n```"), text,
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan."), text,
         planned(PlanStepStatus.Completed, PlanStepStatus.InProgress, PlanStepStatus.Pending), detail(3, DetailKind.Text, "Done.")]));
-      await Wait.until(() => expect(element().querySelector(".nol-code-block-copy")).not.toBeNull(), MarkdownWait.coldImport);
       await Wait.until(() => expect(element().textContent).toContain("Done."), MarkdownWait.coldImport);
       const rect = (target: Element | null | undefined): DOMRect => Required.of(target).getBoundingClientRect();
       const style = (target: Element | null | undefined): CSSStyleDeclaration => getComputedStyle(Required.of(target));
       const paragraph = [...element().querySelectorAll("p")].find(t => t.textContent?.trim() === "Here's my plan.");
       const view = paragraph?.closest(".nol-markdown-view");
-      const codeParts = [".nol-code-block", ".nol-code-block-header"].map(t => element().querySelector(t));
-      const code = codeParts[0];
-      const codeHeader = codeParts[1];
       const card = element().querySelector("nol-teamrun-plan-card");
       const header = element().querySelector("nol-teamrun-plan-card .header");
-      const headerParts = ["glyph", "title", "progress", "chevron"].map(t => element().querySelector(`nol-teamrun-plan-card .${t}`));
-      const glyph = headerParts[0];
-      const name = headerParts[1];
-      const progress = headerParts[2];
-      const chevron = headerParts[3];
-      const border = parseFloat(style(card).borderTopWidth);
-      const inset = parseFloat(style(codeHeader).paddingLeft);
+      const headerParts = ["title", "progress", "chevron"].map(t => element().querySelector(`nol-teamrun-plan-card .${t}`));
+      const name = headerParts[0];
+      const progress = headerParts[1];
+      const chevron = headerParts[2];
       const space = AppearanceFixture.measureLook("space-2");
+      const inset = AppearanceFixture.measureLook("space-3");
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.cssText = "background-color: var(--nol-raised); border-radius: var(--nol-radius-medium)";
+      const raised = [getComputedStyle(probe).backgroundColor, getComputedStyle(probe).borderTopLeftRadius];
+      probe.remove();
 
-      const frame = ["border-top-width", "border-top-style", "border-top-color", "border-left-color", "border-top-left-radius", "border-bottom-right-radius", "background-color"];
-      for (const property of frame)
-        expect([property, style(card).getPropertyValue(property)]).toEqual([property, style(code).getPropertyValue(property)]);
-      for (const property of ["background-color", "font-size", "line-height"])
-        expect([property, style(header).getPropertyValue(property)]).toEqual([property, style(codeHeader).getPropertyValue(property)]);
-      expect(style(progress).color).toBe(style(codeHeader).color);
-      AppearanceFixture.expectPixels(rect(header).height, rect(codeHeader).height);
+      expect([element().querySelector("nol-teamrun-plan-card .glyph"), style(card).borderTopWidth, style(header).backgroundColor.endsWith(", 0)")])
+        .toEqual([null, "0px", true]);
+      if (forcedColors === "none")
+        expect([style(card).backgroundColor, style(card).borderTopLeftRadius]).toEqual(raised);
       AppearanceFixture.expectPixels(rect(header).height, AppearanceFixture.measureLook("code-header-height"));
-      AppearanceFixture.expectPixels(rect(card).height, rect(header).height + 2 * border);
-      expect([style(header).borderBottomWidth, element().querySelector("nol-teamrun-plan-card .body")]).toEqual(["0px", null]);
+      AppearanceFixture.expectPixels(rect(card).height, rect(header).height);
+      expect(element().querySelector("nol-teamrun-plan-card .body")).toBeNull();
       AppearanceFixture.expectPixels(rect(card).left, rect(view).left);
       AppearanceFixture.expectPixels(rect(card).right, rect(view).right);
-      expect(rect(card).top - rect(code).bottom).toBeGreaterThanOrEqual(space - 0.5);
-      AppearanceFixture.expectPixels(rect(glyph).left - rect(card).left - border, inset);
-      AppearanceFixture.expectPixels(rect(card).right - border - rect(chevron).right, inset);
-      AppearanceFixture.expectPixels(rect(name).left - rect(glyph).right, space);
+      AppearanceFixture.expectPixels(rect(name).left - rect(card).left, inset);
+      AppearanceFixture.expectPixels(rect(card).right - rect(chevron).right, inset);
       AppearanceFixture.expectPixels(rect(progress).left - rect(name).right, space);
       AppearanceFixture.expectPixels(rect(chevron).left - rect(progress).right, space);
-      expect(rect(name).height).toBeLessThan(rect(name).width);
       const titleView = Required.of(name);
       expect(titleView.scrollWidth).toBeGreaterThan(titleView.clientWidth);
-      AppearanceFixture.expectPixels(middleOf(rect(name)), middleOf(rect(glyph)));
-      AppearanceFixture.expectPixels(middleOf(rect(progress)), middleOf(rect(glyph)));
+      AppearanceFixture.expectPixels(middleOf(rect(progress)), middleOf(rect(name)));
       AppearanceFixture.expectPixels(middleOf(rect(chevron)), middleOf(rect(header)));
     });
 
-    it("puts Approve plan in a row under the plan's header, ruled like its body, the button at the plan text's start with the body's padding", async () => {
+    it("puts Approve plan in a row under the plan's header with no rule, the button three quarters of a rem inside and half a rem above the card's end, at the plan text's start once it opens", async () => {
       await planningChat();
       render(awaitingPlan());
       await Wait.until(() => expect(approveButton()).not.toBeNull());
@@ -5832,39 +5825,37 @@ describe("HistoryMessageComponent", () => {
       const card = cardParts[0];
       const header = cardParts[1];
       const actions = cardParts[2];
-      const border = parseFloat(style(card).borderTopWidth);
       const space2 = AppearanceFixture.measureLook("space-2");
-      const start = rect(approveButton()).left;
-      const end = rect(approveButton()).right;
+      const space3 = AppearanceFixture.measureLook("space-3");
 
+      expect(header?.getAttribute("aria-expanded")).toBe("true");
+      await click(element().querySelector<HTMLButtonElement>("nol-teamrun-plan-card .header"));
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .body")).toBeNull());
       AppearanceFixture.expectPixels(rect(actions).top, rect(header).bottom);
-      expect([parseFloat(style(actions).borderTopWidth), style(actions).borderTopStyle]).toEqual([border, "solid"]);
-      AppearanceFixture.expectPixels(rect(approveButton()).top, rect(actions).top + space2);
-      AppearanceFixture.expectPixels(rect(card).bottom - border, rect(approveButton()).bottom + space2);
-      if (forcedColors === "none")
-        expect(style(actions).borderTopColor).toBe(style(card).borderTopColor);
+      expect(style(actions).borderTopWidth).toBe("0px");
+      AppearanceFixture.expectPixels(rect(approveButton()).top, rect(actions).top);
+      AppearanceFixture.expectPixels(rect(approveButton()).left - rect(card).left, space3);
+      AppearanceFixture.expectPixels(rect(card).bottom, rect(approveButton()).bottom + space2);
       await click(element().querySelector<HTMLButtonElement>("nol-teamrun-plan-card .header"));
       const body = element().querySelector("nol-teamrun-plan-card .body");
       const text = (): Element | undefined => [...element().querySelectorAll("nol-teamrun-plan-card .body p")].find(t => t.textContent?.trim() === "Tidy the cache first.");
       await Wait.until(() => expect(text()).toBeDefined(), MarkdownWait.coldImport);
       const markdown = text()?.closest(".nol-markdown-view");
       AppearanceFixture.expectPixels(rect(actions).top, rect(body).bottom);
-      AppearanceFixture.expectPixels(rect(approveButton()).left, start);
-      AppearanceFixture.expectPixels(start, rect(markdown).left);
-      expect(end).toBeLessThanOrEqual(rect(markdown).right + 0.5);
+      AppearanceFixture.expectPixels(rect(approveButton()).left, rect(markdown).left);
+      expect(rect(approveButton()).right).toBeLessThanOrEqual(rect(markdown).right + 0.5);
     });
 
-    it("says Not approved in a refused plan text's block header where its progress sits, muted, 0.5rem from its title and chevron and centred on its glyph", async () => {
+    it("says Not approved in a refused plan's header where its progress sits, muted, 0.5rem from its title and chevron and centred on its title", async () => {
       const text = detail(4, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "Move the cache", true).toJson());
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan."), text,
         planned(PlanStepStatus.Completed, PlanStepStatus.Pending), detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(element().textContent).toContain("Done."), MarkdownWait.coldImport);
       const rect = (target: Element | null | undefined): DOMRect => Required.of(target).getBoundingClientRect();
-      const headerParts = ["glyph", "title", "progress", "chevron"].map(t => element().querySelector(`nol-teamrun-plan-card .${t}`));
-      const glyph = headerParts[0];
-      const name = headerParts[1];
-      const progress = headerParts[2];
-      const chevron = headerParts[3];
+      const headerParts = ["title", "progress", "chevron"].map(t => element().querySelector(`nol-teamrun-plan-card .${t}`));
+      const name = headerParts[0];
+      const progress = headerParts[1];
+      const chevron = headerParts[2];
       const space = AppearanceFixture.measureLook("space-2");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-muted)";
@@ -5872,82 +5863,68 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
 
       expect([name?.textContent?.trim(), progress?.textContent?.trim()]).toEqual(["Move the cache", Resources.planNotApproved]);
-      AppearanceFixture.expectPixels(rect(progress).left - rect(name).right, space);
       AppearanceFixture.expectPixels(rect(chevron).left - rect(progress).right, space);
-      AppearanceFixture.expectPixels(middleOf(rect(progress)), middleOf(rect(glyph)));
+      expect(rect(progress).left - rect(name).right).toBeGreaterThanOrEqual(space - 0.5);
+      AppearanceFixture.expectPixels(middleOf(rect(progress)), middleOf(rect(name)));
       expect(getComputedStyle(Required.of(progress)).color).toBe(muted);
       if (forcedColors === "none")
         expect(muted).not.toBe(getComputedStyle(Required.of(name)).color);
     });
 
-    it("opens a reply's plan inside its block, under a header line of the code block's border, its text then its checklist 0.5rem apart with the code block's padding", async () => {
+    it("opens a reply's plan inside its card under its header with no rule, titled Plan, its text then its checklist 0.5rem apart, three quarters of a rem inside the card", async () => {
       const text = detail(4, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "Move the cache first.").toJson());
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan.\n\n```text\nnpm test\n```"), text,
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan."), text,
         planned(PlanStepStatus.Completed, PlanStepStatus.InProgress, PlanStepStatus.Pending), detail(3, DetailKind.Text, "Done.")]));
-      await Wait.until(() => expect(element().querySelector(".nol-code-block-copy")).not.toBeNull(), MarkdownWait.coldImport);
       await Wait.until(() => expect(element().textContent).toContain("Done."), MarkdownWait.coldImport);
       await click(element().querySelector<HTMLButtonElement>("nol-teamrun-plan-card .header"));
       const rect = (target: Element | null | undefined): DOMRect => Required.of(target).getBoundingClientRect();
       const style = (target: Element | null | undefined): CSSStyleDeclaration => getComputedStyle(Required.of(target));
       const paragraph = (value: string): Element | undefined => [...element().querySelectorAll("p")].find(t => t.textContent?.trim() === value);
       await Wait.until(() => expect(paragraph("Move the cache first.")).toBeDefined(), MarkdownWait.coldImport);
-      const codeParts = [".nol-code-block-header", ".nol-code-block-body > code"].map(t => element().querySelector(t));
-      const codeHeader = codeParts[0];
-      const codeText = codeParts[1];
       const card = element().querySelector("nol-teamrun-plan-card");
       const header = element().querySelector("nol-teamrun-plan-card .header");
       const body = element().querySelector("nol-teamrun-plan-card .body");
       const markdown = paragraph("Move the cache first.")?.closest(".nol-markdown-view");
       const plan = element().querySelector("nol-teamrun-plan-card nol-plan");
-      const border = parseFloat(style(card).borderTopWidth);
-      const padding = (target: Element | null | undefined): number[] =>
-        [style(target).paddingTop, style(target).paddingRight, style(target).paddingBottom, style(target).paddingLeft].map(t => parseFloat(t));
-      const codePadding = padding(codeText);
-      const top = Required.of(codePadding[0]);
-      const end = Required.of(codePadding[1]);
-      const bottom = Required.of(codePadding[2]);
-      const start = Required.of(codePadding[3]);
+      const space1 = AppearanceFixture.measureLook("space-1");
+      const space3 = AppearanceFixture.measureLook("space-3");
 
-      expect([style(body).borderTopWidth, style(body).borderTopStyle, style(body).borderTopColor, style(header).borderBottomWidth])
-        .toEqual([style(codeHeader).borderBottomWidth, style(codeHeader).borderBottomStyle, style(codeHeader).borderBottomColor, "0px"]);
-      AppearanceFixture.expectPixels(rect(header).height, rect(codeHeader).height);
+      expect([element().querySelector("nol-teamrun-plan-card .title")?.textContent?.trim(), style(body).borderTopWidth, style(header).borderBottomWidth])
+        .toEqual([Resources.planTitle, "0px", "0px"]);
       AppearanceFixture.expectPixels(rect(body).top, rect(header).bottom);
-      const bodyPadding = padding(body);
-      const bodyTop = Required.of(bodyPadding[0]);
-      const bodyRest = bodyPadding.slice(1);
-      expect([bodyTop + parseFloat(style(body).borderTopWidth), ...bodyRest]).toEqual([top, end, bottom, start]);
-      expect(style(body).backgroundColor).toMatch(/^rgba\(\d+, \d+, \d+, 0\)$/u);
-      AppearanceFixture.expectPixels(rect(markdown).left, rect(card).left + border + start);
+      AppearanceFixture.expectPixels(rect(markdown).top, rect(header).bottom + space1);
+      AppearanceFixture.expectPixels(rect(markdown).left, rect(card).left + space3);
       AppearanceFixture.expectPixels(rect(plan).left, rect(markdown).left);
       expect([style(plan).borderTopWidth, style(plan).borderLeftWidth, style(plan).paddingTop, style(plan).paddingLeft]).toEqual(["0px", "0px", "0px", "0px"]);
       AppearanceFixture.expectPixels(rect(plan?.querySelector(".nol-plan-step")).left, rect(markdown).left);
-      AppearanceFixture.expectPixels(rect(plan).right, rect(card).right - border - end);
-      AppearanceFixture.expectPixels(rect(markdown).top, rect(header).bottom + top);
+      AppearanceFixture.expectPixels(rect(plan).right, rect(card).right - space3);
       expect(rect(plan).top - rect(paragraph("Move the cache first.")).bottom).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
-      AppearanceFixture.expectPixels(rect(card).bottom, rect(plan).bottom + bottom + border);
+      AppearanceFixture.expectPixels(rect(card).bottom, rect(plan).bottom + space3);
     });
 
-    it("keeps a reply's plan header's glyph, title, progress and chevron, and its height, where they are as the plan opens and closes", async () => {
+    it("keeps a reply's plan header's title, progress and chevron, and its height, where they are as the plan opens and closes, the title saying Plan while it is open", async () => {
       const text = detail(4, DetailKind.Plan, "Move the cache", new ReplyPlan([], null, "Move the cache first.").toJson());
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Here's my plan."), text,
         planned(PlanStepStatus.Completed, PlanStepStatus.InProgress, PlanStepStatus.Pending), detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(element().textContent).toContain("Done."), MarkdownWait.coldImport);
       const header = (): HTMLButtonElement => Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-plan-card .header"));
+      const title = (): string | undefined => element().querySelector("nol-teamrun-plan-card .title")?.textContent?.trim();
       const boxes = (): number[][] => {
         const card = Required.of(element().querySelector("nol-teamrun-plan-card")).getBoundingClientRect();
-        return [header(), ...["glyph", "title", "progress", "chevron"].map(t => Required.of(element().querySelector(`nol-teamrun-plan-card .${t}`)))]
+        return [header(), ...["title", "progress", "chevron"].map(t => Required.of(element().querySelector(`nol-teamrun-plan-card .${t}`)))]
           .map(t => t.getBoundingClientRect()).map(t => [t.left - card.left, t.top - card.top, t.width, t.height]);
       };
       const expectBoxes = (actual: number[][], expected: number[][]): void => actual.forEach((t, i) => t.forEach((u, j) => AppearanceFixture.expectPixels(u, Required.of(Required.of(expected[i])[j]))));
       const closed = boxes();
 
+      expect(title()).toBe("Move the cache first.");
       await click(header());
       await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card nol-plan")).not.toBeNull(), MarkdownWait.coldImport);
-      expect(header().getAttribute("aria-expanded")).toBe("true");
+      expect([header().getAttribute("aria-expanded"), title()]).toEqual(["true", Resources.planTitle]);
       expectBoxes(boxes(), closed);
       await click(header());
 
-      expect(element().querySelector("nol-teamrun-plan-card .body")).toBeNull();
+      expect([element().querySelector("nol-teamrun-plan-card .body"), title()]).toEqual([null, "Move the cache first."]);
       expectBoxes(boxes(), closed);
     });
 
@@ -6253,9 +6230,10 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(approvals.width, content.width);
       AppearanceFixture.expectPixels(Required.of(cards()[0]).getBoundingClientRect().width, approvals.width);
       await click(element().querySelector("nol-teamrun-edited-files button.header"));
+      const stroke = Number.parseFloat(getComputedStyle(Required.of(element().querySelector("nol-teamrun-edited-files"))).borderTopWidth);
       for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
-        AppearanceFixture.expectPixels(row.left, files.left + AppearanceFixture.measureLook("border-width"));
-        AppearanceFixture.expectPixels(row.right, files.right - AppearanceFixture.measureLook("border-width"));
+        AppearanceFixture.expectPixels(row.left, files.left + stroke);
+        AppearanceFixture.expectPixels(row.right, files.right - stroke);
       }
     });
 
@@ -6890,8 +6868,8 @@ describe("HistoryMessageComponent", () => {
 
       render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "Here are the notes.")], null,
         SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")]));
-      await Wait.until(() => expect(element().querySelector(".nol-message-attachment-name")).not.toBeNull(), MarkdownWait.coldImport);
-      const name = Required.of(element().querySelector(".nol-message-attachment-name"));
+      await Wait.until(() => expect(element().querySelector(".attached-file-name")).not.toBeNull(), MarkdownWait.coldImport);
+      const name = Required.of(element().querySelector(".attached-file-name"));
       const attachment = Required.of(name.closest("button"));
       expectMark(attachment.querySelector("nol-file-badge"), name, "space-2");
       AppearanceFixture.expectPixels(rect(Required.of(attachment.querySelector("nol-file-badge"))).left - rect(attachment).left,

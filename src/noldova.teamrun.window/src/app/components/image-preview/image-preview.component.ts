@@ -40,6 +40,7 @@ export class ImagePreviewComponent {
   public readonly image: InputSignal<ViewedImage> = input.required<ViewedImage>();
   public readonly images: InputSignal<readonly ViewedImage[]> = input<readonly ViewedImage[]>([]);
   public readonly showCaption: InputSignal<boolean> = input<boolean>(true);
+  public readonly isNamedAbove: InputSignal<boolean> = input<boolean>(false);
   public readonly fallback: InputSignal<string | null> = input<string | null>(null);
   public readonly settled: OutputEmitterRef<void> = output<void>();
 
