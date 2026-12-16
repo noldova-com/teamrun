@@ -315,6 +315,9 @@ describe("ApprovalPermission", () => {
 
     expect(shown("notes/a trail.md\n    b.md\nc.md")).toBe("\u2502 notes/a trail.md\n\u2502     b.md\n\u2502 c.md\n\nHooks: None");
     expect(shown("a.md\n\u3000b.md")).toBe("\u2502 a.md\n\u2502 \u3000b.md\n\nHooks: None");
+    expect(shown("a.md\n\u2800\u2800b.md")).toBe("\u2502 a.md\n\u2502 \u2800\u2800b.md\n\nHooks: None");
+    expect(["\u3164", "\u115f", "\u1160", "\uffa0"].map(t => shown(`a.md\n${t}b.md`)))
+      .toEqual(["3164", "115F", "1160", "FFA0"].map(t => `a.md\n\\u{${t}}b.md\n\nHooks: None`));
     expect([shown("a.md\nb c.md"), shown("    b.md")]).toEqual(["a.md\nb c.md\n\nHooks: None", "    b.md\n\nHooks: None"]);
   });
 
