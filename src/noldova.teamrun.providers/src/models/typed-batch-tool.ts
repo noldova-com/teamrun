@@ -29,18 +29,23 @@ export class TypedBatchTool implements ITypedTool {
     this.words = words;
   }
 
-  public get copies(): readonly string[] {
-    return [this.list, this.summary, ...this.actions.flatMap(t => Object.isNull(t.typed) ? [] : [t.typed])];
-  }
-
   public isWhole(input: JsonObject): boolean {
     const items = input[this.list];
     return Array.isArray(items) && items.every(t => TypedBatchTool.isJsonObject(t) && this.actions.some(action => action.isWhole(t)))
       && Object.isString(input[this.summary]) && Object.keys(input).every(t => t === this.list || t === this.summary);
   }
 
+  public isFitting(input: JsonObject): boolean {
+    return Object.hasOwn(input, this.list) && Object.hasOwn(input, this.summary) && this.mayCarry(input);
+  }
+
   public isTyping(input: JsonObject): boolean {
     return this.itemsOf(input).some(t => this.actions.some(action => action.isTyping(t)));
+  }
+
+  public mayCarry(input: JsonObject): boolean {
+    return Object.keys(input).some(t => t !== this.list && t !== this.summary)
+      || Object.hasOwn(input, this.list) && (this.isTyping(input) || !this.isWhole(input));
   }
 
   public hide(input: JsonObject): JsonObject {

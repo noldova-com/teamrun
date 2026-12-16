@@ -681,6 +681,7 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly lineStartingWithSpace: RegExp = /\n[\s\u2800]/u;
   public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
   public static readonly unseenFormats: RegExp =
     /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
@@ -688,7 +689,10 @@ export class Resources {
     /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
     new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
-  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
+  public static readonly tabCharacter: string = "\t";
+  public static readonly quotationMark: string = "\"";
+  public static readonly literalCodes: RegExp = new RegExp(`\\\\+(?=u\\{[0-9A-F]{4,6}\\}|${Resources.unseenCharacters.source})`, "gu");
+  public static readonly backslashesBeforeLineBreak: RegExp = /\\+(?=\n)/gu;
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -719,6 +723,7 @@ export class Resources {
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
   public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
   public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
+  public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
@@ -759,6 +764,7 @@ export class Resources {
   public static readonly shownPlanWindows: number = 2;
   public static readonly dayMilliseconds: number = 86_400_000;
   public static readonly weekMilliseconds: number = 604_800_000;
+  public static readonly secondMilliseconds: number = 1_000;
   public static readonly minuteMilliseconds: number = 60_000;
   public static readonly hourMinutes: number = 60;
   public static readonly dayHours: number = 24;
@@ -1033,12 +1039,84 @@ export class Resources {
   public static readonly unreadableStepGlyph: IconName = "info";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
+  public static readonly approvalPartialNote: string = "Part of this request isn't shown here. If you allow it, the tool gets all of it.";
+  public static readonly approvalLineBreakText: string = "\\u{000A}";
   public static readonly approvalInputField: string = "input";
+  public static readonly approvalInputLabel: string = "Input";
+  public static readonly approvalToolField: string = "tool";
+  public static readonly approvalPlainToolName: RegExp = /^[a-z]+$/u;
+  public static readonly approvalMessageField: string = "message";
+  public static readonly approvalServerField: string = "server";
+  public static readonly approvalArgumentsField: string = "arguments";
+  public static readonly approvalOtherFieldsField: string = "otherFields";
+  public static readonly approvalCodexCommandKind: string = "commandExecution";
+  public static readonly approvalFileChangeKind: string = "fileChange";
+  public static readonly approvalUnnamedProvider: string = "The provider";
+  public static readonly approvalSummaryPrefixes: ReadonlyMap<string, string> =
+    new Map([["command", "Run command: "], ["reason", "Apply file changes: "]]);
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
   public static readonly approvalCwdField: string = "cwd";
-  public static readonly approvalEnvField: string = "env";
+  public static readonly approvalBashTool: string = "Bash";
+  public static readonly approvalDescriptionField: string = "description";
+  public static readonly approvalChangesField: string = "changes";
+  public static readonly approvalPathField: string = "path";
+  public static readonly approvalChangeKindField: string = "kind";
+  public static readonly approvalDiffField: string = "diff";
+  public static readonly approvalChangeVerbs: ReadonlyMap<string, string> =
+    new Map([["add", "Add"], ["delete", "Delete"], ["update", "Edit"], ["move", "Move"]]);
+  public static readonly approvalOtherChangeVerb: string = "Change";
+  public static readonly approvalFileTextLabels: ReadonlyMap<string, string> = new Map([["content", "Content"],
+    ["oldText", "Old text"], ["newText", "New text"], ["old_text", "Old text"], ["new_text", "New text"],
+    ["old_string", "Old text"], ["new_string", "New text"]]);
+  public static readonly approvalInputLabels: ReadonlyMap<string, string> = new Map([...Resources.approvalFileTextLabels,
+    ["terminal_id", "Terminal"], ["text", "Text"]]);
+  public static readonly approvalTypedLabel: string = "Text";
+  public static readonly approvalTerminalIdField: string = "terminal_id";
+  public static readonly approvalKeysField: string = "keys";
+  public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
+  public static readonly approvalTimeLimitField: string = "timeout";
+  public static readonly approvalTimeLimitLabel: string = "Time limit";
+  public static readonly approvalFurtherPermissionsField: string = "additionalPermissions";
+  public static readonly approvalFurtherPermissionsLabel: string = "Further permissions";
+  public static readonly approvalNetworkField: string = "network";
+  public static readonly approvalEnabledField: string = "enabled";
+  public static readonly approvalNetworkAccess: string = "network access";
+  public static readonly approvalUnnamedKinds: readonly string[] = ["commandExecution", "fileChange", "elicitation", "execute"];
   public static readonly approvalTerminalNativeKind: string = "execute";
+  public static readonly approvalVariablesField: string = "env";
+  public static readonly approvalVariableLabel: string = "Variable";
+  public static readonly approvalNameLabels: Readonly<Record<string, string>> = {
+    [Resources.approvalMessageField]: "Message",
+    [Resources.approvalServerField]: "Server",
+    [Resources.approvalToolField]: "Tool"
+  };
+  public static readonly approvalFieldLabels: Readonly<Record<string, string>> = {
+    [Resources.approvalCwdField]: "Folder",
+    grantRoot: "Folder it can write in",
+    description: "Description",
+    reason: "Reason"
+  };
+  public static readonly approvalPlumbingFields: readonly string[] = ["toolCallId", "sessionUpdate", "_meta"];
+  public static readonly approvalCallFields: readonly string[] = [...Resources.approvalPlumbingFields, "kind", "status", Resources.approvalRawInputField];
+  public static readonly approvalCallArgumentsField: string = "args";
+  public static readonly approvalCallTitleField: string = "title";
+  public static readonly approvalCallContentField: string = "content";
+  public static readonly approvalCallLocationsField: string = "locations";
+  public static readonly approvalContentTypeField: string = "type";
+  public static readonly approvalContentDiffType: string = "diff";
+  public static readonly approvalContentTextField: string = "text";
+  public static readonly approvalContentOldTextField: string = "oldText";
+  public static readonly approvalEditPathNames: readonly string[] = ["path", "filepath", "file"];
+  public static readonly approvalEditOldNames: readonly string[] = ["oldtext", "oldstring", "oldstr"];
+  public static readonly approvalEditNewNames: readonly string[] = ["newtext", "newstring", "newstr", "content", "contents"];
+  public static readonly approvalFieldSeparators: RegExp = /[_-]/gu;
+  public static readonly approvalContentNewTextField: string = "newText";
+  public static readonly approvalUpdateChangeKind: string = "update";
+  public static readonly approvalKnownFields: readonly string[] = [...Object.keys(Resources.approvalNameLabels), Resources.approvalInputField,
+    Resources.approvalArgumentsField, Resources.approvalOtherFieldsField, Resources.askReasonField, Resources.subAgentField, Resources.subAgentTeammateField,
+    Resources.subAgentModeField, Resources.subAgentCappedFromField, Resources.approvalChangesField, "sessionId", "options",
+    ...Resources.approvalPlumbingFields];
   public static readonly approvalCommandField: string = "command";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
@@ -1192,6 +1270,9 @@ export class Resources {
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
+  public static readonly answerLineFolderGlyph: IconName = "folder";
+  public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
   public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
     [PermissionRisk.Low]: "info",
@@ -2634,12 +2715,43 @@ export class Resources {
     return `Kind: ${nativeKind}`;
   }
 
-  public static formatApprovalTerminalLine(command: string, folder: string, assignments: readonly string[]): string {
-    return assignments.length === 0 ? `${command} in ${folder}` : `${command} in ${folder} with ${assignments.join(", ")}`;
+  public static formatApprovalListed(name: string): string {
+    return `${name} (`;
   }
 
-  public static formatApprovalTerminalVariable(name: string, value: string): string {
+  public static formatApprovalChange(kind: string, path: string): string {
+    return `${Resources.approvalChangeVerbs.get(kind) ?? Resources.approvalOtherChangeVerb} ${path}`;
+  }
+
+  public static formatTimeLimit(milliseconds: number): string {
+    const seconds = milliseconds / Resources.secondMilliseconds;
+    const minutes = Math.floor(seconds / 60);
+    return [minutes > 0 ? Resources.formatCount(minutes, "minute", "minutes") : String.empty,
+      seconds % 60 > 0 ? Resources.formatCount(seconds % 60, "second", "seconds") : String.empty].filter(t => !String.isNullOrEmpty(t)).join(" ");
+  }
+
+  public static formatApprovalServerName(server: string): string {
+    return `the ${server} MCP server`;
+  }
+
+  public static formatApprovalToolName(tool: string): string {
+    return `tool "${tool}"`;
+  }
+
+  public static formatApprovalFilesUnnamed(provider: string): string {
+    return `${provider} didn't say which files it wants to change. If you allow this, it can change any of them.`;
+  }
+
+  public static formatApprovalTarget(tool: string): string {
+    return `${tool}: `;
+  }
+
+  public static formatVariable(name: string, value: string): string {
     return `${name}=${value}`;
+  }
+
+  public static formatQuoted(text: string): string {
+    return `"${text}"`;
   }
 
   public static formatAcpListOld(failure: string): string {

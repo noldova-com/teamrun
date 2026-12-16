@@ -117,6 +117,8 @@ export class McpToolCallsTests {
     const signal = new AbortController().signal;
 
     const turnHost = turnTools.host;
+    const noted: string[] = [];
+    turnTools.followCalls((name, input) => noted.push(`${name} ${JSON.stringify(input)}`));
     let endpointListed = false;
     void turnTools.listed.then(() => { endpointListed = true; });
     await turnHost.listToolsAsync(signal);
@@ -140,6 +142,7 @@ export class McpToolCallsTests {
     Assert.isTrue(endpointListed);
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
     Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(Listed.at(Listed.at(tools.opened, 0).calls, 0).input));
+    Assert.areEqual("teamrun_list_chats {\"project_id\":\"p1\"}|teamrun_list_projects {}", noted.join("|"));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(followed));
     Assert.areEqual(`${chat.id}/default teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(inProcessListed));
@@ -1039,7 +1042,7 @@ export class McpToolCallsTests {
 
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice wait", null, null, [], [alice.id]));
     const reply = McpToolCallsTests.replyOf(sent);
-    await host.until("the running reply", async () => (await host.messages.findAsync(reply.messageId))?.status === MessageStatus.Running, host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(reply.messageId))?.details.length === 1, host.runs());
     await host.engine.stopSessionAsync("session-1", "Agent control stopped it.");
     await host.engine.waitForIdle();
     const stopped = await host.messages.findAsync(reply.messageId);

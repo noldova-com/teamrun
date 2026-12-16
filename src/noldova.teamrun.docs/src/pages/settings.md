@@ -55,6 +55,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   Off, each message has its own line.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
+  When it ran steps but wrote nothing else, only its steps and its **Worked for** line show; with **Show only a reply's last text** on, replies in a row under one name share that line.
   A reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
@@ -76,7 +77,7 @@ With Enter, Shift+Enter starts a new line; with Ctrl+Enter, Enter starts a new l
 **While a reply runs, Enter** chooses what Enter does with a message you type while a teammate's reply runs:
 
 - **Steer**, the default, puts it into the running reply, or queues it where the reply's provider can't take one.
-- **Queue** sends it once the replies end.
+- **Queue** sends it once the running reply ends.
 - **Stop and send** stops the replies and sends it.
 
 The other two keep their own keys: Alt+Enter queues, and Ctrl+Enter, or Cmd+Enter on macOS, stops and sends.

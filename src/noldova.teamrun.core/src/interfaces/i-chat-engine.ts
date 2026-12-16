@@ -40,6 +40,7 @@ import type {
   LinkedPaths,
   Message,
   MessageIdParams,
+  MessageIdsParams,
   MessageSendParams,
   MessageSendResult,
   McpToolCallParams,
@@ -77,6 +78,7 @@ export interface IChatEngine {
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;

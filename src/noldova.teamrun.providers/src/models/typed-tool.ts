@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { Resources as ProtocolResources, TypedSummary } from "@noldova/teamrun.protocol";
+import { TypedSummary } from "@noldova/teamrun.protocol";
 
 import type { ITypedTool } from "../interfaces/i-typed-tool.js";
 import type { TypedToolWords } from "./typed-tool-words.js";
@@ -32,19 +32,22 @@ export class TypedTool implements ITypedTool {
     this.words = words;
   }
 
-  public get copies(): readonly string[] {
-    const summary = ProtocolResources.typedSummaryFields.get(this.name);
-    return Object.isUndefined(summary) ? [this.typed] : [this.typed, summary];
-  }
-
   public isWhole(input: JsonObject): boolean {
     return Object.isString(input[this.target]) && Object.isString(input[this.typed])
       && Object.entries(input).every(([field, value]) => field === this.target || field === this.typed
       || this.texts.includes(field) && Object.isString(value) || this.flags.includes(field) && Object.isBoolean(value));
   }
 
+  public isFitting(input: JsonObject): boolean {
+    return Object.hasOwn(input, this.target) && Object.hasOwn(input, this.typed);
+  }
+
   public isTyping(): boolean {
     return true;
+  }
+
+  public mayCarry(input: JsonObject): boolean {
+    return Object.keys(input).some(t => t !== this.target && !this.texts.includes(t) && !this.flags.includes(t));
   }
 
   public hide(input: JsonObject): JsonObject {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BackgroundTasksService, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
+import { BackgroundTasksService, McpEndpoint, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalKind, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider, RequestedSettings, Resources as ProtocolResources, SenderEnvironment, SubAgent,
@@ -279,6 +279,21 @@ export class AcpSubAgentsTests {
       JSON.stringify(listener.details.filter(t => t.providerItemId?.startsWith("copilot-tool-agent-") === true).map(t => `${t.providerItemId}|${t.parentItemId}`)));
     Assert.areEqual("Task a", (listener.asks[0]!.payload as JsonObject)[Resources.subAgentField]);
     Assert.areEqual("Both are done.", listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async keepsTheSubAgentsNameInTheHiddenVersionOfItsRequestToTypeText(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+
+    await AcpSubAgentsTests.play([AcpSubAgentsTests.copilotSpawn("a"), AcpSubAgentsTests.copilotCall("view", "agent-1"),
+      AcpSubAgentsTests.copilotAsk("keys", "agent-1", { kind: "other", title: "teamrun__terminal_write", rawInput: { terminal_id: "t1", keys: "hunter2" } })],
+      listener, true, "Copilot");
+
+    const hidden = JsonReader.fromValue(listener.asks[0]?.hidden?.payload ?? null);
+    Assert.areEqual("Task a", hidden.readString(Resources.subAgentField));
+    Assert.areEqual("••••••••", hidden.readObject("toolCall").readObject("rawInput").readString("keys"));
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
   }
 
   @TestMethod
@@ -564,6 +579,45 @@ export class AcpSubAgentsTests {
   }
 
   @TestMethod
+  public async hidesAWakesTypingCallsBeforeItsToolsComeAndThenShowsOnlyTheOneTeamRunDidntServe(): Promise<void> {
+    const tokens = new SessionTokens();
+    const tools = (session: string): TurnTools => {
+      tokens.open(session, "c1/t1");
+      return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
+        new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, session));
+    };
+    const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: false }, mcpCapabilities: { http: true },
+      _meta: { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } } } };
+    const served = tools("turn");
+    served.markListed();
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) });
+    const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "background-sub-agent", new RequestedSettings("grok", null, null), null,
+      [], null, null, {}, false, served), listener, new AbortController().signal);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
+    AcpSubAgentsTests.end(host, { types: true });
+    await Wait.until(() => reply.details.filter(t => t.text === "browser_type").length === 2, "The wake's calls were not shown.");
+    const before = JSON.stringify(reply.details.map(t => [t.text, t.payload]));
+    const own = tools("wake");
+    await listener.wakeTurn.useToolsAsync(own);
+    own.noteCall("browser_type", { reference: "e1", text: "hunter2" });
+    writeFileSync(AcpSubAgentsTests.pathOf(host, "typing-released.txt"), "");
+    await woken;
+    await host.programs.endedAt(1);
+
+    const textsOf = (id: string): string => reply.details.filter(t => t.providerItemId === `grok-tool-${id}`).map(t => t.text).join("|");
+    Assert.isFalse(before.includes("hunter2"), before);
+    Assert.areEqual("browser_type|teamrun__browser_type|teamrun__browser_type", textsOf("e1"));
+    Assert.areEqual("browser_type|Types hunter2", textsOf("e2"));
+    Assert.isFalse(JSON.stringify(reply.details.filter(t => t.providerItemId === "grok-tool-e1").map(t => [t.text, t.payload])).includes("hunter2"));
+  }
+
+  @TestMethod
   @TestData("stop")
   @TestData("cancel")
   public async keepsAKeptSubAgentCompletedWhenAStopRunsWhileItsCompletionIsShown(stopper: string): Promise<void> {
@@ -816,9 +870,10 @@ export class AcpSubAgentsTests {
     return AcpSubAgentsTests.copilotUpdate({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed", rawOutput: { content: `${id} done` } });
   }
 
-  private static copilotAsk(toolCallId: string, agentId: string): JsonObject {
+  private static copilotAsk(toolCallId: string, agentId: string, call: JsonObject = {}): JsonObject {
     return { id: `ask-${toolCallId}`, method: "session/request_permission", params: { toolCall: { toolCallId, kind: "execute", title: "Run",
-      _meta: { "github.com/copilot": { agentId } } }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
+      _meta: { "github.com/copilot": { agentId } }, ...call },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
   }
 
   private static async play(messages: readonly JsonObject[], listener: RecordingTurnListener, ends: boolean = true, provider: string = "Grok",

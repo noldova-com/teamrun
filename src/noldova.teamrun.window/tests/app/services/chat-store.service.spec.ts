@@ -71,6 +71,7 @@ import {
   MessageAuthor,
   MessageDetail,
   MessageIdParams,
+  MessageIdsParams,
   MessageSearchHit,
   MessageSearchResult,
   MessagePage,
@@ -3708,37 +3709,97 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.MessageCancel)).toBe(2);
   });
 
+  it("names only the chat's replies that run when told to stop them, asks nothing while that stop is under way or none runs", async () => {
+    const stop = new DeferredResponse();
+    const open = (id: string, chatId: string, sequence: number, status: MessageStatus): Message =>
+      new Message(id, chatId, sequence, MessageAuthor.Provider, "m1", status, [], SampleData.provenance, SampleData.timestamp,
+        status === MessageStatus.Pending ? null : SampleData.timestamp, null);
+    const asking = open("m3", "c1", 2, MessageStatus.AwaitingApproval);
+    const queued = open("m4", "c1", 3, MessageStatus.Pending);
+    const elsewhere = open("m5", "c2", 0, MessageStatus.Running);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply, asking, queued, elsewhere].map(t => t.toJson()))
+      .answer(MethodName.RunningRepliesStop, () => stop.promise);
+    await store.initialize();
+
+    const first = store.stopRunning("c1");
+    const stopping = [store.isStopping("c1"), ...["m2", "m3", "m4", "m5"].map(t => store.isCancelling(t))];
+    const second = await store.stopRunning("c1");
+    stop.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+    const stopped = await first;
+    const third = await store.stopRunning("c1");
+
+    expect([stopping, second, stopped, store.isStopping("c1"), third]).toEqual([[true, true, false, false, false], false, true, false, false]);
+    expect([context.count(MethodName.RunningRepliesStop), context.parametersOf(MethodName.RunningRepliesStop)]).toEqual([1, { messageIds: ["m2"] }]);
+    expect(store.workingReplies().map(t => t.id)).toEqual(["m3", "m4", "m5"]);
+  });
+
+  it("stops no reply that started while the Stop of the one before it was on its way", async () => {
+    const stop = new DeferredResponse();
+    const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson(), queued.toJson()])
+      .answer(MethodName.RunningRepliesStop, () => stop.promise);
+    await store.initialize();
+
+    const stopping = store.stopRunning("c1");
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(queued, MessageStatus.Running).toJson());
+    const started = store.isCancelling("m3");
+    stop.resolve([]);
+
+    expect([await stopping, started, store.runningRepliesOf("c1").map(t => t.id), context.noticeText()]).toEqual([true, false, ["m3"], null]);
+    expect([context.count(MethodName.RunningRepliesStop), context.parametersOf(MethodName.RunningRepliesStop)]).toEqual([1, { messageIds: ["m2"] }]);
+  });
+
+  it.each([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval])("asks to stop a reply that shows %s whatever it shows", async status => {
+    const reply = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", status, [], SampleData.provenance, SampleData.timestamp,
+      status === MessageStatus.Pending ? null : SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [reply.toJson()])
+      .answer(MethodName.MessageCancel, () => SampleData.withStatus(reply, MessageStatus.Cancelled).toJson());
+    await store.initialize();
+
+    expect([await store.cancel("m3"), store.workingReplies(), context.parametersOf(MethodName.MessageCancel)]).toEqual([true, [], { messageId: "m3" }]);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
+  });
+
   it.each([
-    { name: "a reply", isChat: false, again: 2 },
-    { name: "a chat", isChat: true, again: 1 }
+    { name: "a reply", stop: (t: ChatStoreService): Promise<boolean> => t.cancel(SampleData.reply.id), chatStops: 0, ownStops: 1, again: 2 },
+    { name: "a chat's running replies", stop: (t: ChatStoreService): Promise<boolean> => t.stopRunning("c1"), chatStops: 0, ownStops: 0, again: 2 },
+    { name: "a chat", stop: (t: ChatStoreService): Promise<boolean> => t.stop("c1"), chatStops: 1, ownStops: 0, again: 1 }
   ])("goes on stopping $name past a request's time limit, and leaves a reply that started after the press its own stop", async target => {
     const overdue = new DeferredResponse();
     const held = new DeferredResponse();
+    const heldReplies = new DeferredResponse();
     const ids: string[] = [];
     const later = new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
       null);
+    const cancelled = SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson();
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
       .answer(MethodName.ChatCancel, () => overdue.promise)
       .answer(MethodName.MessageCancel, t => {
         ids.push(MessageIdParams.fromJson(t).messageId);
-        return !target.isChat && ids.length === 1 ? overdue.promise : held.promise;
+        return target.ownStops === 1 && ids.length === 1 ? overdue.promise : held.promise;
+      })
+      .answer(MethodName.RunningRepliesStop, t => {
+        ids.push(...MessageIdsParams.fromJson(t).messageIds);
+        return ids.length === 1 ? overdue.promise : heldReplies.promise;
       });
     await store.initialize();
 
-    const stopping = target.isChat ? store.stop("c1") : store.cancel(SampleData.reply.id);
+    const stopping = target.stop(store);
     context.emit(EventName.MessageCreated, later.toJson());
     const laterBefore = store.isCancelling(later.id);
     overdue.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long."));
-    await Wait.until(() => expect(context.count(MethodName.MessageCancel)).toBe(target.again));
+    await Wait.until(() => expect(ids).toHaveLength(target.again));
     const whileHeld = [store.isCancelling(SampleData.reply.id), laterBefore, store.isCancelling(later.id), context.noticeText()];
     const asked = [...new Set(ids)];
     const stoppingLater = store.cancel(later.id);
     const laterPressed = store.isCancelling(later.id);
-    held.resolve(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+    held.resolve(cancelled);
+    heldReplies.resolve([cancelled]);
 
     expect([await stopping, whileHeld, store.isCancelling(SampleData.reply.id), context.noticeText()]).toEqual([true, [true, false, false, null], false, null]);
     expect([await stoppingLater, laterPressed, asked, ids.at(-1)]).toEqual([true, true, [SampleData.reply.id], later.id]);
-    expect(context.count(MethodName.ChatCancel)).toBe(target.isChat ? 1 : 0);
+    expect(context.count(MethodName.ChatCancel)).toBe(target.chatStops);
   });
 
   it("asks once to stop a chat whose stop is under way, takes every reply it answers with, and asks again once it ends", async () => {
@@ -4234,7 +4295,17 @@ describe("ChatStoreService", () => {
       const reported: string[] = [];
 
       expect(await store.discoverProfiles(t => reported.push(t), ["codex"])).toEqual([found]);
-      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"] }, []]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: true }, []]);
+    });
+
+    it("asks for the folders alone, without their sign-ins", async () => {
+      const found = new DiscoveredProfile("codex", "D:\\profiles\\codex-home", "codex-home", false, AuthStatus.Unknown);
+      context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([found]).toJson());
+      await store.initialize();
+      const reported: string[] = [];
+
+      expect(await store.discoverProfiles(t => reported.push(t), ["codex"], false)).toEqual([found]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: false }, []]);
     });
 
     it("answers no folders and reports the reason when the search fails", async () => {

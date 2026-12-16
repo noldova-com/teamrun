@@ -61,7 +61,14 @@ import type {
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
+import type {
+  AcpAgentListing,
+  AcpLocalCommandAddParams,
+  ApprovalQuestion,
+  ProviderSignInCommand,
+  QuestionAnswer,
+  SharedMcpSecret
+} from "@noldova/teamrun.protocol";
 import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
@@ -3905,6 +3912,10 @@ export declare class Resources {
   public static readonly keepPlanningLabel: string;
   public static readonly acpJsonRpcVersion: string;
   public static readonly acpMaximumPending: number;
+  /** The title of a step whose first updates the turn dropped, so that it can't tell whether the step types text. */
+  public static readonly acpLateStepTitle: string;
+  /** The fields such a step keeps. */
+  public static readonly acpLateStepFields: readonly string[];
   public static readonly acpMaximumBufferedCharacters: number;
   public static readonly rpcMaximumBufferedCharacters: number;
   public static readonly acpKillWait: number;
@@ -5512,6 +5523,10 @@ export declare class Resources {
    */
   public static readonly threadForkMethod: string;
   /**
+   * The field of `thread/resume` and `thread/fork` that leaves the thread's past turns out of the answer: `excludeTurns`.
+   */
+  public static readonly excludeTurnsField: string;
+  /**
    * Name of a fork request's last turn: `lastTurnId`.
    */
   public static readonly lastTurnIdField: string;
@@ -6405,6 +6420,14 @@ export declare class Resources {
    */
   public static readonly acpCommandCallFields: readonly string[];
   /**
+   * The fields of any Codex request that say nothing of what it asks for, such as its thread and its time.
+   */
+  public static readonly codexRequestFields: readonly string[];
+  /**
+   * The field of a Codex request's payload that holds the request's fields TeamRun has no name for.
+   */
+  public static readonly codexOtherFieldsField: string;
+  /**
    * The fields of a Codex command request that its summary holds or that say nothing of the command. Any other field with a value, such as
    * `cwd` or `reason`, leaves the summary short of the whole request.
    */
@@ -6532,12 +6555,20 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What an ended request keeps in place of a typing call's input that can't be read. */
+  public static readonly unreadTypedInput: string;
+  /** The summary an ended request keeps when its typing call names no tool. */
+  public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
-  /** The fields beside a typing call's input that may hold a copy of it. */
-  public static readonly typedInputFields: readonly string[];
+  /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  public static readonly acpTypedMetaFields: readonly string[];
+  /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
+  public static readonly acpAllowOnceLabel: string;
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -8875,6 +8906,9 @@ export declare class Resources {
    */
   public static formatToolWithCommand(tool: string, command: string): string;
 
+  /** The label of one of several options of a kind while its request waits: TeamRun's words, then the agent's. */
+  public static formatOptionInAgentsWords(label: string, words: string): string;
+
   /**
    * Formats Grok's title for an `execute` tool call: Execute and the command in backticks, which already shows it.
    * @param command The command.
@@ -10635,7 +10669,7 @@ export declare class ClaudeChat {
    * {@link Resources.claudeUsageTimeout} by default.
    * @param ownServersStarted Whether the MCP servers Claude Code starts itself have all started, read before each sender token is set, since a server it
    * starts afterwards would get the token; it takes the servers the query's last init message named, none before the first one. When it answers no, the
-   * token is set empty and the turn is noted. None by default, for a query whose servers never see the token.
+   * token is set empty and the turn is noted. Its signal aborts when the turn's message is stopped, which ends the wait. None by default, for a query whose servers never see the token.
    * @param timer Tells the time the query's background work has been silent; a `NodeTimer` by default.
    * @param silenceLimit How long the query stays open, held only by its background work, while that work is silent, in milliseconds;
    * {@link Resources.silenceLimit} by default.
@@ -10650,8 +10684,8 @@ export declare class ClaudeChat {
    */
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
-    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
-    silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
 
   /**
    * The settings the query was started with.
@@ -10817,17 +10851,20 @@ export declare class ClaudeChat {
    * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
    * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
    * turn in this chat.
+   * @param signal The signal of a turn whose message isn't sent yet, or `null` (the default): once it aborted, nothing is noted, and `giveUpUnsent`
+   * ends the wait for the switch.
    */
-  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener, signal?: AbortSignal | null): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;
    * while Claude Code runs a turn it started, the environment is set once the next turn's reply begins.
    * @param environment The variables to set.
    * @param listener The next turn, which is told when its sender token is left out while Claude Code still starts its own servers.
+   * @param signal Aborts when the next turn is stopped, which ends the wait for those servers and sets nothing after it; never by default.
    * @returns Whether Claude Code took them; a query that did not is not reused.
    */
-  public prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<boolean>;
+  public prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener, signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Sets the environment of the processes Claude Code starts from then on, such as the first turn's sender token of a query started without it, so that
@@ -10836,8 +10873,17 @@ export declare class ClaudeChat {
    * @param query The chat's query.
    * @param environment The variables to set.
    * @param listener The turn that is told of a refusal.
+   * @param signal Aborts when the turn is stopped, which ends the wait for those servers and sets nothing after it; never by default.
    */
-  public setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void>;
+  public setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener, signal?: AbortSignal): Promise<void>;
+
+  /**
+   * Gives the query the MCP servers TeamRun passes it.
+   * @param query The chat's query.
+   * @param servers The servers by name.
+   * @returns Why a server wasn't set, by its name, or `null` when `giveUpUnsent` ended the wait.
+   */
+  public setServersAsync(query: IClaudeQuery, servers: Record<string, McpServerConfig>): Promise<Readonly<Record<string, string>> | null>;
 
   /**
    * Sends a turn's message and waits for its reply's result, or for the query to end. A later turn first receives the query's init message. While Claude
@@ -10891,6 +10937,12 @@ export declare class ClaudeChat {
    * @param turn The stopped turn.
    */
   public abortStopped(turn: ClaudeTurn): void;
+
+  /**
+   * Ends what a turn still waits for before its message goes, for a turn stopped while Claude Code doesn't answer, and ends Claude Code's process
+   * without asking it first, unless Claude Code runs a wake, which nobody stopped.
+   */
+  public giveUpUnsent(): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
@@ -11020,9 +11072,24 @@ export declare class ClaudeTurn {
   public deliverNotesAsync(): Promise<void>;
 
   /**
-   * Records that an interruption was requested, so later failures count as interruptions and add no note.
+   * Records that an interruption was requested, so later failures count as interruptions and add no note, and aborts `stopSignal`.
    */
   public markInterrupted(): void;
+
+  /**
+   * Records that the turn's message was sent to Claude Code, or that Claude Code started the turn itself.
+   */
+  public markSent(): void;
+
+  /**
+   * Aborts once an interruption was requested.
+   */
+  public get stopSignal(): AbortSignal;
+
+  /**
+   * Whether the turn's message was sent to Claude Code, or Claude Code started the turn itself; the turn's result carries it.
+   */
+  public get isSent(): boolean;
 
   /**
    * Ends the turn as failed unless it already ended.
@@ -11722,10 +11789,43 @@ export declare class CodexLogin implements INotificationHandler, IExitHandler {
   public handleExitAsync(): Promise<void>;
 }
 
+/** What a Codex file change item does to one file. */
+export declare class CodexFileChange {
+  public readonly path: string;
+  /** Codex's kind, such as `add`, or `move` for an update that also moves the file. */
+  public readonly kind: string;
+  /** Where the file goes, or `null` when it stays. */
+  public readonly movePath: string | null;
+  /** The diff, or `null` when Codex gives none. */
+  public readonly diff: string | null;
+
+  public constructor(path: string, kind: string, movePath: string | null, diff: string | null);
+
+  /** The path, with the new one for a moved file. */
+  public get name(): string;
+
+  /**
+   * Reads one change of an item.
+   * @throws JsonException when it has no path.
+   */
+  public static fromReader(change: JsonReader): CodexFileChange;
+
+  /** The change as a request's card reads it: `path`, which is the name, `kind` and `diff`. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Converts Codex thread items into turn details.
  */
 export declare class CodexItemReader {
+  /**
+   * Reads what a file change item does to each of its files.
+   * @param item The item.
+   * @returns For each file its `path`, with its new path for a moved one, its `kind` and its `diff`, `null` when Codex gives none.
+   * @throws JsonException when the item has no changes, or a change no path.
+   */
+  public static changesOf(item: JsonReader): readonly JsonObject[];
+
   /**
    * Reads a started item; only command executions are reported, as the command under the item's own id, so the completed item
    * replaces it in place.
@@ -12228,6 +12328,18 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @throws UnsupportedServerRequestException for any other method.
    */
   public ask(method: string, params: JsonReader, signal: AbortSignal, subAgent: string | null): Promise<JsonValue>;
+
+  /**
+   * Keeps what a started file change item does to its files, the turn's own or a sub-agent's, for the request that asks about it. Any other item is ignored.
+   * @param item The item.
+   */
+  public keepFileChange(item: JsonReader): void;
+
+  /**
+   * Forgets the files of an item that has ended.
+   * @param item The item.
+   */
+  public dropFileChange(item: JsonReader): void;
 
   /**
    * Whether the person denied an approval for the item, the turn's own or a sub-agent's.
@@ -12911,16 +13023,20 @@ export declare class TypedToolWords {
 export interface ITypedTool {
   /** The tool's name, without the server's. */
   readonly name: string;
-  /** The fields that may repeat the input beside it, such as in a call's metadata. */
-  readonly copies: readonly string[];
   /** What the step says in place of the result, or `null` when the step may keep the result. */
   readonly words: TypedToolWords | null;
 
   /** Whether the input has the tool's fields and no others, each of its type. */
   isWhole(input: JsonObject): boolean;
 
+  /** Whether the input has at least the fields the tool requires, of any type, and may hold typed text. */
+  isFitting(input: JsonObject): boolean;
+
   /** Whether a whole input types any text. */
   isTyping(input: JsonObject): boolean;
+
+  /** Whether an input, also one that isn't whole, may hold typed text: it has the typed field, or a field the tool doesn't have. */
+  mayCarry(input: JsonObject): boolean;
 
   /** The input with `••••••••` in place of the typed text. */
   hide(input: JsonObject): JsonObject;
@@ -12944,11 +13060,13 @@ export declare class TypedTool implements ITypedTool {
 
   public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
 
-  public get copies(): readonly string[];
-
   public isWhole(input: JsonObject): boolean;
 
+  public isFitting(input: JsonObject): boolean;
+
   public isTyping(): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -12994,11 +13112,13 @@ export declare class TypedBatchTool implements ITypedTool {
 
   public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
 
-  public get copies(): readonly string[];
-
   public isWhole(input: JsonObject): boolean;
 
+  public isFitting(input: JsonObject): boolean;
+
   public isTyping(input: JsonObject): boolean;
+
+  public mayCarry(input: JsonObject): boolean;
 
   public hide(input: JsonObject): JsonObject;
 
@@ -13028,8 +13148,11 @@ export declare class TypedCall {
   public readonly input: JsonValue;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** The input an ended request keeps: `input`, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(name: string | null, input: JsonValue, text: string | null);
+  /** @param endedInput `input`, or fixed words when it is `null`, by default. */
+  public constructor(name: string | null, input: JsonValue, text: string | null, endedInput?: JsonValue);
 
   /** Whether the call types text with one of TeamRun's tools. */
   public get isTyped(): boolean;
@@ -13054,6 +13177,28 @@ export declare class TypedCallReader {
   public static nameIn(text: string): string | null;
 
   /**
+   * The typing tool of TeamRun's whose required fields an input has at least, whatever the call is named and whatever other fields it has.
+   * @param input The input, an object or a text of JSON.
+   * @returns The tool's name, or `null`, also for a `computer_batch` that types nothing.
+   */
+  public static nameFitting(input: JsonValue): string | null;
+
+  /** Whether an input has the fields of the typing tool named and no others, each of its type. */
+  public static isWhole(name: string, input: JsonObject): boolean;
+
+  /**
+   * Whether a call's input may hold typed text, also when it isn't whole.
+   * @param name The typing tool's name.
+   */
+  public static mayCarry(name: string, input: JsonObject): boolean;
+
+  /** The typing tool whose name a text holds in quotes, as Codex's request names the tool it asks for, or `null`. */
+  public static quotedNameIn(text: string): string | null;
+
+  /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
+  public static parsed(input: JsonValue): JsonValue;
+
+  /**
    * What to keep of a call's output. Any other call's stays as it came. A call of one of `Resources.typedWordedTools` keeps none of its result,
    * only TeamRun's own words for whether the text was typed. A `browser_type` keeps that it failed, or its output, but when its input
    * wasn't the tool's only TeamRun's words.
@@ -13066,15 +13211,14 @@ export declare class TypedCallReader {
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;
 
-  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
-  public static withoutCopies(value: JsonValue, name: string): JsonValue;
-
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
 /**
- * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
+ * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
+ * output. A call that names no tool counts as
  * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
  */
 export declare class AcpTypedCall {
@@ -13084,16 +13228,88 @@ export declare class AcpTypedCall {
   public readonly text: string | null;
   /** Whether it is a `browser_type` whose input isn't the tool's, so that its step pairs with no record. */
   public readonly isUnread: boolean;
+  /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
+  public readonly isTyped: boolean;
+  /** The input an ended request keeps, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
    * @param mcp The MCP tool the agent says the call is for, or `null`.
    * @param known The call as kept before, whose title names the tool when a later title doesn't.
    * @param isDenied Whether the call was denied, which its step then says.
+   * @param readsFields Whether `terminal_id` and `keys` alone name a `terminal_write`; `true` by default.
    */
-  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean): AcpTypedCall;
+  public static read(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied?: boolean, readsFields?: boolean): AcpTypedCall;
+
+  /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
+  public static late(tool: JsonObject): AcpTypedCall;
+
+  /**
+   * Gives the call as its ended request keeps it: with `endedInput`, and without any output, whatever its status, since an agent may
+   * repeat the typed text there.
+   */
+  public ended(): JsonObject;
+}
+
+/** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
+export declare class AcpHeldCall {
+  /** The step's id in its turn. */
+  public readonly id: string;
+  /** The call's merged updates as they came. */
+  public readonly tool: JsonObject;
+  /** The typing tool whose fields the input has, or `null` for a step that stays readable until TeamRun serves its call. */
+  public readonly name: string | null;
+
+  public constructor(id: string, tool: JsonObject, name: string | null);
+}
+
+/**
+ * Tells which of a turn's ACP tool calls typed through TeamRun's own tools when the agent doesn't name the tool. TeamRun serves those tools, so
+ * a step whose input is that of a call it served is that call. Until a call arrives, a step with at least a typing tool's required fields is on
+ * hold, its text hidden. A hold ends in one of three ways: TeamRun serves the call, and the step is named after it; the step completes without
+ * one, and it's given back once as it came; or it stays hidden, when it fails, is denied, is dropped at the limit or the turn ends. Everything is
+ * kept in memory for the turn, up to `Resources.acpMaximumPending` each.
+ */
+export declare class AcpServedCalls {
+  /** Starts holding steps, since the turn's agent can reach TeamRun's tools. Without it every call is read as `AcpTypedCall` does. */
+  public expect(): void;
+
+  /** Also says that each served call is noted from now on, so a completed step without one belongs to another server. */
+  public follow(): void;
+
+  /**
+   * Notes a call TeamRun serves; any tool but the typing ones is ignored, and so is an input that holds no typed text, such as `{}`.
+   * @param name The tool.
+   * @param input The call's whole input.
+   * @returns The steps that are this call, held or still open and readable, to be read again.
+   */
+  public note(name: string, input: JsonObject): readonly AcpHeldCall[];
+
+  /** The updates of a step on hold as they came, or `undefined`. */
+  public heldOf(id: string): JsonObject | undefined;
+
+  /**
+   * Reads a step's call for the step that is stored.
+   * @param id The step's id.
+   * @param tool The call's merged updates, those of `heldOf` included.
+   * @param mcp The MCP tool the agent says the call is for, or `null`.
+   * @param known The call as kept before.
+   * @param isDenied Whether the call was denied; then it stays hidden.
+   * @param isActive Whether the turn runs; a step that ends after it stays hidden.
+   */
+  public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
+
+  /** Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped. */
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+
+  /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
+  public forget(id: string): void;
+
+  /** Drops everything that is kept; each step on hold stays hidden, and so does a later update of a step nothing is known about. */
+  public clear(): void;
 }
 
 /**
@@ -19866,6 +20082,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * blank for a resumed one.
    */
   public beginAsync(sessionId: string, resumed: boolean, observed: ObservedSettings, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null): Promise<void>;
+
+  /**
+   * Says that the agent can reach TeamRun's tools though their calls aren't followed yet, as at a wake's start, so a step that may be one of
+   * the typing tools' is hidden.
+   */
+  public expectCalls(): void;
+
+  /**
+   * Follows the calls TeamRun serves in the turn, so a step of a typing tool is hidden whatever the agent calls it (`AcpServedCalls`).
+   * @param tools The turn's tools.
+   */
+  public followCalls(tools: TurnTools): void;
 
   /**
    * Keeps the turn going past its prompt's next `cancelled` answer, which the adapter asks for when it cancels an approved plan's turn to

@@ -112,8 +112,9 @@ export class FormatterService {
 
   public stoppableOf(members: readonly Message[]): readonly Message[] {
     const active = members.filter(t => this.isActive(t));
-    const running = active.filter(t => !this.isWaitingForTurn(t));
-    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
+    const running = active.filter(t => t.status === MessageStatus.Running);
+    const started = running.length > 0 ? running : active.filter(t => !this.isWaitingForTurn(t));
+    return started.length > 0 ? started : active.length > 0 ? active : members.filter(t => this.canStop(t));
   }
 
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {

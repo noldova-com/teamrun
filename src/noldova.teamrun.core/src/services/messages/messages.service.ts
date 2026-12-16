@@ -105,6 +105,12 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(records.toReversed());
   }
 
+  public async listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string,
+    transaction?: SqlTransaction): Promise<readonly Message[]> {
+    return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectRepliesEndedAfter,
+      [chatId, beforeSequence, teammateId, endedAfter], MessageReach.ofChat(chatId)), transaction));
+  }
+
   private async existsAsync(query: MessageQuery, transaction: SqlTransaction): Promise<boolean> {
     return (await this.table.queryAsync(query, transaction)).length > 0;
   }
@@ -143,8 +149,8 @@ export class MessagesService implements IMessagesService {
     const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageContent, [1, Number.MAX_SAFE_INTEGER,
       Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
       params.messageId, params.sequence], MessageReach.ofMessage(params.messageId)), transaction);
-    const value = Object.isUndefined(record) ? null : isEscaped ? MessagesService.valueAt(JsonDepth.parseValue(record.readString(Resources.textColumn)),
-      new ContentClip(params.path, 0).segments()) : record.readString(Resources.textColumn);
+    const value = Object.isUndefined(record) ? null : isEscaped
+      ? new ContentClip(params.path, 0).valueIn(JsonDepth.parseValue(record.readString(Resources.textColumn))) : record.readString(Resources.textColumn);
     if (!Object.isString(value))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
     return value;
@@ -178,8 +184,8 @@ export class MessagesService implements IMessagesService {
     const path = Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path);
     const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectMessageCut, [path, path,
       Resources.formatDetailSequencePath(params.sequence), params.messageId, params.sequence], MessageReach.ofMessage(params.messageId)), transaction);
-    const value = Object.isUndefined(record) ? undefined
-      : MessagesService.valueAt(JsonDepth.parseValue(record.readString(Resources.textColumn)), isEscaped ? new ContentClip(params.path, 0).segments() : []);
+    const stored = Object.isUndefined(record) ? undefined : JsonDepth.parseValue(record.readString(Resources.textColumn));
+    const value = isEscaped && !Object.isUndefined(stored) ? new ContentClip(params.path, 0).valueIn(stored) : stored;
     if (!Object.isObject(value))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatCutNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
     const entries = MessagesService.isArray(value) ? value.map((t, index) => new CutEntry(index, t))
@@ -189,14 +195,6 @@ export class MessagesService implements IMessagesService {
 
   private static isArray(value: JsonValue | undefined): value is readonly JsonValue[] {
     return Array.isArray(value);
-  }
-
-  private static valueAt(item: JsonValue | undefined, segments: readonly (string | number)[]): JsonValue | undefined {
-    let current = item;
-    for (const segment of segments)
-      current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
-        : Object.isObject(current) && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
-    return current;
   }
 
   public async findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null> {

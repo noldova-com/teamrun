@@ -494,6 +494,10 @@ span.sender-place {
   margin-block-end: var(--nol-message-line-trim);
 }
 
+:host(.nol-teamrun-column.name-only.is-followed) ::ng-deep nol-message.nol-message-guttered .nol-message-header {
+  margin-bottom: calc((1cap - var(--nol-pointer-target)) / 2);
+}
+
 :host(.nol-teamrun-column.after-source) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-message-sender-gap);
 }

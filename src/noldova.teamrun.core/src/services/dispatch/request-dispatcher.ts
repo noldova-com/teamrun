@@ -70,6 +70,7 @@ import {
   MessageAttachment,
   ApprovalDecideParams,
   ApprovalListParams,
+  ApprovalContentReadParams,
   ApprovalPendingParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -98,6 +99,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   CommandMoveParams,
   MessageListParams,
   MessagePageParams,
@@ -694,6 +696,8 @@ export class RequestDispatcher {
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
         return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.RunningRepliesStop:
+        return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageList: {
@@ -713,6 +717,8 @@ export class RequestDispatcher {
       }
       case MethodName.ApprovalListPending:
         return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
+      case MethodName.ApprovalContentRead:
+        return (await this.approvals.readContentAsync(ApprovalContentReadParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ApprovalDecide:
         return (await this.engine.decideAsync(ApprovalDecideParams.fromJson(payload))).toJson();
       case MethodName.PlanUsageList:

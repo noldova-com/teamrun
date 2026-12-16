@@ -99,6 +99,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   ReplyPage,
   ReplySummary,
@@ -1224,6 +1225,21 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsAnApprovalsTextByItsPath(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(new Message("asking", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Hi", null, "t")], null, "t", null, "t"));
+    await host.approvals.insertAsync(new Approval("a1", "asking", ApprovalKind.Command, "commandExecution", "Run", { command: "npm test" },
+      [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
+
+    const read = await RequestDispatcherTests.succeed(host, MethodName.ApprovalContentRead,
+      { approvalId: "a1", paths: ["$.\"payload\".\"command\""], offset: 4 });
+
+    Assert.areEqual(JSON.stringify([{ text: "test", next: 8, isEnd: true }]), JSON.stringify(read));
+  }
+
+  @TestMethod
   public async logsAReadThatFailsForAnotherReasonByItsKindAloneSinceItsMessageMayQuoteTheContent(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const log = new RecordingLog();
@@ -1500,6 +1516,24 @@ export class RequestDispatcherTests {
     Assert.areEqual("Cancelled", RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
     Assert.isTrue(idle.hasErrors);
     Assert.areEqual(ErrorCode.Conflict, idle.info?.name);
+  }
+
+  @TestMethod
+  public async stopsTheRunningRepliesThroughTheCatalog(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.adapter.requested(1);
+
+    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+
+    Assert.areEqual(MessageStatus.Cancelled, RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
+    Assert.isFalse(idle.hasErrors);
+    Assert.areEqual(0, RequestDispatcherTests.objects(idle.payload).length);
   }
 
   @TestMethod

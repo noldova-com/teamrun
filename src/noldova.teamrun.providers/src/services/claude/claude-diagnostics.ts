@@ -88,7 +88,7 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
 
   public hideResult(result: TurnResult): TurnResult {
     return new TurnResult(result.outcome, result.nativeSessionId, this.hideObserved(result.observed), this.hideOrNull(result.error), result.nativeTurnId,
-      result.action, result.limit);
+      result.action, result.limit, result.code, result.isSent);
   }
 
   public hideValue(value: JsonValue): JsonValue {

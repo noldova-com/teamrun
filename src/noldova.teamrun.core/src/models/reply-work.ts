@@ -23,8 +23,9 @@ export class ReplyWork {
   private depth: number;
   private count: number;
   private chosen: Provider | null;
+  private current: Message;
+  private order: number;
 
-  public readonly message: Message;
   public readonly instructions: string | null;
   public readonly trigger: Message;
   public readonly run: ActiveRun;
@@ -34,12 +35,13 @@ export class ReplyWork {
 
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number,
     wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null, turns: number = hop + 1) {
-    this.message = message;
+    this.current = message;
     this.chosen = provider;
     this.instructions = instructions;
     this.trigger = trigger;
     this.depth = hop;
     this.count = turns;
+    this.order = message.sequence;
     this.wake = wake;
     this.chain = chain ?? message.id;
     this.continued = continued;
@@ -49,6 +51,10 @@ export class ReplyWork {
   public withAwaited(): ReplyWork {
     return new ReplyWork(this.message.withAwaited(), this.provider, this.instructions, this.trigger, this.hop, this.wake, this.chain, this.continued,
       this.turns);
+  }
+
+  public get message(): Message {
+    return this.current;
   }
 
   public get provider(): Provider | null {
@@ -61,6 +67,10 @@ export class ReplyWork {
 
   public get turns(): number {
     return this.count;
+  }
+
+  public get place(): number {
+    return this.order;
   }
 
   public get provenance(): Provenance {
@@ -118,8 +128,16 @@ export class ReplyWork {
     this.chosen = provider;
   }
 
+  public moveToPlace(place: number): void {
+    this.order = place;
+  }
+
   public start(): void {
     this.started = true;
+  }
+
+  public beginTurn(startedAt: string): void {
+    this.current = this.current.withStart(startedAt);
   }
 
   public end(): void {
