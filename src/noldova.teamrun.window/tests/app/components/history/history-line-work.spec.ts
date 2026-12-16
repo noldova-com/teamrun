@@ -369,9 +369,10 @@ describe("HistoryComponent with the work of replies to other chats on their line
       const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
       expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
       const sent = Required.of(feed.all(".group-line .group-fixed")[1]).getBoundingClientRect();
-      expect(sent.right <= label.getBoundingClientRect().right + 1 || width === 22).toBe(true);
+      expect(sent.right <= label.getBoundingClientRect().right + 1).toBe(width >= 38);
+      expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
       const names = Required.of(feed.all(".group-names")[0]).getBoundingClientRect();
-      expect(names.width > 12 || width === 22).toBe(true);
+      expect(names.width > 12 || width < 38).toBe(true);
       const times = Required.of(feed.all(".group-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.bottom > line.getBoundingClientRect().top;
       expect(showsTime).toBe(width >= 38);
@@ -381,6 +382,26 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
       AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-source-group-line")[0]).getBoundingClientRect().height, working);
     });
+  });
+
+  it("lets a long command's words take half of a chat 32 rem wide and cuts the rest", async () => {
+    const long = new MessageDetail(1, DetailKind.Command, "> npm run docs:shots:window -- --grep messages-grouped --project chromium --workers 1",
+      { tool: "Bash", toolUseId: "b1", [Resources.titleField]: "Take every documentation picture again in light and dark at twice the size" },
+      SampleData.timestamp);
+    feed.view.element().style.width = "32rem";
+    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1)
+      .from("Alice", "Second.", 2).replyWith([LineSteps.thought, long], 2, MessageStatus.Running);
+    await feed.openAsync();
+    const shown = Required.of(feed.all(words)[0]);
+    const line = Required.of(feed.all("nol-teamrun-source-group-line")[0]);
+    const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
+    const chevron = Required.of(feed.all(".group-live > .sent-chevron")[0]).getBoundingClientRect();
+
+    expect([label.scrollWidth > label.clientWidth, getComputedStyle(label).textOverflow]).toEqual([true, "ellipsis"]);
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
+    expect([shown.scrollWidth > shown.clientWidth, getComputedStyle(shown).textOverflow, line.scrollWidth > line.clientWidth])
+      .toEqual([true, "ellipsis", false]);
+    AppearanceFixture.expectPixels(shown.getBoundingClientRect().width, feed.view.element().getBoundingClientRect().width / 2);
   });
 
   it("draws every reply as before with grouping off", async () => {

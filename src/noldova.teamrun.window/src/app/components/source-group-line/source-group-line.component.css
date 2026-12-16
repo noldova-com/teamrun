@@ -94,9 +94,7 @@
   .working > .group-rest > .group-time {
     display: none;
   }
-}
 
-@container (inline-size < max(28rem, 34.5em)) {
   .working > .group-line > .sent-toggle {
     display: block;
     overflow: hidden;

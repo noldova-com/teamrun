@@ -29,19 +29,13 @@
 
 .work-words {
   overflow: hidden;
-  max-width: min(50cqw, 100cqw - 20rem * max(1, var(--nol-type-scale)));
+  max-width: 50cqw;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .work-words.resting {
   margin-inline-start: calc(var(--nol-spinner) + var(--nol-space-2));
-}
-
-@container (inline-size < max(28rem, 34.5em)) {
-  .work-words {
-    max-width: 50cqw;
-  }
 }
 
 .work-words.written {
