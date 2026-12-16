@@ -150,11 +150,14 @@ export class PermissionPayloadTests {
 
   @TestMethod
   public hidesEveryDetailOfATypingCallWhoseModuleItDoesNotKnow(): void {
-    const hidden = new PermissionPayload("notes", "n1", PermissionRisk.High, [new PermissionDetail("Terminal", PermissionDetailKind.Text, "hunter2"),
-      new PermissionDetail("Why", PermissionDetailKind.AgentText, "Signs in")], new ServedCall("terminal_write", { keys: "hunter2" })).withoutTypedText();
+    const inputs: readonly JsonObject[] = [{ keys: "hunter2" }, { keys: "hunter2", explanation: "Signs in" }];
+    for (const input of inputs) {
+      const hidden = new PermissionPayload("notes", "n1", PermissionRisk.High, ["Terminal", "Why", "summary"].map(t =>
+        new PermissionDetail(t, PermissionDetailKind.AgentText, "Sends hunter2")), new ServedCall("terminal_write", input)).withoutTypedText();
 
-    Assert.areEqual("Terminal=Secret:null,Why=AgentText:Signs in", hidden.details.map(t => `${t.label}=${t.kind}:${t.value}`).join(","));
-    Assert.isFalse(JSON.stringify(hidden.toJson()).includes("hunter2"));
+      Assert.areEqual("Terminal=Secret:null,Why=Secret:null,summary=Secret:null", hidden.details.map(t => `${t.label}=${t.kind}:${t.value}`).join(","));
+      Assert.isFalse(JSON.stringify(hidden.toJson()).includes("hunter2"));
+    }
   }
 
   @TestMethod

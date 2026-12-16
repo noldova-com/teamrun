@@ -75,7 +75,8 @@ export class PermissionPayload {
   }
 
   private withHiddenDetails(reasons: readonly string[], served: ServedCall | null): PermissionPayload {
-    const safe = [...Resources.untypedDetailLabels.get(this.module) ?? [], ...reasons];
+    const untyped = Resources.untypedDetailLabels.get(this.module);
+    const safe = Object.isUndefined(untyped) ? [] : [...untyped, ...reasons];
     const details = this.details.map(t => safe.includes(t.label) ? t : new PermissionDetail(t.label, PermissionDetailKind.Secret, null));
     return new PermissionPayload(this.module, null, this.risk, details, served);
   }
