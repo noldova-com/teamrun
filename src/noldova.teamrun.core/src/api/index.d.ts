@@ -1967,7 +1967,7 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
 
   /**
-   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
    * @param chatId The conversation's id.
    * @param beforeSequence The sequence the messages come before.
    * @param endedAfter The ISO time the messages ended after.
@@ -1975,6 +1975,17 @@ export interface IMessagesService {
    * @returns The messages, oldest first.
    */
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Lists a teammate's replies in a conversation before a sequence that ended after a time, all of them, in sequence order.
+   * @param chatId The conversation's id.
+   * @param teammateId The teammate's id, or null for the default teammate.
+   * @param beforeSequence The sequence the replies come before.
+   * @param endedAfter The ISO time the replies ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The replies, oldest first.
+   */
+  listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -11586,6 +11597,11 @@ export declare class MessagesService implements IMessagesService {
   public listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * @inheritdoc
+   */
+  public listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
@@ -17681,6 +17697,12 @@ export declare class ReplyWork {
   public get hop(): number;
 
   /**
+   * Where this reply stands among the waiting replies to other chats' messages and the ready wakes of its chat: its message's number, or for a
+   * wake's reply the number the chat's next message had when the wake became ready.
+   */
+  public get place(): number;
+
+  /**
    * How many turns led to this one along its chain's path, counting itself: 1 for a reply to the person's message, one more for each mention,
    * send or wake, and the most of the hand-offs it joined; `hop` and one unless the constructor says otherwise.
    */
@@ -17751,6 +17773,12 @@ export declare class ReplyWork {
    * @param origin The sending reply.
    */
   public sendFrom(origin: ReplyWork): void;
+
+  /**
+   * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.
+   * @param place The number to stand at.
+   */
+  public moveToPlace(place: number): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
@@ -18182,6 +18210,23 @@ export declare class ParticipantContext {
    * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
   public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
+
+  /**
+   * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message
+   * whose reply by the teammate hasn't started is left out, since its own turn brings it.
+   * @param reply The reply that ended, the last message the summary covers.
+   * @param triggerId The message that asked for the compaction, left out of the summary, or null.
+   * @param windowTokens The session's window.
+   * @returns The prompt and the reply's sequence number, or null when not even the left-out line fits.
+   */
+  public createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null>;
+
+  /**
+   * Returns the texts of the chat up to a reply since the teammate's last compaction, that compaction's own summary first, to estimate how full its
+   * session is. It leaves out the messages `createCompactionPromptAsync` leaves out.
+   * @param reply The last message to take.
+   */
+  public transcriptSinceCompactionAsync(reply: Message): Promise<string>;
 
   /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,
