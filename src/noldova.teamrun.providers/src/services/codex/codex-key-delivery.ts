@@ -49,7 +49,7 @@ export class CodexKeyDelivery {
     const barred = this.barredOf(start.provider, start.generation);
     if (!Object.isNull(barred))
       throw barred;
-    if (start.isKeyed && !start.isWanted)
+    if (start.isEnded || (start.isKeyed && !start.isWanted))
       throw new ProviderStoppedException(Resources.codexStartWithdrawn);
   }
 

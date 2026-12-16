@@ -18634,8 +18634,8 @@ export declare class CodexKeyTicket {
 }
 
 /**
- * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
- * tickets isn't withdrawn.
+ * One app-server start of `CodexAdapter`, the tickets waiting for it and the app-servers it launched. It never holds the provider's API key, and is
+ * wanted while one of its tickets isn't withdrawn.
  */
 export declare class CodexKeyStart {
   public readonly provider: Provider | null;
@@ -18646,8 +18646,16 @@ export declare class CodexKeyStart {
   public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
+  /** The app-servers the start launched, the one that failed before its replacement included. */
+  public get clients(): readonly AppServerClient[];
+  /** Whether the start was ended, so that it launches nothing more. */
+  public get isEnded(): boolean;
   /** Adds a caller that reuses the start. */
   public join(ticket: CodexKeyTicket): void;
+  /** Adds an app-server the start launches. */
+  public add(client: AppServerClient): void;
+  /** Ends the start: `CodexKeyDelivery.checkStart` refuses it from now on. */
+  public end(): void;
 }
 
 /**
@@ -18664,7 +18672,7 @@ export declare class CodexKeyDelivery {
   public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;
-  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when the start was ended or no caller waits for a keyed one. */
   public checkStart(start: CodexKeyStart): void;
   /**
    * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking

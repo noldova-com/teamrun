@@ -1626,11 +1626,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `CodexAdapter` sends `excludeTurns: true` with each `thread/resume` and `thread/fork`, so Codex leaves the thread's past turns, which TeamRun doesn't read, out of its answer; a Codex that doesn't know the field ignores it, and its answer can pass `Resources.rpcMaximumBufferedCharacters`, which stops the app-server.
   All turns on one Codex account share an app-server, so another teammate's session can stop it while a turn resumes or makes ready to.
   The turn then tries its session once on an app-server of its own, which no other turn joins and which closes before the turn goes on.
-  If the session resumes there, the turn resumes it on the shared app-server and runs; if the shared one stops again, the reply fails and the session is kept.
+  If the session resumes there, the turn resumes it on the shared app-server and runs; if the shared one stops again, the reply fails as unsent (`TurnResult.isSent`), so the teammate keeps its session.
   When that happens to the same session in two replies in a row, the second one goes on in a fresh session, so a chat never gets stuck.
   If it doesn't resume there either, the turn goes on in a fresh session with that note and the fresh prompt (`TurnRequest.withoutSession`), once per turn: if the fresh start stops too, the reply fails with its error.
   A `thread/fork` the shared app-server stops under is made once more the same way, on an app-server of its own.
-  At most `Resources.codexTrialLimit` such app-servers run at once, and the other turns and forks wait for one to close.
+  At most `Resources.codexTrialLimit` such app-servers run at once, and the other turns and forks wait for one to exit, also when its stop is refused.
+  Stop ends one that still starts, and a download that stops this way isn't refused.
   Claude's adapter names the task only when one task ended since Claude Code's last result: Claude Code answers a task that ends during a turn inside that turn, so a turn it starts later names none, nor does one that follows several ends.
   It runs as a reply does: it gets its own sender token, asks for approvals on itself, and hands off to the teammates it addresses, as a reply that starts the chain.
   While a reply of that chat runs, such as the person's own, the new reply waits as a pending reply after it; what the provider reports for it meanwhile is kept and shows once that reply ends.

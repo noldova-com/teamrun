@@ -10,6 +10,7 @@
 import "@noldova/context.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
+import type { AppServerClient } from "../services/codex/app-server-client.js";
 import type { CodexKeyTicket } from "./codex-key-ticket.js";
 
 export class CodexKeyStart {
@@ -17,6 +18,8 @@ export class CodexKeyStart {
   public readonly generation: number;
   public readonly isKeyed: boolean;
   readonly #tickets: CodexKeyTicket[];
+  readonly #clients: AppServerClient[] = [];
+  #ended: boolean = false;
 
   public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean) {
     this.provider = provider;
@@ -29,8 +32,23 @@ export class CodexKeyStart {
     return this.#tickets.some(t => !t.isWithdrawn);
   }
 
+  public get clients(): readonly AppServerClient[] {
+    return this.#clients;
+  }
+
+  public get isEnded(): boolean {
+    return this.#ended;
+  }
+
   public join(ticket: CodexKeyTicket): void {
     this.#tickets.push(ticket);
   }
 
+  public add(client: AppServerClient): void {
+    this.#clients.push(client);
+  }
+
+  public end(): void {
+    this.#ended = true;
+  }
 }

@@ -406,12 +406,12 @@ export class CodexAdapter implements IProviderAdapter {
     try {
       const check = this.checkCurrent(request.provider, ticket);
       if (!Object.isNull(check) && !await CodexAdapter.waitUnlessAborted(check, signal))
-        return CodexAdapter.stoppedBeforeStart(null);
+        return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
       connecting = this.connect(request.provider, ticket);
       client = await connecting;
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
     }
 
     const lease = this.lease(client);
@@ -448,8 +448,7 @@ export class CodexAdapter implements IProviderAdapter {
       signal.throwIfAborted();
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId)
-        : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
     }
     return Object.isNull(failure) ? this.runOnServer(request, ticket, listener, signal, true)
       : this.runAfreshAsync(request, ticket, listener, signal, failure);
@@ -472,31 +471,46 @@ export class CodexAdapter implements IProviderAdapter {
   private async useTrialServerAsync<T>(provider: Provider | null, ticket: CodexKeyTicket, signal: AbortSignal | null,
     work: (client: AppServerClient) => Promise<T>): Promise<T> {
     const slot = await this.trials.takeAsync(signal);
+    const start = this.delivery.startOf(ticket, provider);
+    const starting = this.startTrialAsync(provider, ticket, start, signal);
+    this.trialStarts.set(starting, provider?.id ?? null);
+    void this.freeAfterExitAsync(starting, start, slot);
+    const client = Object.isNull(signal) ? await starting : await this.startedUnlessAbortedAsync(starting, start, signal);
     try {
-      this.delivery.check(ticket);
-      const starting = this.startClient(provider, this.originOf(provider), CodexAdapter.keepsOwnServers(provider), CodexAdapter.serverArgumentsOf(provider),
-        this.delivery.startOf(ticket, provider));
-      this.trialStarts.set(starting, provider?.id ?? null);
-      let client: AppServerClient;
-      try {
-        client = await starting;
-      }
-      finally {
-        this.trialStarts.delete(starting);
-      }
-      try {
-        return await this.useLeased(client, () => {
-          this.retire(client);
-          return Object.isNull(signal) ? work(client) : CodexAdapter.untilAborted(work(client), signal);
-        });
-      }
-      finally {
-        await this.stops.get(client);
-      }
+      return await this.useLeased(client, () => {
+        this.retire(client);
+        signal?.throwIfAborted();
+        return Object.isNull(signal) ? work(client) : CodexAdapter.untilAborted(work(client), signal);
+      });
     }
     finally {
-      slot[Symbol.dispose]();
+      await this.stops.get(client);
     }
+  }
+
+  private async startTrialAsync(provider: Provider | null, ticket: CodexKeyTicket, start: CodexKeyStart, signal: AbortSignal | null): Promise<AppServerClient> {
+    signal?.throwIfAborted();
+    this.delivery.check(ticket);
+    return this.startClient(provider, this.originOf(provider), CodexAdapter.keepsOwnServers(provider), CodexAdapter.serverArgumentsOf(provider), start);
+  }
+
+  private async startedUnlessAbortedAsync(starting: Promise<AppServerClient>, start: CodexKeyStart, signal: AbortSignal): Promise<AppServerClient> {
+    try {
+      return await CodexAdapter.untilAborted(starting, signal);
+    }
+    catch (error) {
+      start.end();
+      for (const client of start.clients)
+        void this.stopQuietlyAsync(client);
+      throw error;
+    }
+  }
+
+  private async freeAfterExitAsync(starting: Promise<AppServerClient>, start: CodexKeyStart, slot: Disposable): Promise<void> {
+    await Promise.allSettled([starting]);
+    this.trialStarts.delete(starting);
+    await Promise.all(start.clients.filter(t => !t.hasExited).map(t => t.waitForExit()));
+    slot[Symbol.dispose]();
   }
 
   private async forkOnServerAsync(client: AppServerClient, provider: Provider | null, ticket: CodexKeyTicket, signal: AbortSignal | null,
@@ -616,7 +630,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch (error) {
       if (!Object.isNull(wanted.effort) || !Object.isNull(wanted.speed))
-        return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+        return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
     if (!Object.isNull(wanted.effort) && isListed && !Object.isNullOrUndefined(model?.effortLevels) && !model.effortLevels.includes(wanted.effort)
       && wanted.effort !== model.configuredEffort)
@@ -631,8 +645,7 @@ export class CodexAdapter implements IProviderAdapter {
       servers = await this.serversOffFor(client, request);
     }
     catch (error) {
-      return this.goesOnAfter(error, client, request, signal, isTried) ? null
-        : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
+      return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
     const params = CodexAdapter.threadKeyOf(request, requested, servers);
     await this.reloadIfChanged(request.resumeNativeSessionId, tools, params);
@@ -687,8 +700,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return resumes && this.goesOnAfter(error, client, request, signal, isTried) ? null
-        : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
+      return resumes && this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
 
     if (Object.isNull(started)) {
@@ -1747,7 +1759,7 @@ export class CodexAdapter implements IProviderAdapter {
       return await this.startOn(choice, command, environment, origin, keepsOwnServers, server, start);
     }
     catch (error) {
-      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || error instanceof ProviderStoppedException)
+      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || start.isEnded || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
       return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);
@@ -1761,6 +1773,7 @@ export class CodexAdapter implements IProviderAdapter {
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
       this.starter, this.timings, this.log, this.timer);
+    start.add(client);
     this.checks.set(client, new CodexVersionCheck(this.versionReader.readStamp(command)));
     client.setServerRequestHandler(this.router);
     const started = client.start();
@@ -2165,6 +2178,16 @@ export class CodexAdapter implements IProviderAdapter {
   private static throwIfAborted(signal: AbortSignal): void {
     if (signal.aborted)
       throw new SignInException(Resources.codexSignInCancelled);
+  }
+
+  private static failBeforeTurn(client: AppServerClient, request: TurnRequest, error: unknown): TurnResult {
+    return client.isAlive ? CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version)
+      : CodexAdapter.failUnsent(request, error, client.version);
+  }
+
+  private static failUnsent(request: TurnRequest, error: unknown, harnessVersion: string | null): TurnResult {
+    return new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, new ObservedSettings(Resources.codexKindId, null, null, harnessVersion),
+      CodexAdapter.describeFor(request.provider, error), null, null, null, null, false);
   }
 
   private static fail(error: string, harnessVersion: string | null): TurnResult {

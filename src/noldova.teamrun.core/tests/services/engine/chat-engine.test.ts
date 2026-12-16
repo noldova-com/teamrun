@@ -2882,6 +2882,37 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async keepsATeammatesSessionWhenItsMessageFailsUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const member = new ChatMemberParams(chat.id, ana.id);
+    const sendAsync = async (text: string): Promise<string | undefined> => {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], [ana.id]));
+      await host.engine.waitForIdle();
+      return (await host.messages.findAsync(ChatEngineTests.replyId(sent)))?.status;
+    };
+    await sendAsync("@Ana plan the launch");
+    const run = host.adapter.runTurn.bind(host.adapter);
+    const resumed: (string | null)[] = [];
+    host.adapter.runTurn = request => {
+      resumed.push(request.resumeNativeSessionId);
+      const observed = new ObservedSettings(null, null, null, null);
+      return Promise.resolve(new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, observed, "stopped", null, null, null, null, false));
+    };
+
+    const statuses = [await sendAsync("@Ana go on"), await sendAsync("@Ana go on now")];
+    const kept = (await host.chats.findMemberAsync(member))?.nativeSessionId;
+    host.adapter.runTurn = run;
+    await sendAsync("@Ana finish");
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Failed, MessageStatus.Failed]), JSON.stringify(statuses));
+    Assert.areEqual(JSON.stringify(["session-1", "session-1"]), JSON.stringify(resumed));
+    Assert.areEqual(JSON.stringify(["session-1", "session-1"]), JSON.stringify([kept, host.adapter.requests.at(-1)?.resumeNativeSessionId]));
+  }
+
+  @TestMethod
   public async rewindsWithTheTranscriptWhenTheSessionCannotBeForked(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();

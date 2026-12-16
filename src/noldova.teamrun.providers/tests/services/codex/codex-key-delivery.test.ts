@@ -101,9 +101,13 @@ export class CodexKeyDeliveryTests {
     }), ProviderStoppedException);
     const joined = delivery.startOf(delivery.ticketOf(keyed, cancelled.signal), keyed);
     joined.join(delivery.ticketOf(keyed));
+    const ended = delivery.startOf(delivery.ticketOf(null), null);
+    delivery.checkStart(ended);
+    ended.end();
 
     Assert.areEqual(Resources.codexProviderReleased, released.message);
     Assert.areEqual(Resources.codexStartWithdrawn, withdrawn.message);
+    Assert.areEqual(Resources.codexStartWithdrawn, Assert.throws(() => delivery.checkStart(ended), ProviderStoppedException).message);
     Assert.areEqual(0, sent.length);
     Assert.isTrue(joined.isWanted);
   }
