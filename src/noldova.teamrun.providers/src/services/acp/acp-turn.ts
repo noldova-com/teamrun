@@ -170,7 +170,7 @@ export class AcpTurn implements IAcpClientListener {
     this.served.follow();
     tools.followCalls((name, input) => {
       for (const held of this.served.note(name, input))
-        void Promise.allSettled([this.recordToolAsync(JsonReader.fromValue(held.tool), this.parents.get(held.id) ?? null)]);
+        void Promise.allSettled([this.recordToolAsync(JsonReader.fromValue(held.tool), this.parents.get(held.id) ?? null, false)]);
     });
   }
 
@@ -476,12 +476,12 @@ export class AcpTurn implements IAcpClientListener {
     const request = params.readObject(Resources.acpToolCallField);
     const requesting = AcpSubAgents.requestingSessionOf(request.toJson());
     const asking = this.subAgents.ofChild(requesting) ?? this.subAgents.ofTool(request.toJson());
-    const scope = asking?.childSessionId ?? AcpSubAgents.agentIdOf(request.toJson());
+    const scope = asking?.childSessionId ?? (requesting === this.sessionId ? null : requesting) ?? AcpSubAgents.agentIdOf(request.toJson());
     if (!this.active && !Object.isNull(requesting ?? scope) && !this.subAgents.keepsChild(requesting))
       return { outcome: { outcome: Resources.acpCancelled } };
-    const tool = JsonReader.fromValue(this.sent.complete(AcpTurn.requestKeyOf(request, scope), request.toJson()));
-    const named = tool.readOptionalString(Resources.titleField);
-    const title = this.titleOf(tool);
+    const tool = JsonReader.fromValue(this.sent.complete(scope, request.readOptionalString(Resources.acpToolCallIdField) ?? String.empty, request.toJson()));
+    const named = request.readOptionalString(Resources.titleField);
+    const title = this.titleOf(Object.isUndefined(named) || named === this.routedMcpTool ? tool : request);
     const kind = tool.readOptionalString(Resources.kindField) ?? Resources.acpOtherKind;
     const options = params.readObjectArray(Resources.optionsField).filter(t => {
       const kind = t.readNonBlankString(Resources.kindField);
@@ -490,7 +490,7 @@ export class AcpTurn implements IAcpClientListener {
       t.readNonBlankString(Resources.kindField) === Resources.acpAllowOnce ? ApprovalOutcome.Approved : ApprovalOutcome.Denied, ApprovalScope.Once));
     if (options.length === 0)
       throw new AcpConnectionException(Resources.acpUnsupportedRequest);
-    const routed = Object.isNull(this.routedMcpTool) ? null : AcpTurn.routedCallOf(tool, named, this.routedMcpTool);
+    const routed = Object.isNull(this.routedMcpTool) ? null : AcpTurn.routedCallOf(request, named, this.routedMcpTool);
     if (!Object.isNull(routed) && routed.shown.startsWith(Resources.routedTeamRunToolPrefix)) {
       const listed = this.active && await this.isTeamRunTool(routed.name);
       if (this.signal.aborted || !this.active)
@@ -780,7 +780,7 @@ export class AcpTurn implements IAcpClientListener {
     this.denied.add(key);
     const known = this.tools.get(key);
     if (!Object.isUndefined(known))
-      await this.recordToolAsync(JsonReader.fromValue(known), this.parents.get(key) ?? null);
+      await this.recordToolAsync(JsonReader.fromValue(known), this.parents.get(key) ?? null, false);
   }
 
   private async onChildUpdateAsync(entry: IAcpSubAgent, update: JsonReader): Promise<void> {
@@ -796,13 +796,14 @@ export class AcpTurn implements IAcpClientListener {
     }
   }
 
-  private async recordToolAsync(update: JsonReader, parent: IAcpSubAgent | null = null): Promise<void> {
+  private async recordToolAsync(update: JsonReader, parent: IAcpSubAgent | null = null, isReported: boolean = true): Promise<void> {
     const unnamed = Object.isNull(parent) ? AcpSubAgents.agentIdOf(update.toJson()) : null;
     const id = AcpTurn.keyOf(update.readNonBlankString(Resources.acpToolCallIdField), parent?.childSessionId ?? unnamed);
     const sent = AcpTurn.contentImageOf(update.toJson());
     if (!Object.isNull(sent))
       this.images.set(id, sent);
-    this.sent.note(id, AcpTurn.withoutContentBytes(update.toJson()));
+    if (isReported)
+      this.sent.note(id, parent?.childSessionId ?? unnamed, update.readNonBlankString(Resources.acpToolCallIdField), AcpTurn.withoutContentBytes(update.toJson()));
     const known = this.tools.get(id);
     const reported = { [Resources.statusField]: Resources.acpPendingStatus, ...this.served.heldOf(id) ?? known, ...update.toJson() };
     const call = this.served.read(id, reported, this.mcpToolOf(JsonReader.fromValue(reported)), known, this.denied.has(id), this.active);

@@ -490,6 +490,61 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async allowsAnApprovedTeamRunToolOnlyWhenTheRequestNamesItAndNotWhenOnlyItsStepDoes(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1, undefined, "use_tool", () => Promise.resolve(["teamrun_list_chats"]),
+      undefined, undefined, null, null, undefined, ["teamrun_list_chats"]);
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    const listing = { title: "use_tool", rawInput: { tool_name: "teamrun__teamrun_list_chats" } };
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "g",
+      status: "pending", ...listing } }));
+    listener.decisions.push("no");
+
+    const answers: JsonValue[] = [];
+    for (const toolCall of [{ toolCallId: "g", title: "Delete the build folder" }, { toolCallId: "g", ...listing }])
+      answers.push(await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall,
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Deny", kind: "reject_once" }] })));
+
+    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "selected", optionId: "no" } }, { outcome: { outcome: "selected", optionId: "yes" } }]), JSON.stringify(answers));
+    Assert.areEqual("Delete the build folder", listener.asks.map(t => t.summary).join(","));
+  }
+
+  @TestMethod
+  public async asksARequestOfASubAgentNotYetKnownWithoutTheStepOfTheMainSessionWithTheSameId(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("grok", "Grok", "Grok tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("grok", null, null, null));
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "c1",
+      title: "Edit a.ts", kind: "edit", status: "pending", rawInput: { path: "/w/a.ts" }, content: [{ type: "diff", path: "/w/a.ts", oldText: "a", newText: "b" }] } }));
+    listener.decisions.push("yes", "yes");
+
+    for (const session of ["child", "s"])
+      await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: "c1", _meta: { "x.ai/requestingSessionId": session } }, options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+
+    const calls = listener.asks.map(t => UsageValues.fieldOf(t.payload, "toolCall"));
+    Assert.areEqual(JSON.stringify({ toolCallId: "c1", _meta: { "x.ai/requestingSessionId": "child" } }), JSON.stringify(calls[0]));
+    Assert.areEqual("/w/a.ts", UsageValues.fieldOf(calls[1], "rawInput", "path"));
+  }
+
+  @TestMethod
+  public async asksAgainAfterADenialWithTheStepsWholeInputAndNotTheCutOneTheDenialRecorded(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const text = "x".repeat(Resources.maximumToolResultLength + 100);
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "w1",
+      title: "Write notes.md", kind: "edit", status: "pending", rawInput: { path: "/w/notes.md", content: text } } }));
+    listener.decisions.push("no", "no");
+
+    for (let round = 0; round < 2; round++)
+      await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "w1" },
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }, { optionId: "no", name: "Deny", kind: "reject_once" }] }));
+
+    Assert.areEqual(JSON.stringify([text, text]), JSON.stringify(listener.asks.map(t => UsageValues.fieldOf(t.payload, "toolCall", "rawInput", "content"))));
+  }
+
+  @TestMethod
   public async withdrawsAPermissionCardWhoseRequestIsCancelledWhileItWaitsAndAsksNoneCancelledBeforeItArrives(): Promise<void> {
     const listener = new class extends RecordingTurnListener {
       public override onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

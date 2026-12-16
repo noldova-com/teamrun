@@ -44,13 +44,13 @@ export class ApprovalInputs {
     this.title = isCommand ? heading : this.titleOf(this.heading);
 
     this.isTyping = Object.hasOwn(inputs, Resources.approvalTerminalIdField);
-    const isDescribed = Object.keys(inputs).length > 0;
     const known = [...Resources.approvalKnownFields, ...Object.keys(toolCall).length > 0 ? [Resources.approvalToolCallField] : []];
     const names = Object.entries(Resources.approvalNameLabels).map(([key, label]) => this.nameOf(key, label, request[key]));
     const call = Object.entries(toolCall).filter(([key, value]) => !Resources.approvalCallFields.includes(key)
       && !(key === Resources.approvalCallArgumentsField && ApprovalInputs.isSame(value, toolCall[Resources.approvalRawInputField]))
       && !(key === Resources.approvalCallTitleField && Object.isString(value) && summary.startsWith(value))
-      && key !== Resources.approvalCallContentField && !(isDescribed && key === Resources.approvalCallLocationsField));
+      && key !== Resources.approvalCallContentField
+      && !(key === Resources.approvalCallLocationsField && ApprovalInputs.isPlaced(value, [inputs, toolCall[Resources.approvalCallContentField] ?? null])));
     const variables = this.variablesOf(request);
     const others = Object.entries(request).filter(([key]) => !known.includes(key) && !Object.hasOwn(Resources.approvalFieldLabels, key)
       && !(variables.length > 0 && key === Resources.approvalVariablesField));
@@ -165,6 +165,23 @@ export class ApprovalInputs {
       [Resources.approvalChangeKindField]: isNew ? Resources.addedChangeKind : Resources.approvalUpdateChangeKind,
       [Resources.approvalDiffField]: diff
     }];
+  }
+
+  private static isPlaced(locations: JsonValue, told: JsonValue): boolean {
+    const texts = ApprovalInputs.textsIn(told).filter(t => t.length > 0);
+    return Array.isArray(locations) && locations.every(t => {
+      const path = ApprovalInputs.isObject(t) ? t[Resources.approvalPathField] : null;
+      return Object.isString(path) && texts.some(text => path === text || Resources.approvalPathSeparators.some(mark => text.startsWith(mark)
+        ? path.endsWith(text) : path.endsWith(`${mark}${text}`)));
+    });
+  }
+
+  private static textsIn(value: JsonValue): readonly string[] {
+    if (Object.isString(value))
+      return [value];
+    if (Array.isArray(value))
+      return value.flatMap(t => ApprovalInputs.textsIn(t));
+    return ApprovalInputs.isObject(value) ? Object.values(value).flatMap(t => ApprovalInputs.textsIn(t)) : [];
   }
 
   private static marked(text: string, mark: string): readonly string[] {
