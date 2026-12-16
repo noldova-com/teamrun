@@ -66,3 +66,22 @@ test("lists each web view's guest with its contents and every web contents with 
     await site.closeAsync();
   }
 });
+
+test("attaches each composer's draft, whether it may send, and the stored messages for a test that failed, and neither for one that passed", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  await app.sendAsync("First message.");
+  const field = page.getByRole("combobox", { name: "Message", exact: true });
+  await field.fill("A draft that stays.");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+
+  await app.attachAsync(testInfo, false);
+  const passed = testInfo.attachments.map(t => t.name);
+  await app.attachAsync(testInfo, true);
+  const read = (name: string): string => String(testInfo.attachments.find(t => t.name === name)?.body ?? "");
+
+  const composer = read("composers-0.txt");
+  expect([passed.includes("composers-0.txt"), passed.includes("messages.txt")]).toEqual([false, false]);
+  expect([composer.includes("\"text\":\"A draft that stays.\""), composer.includes("\"isSendDisabled\":false"), composer.includes("\"isReadOnly\":false")])
+    .toEqual([true, true, true]);
+  expect([read("messages.txt").startsWith("chats: 0 "), read("messages.txt").includes("First message.")]).toEqual([true, true]);
+});
