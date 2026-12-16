@@ -18,7 +18,10 @@ import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
 
 export class PullRequestAccess {
+  private static readonly windows: WeakMap<IWindowPartContext, Set<PullRequestAccess>> = new WeakMap();
+
   private readonly context: IWindowPartContext;
+  private readonly peers: Set<PullRequestAccess>;
   private readonly stateSignal: WritableSignal<TeammateSourceState> = signal(TeammateSourceState.Reading);
   private readonly failureSignal: WritableSignal<string | null> = signal(null);
   private readonly releases: readonly (() => void)[];
@@ -29,6 +32,9 @@ export class PullRequestAccess {
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
+    this.peers = PullRequestAccess.windows.get(context) ?? new Set();
+    this.peers.add(this);
+    PullRequestAccess.windows.set(context, this.peers);
     this.releases = [
       context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged(t => this.onDependency(t))
@@ -37,11 +43,13 @@ export class PullRequestAccess {
   }
 
   public readAgain(): void {
-    void this.readAsync();
+    for (const access of this.peers)
+      void access.readAsync();
   }
 
   public stop(): void {
     this.reading++;
+    this.peers.delete(this);
     for (const release of this.releases)
       release();
   }

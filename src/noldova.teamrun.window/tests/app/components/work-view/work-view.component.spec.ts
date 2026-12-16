@@ -7,12 +7,11 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostPullRequestHeads, HostSignIn, PullRequestHeadsQuery,
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostSignIn, PullRequestHeadsQuery,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch, Teammate,
   TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
-import { RanCommand } from "@noldova/desktop.window/testing";
 
 import { WorkViewComponent } from "../../../../src/app/components/work-view/work-view.component";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
@@ -23,6 +22,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
+import { RanCommand } from "../../../fixtures/ran-command.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -69,6 +69,8 @@ describe("WorkViewComponent", () => {
     const counts = [...t.querySelectorAll(".count")].map(u => u.textContent.trim());
     return `${t.getAttribute("aria-label") ?? ""}: ${[...counts, ...titles].join(", ")}`;
   });
+  const placesOf = (shown: PullRequestViewPage<WorkViewComponent>): string[] => [...shown.element.querySelectorAll(".place")]
+    .map(t => [...t.querySelectorAll(".repository, .number, .lines")].map(u => u.textContent.trim()).join(" "));
   const headOf = (shown: PullRequestViewPage<WorkViewComponent>, name: string): HTMLButtonElement =>
     PartReads.one(shown.element, `.group[aria-label="${name}"] .head`) as HTMLButtonElement;
   const action = (shown: PullRequestViewPage<WorkViewComponent>, label: string): void => {
@@ -136,9 +138,9 @@ describe("WorkViewComponent", () => {
       const shown = await showAsync();
 
       await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
-      expect(shown.texts(".place")).toEqual(["app #7 +12 −4", "web #5", "web #6"]);
+      expect(placesOf(shown)).toEqual(["app #7 +12 −4", "web #5", "web #6"]);
       expect(shown.texts(".state")).toEqual(["build failed Changes requested", "Checks passed Waiting for review", "Draft"]);
-      await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+      await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
       expect(shown.texts(".heading")).toEqual(["Uncommitted changes"]);
 
       shown.element.querySelector<HTMLButtonElement>(".title")?.click();
@@ -189,7 +191,7 @@ describe("WorkViewComponent", () => {
     context.answer(MethodName.TeammatePullRequestList, () => asked.promise);
     const shown = await showAsync();
     await Wait.until(() => expect(context.requestCount("git-github.readBranchPullRequest")).toBe(4));
-    await Wait.until(() => expect(shown.rows(".repository")).toHaveLength(1));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toHaveLength(1));
     expect([shownGroups(shown), shown.texts(".note")]).toEqual([[], []]);
 
     context.answer(MethodName.TeammatePullRequestList, () => {
@@ -207,12 +209,12 @@ describe("WorkViewComponent", () => {
 
   it("lists only repositories with local changes or whose state can't be read, and reads them again", async () => {
     const shown = await showAsync();
-    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
 
     totals = new DiffTotals(1, 2, 0);
     context.emitModule("git.changed", new GitChanged("D:\\other").toJson());
     context.emitModule("git.changed", new GitChanged(folder).toJson());
-    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 1 file, +2 −0"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 1 file, +2 −0"]));
     totals = new DiffTotals(0, 0, 0);
     context.emitModule("git.changed", new GitChanged(folder).toJson());
     await Wait.until(() => expect(shown.element.querySelector(".uncommitted")).toBeNull());
@@ -221,16 +223,16 @@ describe("WorkViewComponent", () => {
       throw PullRequestSamples.failure("Git failed.");
     });
     context.emitModule("git.changed", new GitChanged(folder).toJson());
-    await Wait.until(() => expect(shown.texts(".repository")).toEqual(["repo Couldn't read changes. Try again"]));
+    await Wait.until(() => expect(shown.texts(".repositories > li")).toEqual(["repo Couldn't read changes. Try again"]));
     expect(context.lines.some(t => t.includes("Git failed."))).toBe(true);
     context.answerModule("git.diffTotals", () => new DiffTotals(4, 4, 4).toJson());
     action(shown, "Try again");
-    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 4 files, +4 −4"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 4 files, +4 −4"]));
   });
 
   it("keeps the newest uncommitted lines when an older read ends later", async () => {
     const shown = await showAsync();
-    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
     const answer = new DeferredResponse();
     const reads = context.requestCount("git.diffTotals");
     context.answerModule("git.diffTotals", () => answer.promise);
@@ -239,10 +241,10 @@ describe("WorkViewComponent", () => {
 
     context.answerModule("git.diffTotals", () => new DiffTotals(3, 4, 5).toJson());
     context.emitModule("git.changed", new GitChanged(folder).toJson());
-    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 3 files, +4 −5"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 3 files, +4 −5"]));
     answer.resolve(new DiffTotals(1, 2, 0).toJson());
     await answer.promise;
-    expect(shown.rows(".repository")).toEqual(["repo | 3 files, +4 −5"]);
+    expect(shown.rows(".repositories > li")).toEqual(["repo | 3 files, +4 −5"]);
   });
 
   it("passes on a failure of the uncommitted lines that isn't a read's", async () => {
@@ -271,7 +273,7 @@ describe("WorkViewComponent", () => {
     signIn = HostSignIn.signedOut().toJson();
     context.emitModule("git-github.signInChanged", signIn);
     await Wait.until(() => expect(shown.texts(".note")).toEqual(["You're signed out of GitHub. Sign in"]));
-    expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]);
+    expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]);
     action(shown, "Sign in");
     expect(context.ranCommands).toEqual([new RanCommand("desktop.openSettings", { page: "git.accounts" })]);
   });
@@ -300,11 +302,11 @@ describe("WorkViewComponent", () => {
     expect(shown.texts(".note")).toEqual([`${unread} Try again`]);
 
     choose(shown, "All chats");
-    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: "]));
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: 1"]));
     expect(shown.element.querySelectorAll(".unread")).toHaveLength(1);
-    expect(headOf(shown, "Scout").getAttribute("aria-label")).toBe("Scout: some pull requests couldn't be read");
+    expect(headOf(shown, "Scout").getAttribute("aria-label")).toBe("Scout: 1 pull request, some pull requests couldn't be read");
     headOf(shown, "Scout").click();
-    await Wait.until(() => expect(shown.texts(".in-group")).toEqual([`${unread} Try again`]));
+    await Wait.until(() => expect([shown.texts(".in-group"), shownGroups(shown)[1]]).toEqual([[`${unread} Try again`], "Scout: app #7"]));
     unreadBranch("none");
     action(shown, "Try again");
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2"]));

@@ -108,14 +108,11 @@ export class WorkViewComponent {
       if (!Object.isNull(chatId))
         this.chatLists.checkFolders(chatId);
     });
-    effect(onCleanup => {
+    effect(() => {
       const teammateIds = this.teammateIds();
-      untracked(() => this.teammateReads.set(new Map(teammateIds.map(t => [t, this.teammateLists.follow(t)]))));
-      onCleanup(() => {
-        for (const teammateId of teammateIds)
-          this.teammateLists.unfollow(teammateId);
-      });
+      untracked(() => this.followTeammates(teammateIds));
     });
+    inject(DestroyRef).onDestroy(() => this.followTeammates([]));
     effect(onCleanup => {
       if (!this.isAllChats())
         return;
@@ -210,9 +207,18 @@ export class WorkViewComponent {
   }
 
   private isRead(): boolean {
-    if (!this.isAllChats())
-      return this.chatList().state === TeammateSourceState.Shown;
-    return this.openLists.isRead() && [...this.teammateReads().values()].every(t => t().state === TeammateSourceState.Shown);
+    const areTeammatesRead = [...this.teammateReads().values()].every(t => t().state === TeammateSourceState.Shown);
+    return areTeammatesRead && (this.isAllChats() ? this.openLists.isRead() : this.chatList().state === TeammateSourceState.Shown);
+  }
+
+  private followTeammates(teammateIds: readonly string[]): void {
+    const previous = this.teammateReads();
+    const reads = new Map<string, Signal<OpenPullRequestList>>();
+    for (const teammateId of teammateIds)
+      reads.set(teammateId, this.teammateLists.follow(teammateId));
+    this.teammateReads.set(reads);
+    for (const teammateId of previous.keys())
+      this.teammateLists.unfollow(teammateId);
   }
 
   private onGitChanged(folder: string): void {
