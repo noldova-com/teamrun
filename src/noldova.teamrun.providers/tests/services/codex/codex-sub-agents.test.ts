@@ -1146,7 +1146,7 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentWakesLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1207,7 +1207,7 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1235,7 +1235,7 @@ export class CodexSubAgentsTests {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate", new RequestedSettings("codex", null, null), null, [], null, null,
         {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, "An earlier edit."]])),
         listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await running;
       const ended = await wake;
@@ -1296,7 +1296,7 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1352,7 +1352,7 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1375,7 +1375,7 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentWakesLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "");
       await Wait.until(() => existsSync(host.directory.resolve("sub-agent-end-seen")), "The fake did not write sub-agent-end-seen.");
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
@@ -1449,7 +1449,7 @@ export class CodexSubAgentsTests {
     const ended = wake.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, prompt), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), status);
       await running;
       const woken = await ended;
@@ -1500,7 +1500,7 @@ export class CodexSubAgentsTests {
     const secondEnd = two.follow(second, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentPairLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const woken = await firstEnd;
