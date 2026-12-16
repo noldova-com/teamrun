@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
+import { ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ProtocolException as GitProtocolException, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList, EventName, Message,
   MethodName, ProtocolException } from "@noldova/teamrun.protocol";
@@ -27,7 +27,9 @@ import { PullRequestBranch } from "../models/pull-request-branch";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
 import { GitHubReferenceLinks } from "./github-reference-links";
+import { PullRequestAccess } from "./pull-request-access";
 import { PullRequestWatch } from "./pull-request-watch";
+import { TeammateOpenPullRequests } from "./teammate-open-pull-requests";
 
 export class ChatPullRequests {
   private static readonly lists: WeakMap<IWindowPartContext, ChatPullRequests> = new WeakMap();
@@ -37,8 +39,7 @@ export class ChatPullRequests {
   private readonly context: IWindowPartContext;
   private readonly foldersOf: (chatId: string) => readonly string[];
   private readonly watch: PullRequestWatch;
-  private readonly access: WritableSignal<TeammateSourceState> = signal(TeammateSourceState.Reading);
-  private readonly accessFailure: WritableSignal<string | null> = signal(null);
+  private readonly access: PullRequestAccess;
   private readonly createdFailure: WritableSignal<string | null> = signal(null);
   private readonly entries: Map<string, ChatPullRequestsEntry> = new Map();
   private readonly roots: Map<string, Promise<string | null>> = new Map();
@@ -48,12 +49,12 @@ export class ChatPullRequests {
   private createdRead: Promise<void> | null = null;
   private createdReading: number = 0;
   private createdChanges: CreatedPullRequestChange[] | null = null;
-  private accessRead: number = 0;
 
   public constructor(context: IWindowPartContext, foldersOf: (chatId: string) => readonly string[], watch: PullRequestWatch) {
     this.context = context;
     this.foldersOf = foldersOf;
     this.watch = watch;
+    this.access = new PullRequestAccess(context);
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onChanged(CreatedPullRequest.fromJson(t), false)),
@@ -61,11 +62,9 @@ export class ChatPullRequests {
       context.onEvent(Resources.formatQualifiedName(EventName.ChatRewound), t => this.refreshWhole(ChatRewoundPayload.fromJson(t).chatId)),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(GitNames.changedEvent, t => this.onGitChanged(GitChanged.fromJson(t).folder)),
-      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged(t => this.onDependency(t)),
       EngineResync.on(context, () => this.refreshAll())
     ];
-    void this.readAccessAsync();
   }
 
   public static of(context: IWindowPartContext): ChatPullRequests {
@@ -83,6 +82,7 @@ export class ChatPullRequests {
     ChatPullRequests.lists.delete(context);
     if (!Object.isUndefined(lists))
       lists.stop();
+    TeammateOpenPullRequests.release(context);
     PullRequestWatch.release(context);
   }
 
@@ -118,6 +118,7 @@ export class ChatPullRequests {
   }
 
   public stop(): void {
+    this.access.stop();
     for (const release of this.releases)
       release();
     for (const entry of [...this.entries.values()])
@@ -131,10 +132,10 @@ export class ChatPullRequests {
   }
 
   private listOf(entry: ChatPullRequestsEntry): ChatPullRequestList {
-    const access = this.access();
+    const access = this.access.state();
     const repositories = entry.repositories();
     if (access !== TeammateSourceState.Shown)
-      return new ChatPullRequestList(access, [], repositories, this.accessFailure());
+      return new ChatPullRequestList(access, [], repositories, this.access.failure());
     if (!entry.sourced())
       return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories);
     const reads = entry.reads().map(t => t());
@@ -178,15 +179,9 @@ export class ChatPullRequests {
         void this.refreshAsync(entry, null);
   }
 
-  private onSignIn(state: SignInState): void {
-    if (state !== SignInState.Waiting)
-      void this.readAccessAsync();
-  }
-
   private onDependency(moduleId: string): void {
     if (moduleId === GitNames.moduleId || moduleId === GitHubNames.moduleId) {
       this.roots.clear();
-      void this.readAccessAsync();
       this.refreshAll();
     }
   }
@@ -226,33 +221,6 @@ export class ChatPullRequests {
     entry.branches.set([]);
     entry.reads.set([]);
     this.entries.delete(entry.chatId);
-  }
-
-  private async readAccessAsync(): Promise<void> {
-    const read = ++this.accessRead;
-    let state: TeammateSourceState;
-    let failure: string | null = null;
-    const hasGit = this.context.isDependencyActive(GitNames.moduleId);
-    const hasGitHub = this.context.isDependencyActive(GitHubNames.moduleId);
-    if (!hasGit || !hasGitHub) {
-      state = TeammateSourceState.ModuleMissing;
-      failure = Resources.formatChatPullRequestsModuleMissing(hasGit, hasGitHub);
-    }
-    else
-      try {
-        const signIn = HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null));
-        state = signIn.state === SignInState.SignedIn ? TeammateSourceState.Shown : TeammateSourceState.SignedOut;
-      }
-      catch (error) {
-        if (!ChatPullRequests.isReadFailure(error))
-          throw error;
-        state = TeammateSourceState.Failed;
-        failure = error.message;
-      }
-    if (read !== this.accessRead)
-      return;
-    this.accessFailure.set(failure);
-    this.access.set(state);
   }
 
   private async refreshAsync(entry: ChatPullRequestsEntry, messageId: string | null): Promise<void> {

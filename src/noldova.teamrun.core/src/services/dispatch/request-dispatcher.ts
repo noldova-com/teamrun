@@ -652,6 +652,8 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.branchPushes, method).listRepositoriesAsync()).toJson();
       case MethodName.PullRequestsMatch:
         return (await RequestDispatcher.require(this.branchPushes, method).matchAsync(PullRequestsMatchParams.fromJson(payload))).toJson();
+      case MethodName.TeammatePullRequestList:
+        return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:

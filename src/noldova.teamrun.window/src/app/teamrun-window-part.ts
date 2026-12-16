@@ -67,7 +67,6 @@ export class TeamRunWindowPart implements IWindowPart {
   private releaseGitFolder: (() => void) | null = null;
   private releasePages: (() => void) | null = null;
   private chatTerminals: ChatTerminals | null = null;
-  private pushedPullRequests: PushedPullRequests | null = null;
 
   public get context(): IWindowPartContext | null {
     return this.activeContext;
@@ -84,9 +83,7 @@ export class TeamRunWindowPart implements IWindowPart {
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
-    const pushed = new PushedPullRequests(context);
-    this.pushedPullRequests = pushed;
-    void pushed.startAsync();
+    void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
@@ -196,14 +193,13 @@ export class TeamRunWindowPart implements IWindowPart {
     this.releaseGitFolder = null;
     this.releasePages?.();
     this.releasePages = null;
-    this.pushedPullRequests?.stop();
-    this.pushedPullRequests = null;
     const terminals = this.chatTerminals;
     this.chatTerminals = null;
     if (!Object.isNull(this.activeContext)) {
       PanelRequests.release(this.activeContext);
       SubAgentsBadge.release(this.activeContext);
       ChatPullRequests.release(this.activeContext);
+      PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);

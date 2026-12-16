@@ -172,7 +172,7 @@ describe("PushedPullRequests", () => {
     context.answerModule(commits, () => new HostPullRequestCommitIds([newer]).toJson());
 
     await pushed.startAsync();
-    await Wait.until(() => expect(sent.length).toBe(3));
+    await Wait.until(() => expect(pushed.readsOf(app).open?.has(300)).toBe(true));
     const before = [context.requestCount(commits), context.requestCount(branch)];
     context.emit(EventName.BranchPushed, app.toJson());
     await Wait.until(() => expect(context.requestCount(branch)).toBe(4));
@@ -227,6 +227,27 @@ describe("PushedPullRequests", () => {
     await readSiteAsync(2);
 
     expect([context.requestCount(branch), context.requestCount("teamrun.pushedRepositoryList")]).toEqual([1, 3]);
+  });
+
+  it("keeps an open pull request it found by its branch while later reads ask about other branches, and lets it go once it is closed", async () => {
+    answer = fullList();
+    let left: readonly string[] = ["late"];
+    context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch(left, []).toJson());
+    const states: boolean[] = [];
+    pushed.onRead(() => states.push(pushed.readsOf(app).open?.has(300) === true));
+    const readAsync = async (branches: readonly string[]): Promise<void> => {
+      left = branches;
+      const count = states.length;
+      context.emit(EventName.BranchPushed, app.toJson());
+      await Wait.until(() => expect(states.length).toBe(count + 1));
+    };
+
+    await readAsync(["late"]);
+    await readAsync(["merged"]);
+    context.answerModule(branch, () => new BranchPullRequest(null, []).toJson());
+    await readAsync(["late"]);
+
+    expect(states).toEqual([true, true, false]);
   });
 
   it("lists the repositories again when one goes while the first list is read, and asks only about those of the newest list", async () => {
@@ -322,6 +343,21 @@ describe("PushedPullRequests", () => {
     timer.time += 900_000;
     timer.fire();
     await Wait.until(() => expect(sent.length).toBe(1));
+  });
+
+  it("tells who listens after each read which pull requests are open, and reads a repository it's asked for once", async () => {
+    let reads = 0;
+    const release = pushed.onRead(() => reads++);
+    const entry = pushed.readsOf(app);
+    expect([entry.open, pushed.readsOf(app)]).toEqual([null, entry]);
+
+    await Wait.until(() => expect(reads).toBe(1));
+    expect([[...entry.open ?? []], entry.failure, context.requestCount(heads)]).toEqual([[1, 2], null, 1]);
+    release();
+    failure = PullRequestSamples.failure("offline");
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(entry.failure).toBe("Couldn't read the open pull requests of noldova-com/app for the pushed branches: offline"));
+    expect([[...entry.open ?? []], reads]).toEqual([[1, 2], 1]);
   });
 
   it("sends nothing more when none of the pushes left has an open pull request", async () => {

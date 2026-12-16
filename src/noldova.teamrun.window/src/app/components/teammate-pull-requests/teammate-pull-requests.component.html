@@ -1,0 +1,92 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (isShown()) {
+  <button type="button" class="counts" [attr.aria-label]="label()" [nolPopoverTrigger]="card" [nolPopoverOpenOn]="hover" [nolPopoverSide]="side"
+    [nolPopoverAlignment]="alignment" (opened)="isOpen.set(false)" #trigger="nolPopoverTrigger">
+    <span class="group" data-count="open">
+      <span class="icon" aria-hidden="true" [style.mask-image]="openLook.mask" [style.background-color]="openLook.color"></span>
+      @if (items().length > 0) {
+        <span class="count" aria-hidden="true">{{ items().length }}</span>
+      }
+    </span>
+    @if (failing().length > 0) {
+      <span class="group is-failing" data-count="failing">
+        <span class="icon" aria-hidden="true" [style.mask-image]="failedMask"></span>
+        <span class="count" aria-hidden="true">{{ failing().length }}</span>
+      </span>
+    } @else if (running() > 0) {
+      <span class="group" data-count="running">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="count" aria-hidden="true">{{ running() }}</span>
+      </span>
+    }
+    @if (list().failures.length > 0) {
+      <span class="unread material-symbols-rounded" aria-hidden="true">{{ resources.pullRequestsUnreadIcon }}</span>
+    }
+  </button>
+  <ng-template #card>
+    <div class="card" nolPopover [label]="name()">
+      <div class="head">
+        <span class="name" data-truncates [nolTooltip]="name()" [nolTooltipTruncated]="true">{{ name() }}</span>
+        @if (items().length > 0) {
+          <span class="total">{{ resources.formatPullRequests(items().length) }}</span>
+        }
+        <button type="button" nol-icon-button class="changes" [icon]="resources.chatChangesViewIcon" [label]="resources.chatChangesTitle"
+          [nolTooltip]="resources.chatChangesTitle" (click)="showChanges(trigger)"></button>
+      </div>
+      <div class="body">
+        @for (note of list().failures; track note) {
+          <p class="note is-failure">{{ note }}</p>
+        }
+        @for (note of list().hints; track note) {
+          <p class="note">{{ note }}</p>
+        }
+        @for (section of sections(); track section.heading) {
+          <h3 class="heading">{{ section.heading }}</h3>
+          <ul class="rows">
+            @for (item of section.items; track item.item.url) {
+              <li class="row">
+                <span class="icon" aria-hidden="true" [style.mask-image]="lookOf(item).mask" [style.background-color]="lookOf(item).color"></span>
+                <div class="text">
+                  <button type="button" class="title" [nolTooltip]="item.item.title" [nolTooltipTruncated]="true"
+                    (click)="openPage(item.item.url)"><span class="title-text">{{ item.item.title }}</span></button>
+                  <div class="place">
+                    <span class="repository" data-truncates [nolTooltip]="item.item.reference.repository" [nolTooltipTruncated]="true">{{ item.item.reference.repository }}</span>
+                    <span class="number">{{ resources.formatTeammatePullRequestNumber(item.item.reference.number) }}</span>
+                  </div>
+                  <div class="state">
+                    @for (check of item.failedChecks; track $index) {
+                      <span class="check">
+                        <span class="failed-icon" aria-hidden="true" [style.mask-image]="failedMask"></span>
+                        @if (check.url; as url) {
+                          <button type="button" class="check-link" (click)="openPage(url)">{{ resources.formatCheckFailed(check.name) }}</button>
+                        } @else {
+                          <span class="check-name">{{ resources.formatCheckFailed(check.name) }}</span>
+                        }
+                      </span>
+                    }
+                    @if (item.isChecking) {
+                      <span class="checks"><span class="dot" aria-hidden="true"></span>{{ resources.checksRunningLabel }}</span>
+                    } @else if (hasPassed(item)) {
+                      <span class="checks"><span class="dot is-passed" aria-hidden="true"></span>{{ resources.checksPassedLabel }}</span>
+                    }
+                    <span class="review">{{ reviewOf(item) }}</span>
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+      @if (hidden() > 0) {
+        <button type="button" class="more" (click)="showMore($event)">{{ resources.formatShowMorePullRequests(hidden()) }}</button>
+      }
+    </div>
+  </ng-template>
+}

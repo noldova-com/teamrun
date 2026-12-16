@@ -101,10 +101,14 @@ export class PushRecorder implements IEventListener {
     if (matched.size > 0 && !this.remotes.isReady)
       return false;
     const claims = await this.saveAsync(found);
+    const teammateId = reply.teammateId;
+    const isNoted = !Object.isNull(teammateId) && this.context.branchPushes.noteRead(teammateId, places.map(t => t.folder), log.unread);
     for (const pullRequest of claims.flatMap(t => t.released))
       this.events.publish(new Event(EventName.PullRequestReleased, pullRequest.toJson()));
     for (const repository of new Map(claims.map(t => [JSON.stringify([t.push.host, t.push.path]), t.push])).values())
       this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
+    if (isNoted || claims.length > 0)
+      this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     return log.unread.length === 0 || Date.now() - Date.parse(reply.createdAt) > Resources.unreadPushLogLimit;
   }
 

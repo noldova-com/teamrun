@@ -463,6 +463,13 @@ export class Resources {
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
   public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
+  public static readonly teammatePullRequestRows: number = 5;
+  public static readonly popoverSelector: string = ".nol-popover";
+  public static readonly pullRequestTitleSelector: string = ".title";
+  public static readonly teammatePullRequestsFailingHeading: string = "Failing";
+  public static readonly checksRunningLabel: string = "Checks running";
+  public static readonly checksPassedLabel: string = "Checks passed";
+  public static readonly pullRequestsUnreadIcon: IconName = "warning";
   public static readonly pullRequestStateWords: Readonly<Record<ReferenceState, string>> = {
     [ReferenceState.Open]: "open",
     [ReferenceState.Draft]: "draft",
@@ -2403,6 +2410,44 @@ export class Resources {
 
   public static formatPushedPullRequestsUnread(path: string, reason: string): string {
     return `Couldn't read the open pull requests of ${path} for the pushed branches: ${reason}`;
+  }
+
+  public static formatRepositorySignedOut(path: string): string {
+    return `Sign in to GitHub to see the pull requests of ${path}`;
+  }
+
+  public static formatTeammatePullRequestsUnread(reason: string): string {
+    return `Couldn't read this teammate's pull requests: ${reason}`;
+  }
+
+  public static formatPushLogUnread(folder: string): string {
+    return `Couldn't read what was pushed from ${folder}, so some pull requests may be missing.`;
+  }
+
+  public static formatLargeRepository(path: string): string {
+    return `${path} has over 100 open pull requests, so older ones may be missing.`;
+  }
+
+  public static formatOlderPullRequest(path: string, number: number, newer: number): string {
+    return `${path} #${number} is open too, but only #${newer}, the newest from its branch, shows here.`;
+  }
+
+  public static formatPullRequests(count: number): string {
+    return Resources.formatCount(count, "pull request", "pull requests");
+  }
+
+  public static formatShowMorePullRequests(count: number): string {
+    return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
+  }
+
+  public static formatCheckFailed(name: string): string {
+    return `${name} failed`;
+  }
+
+  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
+    const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
+      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
+    return `${name}: ${counts.join(", ")}`;
   }
 
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {

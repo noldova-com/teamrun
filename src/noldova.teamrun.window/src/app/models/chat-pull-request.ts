@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type BranchPullRequest, CheckState, type HostItem, type ReviewDecision } from "@noldova/git.hosting.protocol";
+import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, type ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
 
@@ -15,11 +15,17 @@ export class ChatPullRequest {
   public readonly item: HostItem;
   public readonly checksState: CheckState | null;
   public readonly reviewDecision: ReviewDecision;
+  public readonly failedChecks: readonly HostCheck[];
 
-  public constructor(item: HostItem, checksState: CheckState | null, reviewDecision: ReviewDecision) {
+  public constructor(item: HostItem, checksState: CheckState | null, reviewDecision: ReviewDecision, failedChecks: readonly HostCheck[]) {
     this.item = item;
     this.checksState = checksState;
     this.reviewDecision = reviewDecision;
+    this.failedChecks = [...failedChecks];
+  }
+
+  public get isFailing(): boolean {
+    return this.checksState === CheckState.Failed;
   }
 
   public get isChecking(): boolean {
@@ -32,6 +38,6 @@ export class ChatPullRequest {
       return null;
     if (Object.isNull(answer.reviewDecision))
       throw new ReviewDecisionMissingException(pullRequest.url);
-    return new ChatPullRequest(pullRequest, answer.checksState, answer.reviewDecision);
+    return new ChatPullRequest(pullRequest, answer.checksState, answer.reviewDecision, answer.checks.filter(t => t.state === CheckState.Failed));
   }
 }

@@ -43,6 +43,8 @@ export class CreatedPullRequests {
     try {
       if (await this.chats.recordPullRequestAsync(pullRequest, teammateId))
         this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
+      if (!Object.isNull(teammateId))
+        this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     }
     catch (error) {
       if (!CreatedPullRequests.isDatabaseFailure(error))

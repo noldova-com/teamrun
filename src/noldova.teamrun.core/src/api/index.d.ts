@@ -75,6 +75,7 @@ import type {
   PullRequestsMatchParams,
   PushedRepository,
   PushedRepositoryList,
+  TeammatePullRequestList,
   TeammatePullRequest,
   ChatFindParams,
   ChatFolderAttachParams,
@@ -4126,8 +4127,10 @@ export declare class Resources {
   public static readonly sharePushes: string;
   /** Forgets the rows of one push whose chat has another main folder. */
   public static readonly deleteOtherPushes: string;
-  /** Reads the pushed repositories, the one with the latest push first. */
+  /** Reads the repositories teammates pushed to or have pull requests in, the latest first. */
   public static readonly selectPushedRepositories: string;
+  /** Lists the repositories a teammate pushed to, the one with the latest push first. */
+  public static readonly selectTeammateRepositories: string;
   /** Reads each push of a repository with its branch, who made it and its commit. */
   public static readonly selectBranchPushers: string;
   /** Reads the pushed branches of a repository. */
@@ -16797,7 +16800,9 @@ export declare class PullRequestClaims {
   public readonly created: readonly CreatedPullRequest[];
   /** The pages of the pull requests that need all their commits to decide about a push. */
   public readonly undecided: readonly string[];
-  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
+  /** Whether a teammate got one that is new to it. */
+  public readonly isGiven: boolean;
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean);
 }
 
 /** A push a chat has now, and what the chats that had it before lost. */
@@ -16924,12 +16929,12 @@ export declare class BranchPushStore {
    * @returns The push and what was lost, or `null` when it isn't new.
    */
   public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
-  /** Lists the pushed repositories, the one with the latest push first. */
+  /** Lists the repositories teammates pushed to or have pull requests in, the latest first. */
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
    * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
    * be used again for other work.
-   * @returns Those new to a chat, and those that need all their commits to decide about a pusher.
+   * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
   /** Lists the pushed branches of a repository. */
@@ -16938,6 +16943,15 @@ export declare class BranchPushStore {
   public giveCreatedAsync(teammateId: string, created: CreatedPullRequest, transaction: SqlTransaction): Promise<void>;
   /** Lists a teammate's pull requests, the newest first. */
   public listOfTeammateAsync(teammateId: string): Promise<readonly TeammatePullRequest[]>;
+  /** Lists the repositories a teammate pushed to, the one with the latest push first. */
+  public listRepositoriesOfTeammateAsync(teammateId: string): Promise<readonly PushedRepository[]>;
+  /** The checkouts whose log couldn't be read the last time a reply of the teammate pushed there; kept only while the app runs. */
+  public unreadFoldersOf(teammateId: string): readonly string[];
+  /**
+   * Notes which checkouts were read for a teammate and which of them couldn't be.
+   * @returns Whether the unread ones changed.
+   */
+  public noteRead(teammateId: string, folders: readonly string[], unread: readonly string[]): boolean;
   /** Lets a deleted chat go: a named teammate keeps its pushes, and the default teammate's are forgotten. */
   public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Forgets a deleted teammate's pushes and pull requests. */
@@ -16946,16 +16960,19 @@ export declare class BranchPushStore {
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
-  /** Lists the pushed repositories. */
+  /** Lists the repositories teammates pushed to or have pull requests in. */
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  /** Lists a teammate's recorded pull requests, the repositories it pushed to and what isn't known. */
+  listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
 }
 
-/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat. */
+/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
 export declare class BranchPushesService implements IBranchPushesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
 }
 
@@ -16967,7 +16984,7 @@ export declare class BranchPushesService implements IBranchPushesService {
 export declare class PushRecorder implements IEventListener {
   /**
    * @param remotes Where a remote's address comes from.
-   * @param events Where `BranchPushed` and `PullRequestReleased` go.
+   * @param events Where `BranchPushed`, `PullRequestReleased` and `TeammatePullRequestsChanged` go.
    * @param log Where a log that can't be read and a failure are written.
    */
   public constructor(context: DatabaseContext, messages: MessagesService, remotes: IPushRemotes, events: IEventSink, log: ILog);
@@ -16975,8 +16992,8 @@ export declare class PushRecorder implements IEventListener {
   /** Waits for the replies whose steps have ended to be read. */
   public whenIdleAsync(): Promise<void>;
   /**
-   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
-   * a new push.
+   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost, `BranchPushed` once per repository with
+   * a new push, and `TeammatePullRequestsChanged` when a teammate's list may have changed.
    * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
    */
   public recordAsync(reply: Message): Promise<boolean>;

@@ -9,8 +9,9 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { HostChanges, HostItem, HostPerson, HostReference, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
-import { CreatedPullRequest, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { BranchPullRequest, CheckState, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestHead, HostPullRequestHeads, HostReference, ReferenceKind,
+  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { CreatedPullRequest, Message, MessageAuthor, MessageStatus, PullRequestHead, TeammatePullRequest } from "@noldova/teamrun.protocol";
 
 import { ChatPullRequest } from "../../src/app/models/chat-pull-request";
 import type { ChatPullRequestList } from "../../src/app/models/chat-pull-request-list";
@@ -28,7 +29,22 @@ export class PullRequestSamples {
   }
 
   public static chatPullRequest(number: number, state: ReferenceState): ChatPullRequest {
-    return new ChatPullRequest(PullRequestSamples.item("app", number, state), null, ReviewDecision.Waiting);
+    return new ChatPullRequest(PullRequestSamples.item("app", number, state), null, ReviewDecision.Waiting, []);
+  }
+
+  public static recorded(repository: string, number: number, branch: string): TeammatePullRequest {
+    return new TeammatePullRequest("t1", "github.com", `noldova-com/${repository}`,
+      new PullRequestHead(number, branch, `https://github.com/noldova-com/${repository}/pull/${number}`), "2026-12-15T08:00:00.000Z");
+  }
+
+  public static heads(repository: string, numbers: readonly number[], hasMore: boolean = false): HostPullRequestHeads {
+    return new HostPullRequestHeads(numbers.map(t => new HostPullRequestHead(new HostReference("git-github", "noldova-com", repository, t), `Change ${t}`,
+      `https://github.com/noldova-com/${repository}/pull/${t}`, `b${t}`, "main")), hasMore);
+  }
+
+  public static answer(item: HostItem, checks: readonly CheckState[] = [], decision: ReviewDecision = ReviewDecision.Waiting): BranchPullRequest {
+    return new BranchPullRequest(item, checks.map((t, index) => new HostCheck(`Check ${index + 1}`, t,
+      index === 0 ? `https://github.com/noldova-com/app/actions/runs/${item.reference.number}` : null)), decision);
   }
 
   public static created(chatId: string, repository: string, number: number, branch: string, at: string = "2026-12-11T08:00:00.000Z"): CreatedPullRequest {
