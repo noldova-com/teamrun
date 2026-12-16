@@ -86,7 +86,7 @@ test.describe("the composer", () => {
     await picker.click({ timeout: 60_000 });
     await page.getByRole("menuitem", { name: "Answer without a teammate", exact: true }).click({ timeout: 60_000 });
     await expect(picker).not.toContainText(`@${TEAMMATE}`);
-    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}@${TEAMMATE} can do it.`);
+    await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}${CodexDouble.ESCAPED_MENTION}${TEAMMATE} can do it.`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
     await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
     const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";

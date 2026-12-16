@@ -102,6 +102,7 @@ export class CodexDouble {
   public static readonly COMMIT_PREFIX: string = "commit: ";
   public static readonly SUGGESTION_PREFIX: string = "suggest: ";
   public static readonly SUGGESTION_SEPARATOR: string = " => ";
+  public static readonly ESCAPED_MENTION: string = "\\@";
   public static readonly PAGE_PREFIX: string = "page: ";
   public static readonly EDIT_PAGE_PREFIX: string = "edit page: ";
   public static readonly RESHOW_PAGE_PREFIX: string = "show page again: ";
@@ -429,7 +430,7 @@ export class CodexDouble {
     const client = this.connect(turn.threadId);
     try {
       await client.startAsync();
-      await this.callAsync(client, turn, "flag", "teamrun_flag_for_person", { line, ...Object.isUndefined(answer) ? {} : { suggested_answer: answer } });
+      await this.callAsync(client, turn, "flag", "teamrun_flag_for_person", { line, ...Object.isUndefined(answer) ? {} : { suggested_answer: answer.replaceAll(CodexDouble.ESCAPED_MENTION, "@") } });
     }
     finally {
       client.stop();
