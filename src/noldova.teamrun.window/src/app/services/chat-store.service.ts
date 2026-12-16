@@ -2483,8 +2483,8 @@ export class ChatStoreService {
     return Object.isPlainObject(signIn) && JsonReader.fromValue(signIn).readOptionalString(Resources.gitHubStateField) === Resources.gitHubSignedInState;
   }
 
-  private request(method: MethodName, parameters: JsonValue): Promise<JsonValue> {
-    return this.context.requestAsync(Resources.formatQualifiedName(method), parameters);
+  private request(method: MethodName, parameters: JsonValue, abort?: AbortSignal): Promise<JsonValue> {
+    return this.context.requestAsync(Resources.formatQualifiedName(method), parameters, abort);
   }
 
   private async readApprovals(method: MethodName, paramsOf: (afterId: string | null) => JsonValue, held: readonly Approval[]): Promise<readonly Approval[]> {
@@ -3382,12 +3382,11 @@ export class ChatStoreService {
   }
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize, fills: AbortSignal | null = null): Promise<MessagePage> {
-    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, !Object.isNull(fills)));
-    for (let first = page.messages[0]; !Object.isNull(fills) && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
+    limit: number = Resources.messagePageSize, fills: boolean = false, abort: AbortSignal = new AbortController().signal): Promise<MessagePage> {
+    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, fills), abort);
+    for (let first = page.messages[0]; fills && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
       first = page.messages[0]) {
-      fills.throwIfAborted();
-      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true));
+      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true), abort);
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
@@ -3493,8 +3492,8 @@ export class ChatStoreService {
       });
   }
 
-  private async readPage(params: MessagePageParams): Promise<MessagePage> {
-    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+  private async readPage(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
+    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson(), abort));
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -3524,7 +3523,7 @@ export class ChatStoreService {
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole ? abort : null));
+      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole, abort));
     }
     finally {
       index.endRead(start, end);

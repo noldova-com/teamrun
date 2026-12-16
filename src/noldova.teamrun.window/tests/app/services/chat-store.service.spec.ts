@@ -2074,7 +2074,7 @@ describe("ChatStoreService", () => {
       new MessagePageParams("c1", 2, null, 2, true).toJson(), new MessagePageParams("c1", 1, null, 1, true).toJson()]);
   });
 
-  it("keeps a whole block that comes after its place was left, and starts no earlier read that was left while it waited", async () => {
+  it("cancels a running read once its place is left, and starts no earlier read that was left while it waited", async () => {
     const [left, unread] = [new AbortController(), new AbortController()];
     const block = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => new MessagePage(numbered.slice(3), true, false, numbered.length).toJson());
@@ -2089,12 +2089,14 @@ describe("ChatStoreService", () => {
     const waiting = source.readEarlierAsync(0, 3, unread.signal);
     unread.abort();
     await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    const running = context.cancelled.length;
     left.abort();
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     block.resolve(new MessagePage(numbered.slice(0, 3), false, true, numbered.length).toJson());
-    await late;
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
-    expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4]);
+    expect([running, context.cancelled.map(t => t.parameters)]).toEqual([0, [new MessagePageParams("c1", 3, null, 3, true).toJson()]]);
+    expect(source.held.map(t => t.sequence)).toEqual([3, 4]);
   });
 
   it("reads the earlier steps of a block's cut replies one reply after the other, also those of a block that comes meanwhile", async () => {
@@ -2168,7 +2170,7 @@ describe("ChatStoreService", () => {
     expect(reads).toEqual(order);
   });
 
-  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back, and the far block comes late", async () => {
+  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const reads: string[] = [];
     const rests: DeferredResponse[] = [];
@@ -2200,8 +2202,7 @@ describe("ChatStoreService", () => {
     const late = source.readAsync(0, 2, left.signal);
     await Wait.until(() => expect(context.count(MethodName.MessagePage) - opened).toBe(1));
     left.abort();
-    far.resolve(pageBefore(2, 2));
-    await late;
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     const order = ["m2301", "m2300"];
     for (const [index, id] of order.entries()) {
       await Wait.until(() => expect(reads).toHaveLength(index + 1));
@@ -2226,7 +2227,7 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     const opened = context.count(MethodName.MessagePage);
 
-    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ code: FailureCode.Cancelled });
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
   });

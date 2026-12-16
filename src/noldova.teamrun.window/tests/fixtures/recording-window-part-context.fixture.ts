@@ -520,7 +520,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     return this.fileAddresses.get(grant) ?? `desktop-file://${grant}/`;
   }
 
-  public requestAsync(_method: string, _parameters: JsonValue): Promise<JsonValue> {
+  public requestAsync(_method: string, _parameters: JsonValue, _signal?: AbortSignal): Promise<JsonValue> {
     return Promise.reject(new Error("The fixture sends no requests."));
   }
 

@@ -170,11 +170,11 @@ export class CoreHost implements AsyncDisposable {
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,
     readCommand?: () => Promise<TeammateCommand | null>, tools: ITurnToolSessions | null = null, runsCommands: boolean = true, readTitleModel?: () => string,
-    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean): Promise<CoreHost> {
+    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string): Promise<CoreHost> {
     const directory = new TemporaryDataDirectory();
     try {
       const log = new RecordingLog();
-      const context = await TestDatabase.openAsync(directory.path, log);
+      const context = await TestDatabase.openAsync(directory.path, log, location);
       const now = new Date().toISOString();
       const mine = new Organization(Resources.defaultOrganizationId, Resources.defaultOrganizationName, null, 0, now, now, [], [], []);
       await context.database.connection.executeAsync(new SqlQuery(Resources.insertOrganization, [mine.id, JSON.stringify(mine.toJson()), now, now]));
@@ -185,6 +185,11 @@ export class CoreHost implements AsyncDisposable {
       directory[Symbol.dispose]();
       throw error;
     }
+  }
+
+  public static createInMemoryAsync(): Promise<CoreHost> {
+    return CoreHost.createAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      TestDatabase.IN_MEMORY);
   }
 
   public async openProjectAsync(name: string = "alpha"): Promise<Project> {
