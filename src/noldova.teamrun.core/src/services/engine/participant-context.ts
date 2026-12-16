@@ -336,8 +336,9 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
-  public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence): Promise<boolean> {
+    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note])))
+      .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {
