@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 
 import { Resources } from "../resources.js";
@@ -21,6 +22,8 @@ export class UnflushedTransaction {
       await transaction.executeAsync(new SqlQuery(Resources.commitWithoutFlush));
       await transaction.executeAsync(new SqlQuery(Resources.beginStatement));
       const result = await action(transaction);
+      if (transaction.isRollbackOnly)
+        throw new DataException(Resources.unflushedStepFailed);
       await transaction.executeAsync(new SqlQuery(Resources.commitStatement));
       return result;
     }

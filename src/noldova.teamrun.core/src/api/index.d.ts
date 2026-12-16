@@ -5720,6 +5720,7 @@ export declare class Resources {
   public static readonly commitWithoutFlush: string;
   /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
   public static readonly commitWithFlush: string;
+  public static readonly unflushedStepFailed: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -10130,7 +10131,8 @@ export declare class UnflushedTransaction {
    * @param connection The connection to run it on.
    * @param action Runs the statements. It doesn't begin or end a transaction.
    * @returns A promise of the action's result, once it's committed.
-   * @throws What the action threw, or DataException when the commit fails; nothing of it is kept then.
+   * @throws What the action threw, or DataException when a statement failed even though the action caught that, or when the commit fails; nothing of
+   * it is kept then.
    */
   public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
 }
