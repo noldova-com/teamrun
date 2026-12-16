@@ -13264,6 +13264,33 @@ export declare class AcpHeldCall {
 }
 
 /**
+ * Keeps what a turn's open ACP steps said of themselves, as they came and in memory only, so a permission request that names a step and leaves out
+ * a field is asked with the step's. Only `Resources.acpAskedCallFields` are kept, and a step's go once it completed or failed.
+ */
+export declare class AcpSentCalls {
+  /**
+   * Takes a step's update; a field it leaves out or has as `null` stays as it was.
+   * @param id The step's id in its turn, with its sub-agent's session before it.
+   * @param update The update, its text neither cut nor hidden.
+   */
+  public note(id: string, update: JsonObject): void;
+
+  /**
+   * Adds to a request's call each field that it leaves out, or has empty, and its step said.
+   * @param id The id of the step the request names.
+   * @param request The request's call as it came.
+   * @returns The completed call, or `request` itself when the step adds nothing.
+   */
+  public complete(id: string, request: JsonObject): JsonObject;
+
+  /** Drops what a step said. */
+  public forget(id: string): void;
+
+  /** Drops what every step said. */
+  public clear(): void;
+}
+
+/**
  * Tells which of a turn's ACP tool calls typed through TeamRun's own tools when the agent doesn't name the tool. TeamRun serves those tools, so
  * a step whose input is that of a call it served is that call. Until a call arrives, a step with at least a typing tool's required fields is on
  * hold, its text hidden. A hold ends in one of three ways: TeamRun serves the call, and the step is named after it; the step completes without
@@ -13299,7 +13326,10 @@ export declare class AcpServedCalls {
    */
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
 
-  /** Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped. */
+  /**
+   * Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped, and a request for a late
+   * step, which may have typed, keeps none of its input.
+   */
   public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
   /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
