@@ -125,7 +125,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
   it.each([
     new LineReason("a text", [SampleData.detail(5, DetailKind.Text, "All three links work.")], MessageStatus.Completed),
     new LineReason("a page", [new MessageDetail(5, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
-      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-5" }, SampleData.timestamp)], MessageStatus.Completed),
+      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-5" }, SampleData.timestamp),
+    new MessageDetail(6, DetailKind.Note, "{}", { toolUseId: "tu-5", isError: false }, SampleData.timestamp)], MessageStatus.Completed),
     new LineReason("an error", [SampleData.detail(5, DetailKind.Error, "The limit is reached.")], MessageStatus.Completed),
     new LineReason("a failure", [], MessageStatus.Failed)
   ])("gives a reply rows of its own with $name, once and for good, also when the chat is opened again", async ({ added, status }) => {
