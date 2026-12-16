@@ -678,6 +678,7 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly lineStartingWithSpace: RegExp = /\n\s/u;
   public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
   public static readonly unseenFormats: RegExp =
     /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;

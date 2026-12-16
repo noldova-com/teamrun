@@ -308,6 +308,16 @@ describe("ApprovalPermission", () => {
     expect(request.details).toBe("\u2502 Tidy up\n\u2502 \n\u2502 M src/safe.ts\n\u2502 D src/keys.ts\n\nM src/keys.ts");
   });
 
+  it("sets every line of a bare file list apart with a bar when a name in it starts with a space, so it never reads as the rest of the name above", () => {
+    const shown = (files: string): string => String(ApprovalPermission.toRequest(permission(RequestRisk.Low,
+      [new PermissionDetail("Files", PermissionDetailKind.Code, files, true), new PermissionDetail("Hooks", PermissionDetailKind.Text, "None")]),
+      "Alice", null, "Codex").details);
+
+    expect(shown("notes/a trail.md\n    b.md\nc.md")).toBe("\u2502 notes/a trail.md\n\u2502     b.md\n\u2502 c.md\n\nHooks: None");
+    expect(shown("a.md\n\u3000b.md")).toBe("\u2502 a.md\n\u2502 \u3000b.md\n\nHooks: None");
+    expect([shown("a.md\nb c.md"), shown("    b.md")]).toEqual(["a.md\nb c.md\n\nHooks: None", "    b.md\n\nHooks: None"]);
+  });
+
   it("keeps the label of a bare detail whose value is blank, and lines up details one under another when none shows bare", () => {
     const blank = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Message", PermissionDetailKind.AgentText, " ", true),
       new PermissionDetail("Files", PermissionDetailKind.Code, String.empty, true), new PermissionDetail("Author", PermissionDetailKind.Text, "A Person")]),
