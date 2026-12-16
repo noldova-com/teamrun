@@ -881,6 +881,7 @@ export class Resources {
   public static readonly sentChatIdField: string = "chat_id";
   public static readonly sentTeammateIdField: string = "teammate_id";
   public static readonly sentTextField: string = "text";
+  public static readonly sentOrganizationIdField: string = "organization_id";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
   public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
@@ -2379,6 +2380,14 @@ export class Resources {
   public static readonly fallbackUpSelector: string = ".nol-teamrun-fallback-up";
   public static readonly fallbackDownSelector: string = ".nol-teamrun-fallback-down";
   public static readonly moveDownLabel: string = "Move down";
+
+  public static formatSentChatDestination(chatId: string): string {
+    return `chat:${chatId}`;
+  }
+
+  public static formatSentReportDestination(teammateId: string, organizationId: string): string {
+    return `report:${teammateId}:${organizationId}`;
+  }
 
   public static formatTeammateWorkSummary(pullRequests: number, documents: number, artifacts: number, branch: string | null): string {
     const counts = [Resources.formatCount(pullRequests, "pull request", "pull requests"), Resources.formatCount(documents, "document", "documents"),
