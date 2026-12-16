@@ -86,12 +86,12 @@ test.describe("the composer", () => {
     const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
     const providerId = /"id":"([^"]+)"/.exec(app.run(["teamrun", "list-providers", "--json"]))?.[1] ?? "";
     const field = page.getByRole("combobox", { name: "Message", exact: true });
-    await app.sendAsync(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} ${providerId} ${chatId}`);
-    await page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
-    await expect(page.getByText(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} added`, { exact: true })).toBeVisible({ timeout: 60_000 });
     await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}@${TEAMMATE} can do it.`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
     await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await app.sendAsync(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} ${providerId} ${chatId}`);
+    await page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
+    await expect(page.getByText(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} added`, { exact: true })).toBeVisible({ timeout: 60_000 });
     const replies = (): readonly number[] => {
       const messages = app.run(["teamrun", "list-messages", chatId, "--json"]);
       return [/"author":"Provider"/g, new RegExp(`"teammateName":"${TEAMMATE}"`, "g"), /"status":"(Pending|Running)"/g].map(t => [...messages.matchAll(t)].length);
