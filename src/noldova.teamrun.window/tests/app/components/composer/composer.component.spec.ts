@@ -128,6 +128,8 @@ import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
+import { SuggestedAnswerReachCase } from "../../../fixtures/suggested-answer-reach-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -1980,6 +1982,32 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe(`> ${branch.line}\n\n`);
     });
 
+    it("names the teammate who raised the flag also when they answer the chat, where the draft names another one", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+      await type("@Bob can read it.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
+    });
+
+    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+      SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
+      await prepare();
+      await render();
+      await type("Yes.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f8"]));
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+    });
+
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
       const tests = SampleFlags.of("f3", "Should I run the tests first?");
       SampleFlags.listIn(context, tests, price, branch);
@@ -2031,6 +2059,238 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+    });
+
+    describe("with a suggested answer", () => {
+      const release = SampleFlags.suggesting("f7", "Release today?", "Yes, release it.");
+      const quote = `> ${release.line}\n\n@Alice\n\n`;
+      const selected = (): string => box().value.slice(box().selectionStart, box().selectionEnd);
+
+      beforeEach(async () => {
+        SampleFlags.listIn(context, release);
+        await prepare();
+        await render();
+      });
+
+      afterEach(() => AppearanceFixture.reset());
+
+      it.each([
+        new SuggestedAnswerDraftCase("is empty", "", ""),
+        new SuggestedAnswerDraftCase("has text", "Fix the link first.", "\n\n"),
+        new SuggestedAnswerDraftCase("ends with a line break", "Fix the link first.\n", "\n"),
+        new SuggestedAnswerDraftCase("ends with an empty line", "Fix the link first.\n\n", "")
+      ])("puts the quote and the answer under a draft that $kind, selects only the answer, and sends nothing", async ({ draft, gap }) => {
+        await type(draft);
+
+        await click(button("answer"));
+
+        expect([box().value, selected(), document.activeElement === box(), sent().length])
+          .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("sends the answer with the flag's id on Enter", async () => {
+        await click(button("answer"));
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect(sent()[0]?.text).toBe(`${quote}Yes, release it.`);
+      });
+
+      it("lets typing replace the answer, and Undo brings back first the answer and then the draft as it was", async () => {
+        await type("Fix the link first.");
+        await click(button("answer"));
+        const suggested = box().value;
+
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+
+        expect([typed, undone, box().value]).toEqual([`Fix the link first.\n\n${quote}Tomorrow.`, suggested, "Fix the link first."]);
+      });
+
+      it("puts the answer in again after it was undone, and only once when Answer is pressed twice", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        await click(button("answer"));
+        await click(button("answer"));
+
+        expect([undone, box().value]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still answers the flag when Undo took the quote out and Redo brought it back", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("redo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still reaches the teammate who raised the flag when typing replaces an answer that names them", async () => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Alice go ahead."));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const suggested = box().value;
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([suggested, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([`${quote}@Alice go ahead.`, `${quote}Tomorrow.`, ["alice"]]);
+      });
+
+      it("adds no name for a flag of the default teammate while a named one answers the chat, as the engine gives it the answer", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Bob can do it.", null));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
+      });
+
+      it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", null));
+        await fixture.whenStable();
+        await type("@Bob can do it.");
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+      });
+
+      it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
+        await click(button("answer"));
+        const suggested = box().value;
+        box().select();
+        document.execCommand("delete");
+        await fixture.whenStable();
+        document.execCommand("insertText", false, suggested);
+        await fixture.whenStable();
+        box().setSelectionRange(0, 0);
+        document.execCommand("insertText", false, "More.\n\n");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual([""]));
+        expect([typed, sent()[0]?.text]).toEqual([`More.\n\n${suggested}`, suggested]);
+      });
+
+      it("goes above a code block that isn't finished also when the teammate who raised the flag answers the chat", async () => {
+        await answerAs("Alice");
+        await type("```\nnpm test");
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f7"]));
+        expect([chosen, sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["Yes, release it.", `> ${release.line}\n\nYes, release it.\n\n\`\`\`\nnpm test`, []]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
+          "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
+      ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([chosen, sent()[1]?.text, [...sent()[1]?.mentionedTeammateIds ?? []].sort()]).toEqual([answer, text, ["alice", "bob"]]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
+          "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+      ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([chosen, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([answer, text, ["alice"]]);
+      });
+
+      it("opens no name list for an answer that ends with a name, so Enter sends it as it is", async () => {
+        const named = SampleFlags.suggesting("f8", "Who reviews it?", "/review by @Bob");
+        SampleFlags.emitIn(context, "c1", named);
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const before = [box().getAttribute("aria-expanded"), sent().length];
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([before, sent()[0]?.text]).toEqual([["false", 0], "> Who reviews it?\n\n@Alice\n\n/review by @Bob"]);
+      });
+
+      it.each([
+        new SuggestedAnswerDraftCase("under a long draft", "One more line.\n".repeat(30), "\n"),
+        new SuggestedAnswerDraftCase("above a long draft it can't follow", `${"One more line.\n".repeat(30)}\`\`\`\nnpm test`, "")
+      ])("scrolls the box to the answer $kind, so the person sees what Enter sends", async ({ draft }) => {
+        AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+        await type(draft);
+        box().scrollTop = draft.endsWith("\n") ? 0 : box().scrollHeight;
+
+        await click(button("answer"));
+
+        const style = getComputedStyle(box());
+        const height = Number.parseFloat(style.lineHeight);
+        const top = (box().value.slice(0, box().selectionStart).split("\n").length - 1) * height + Number.parseFloat(style.paddingTop) - box().scrollTop;
+        expect(box().scrollHeight).toBeGreaterThan(box().clientHeight + height);
+        expect(selected()).toBe("Yes, release it.");
+        expect(top).toBeGreaterThan(-1);
+        expect(top + height).toBeLessThan(box().clientHeight + 1);
+      });
+
+      it("puts the answer in also where the browser runs no edit command", async () => {
+        const command = vi.spyOn(document, "execCommand").mockReturnValue(false);
+        try {
+          await type("Fix the link first.");
+          await click(button("answer"));
+
+          expect([box().value, selected()]).toEqual([`Fix the link first.\n\n${quote}Yes, release it.`, "Yes, release it."]);
+        }
+        finally {
+          command.mockRestore();
+        }
+      });
     });
 
     it("gives the box the focus when the person is done with a flag", async () => {
@@ -3726,6 +3986,22 @@ describe("ComposerComponent", () => {
 
       expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
         .toEqual([["f1", ""], ["f1", ""], 0]);
+    });
+
+    it("names the teammate who raised a flag in a waiting message that goes to another one, also while the first answers the chat", async () => {
+      new TeammateFixture(context);
+      const flag = SampleFlags.of("f1", "Which branch?");
+      await running();
+      await write("@Alice over to you");
+      await Wait.until(() => expect(buttonLabel()?.startsWith("@Alice ")).toBe(true));
+      SampleFlags.emitIn(context, "c1", flag);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "From main.", SampleData.provenance.requested, "a1", [], [],
+        "bob"), SampleData.timestamp));
+
+      await key("ArrowUp");
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+
+      expect(box().value).toBe(`> ${flag.line}\n\n@Alice\n\nFrom main.`);
     });
 
     it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {

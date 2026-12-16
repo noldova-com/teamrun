@@ -3358,6 +3358,10 @@ export class Resources {
       + `failed: ${failureKind}.`;
   }
 
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string {
+    return `A step stopping reply ${messageId}, whose provider didn't confirm it started planning while the chat planned first, failed: ${failureKind}.`;
+  }
+
   public static formatPlanFirstNotConfirmed(provider: string): string {
     return `Plan first is on, and ${provider} didn't confirm it switched this reply to planning, so TeamRun stopped it. `
       + "Its next reply starts in a new session.";
@@ -4027,7 +4031,8 @@ export class Resources {
       case InstructionKey.CommandFlags:
         return `\`${command} flag-for-person <line>\` puts one line in front of the person, for something to decide or look at that can wait while you work on: `
           + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
-          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters.`;
+          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters. `
+          + "When you recommend an answer, add `--answer \"<text>\"`: the person's Answer puts it into their message box, ready to send, so don't write it in the line too.";
       case InstructionKey.CommandFromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;

@@ -1070,6 +1070,10 @@ export declare class Resources {
   public static readonly lineArgument: string;
   /** The description of `teamrun_flag_for_person`'s `line`. */
   public static readonly flagLineDescription: string;
+  /** The argument with a flag's suggested answer: `suggested_answer`. */
+  public static readonly suggestedAnswerArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `suggested_answer`. */
+  public static readonly suggestedAnswerDescription: string;
   /** The name of the tool that takes a flag back. */
   public static readonly removeFlagTool: string;
   /** The title of `teamrun_remove_flag`. */
@@ -2680,13 +2684,15 @@ export declare class PersonFlagTool implements IToolHandler {
    * @param descriptor The tool's descriptor.
    * @param handler The method's handler.
    * @param senders The source of the calling turn's token.
-   * @param argument The tool's one argument.
+   * @param argument The tool's required argument.
    * @param field The method's parameter that takes it.
+   * @param optionals The tool's optional arguments, each with the method's parameter that takes it; none by default.
    */
-  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string);
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string,
+    optionals?: ReadonlyMap<string, string>);
 
   /**
-   * Calls the method with the argument.
+   * Calls the method with the arguments.
    * @param call The call.
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as

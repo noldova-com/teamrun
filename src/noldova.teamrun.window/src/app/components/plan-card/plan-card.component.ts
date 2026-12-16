@@ -9,7 +9,7 @@ import { Component, computed, effect, ElementRef, inject, input, type InputSigna
   from "@angular/core";
 import type { ReplyPlan } from "@noldova/teamrun.protocol";
 import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, type MessageAuthor, type Plan, PlanComponent, type ShellRun,
-  ShellRunOutputDirective, type ShellRunState } from "@noldova/ui.components.angular";
+  ShellRunOutputDirective, type ShellRunState, TooltipDirective } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
@@ -20,7 +20,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
 
 @Component({
   selector: "nol-teamrun-plan-card",
-  imports: [AvatarComponent, ButtonComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective],
+  imports: [AvatarComponent, ButtonComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective, TooltipDirective],
   host: { "[class.open]": "isOpen()", "[class.selected]": "selected()", "[class.authored]": "author() !== null" },
   templateUrl: "./plan-card.component.html",
   styleUrl: "./plan-card.component.css"

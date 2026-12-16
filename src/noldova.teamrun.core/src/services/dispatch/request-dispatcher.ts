@@ -659,7 +659,7 @@ export class RequestDispatcher {
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
-        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload))).toJson();
+        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload), undefined, signal)).toJson();
       case MethodName.MessageActivityPage:
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.Activity)).toJson();
       case MethodName.MessageChangesPage:
@@ -759,7 +759,8 @@ export class RequestDispatcher {
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {
         const params = PersonFlagAddParams.fromJson(payload);
-        return (await RequestDispatcher.require(this.personFlags, method).addAsync(this.engine.runningReplyOf(params.senderToken), params.line)).toJson();
+        const reply = this.engine.runningReplyOf(params.senderToken);
+        return (await RequestDispatcher.require(this.personFlags, method).addAsync(reply, params.line, params.suggestedAnswer)).toJson();
       }
       case MethodName.PersonFlagRemove: {
         const params = PersonFlagRemoveParams.fromJson(payload);
