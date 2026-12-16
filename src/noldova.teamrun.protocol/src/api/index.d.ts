@@ -2313,11 +2313,6 @@ export declare class Resources {
    */
   public static readonly scratchRootField: string;
   /**
-   * The compactionField protocol value: the payload field of a provider's note that it compacted the session's context, `true` when a Sustain
-   * handover can follow the summary it made and `false` when it can't.
-   */
-  public static readonly compactionField: string;
-  /**
    * The writesField protocol value: the payload field of a command step that lists the files its command names as written, as the command
    * gives them, relative to the folder it ran in or absolute.
    */

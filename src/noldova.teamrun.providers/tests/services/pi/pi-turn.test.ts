@@ -114,7 +114,6 @@ export class PiTurnTests {
     await turn.drainAsync();
 
     Assert.areEqual(JSON.stringify([Resources.piCompacted, Resources.formatPiCompactionFailed("too large")]), JSON.stringify(listener.details.map(t => t.text)));
-    Assert.areEqual(JSON.stringify([Resources.unsummarizedCompactionPayload, null]), JSON.stringify(listener.details.map(t => t.payload)));
     Assert.areEqual("true,false,false,false,false,false", listener.compactions.join(","));
   }
 

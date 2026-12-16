@@ -4965,7 +4965,6 @@ export declare class Resources {
   public static readonly codexCompactedMarker: string;
   public static readonly codexPayloadField: string;
   public static readonly compactionPayload: JsonObject;
-  public static readonly unsummarizedCompactionPayload: JsonObject;
 
   /**
    * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it

@@ -231,7 +231,6 @@ export class Resources {
   public static readonly repeatedNoteField: string = "repeated";
   public static readonly checkpointTooLargeReason: string = "TooLarge";
   public static readonly scratchRootField: string = "scratchRoot";
-  public static readonly compactionField: string = "compaction";
   public static readonly writesField: string = "writes";
   public static readonly unnamedWritesField: string = "unnamedWrites";
   public static readonly outputWritesField: string = "outputWrites";

@@ -223,7 +223,7 @@ export class PiTurn {
     if (PiTurn.field(event, Resources.piAbortedField) === true)
       return;
     if (!Object.isNull(PiTurn.field(event, Resources.resultField)))
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.piCompacted, Resources.unsummarizedCompactionPayload, null));
+      await this.noteAsync(Resources.piCompacted);
     else if (PiTurn.field(event, Resources.piCompactionReasonField) !== Resources.piManualCompaction)
       await this.noteAsync(Resources.formatPiCompactionFailed(PiTurn.text(event, Resources.piErrorMessageField)));
   }
