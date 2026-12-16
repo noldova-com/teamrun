@@ -46,6 +46,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   type ILog,
+  type ITimer,
   MessagesService,
   PlanUsageService,
   ProjectsService,
@@ -103,6 +104,7 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
 import { RequestedModeMethod } from "./requested-mode-method.js";
@@ -162,6 +164,7 @@ export class RuntimePart implements IRuntimePart {
   private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
+  private readonly databaseTimer: ITimer;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -169,6 +172,7 @@ export class RuntimePart implements IRuntimePart {
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
+  private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
@@ -182,11 +186,13 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
-    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t)) {
+    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
+    databaseTimer: ITimer = new NodeTimer()) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
     this.endpoints = endpoints;
+    this.databaseTimer = databaseTimer;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -219,6 +225,8 @@ export class RuntimePart implements IRuntimePart {
     this.awake = null;
     this.lasting?.[Symbol.dispose]();
     this.lasting = null;
+    this.waiting?.[Symbol.dispose]();
+    this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
     this.planUsage?.[Symbol.dispose]();
@@ -265,7 +273,7 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
@@ -378,7 +386,11 @@ export class RuntimePart implements IRuntimePart {
     this.lasting = lasting;
     this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
+    const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
+    this.waiting = waiting;
+    this.subscriptions.push(events.subscribe(waiting));
     void lasting.refresh();
+    void waiting.refresh();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

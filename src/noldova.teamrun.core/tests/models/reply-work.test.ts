@@ -50,6 +50,18 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
+  public standsAtItsMessagesNumberUntilItMovesToAnotherPlace(): void {
+    const message = new Message("m", "c", 5, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const trigger = new Message("t", "c", 4, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, null, trigger, 0);
+    const before = work.place;
+    work.moveToPlace(2);
+    work.run.close();
+
+    Assert.areEqual("5,2", `${before},${work.place}`);
+  }
+
+  @TestMethod
   public refusesToReadTheProvenanceOfAReplyWhoseMessageHoldsNone(): void {
     const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");

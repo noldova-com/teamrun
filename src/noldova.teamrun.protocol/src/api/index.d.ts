@@ -355,7 +355,7 @@ export declare enum MessageDelivery {
    */
   Steer = "Steer",
   /**
-   * Waits, and goes as the next turn once the chat's running replies end.
+   * Waits, and goes as the next turn once the running reply ends.
    */
   Queue = "Queue",
   /**
@@ -829,6 +829,11 @@ export declare enum MethodName {
    * them from the first, at least one, so a reader asks again after the last approval it got until a reply brings no new one.
    */
   ApprovalListPending = "ApprovalListPending",
+  /**
+   * Reads on in strings of an approval that its `clips` name, with `ApprovalContentReadParams`; answers a list with a `ContentRange` for each path in turn,
+   * as many as fit in `Resources.contentRangeLength` characters together, so a reader asks again from where the last one stopped.
+   */
+  ApprovalContentRead = "ApprovalContentRead",
   /**
    * Lists the registered kinds. Parameters: `ProviderKindListParams`, or `null`. Result: an array of `ProviderKind`. Without `refresh` it answers at
    * once with the descriptors the runtime has and rebuilds them in the background, publishing `ProviderKindsChanged` once one changes;
@@ -2075,6 +2080,10 @@ export declare class Resources {
    */
   public static readonly filesField: string;
   /**
+   * The emptyTextsField protocol value.
+   */
+  public static readonly emptyTextsField: string;
+  /**
    * The repliesField protocol value.
    */
   public static readonly repliesField: string;
@@ -2122,6 +2131,14 @@ export declare class Resources {
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
+  /**
+   * The wakeSource protocol value: the `source` of the note at the top of a reply that the end of a background task started.
+   */
+  public static readonly wakeSource: string;
+  /**
+   * The paragraphSeparator protocol value: what stands between the texts of one reply joined into one.
+   */
+  public static readonly paragraphSeparator: string;
   /**
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
@@ -4600,10 +4617,20 @@ export declare class Approval {
   public readonly answers: readonly QuestionAnswer[] | null;
   /**
    * Whether `summary` is recorded as holding the whole request, character for character: every input, line break, space and hidden
-   * character, and no reason, folder or sub-agent beside it. `false` whenever that isn't known, for a request stored before it was
-   * recorded, and for a payload with a part nested too deeply to keep.
+   * character, and no reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever that
+   * isn't known, for a request stored before it was recorded, for a payload with a part nested too deeply to keep, and for a partial approval.
    */
   public readonly isSummaryWhole: boolean;
+  /**
+   * The strings cut to a preview on the way to a window, each with its path in the approval and its full length; empty when nothing
+   * was cut. The engine keeps the whole request, and the tool gets all of it.
+   */
+  public readonly clips: readonly ContentClip[];
+  /**
+   * The arrays and objects under the payload cut from their ends on the way to a window, each with its path in the approval and its
+   * full count of entries; empty when nothing was cut.
+   */
+  public readonly cuts: readonly ContentClip[];
 
   /**
    * Initializes the approval.
@@ -4628,6 +4655,8 @@ export declare class Approval {
    * otherwise; copied.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't
    * known.
+   * @param clips The strings cut to a preview; empty by default; copied.
+   * @param cuts The arrays and objects cut from their ends; empty by default; copied.
    * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -4650,14 +4679,22 @@ export declare class Approval {
     decidedAt: string | null,
     questions?: readonly ApprovalQuestion[],
     answers?: readonly QuestionAnswer[] | null,
-    isSummaryWhole?: boolean);
+    isSummaryWhole?: boolean,
+    clips?: readonly ContentClip[],
+    cuts?: readonly ContentClip[]);
+
+  /**
+   * Whether anything of the request was clipped to a preview or cut from its end on the way to a window.
+   */
+  public get isPartial(): boolean;
 
   /**
    * Reads an approval from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `messageId`, `kind`, `nativeKind`,
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
-   * arrays, which only a `Question` approval carries, and `summaryWhole`, which is `false` when it's missing.
+   * arrays, which only a `Question` approval carries, `summaryWhole`, which is `false` when it's missing,
+   * and the `clips` and `cuts` arrays.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -4669,8 +4706,8 @@ export declare class Approval {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `messageId`, `kind`, `nativeKind`, `summary`, `payload`, the
    * `options` array of objects, `status`, the nullable `decision`, `createdAt`, and the nullable
-   * `decidedAt`, then the `questions` array when it asks questions and the `answers` array when
-   * they were answered.
+   * `decidedAt`, then the `questions` array when it asks questions, the `answers` array when
+   * they were answered, and the `clips` and `cuts` arrays when something was cut.
    */
   public toJson(): JsonObject;
 
@@ -8264,32 +8301,37 @@ export declare class DiscoveredProfile {
 }
 
 /**
- * Which kinds a search for profile folders looks for.
+ * Which kinds a search for profile folders looks for, and whether it checks each folder's sign-in.
  */
 export declare class ProviderProfileDiscoverParams {
   /** The kinds to look for, or `null` for every registered kind. */
   public readonly kinds: readonly string[] | null;
+  /** Whether each folder found gets its sign-in checked, which starts providers' tools in the person's environment. */
+  public readonly checksSignIns: boolean;
 
   /**
    * Initializes the params.
    * @param kinds The kinds, or `null` for every kind; `null` by default.
+   * @param checksSignIns Whether to check each folder's sign-in; `true` by default. `false` lists the folders only, at once, each
+   * with `AuthStatus.Unknown`.
    * @throws ArgumentException when a kind is blank.
    */
-  public constructor(kinds?: readonly string[] | null);
+  public constructor(kinds?: readonly string[] | null, checksSignIns?: boolean);
 
   /**
-   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind.
+   * Reads the params from untrusted JSON; `null`, an object without `kinds` and `kinds: null` all mean every kind, and an
+   * object without `checksSignIns` means `true`, which checks the sign-ins.
    * @param value The untrusted value.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The params.
-   * @throws JsonException when `kinds` isn't an array of strings; the exception names the field's path.
+   * @throws JsonException when `kinds` isn't an array of strings or `checksSignIns` isn't a boolean; the exception names the field's path.
    * @throws ArgumentException when a kind is blank.
    */
   public static fromJson(value: unknown, path?: string): ProviderProfileDiscoverParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `kinds`.
+   * @returns The object with `kinds` and `checksSignIns`.
    */
   public toJson(): JsonObject;
 }
@@ -10919,19 +10961,33 @@ export declare class ChatRewindParams {
    * Whether to restore the project's files to the snapshot taken before the removed reply started.
    */
   public readonly restoreFiles: boolean;
+  /**
+   * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
+   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   */
+  public readonly emptyTexts: readonly string[] | null;
+  /**
+   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
+   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
+   */
+  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
+   * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
+   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
+    askingReplyIds?: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
+   * `askingReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -11007,7 +11063,8 @@ export declare class ChatRewindResult {
 }
 
 /**
- * Result of `ChatRewindScope`: why a rewind with Restore files would put back the whole folder, as it was before the first removed
+ * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows, and
+ * why one with Restore files would put back the whole folder, as it was before the first removed
  * reply, rather than only the files the removed replies changed.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -11019,16 +11076,21 @@ export declare class ChatRewindScope {
    * files aren't all known; `null` when it would restore only the removed replies' files, none, or refuse.
    */
   public readonly wholeFolderReason: string | null;
+  /**
+   * How many replies the rewind removes, without those of wakes the chat doesn't show; `null` from a runtime part that doesn't count them.
+   */
+  public readonly replies: number | null;
 
   /**
    * Initializes the scope.
    * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
+   * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
    */
-  public constructor(wholeFolderReason: string | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -11709,6 +11771,47 @@ export declare class WaitingListParams {
 }
 
 /**
+ * Parameters of `ApprovalContentRead`: which strings of an approval to read, and from where in the first.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class ApprovalContentReadParams {
+  /** The approval's id. */
+  public readonly approvalId: string;
+  /** The strings' paths in the approval, as a `ContentClip` names each. */
+  public readonly paths: readonly string[];
+  /** The character to read the first string from, from 0; the others are read from their start. */
+  public readonly offset: number;
+
+  /**
+   * Initializes the parameters.
+   * @param approvalId The approval's id.
+   * @param paths The strings' paths in the approval, at least one.
+   * @param offset The character to read the first string from.
+   * @throws ArgumentException when the id is blank, there is no path, or one isn't a content path.
+   * @throws ArgumentOutOfRangeException when the offset isn't a whole number from 0.
+   */
+  public constructor(approvalId: string, paths: readonly string[], offset: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `approvalId`, `paths` and `offset`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or of another type.
+   * @throws ArgumentException when there is no path or one isn't a content path.
+   * @throws ArgumentOutOfRangeException when the offset is below 0.
+   */
+  public static fromJson(value: unknown, path?: string): ApprovalContentReadParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `approvalId`, `paths` and `offset`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `ApprovalListPending`: the last approval id a reader got, after which it reads on.
  * @remarks
  * Instances are immutable; a null payload reads from the first.
@@ -11896,6 +11999,13 @@ export declare class ContentClip {
    * @returns The keys and indexes from the item's root.
    */
   public segments(): readonly (string | number)[];
+
+  /**
+   * Finds the value at the clip's path in an item.
+   * @param item The item, such as an approval's JSON.
+   * @returns The value, or `undefined` when the path is not in the item.
+   */
+  public valueIn(item: JsonValue): JsonValue | undefined;
 
   /**
    * Puts a value at the clip's path in an item, such as the full value read with `MessageContentRead`, or an array cut shorter.
@@ -13419,6 +13529,35 @@ export declare class ReplyPage {
 }
 
 /**
+ * Reads a finished reply that holds nothing but text and thinking, to tell a background task's reply that says nothing.
+ */
+export declare class PlainReplyReader {
+  /**
+   * Reads the text of a reply that has nothing else to show: no steps, files, attachments or notes a person reads.
+   * @param message The recorded reply.
+   * @returns Its texts joined, without the space around them, empty when it has none; `null` when it isn't such a reply or didn't complete.
+   */
+  public textOf(message: Message): string | null;
+  /**
+   * Tells whether a reply says nothing and has nothing else to show.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold: a question, a permission or a message sent
+   * into it.
+   * @returns Whether it says nothing; `false` when `hasMore` is `true`.
+   */
+  public saysNothing(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
+  /**
+   * Tells whether the end of a background task started the reply and it says nothing, so the chat doesn't show it.
+   * @param message The recorded reply.
+   * @param emptyTexts The texts that count as none.
+   * @param hasMore Whether the chat shows something with the reply that its message doesn't hold, as for `saysNothing`.
+   * @returns Whether it is such a reply; `false` for one whose note names what the task sent, since that shows.
+   */
+  public isQuietWake(message: Message, emptyTexts: ReadonlySet<string>, hasMore: boolean): boolean;
+}
+
+/**
  * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
  * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
  * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
@@ -13593,6 +13732,20 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
+  /**
+   * Gathers the edits of one file, or their counts, as for a card that lists the files of several replies.
+   * @param edits The edits of the replies, or their counts, in the order the replies came.
+   * @returns One list per file in first-seen order, each with that file's edits in their order; paths are the same file as in `editsOf`, so a
+   * Windows path matches in any case and with either separator.
+   */
+  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[];
+  /**
+   * Tells whether two paths name the same file.
+   * @param path A changed file's path.
+   * @param other Another changed file's path.
+   * @returns Whether they are the same file as in `editsOf`, so a Windows path matches in any case and with either separator.
+   */
+  public isSameFile(path: string, other: string): boolean;
   /**
    * Counts the changes a reply's edited-files card lists.
    * @param details The reply's whole recorded details, in order.
@@ -17465,8 +17618,8 @@ export declare class PullRequestsMatch {
    */
   public readonly unmatchedBranches: readonly string[];
   /**
-   * The pages of the given pull requests whose branch somebody pushed none of the given commits to, while more commits may follow. All their
-   * commits decide whether that pusher has them.
+   * The pages of the given pull requests whose branch has a push that isn't known to have given them, while more commits may follow. All their
+   * commits decide whether that push gave them.
    */
   public readonly undecided: readonly string[];
 

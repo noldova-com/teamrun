@@ -75,7 +75,7 @@ With Enter, Shift+Enter starts a new line; with Ctrl+Enter, Enter starts a new l
 **While a reply runs, Enter** chooses what Enter does with a message you type while a teammate's reply runs:
 
 - **Steer**, the default, puts it into the running reply, or queues it where the reply's provider can't take one.
-- **Queue** sends it once the replies end.
+- **Queue** sends it once the running reply ends.
 - **Stop and send** stops the replies and sends it.
 
 The other two keep their own keys: Alt+Enter queues, and Ctrl+Enter, or Cmd+Enter on macOS, stops and sends.

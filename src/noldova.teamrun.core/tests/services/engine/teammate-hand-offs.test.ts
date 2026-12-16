@@ -21,6 +21,7 @@ import {
   ApprovalOption,
   ApprovalOutcome,
   ApprovalScope,
+  ApprovalStatus,
   AuthStatus,
   ChatMemberModeParams,
   ChatPlanFirstParams,
@@ -1357,6 +1358,35 @@ export class TeammateHandOffsTests {
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
     await host.engine.waitForIdle();
     Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async closesTheCardOfAHandOffToAModeThatAllowsMoreWhenTheChatsOwnModeTurnsReadOnlyWhileItWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "ask", "ask");
+    const other = await host.createChatAsync();
+    const respondAsync = (mode: string): Promise<Chat> => host.engine.setResponderAsync(new ChatResponderParams(other.id,
+      new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode), bob.providerId)));
+    await respondAsync("bypass");
+    host.adapter.turnTexts = [["Sent."], ["Checked."]];
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[0])
+        await host.engine.sendAsync(new MessageSendParams(other.id, "check the fix", null, null, [], [], null, SenderEnvironment.read(request.environment)));
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice ask the other chat", null, null, [], [chat.alice]));
+    await host.until("the default teammate's card", async () => (await TeammateHandOffsTests.defaultCardsAsync(host, other.id)).length === 1, host.runs());
+    const [card] = await TeammateHandOffsTests.defaultCardsAsync(host, other.id);
+    Assert.isDefined(card);
+
+    await respondAsync("edit");
+    const kept = await host.approvals.findAsync(card.id);
+    await respondAsync("plan");
+    const closed = await host.approvals.findAsync(card.id);
+    await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)), ServiceException);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${ApprovalStatus.Pending} ${ApprovalStatus.Denied}`, `${kept?.status ?? ""} ${closed?.status ?? ""}`);
+    Assert.areEqual(1, host.adapter.requests.length);
   }
 
   @TestMethod

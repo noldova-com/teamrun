@@ -219,6 +219,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageDetailsPageParams);
     Assert.isDefined(api.ApprovalListParams);
     Assert.isDefined(api.WaitingListParams);
+    Assert.isDefined(api.ApprovalContentReadParams);
     Assert.isDefined(api.ApprovalPendingParams);
     Assert.isDefined(api.MessageContentReadParams);
     Assert.isDefined(api.ContentClip);
@@ -237,6 +238,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);
     Assert.isDefined(api.DiffLine);

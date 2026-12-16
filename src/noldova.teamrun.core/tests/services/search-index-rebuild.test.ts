@@ -8,36 +8,38 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, SearchIndexRebuild } from "@noldova/teamrun.core";
+import { Resources, SearchIndexRebuild, StepPace } from "@noldova/teamrun.core";
 
 import { SearchIndexHost } from "../fixtures/search-index-host.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
+import { WorkingRests } from "../fixtures/working-rests.fixture.js";
 
 @TestClass
 export class SearchIndexRebuildTests {
   @TestMethod
   public async makesTheIndexAgainInStepsThatLetOtherStatementsRunAndKeepsMessagesSavedChangedOrDeletedMeanwhile(): Promise<void> {
     await using host = await SearchIndexHost.createAsync();
-    for (let i = 1; i <= Resources.indexStepRows * 3; i++)
-      await host.saveAsync(i, `Message ${i}`);
+    await host.saveAllAsync(Resources.indexStepRows * 3, t => `Message ${t}`);
     await host.shiftIndexAsync();
     const before = await host.countDifferencesAsync();
 
-    const running = new SearchIndexRebuild(host.connection).runAsync(new AbortController().signal);
-    let position = await host.readPositionAsync();
-    while (position === 0)
-      position = await host.readPositionAsync();
-    await host.changeAsync(2, "Changed in the part that is done");
-    await host.deleteAsync(3);
-    await host.changeAsync(Resources.indexStepRows * 3 - 1, "Changed in the part that is not");
-    await host.deleteAsync(Resources.indexStepRows * 3 - 2);
-    await host.saveAsync(Resources.indexStepRows * 3 + 1, "Saved meanwhile");
-    const between = await host.readPositionAsync();
-    const isDone = await running;
+    const rests = new WorkingRests();
+    const positions: (number | null)[] = [];
+    rests.work = async () => {
+      positions.push(await host.readPositionAsync());
+      if (positions.length > 1)
+        return;
+      await host.changeAsync(2, "Changed in the part that is done");
+      await host.deleteAsync(3);
+      await host.changeAsync(Resources.indexStepRows * 3 - 1, "Changed in the part that is not");
+      await host.deleteAsync(Resources.indexStepRows * 3 - 2);
+      await host.saveAsync(Resources.indexStepRows * 3 + 1, "Saved meanwhile");
+    };
+    const isDone = await new SearchIndexRebuild(host.connection, new StepPace(rests)).runAsync(new AbortController().signal);
 
     Assert.isTrue(before > 0);
-    Assert.areEqual(Resources.indexStepRows, position);
-    Assert.isTrue((between ?? 0) >= Resources.indexStepRows && (between ?? 0) < Resources.indexStepRows * 3, String(between));
+    Assert.areEqual(Resources.indexStepRows, positions[0]);
+    Assert.isTrue(positions.length >= 3, positions.join());
     Assert.isTrue(isDone);
     Assert.isNull(await host.readPositionAsync());
     Assert.areEqual(0, await host.countDifferencesAsync());
@@ -46,8 +48,7 @@ export class SearchIndexRebuildTests {
   @TestMethod
   public async stopsBetweenStepsWhenAbortedAndTheNextRunCarriesOnFromThereToTheEntriesPastTheLastMessage(): Promise<void> {
     await using host = await SearchIndexHost.createAsync();
-    for (let i = 1; i <= Resources.indexStepRows + 1; i++)
-      await host.saveAsync(i, `Message ${i}`);
+    await host.saveAllAsync(Resources.indexStepRows + 1, t => `Message ${t}`);
     await host.shiftIndexAsync();
     const stop = new AbortController();
     const starts: number[] = [];
@@ -76,8 +77,7 @@ export class SearchIndexRebuildTests {
   @TestMethod
   public async takesAMessageLargerThanAStepsBytesOnItsOwn(): Promise<void> {
     await using host = await SearchIndexHost.createAsync();
-    for (let i = 1; i <= 3; i++)
-      await host.saveAsync(i, `Message ${i} ${"tunnel ".repeat(Resources.indexStepBytes / 7)}`);
+    await host.saveAllAsync(3, t => `Message ${t} ${"tunnel ".repeat(Resources.indexStepBytes / 7)}`);
     await host.connection.executeAsync(new SqlQuery("DELETE FROM messageText"));
     await host.connection.queryAsync(new SqlQuery(Resources.oweIndex));
     const ends: number[] = [];

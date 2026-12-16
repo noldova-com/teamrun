@@ -9,6 +9,38 @@
 import { Wait } from "./wait.fixture";
 
 describe("Wait", () => {
+  describe("typed", () => {
+    const words = "The tests are running.";
+    let shown: string;
+    let typing: ReturnType<typeof setInterval>;
+
+    const type = (until: number): void => {
+      shown = "";
+      typing = setInterval(() => shown = words.slice(0, Math.min(shown.length + 1, until)), 60);
+    };
+
+    afterEach(() => {
+      clearInterval(typing);
+    });
+
+    it("waits for words that come letter by letter for as long as they grow, also past a second", async () => {
+      const start = performance.now();
+      type(words.length);
+
+      await Wait.typed(() => shown, words);
+
+      expect(shown).toBe(words);
+      expect(performance.now() - start).toBeGreaterThan(1_000);
+    });
+
+    it("fails a second after the words stop before their end, and when more follows them", async () => {
+      type(7);
+
+      await expect(Wait.typed(() => shown, words)).rejects.toThrow("The tes");
+      await expect(Wait.typed(() => `${words} All pass.`, words)).rejects.toThrow("All pass.");
+    });
+  });
+
   describe("settled", () => {
     afterEach(() => {
       vi.useRealTimers();

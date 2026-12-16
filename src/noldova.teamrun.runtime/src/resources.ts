@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
@@ -156,6 +157,10 @@ export class Resources {
   public static readonly replyWork: string = "A reply is running.";
   public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
+  public static readonly waitingAnswerEvents: ReadonlySet<string> = new Set<string>([EventName.ApprovalCreated, EventName.ApprovalUpdated, EventName.ChatDeleted, EventName.ChatRewound]);
+  public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
+  public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
+  public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
@@ -1011,6 +1016,18 @@ export class Resources {
 
   public static formatChatPagesNotRemoved(chatId: string, kind: string): string {
     return `The pages of deleted chat ${chatId} could not be removed (${kind}).`;
+  }
+
+  public static formatReplyWork(teammate: string): string {
+    return `${teammate} is replying.`;
+  }
+
+  public static formatWaitingAnswer(teammate: string, chat: string): string {
+    return `${teammate} waits for you in ${chat}`;
+  }
+
+  public static formatWaitingAnswersUnread(reason: string): string {
+    return `What waits for the person's answer couldn't be read, so the tray's menu may not list it: ${reason}`;
   }
 
   public static formatReplyFailed(name: string | null): string {

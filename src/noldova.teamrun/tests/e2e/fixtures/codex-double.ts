@@ -84,11 +84,15 @@ class HttpMcpClient implements IMcpClient {
 export class CodexDouble {
   public static readonly LOG_VARIABLE: string = "TEAMRUN_E2E_CODEX_LOG";
   public static readonly SCENE_VARIABLE: string = "TEAMRUN_E2E_CODEX_SCENE";
+  public static readonly STATUS_HOLD_VARIABLE: string = "TEAMRUN_E2E_CODEX_STATUS_HOLD";
+  public static readonly ACCOUNT_HOLD_VARIABLE: string = "TEAMRUN_E2E_CODEX_ACCOUNT_HOLD";
   public static readonly UNANSWERED_PREFIX: string = "unanswered: ";
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
   public static readonly HOLD_PREFIX: string = "hold: ";
+  public static readonly FLAG_PREFIX: string = "flag: ";
+  public static readonly FLAG_SEPARATOR: string = " | ";
   public static readonly TOOLS_PROMPT: string = "tools";
   public static readonly TOOLS_PREFIX: string = "tools: ";
   public static readonly BROWSER_PREFIX: string = "browser: ";
@@ -156,14 +160,24 @@ export class CodexDouble {
       process.stdout.write(CodexDouble.HELP);
       return;
     }
+    if (process.argv.includes("login") && process.argv.includes("status")) {
+      void CodexDouble.waitAsync(CodexDouble.STATUS_HOLD_VARIABLE).then(() => process.stderr.write("Logged in using ChatGPT\n"));
+      return;
+    }
     if (!process.argv.includes("app-server")) {
-      process.stderr.write("The Codex double only knows --version and app-server.\n");
+      process.stderr.write("The Codex double only knows --version, login status and app-server.\n");
       process.exitCode = 2;
       return;
     }
     const lines = createInterface({ input: process.stdin });
     lines.on("line", line => this.handleLine(line));
     lines.on("close", () => process.exit(0));
+  }
+
+  private static async waitAsync(variable: string): Promise<void> {
+    const address = process.env[variable];
+    if (!Object.isUndefined(address))
+      await (await fetch(address)).arrayBuffer();
   }
 
   private handleLine(line: string): void {
@@ -197,7 +211,8 @@ export class CodexDouble {
         this.respond(id, { userAgent: `codex-cli/${CodexDouble.VERSION} (double)`, codexHome: process.env["CODEX_HOME"] ?? null });
         break;
       case "account/read":
-        this.respond(id, this.sceneOf("account/read") ?? { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
+        void CodexDouble.waitAsync(CodexDouble.ACCOUNT_HOLD_VARIABLE).then(() => this.respond(id,
+          this.sceneOf("account/read") ?? { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } }));
         break;
       case "account/rateLimits/read":
         this.respond(id, this.sceneOf("account/rateLimits/read")
@@ -345,6 +360,12 @@ export class CodexDouble {
       this.held.set(threadId, turnId);
       return;
     }
+    const flag = prompt.lastIndexOf(CodexDouble.FLAG_PREFIX);
+    if (flag !== -1) {
+      const asked = prompt.slice(flag + CodexDouble.FLAG_PREFIX.length).split("\n")[0] ?? "";
+      await this.flagAsync(new DoubleTurn(threadId, turnId), asked.split(CodexDouble.FLAG_SEPARATOR));
+      return;
+    }
     if (prompt.startsWith(CodexDouble.CODE_PREFIX)) {
       this.answer(turn, `\`\`\`ts\n${prompt.slice(CodexDouble.CODE_PREFIX.length).trim()}\n\`\`\``);
       return;
@@ -376,6 +397,19 @@ export class CodexDouble {
       client.stop();
     }
     this.answer(turn, `${CodexDouble.BROWSER_PREFIX}${tool} ended.`);
+  }
+
+  private async flagAsync(turn: DoubleTurn, lines: readonly string[]): Promise<void> {
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      for (const [index, line] of lines.entries())
+        await this.callAsync(client, turn.toJson(), `flag-${index}`, "teamrun_flag_for_person", { line });
+    }
+    finally {
+      client.stop();
+    }
+    this.held.set(turn.threadId, turn.turnId);
   }
 
   private async commitAsync(turn: { threadId: string; turnId: string }, message: string): Promise<void> {

@@ -22,24 +22,33 @@ LICENSE file in the root directory of this source tree.
       [attr.data-nol-teamrun-answerable]="row === first() ? '' : null"
       [attr.aria-controls]="isOpen(row) ? cardId(row) : null"
       (click)="toggle(row)">
-      <span class="nol-teamrun-answer-chevron material-symbols-rounded"
-        aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
-      @if (isOpen(row)) {
-        <span class="nol-teamrun-answer-kind">{{ resources.answerLineHide }}</span>
-      } @else {
-        @if (headingOf(row); as heading) {
-          <span class="nol-teamrun-answer-kind">{{ heading }}</span>
+      <span class="nol-teamrun-answer-line">
+        <span class="nol-teamrun-answer-chevron material-symbols-rounded"
+          aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
+        @if (isOpen(row)) {
+          <span class="nol-teamrun-answer-kind">{{ resources.answerLineHide }}</span>
+        } @else {
+          @if (headingOf(row); as heading) {
+            <span class="nol-teamrun-answer-kind">{{ heading }}</span>
+          }
+          <span class="nol-teamrun-answer-words" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
+          @if (row.risk; as risk) {
+            <span class="nol-teamrun-answer-risk" [class.nol-teamrun-answer-high]="row.isHighRisk">
+              <span class="nol-teamrun-answer-risk-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineRiskGlyphs[risk] }}</span>
+              {{ resources.formatAnswerLineRisk(risk) }}
+            </span>
+          }
+          @if (row.isCut) {
+            <span class="nol-teamrun-answer-cut">{{ resources.answerLineCut }}</span>
+          }
         }
-        <span class="nol-teamrun-answer-words" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
-        @if (row.risk; as risk) {
-          <span class="nol-teamrun-answer-risk" [class.nol-teamrun-answer-high]="row.isHighRisk">
-            <span class="nol-teamrun-answer-risk-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineRiskGlyphs[risk] }}</span>
-            {{ resources.formatAnswerLineRisk(risk) }}
-          </span>
-        }
-        @if (row.isCut) {
-          <span class="nol-teamrun-answer-cut">{{ resources.answerLineCut }}</span>
-        }
+      </span>
+      @if (shownFolderOf(row); as folder) {
+        <span class="nol-teamrun-answer-folder">
+          <span class="nol-teamrun-answer-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineFolderGlyph }}</span>
+          <span class="nol-teamrun-answer-kind">{{ resources.answerLineFolder }}</span>
+          <span class="nol-teamrun-answer-folder-path" [id]="folderId(row)">{{ folder }}</span>
+        </span>
       }
     </button>
     @if (wasAnsweredFirst(row)) {
@@ -78,8 +87,8 @@ LICENSE file in the root directory of this source tree.
   </div>
   @if (isOpen(row)) {
     <div class="nol-teamrun-answer-card" [class.nol-teamrun-answer-reading]="isNext(row)" [id]="cardId(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
-      @if (requestOf(row); as request) {
-        <nol-permission-card [request]="request" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
+      @if (request(); as shown) {
+        <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
       } @else {
         <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [readOnly]="isNext(row)"
           [chatTitleOf]="chatTitleOf" [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)"
