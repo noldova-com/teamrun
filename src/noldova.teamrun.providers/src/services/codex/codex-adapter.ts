@@ -633,10 +633,24 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isNull(held))
       this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
     const changes = Object.isNull(held) || Object.isNull(input) || !Object.isNull(review) ? null : await this.changesFor(client, held, requested, request.workingDirectory);
+    if (signal.aborted) {
+      await this.leaveUnsentAsync(client, turn.threadId, held, grant);
+      return new TurnResult(TurnOutcome.Interrupted, turn.threadId, observed, null, null, null, null, null, false);
+    }
     return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
       CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request));
+  }
+
+  private async leaveUnsentAsync(client: AppServerClient, threadId: string, held: ICodexHold | null, grant: CodexToolGrant): Promise<void> {
+    if (Object.isNull(held)) {
+      this.reaches.delete(threadId);
+      await this.release(client, threadId, false);
+    }
+    else
+      await this.unhold(client, threadId, held, false);
+    grant.revoke();
   }
 
   private async changesFor(client: AppServerClient, held: ICodexHold, requested: RequestedSettings, workingDirectory: string): Promise<JsonObject | null> {

@@ -19,7 +19,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
-  TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
+  TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
@@ -610,6 +610,31 @@ export class ReplyRunTests {
     const stored = await host.messages.findAsync(reply.id);
     Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)]),
       JSON.stringify([stored?.status, stored?.details.findLast(t => t.kind === DetailKind.Note)?.text]));
+  }
+
+  @TestMethod
+  @TestData(TurnOutcome.Completed, null)
+  @TestData(TurnOutcome.Failed, "Fixture failed")
+  public async endsAsStoppedWithItsNoteOnceWhenItsStartIsntConfirmedHoweverItsProviderEndsTheTurn(outcome: TurnOutcome, error: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed-ended");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-ended-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+    host.adapter.runTurn = async (_request, listener) => {
+      await listener.onStartedAsync(new TurnStart("session-1", false));
+      return new TurnResult(outcome, "session-1", ReplyRunTests.provenance.observed, error);
+    };
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    const note = Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, 1, 0, null]), JSON.stringify([stored?.status, stored?.details.filter(t => t.text === note).length,
+      stored?.details.filter(t => t.kind === DetailKind.Error).length, run.limit]));
   }
 
   @TestMethod

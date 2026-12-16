@@ -298,8 +298,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
     }
     finally {
-      await this.closeUnconfirmedAsync(adapter);
-      await this.endAsync();
+      try {
+        await this.closeUnconfirmedAsync(adapter);
+      }
+      finally {
+        await this.endAsync();
+      }
     }
   }
 
@@ -493,30 +497,35 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (Object.isNull(gate) || Object.isNull(start.nativeSessionId))
       return;
     this.startGate = null;
-    if (!await gate.startedAsync(start.nativeSessionId))
+    if (!await gate.startedAsync(start.nativeSessionId) && this.run.isOpen)
       await this.stopUnconfirmedAsync(start.nativeSessionId);
   }
 
   private async stopUnconfirmedAsync(session: string): Promise<void> {
     this.unconfirmed = session;
-    if (!Object.isNull(this.releaseSession))
-      await this.stopStepAsync(this.releaseSession(this.message, this.provenance, session));
+    try {
+      await this.releaseSession?.(this.message, this.provenance, session);
+    }
+    catch (error) {
+      this.logStopFailure(error);
+    }
     this.run.noteStop(this.unconfirmedNote);
     this.run.cancel();
   }
 
   private async closeUnconfirmedAsync(adapter: IProviderAdapter): Promise<void> {
-    if (!Object.isNull(this.unconfirmed) && !Object.isUndefined(adapter.closeSessions))
-      await this.stopStepAsync(adapter.closeSessions([this.unconfirmed]));
-  }
-
-  private async stopStepAsync(step: Promise<unknown>): Promise<void> {
+    if (Object.isNull(this.unconfirmed))
+      return;
     try {
-      await step;
+      await adapter.closeSessions?.([this.unconfirmed]);
     }
     catch (error) {
-      this.log?.write(Resources.formatPlanFirstStartStopFailed(this.message.id, Resources.formatFailureKind(error)));
+      this.logStopFailure(error);
     }
+  }
+
+  private logStopFailure(error: unknown): void {
+    this.log?.write(Resources.formatPlanFirstStartStopFailed(this.message.id, Resources.formatFailureKind(error)));
   }
 
   public guardLaunch(gate: ILaunchGate): void {
@@ -1179,7 +1188,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.message = this.message.withProvenance(this.provenance);
     if (result.isSent)
       await this.saveMemberSessionAsync();
-    if (result.outcome === TurnOutcome.Failed) {
+    const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
+    if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
@@ -1187,7 +1197,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
-    const status = result.outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
+    const status = outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
     const stopNote = this.run.stopNote;

@@ -907,11 +907,58 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
-  public async logsEachStepThatFailsWhileStoppingAReplyWhoseStartIsntConfirmedAndStillStopsItWithItsNote(): Promise<void> {
+  public async leavesAReplyThePersonStoppedWhileItsStartWasBeingConfirmedItsSessionAndNamesNoOtherReason(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    const closed: string[] = [];
+    host.adapter.closeSessions = sessions => {
+      closed.push(...sessions);
+      return Promise.resolve();
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    WakeTurnsTests.turnsOnPlanFirstAtLaunch(host, chat.id);
+    const asked = Promise.withResolvers<void>();
+    const switching = Promise.withResolvers<readonly string[]>();
+    host.adapter.plansFirst = () => {
+      asked.resolve();
+      return switching.promise;
+    };
+    const stopped = Promise.withResolvers<void>();
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = (request, listener, signal) => {
+      signal.addEventListener("abort", () => stopped.resolve(), { once: true });
+      return runTurn(request, listener, signal);
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    const id = Listed.at(sent.replies, 0).id;
+    await asked.promise;
+    const stopping = host.engine.cancelAsync(new MessageIdParams(id));
+    await stopped.promise;
+    switching.resolve(["session-1"]);
+    await stopping;
+    await host.engine.waitForIdle();
+
+    const reply = await host.messages.findAsync(id);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, false, [], "session-1"]), JSON.stringify([reply?.status,
+      reply?.details.some(t => t.text === Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)), closed, member?.nativeSessionId]));
+  }
+
+  @TestMethod
+  @TestData("late")
+  @TestData("at once")
+  public async logsEachStepThatFailsWhileStoppingAReplyWhoseStartIsntConfirmedAndStillStopsItWithItsNote(failure: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     WakeTurnsTests.plans(host.adapter);
     host.adapter.refusedPlans = ["session-1"];
-    host.adapter.closeSessions = (): Promise<void> => Promise.reject(new Error("The session could not be closed"));
+    host.adapter.closeSessions = (): Promise<void> => {
+      const error = new Error("The session could not be closed");
+      if (failure === "at once")
+        throw error;
+      return Promise.reject(error);
+    };
     const setMemberSession = host.chats.setMemberSessionAsync.bind(host.chats);
     host.chats.setMemberSessionAsync = (params, session, resumed, account, transaction) => Object.isNull(session)
       ? Promise.reject(new Error("The session could not be reset")) : setMemberSession(params, session, resumed, account, transaction);

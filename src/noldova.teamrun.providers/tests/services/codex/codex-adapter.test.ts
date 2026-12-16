@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
-  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools, WakeReach,
+  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
@@ -56,6 +56,15 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
     if (detail.text.startsWith(Resources.formatResumeFailed(String.empty)))
       this.stop.abort();
     await super.onDetailAsync(detail);
+  }
+}
+
+class StartStoppingListener extends RecordingTurnListener {
+  public readonly stop: AbortController = new AbortController();
+
+  public override async onStartedAsync(start: TurnStart): Promise<void> {
+    this.stop.abort();
+    await super.onStartedAsync(start);
   }
 }
 
@@ -4528,6 +4537,42 @@ export class CodexAdapterTests {
       Assert.areNotEqual(threadId, result.nativeSessionId);
       Assert.areEqual(0, listener.starts.length);
       Assert.areEqual("0", counted.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("new", "thread-1", "role-payload", false)
+  @TestData("kept", "thread-1", "role-payload", false)
+  @TestData("released", "thread-1", "role-payload", false)
+  @TestData("released", "thread-1", "/review", false)
+  @TestData("released", "thread-1", "/compact", true)
+  public async sendsNoTurnForATurnStoppedAsItsStartIsStoredAndLeavesItsThreadToTheNextTurnsOwnToken(thread: string, threadId: string, prompt: string,
+    compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new StartStoppingListener();
+    const next = new RecordingTurnListener();
+    const request = (text: string, resume: string | null, token: string, compaction: boolean): TurnRequest => new TurnRequest(null, host.directory.path, text,
+      new RequestedSettings("codex", null, null), resume, [], null, null, { TEAMRUN_SENDER_TOKEN: token }, compaction,
+      null, [], null, undefined, undefined, null, false, text === "/review" ? text : null);
+    try {
+      const started = thread !== "new";
+      if (started)
+        await adapter.runTurn(request("echo", null, "t1", false), new RecordingTurnListener(), new AbortController().signal);
+      if (thread === "released")
+        host.idleTimer.advance(host.timings.idleLimit);
+      const result = await adapter.runTurn(request(prompt, started ? threadId : null, "t2", compacts), listener, listener.stop.signal);
+      host.idleTimer.advance(host.timings.idleLimit);
+      const followed = await adapter.runTurn(request("role-payload", threadId, "t3", false), next, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, null, false]),
+        JSON.stringify([result.outcome, result.nativeSessionId, result.error, result.isSent]));
+      Assert.areEqual(1, listener.starts.length);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, threadId, started ? "turn-2" : "turn-1"]),
+        JSON.stringify([followed.outcome, followed.nativeSessionId, followed.nativeTurnId]));
+      const payload = JsonReader.parse(next.texts.find(t => t.startsWith("{")) ?? String.empty);
+      Assert.areEqual("t3", payload.readObject("thread").readObject("config").readNonBlankString("shell_environment_policy.set.TEAMRUN_SENDER_TOKEN"));
     }
     finally { await adapter.shutdown(); }
   }
