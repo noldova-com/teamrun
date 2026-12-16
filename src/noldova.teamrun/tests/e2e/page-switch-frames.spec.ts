@@ -223,7 +223,8 @@ test("a switch from a chat's tab to its page's tab shows the page's view before 
     const isCaptured = await app.electronApp.evaluate((_electron, { name, from }) => {
       const recorder = globalThis.nolSwitchRecorder;
       const [first, second] = recorder?.recent.filter(t => t.at >= from) ?? [];
-      if (Object.isUndefined(recorder) || Object.isUndefined(first) || Object.isUndefined(second) || !first.bitmap.equals(second.bitmap))
+      if (Object.isUndefined(recorder) || Object.isUndefined(first) || Object.isUndefined(second) || !first.bitmap.equals(second.bitmap)
+        || second.bitmap.subarray(4).equals(second.bitmap.subarray(0, -4)))
         return false;
       recorder[name] = second.bitmap;
       recorder.atRest.push(second.png().toString("base64"));
@@ -295,13 +296,15 @@ test("a switch from a chat's tab to its page's tab shows the page's view before 
     }, { placed: area, inner: width });
     const pageSince = await nowOf();
     await expect
-      .poll(() => capturedAsync("page", pageSince), { message: "two frames of the page's tab at rest are the same", ...TeamRunApp.pollOf(30_000) })
+      .poll(() => capturedAsync("page", pageSince),
+        { message: "two frames of the page's tab at rest are the same and show its drawn page", ...TeamRunApp.pollOf(30_000) })
       .toBe(true);
     await switchToAsync(chatTab);
     await expect.poll(viewShown, { message: "the page's view is hidden on the chat's tab", ...TeamRunApp.pollOf(30_000) }).toBe(false);
     const chatSince = await nowOf();
     await expect
-      .poll(() => capturedAsync("chat", chatSince), { message: "two frames of the chat's tab at rest are the same", ...TeamRunApp.pollOf(30_000) })
+      .poll(() => capturedAsync("chat", chatSince),
+        { message: "two frames of the chat's tab at rest are the same and show the drawn chat", ...TeamRunApp.pollOf(30_000) })
       .toBe(true);
 
     for (let index = 1; index <= SWITCHES; index++) {
