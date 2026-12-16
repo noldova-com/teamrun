@@ -334,7 +334,7 @@ export class CodexDouble {
       return;
     }
     if (prompt.startsWith(CodexDouble.TEAMMATE_PREFIX)) {
-      await this.addTeammateAsync(turn, prompt.slice(CodexDouble.TEAMMATE_PREFIX.length).trim().split(" "));
+      await this.addTeammateAsync(turn, prompt.slice(CodexDouble.TEAMMATE_PREFIX.length).trim().split(/\s+/u));
       return;
     }
     if (prompt.startsWith(CodexDouble.SUB_AGENT_PREFIX)) {
