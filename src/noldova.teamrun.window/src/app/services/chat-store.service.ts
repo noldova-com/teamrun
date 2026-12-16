@@ -341,7 +341,7 @@ export class ChatStoreService {
   private readonly readReplies: Set<string> = new Set();
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly terminalNamesSignal: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, TerminalName>>> = signal(new Map());
-  private readonly namedReplies: Set<string> = new Set();
+  private readonly namedReplies: Map<string, string> = new Map();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
   private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
@@ -823,7 +823,7 @@ export class ChatStoreService {
   public async readTerminalNames(conversationId: string, messageId: string): Promise<void> {
     if (this.namedReplies.has(messageId))
       return;
-    this.namedReplies.add(messageId);
+    this.namedReplies.set(messageId, conversationId);
     try {
       const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
       if (!Object.isNull(summary))
@@ -3082,6 +3082,12 @@ export class ChatStoreService {
       });
   }
 
+  private forgetTerminals(conversationId: string): void {
+    for (const messageId of ChatStoreService.where(this.namedReplies, t => t === conversationId).keys())
+      this.namedReplies.delete(messageId);
+    this.terminalNamesSignal.update(t => ChatStoreService.where(t, (_, u) => u !== conversationId));
+  }
+
   private trackWorking(message: Message): void {
     const active = ChatStoreService.ACTIVE_STATUSES.includes(message.status);
     if (!active) {
@@ -3097,12 +3103,12 @@ export class ChatStoreService {
       next.set(message.id, message);
     else
       next.delete(message.id);
-    if (!active)
-      this.learnTerminals([message]);
     this.setWorking(next);
-    if (!active)
-      for (const watcher of this.replyEndWatchers)
-        watcher(message);
+    if (active)
+      return;
+    this.learnTerminals([message]);
+    for (const watcher of this.replyEndWatchers)
+      watcher(message);
   }
 
   private waitingRepliesOf(conversationId: string): readonly string[] {
@@ -3640,7 +3646,7 @@ export class ChatStoreService {
 
   private forgetDeleted(conversationId: string): void {
     this.deletedIds.add(conversationId);
-    this.terminalNamesSignal.update(t => ChatStoreService.where(t, (_, u) => u !== conversationId));
+    this.forgetTerminals(conversationId);
     this.linkedFolders.delete(conversationId);
     this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);
@@ -3651,6 +3657,7 @@ export class ChatStoreService {
 
   private applyRewound(payload: ChatRewoundPayload): void {
     this.forgetContexts(payload.chatId);
+    this.forgetTerminals(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
     this.linkedFolders.delete(payload.chatId);
     this.linkedFiles.delete(payload.chatId);

@@ -9,8 +9,8 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
-  ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ChatRewoundPayload,
+  ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -766,6 +766,27 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
 
     expect([before, pages]).toEqual([0, [6, 6]]);
+  });
+
+  it("names a terminal as the teammate's chat still does once a rewind removed the step that renamed it", async () => {
+    const tool = "mcp__teamrun__terminal_write";
+    const named = (id: string, sequence: number, terminalTitle: string): Message => new Message(id, "org-bob", sequence, MessageAuthor.Provider, null,
+      MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, at)], SampleData.provenance, at, at, at);
+    const reply = named("m2", 1, "Tools");
+    const asked = ask("k1", ApprovalKind.Tool, tool, { tool, input: { terminal_id: "t1", keys: ProtocolResources.maskedText } });
+    part = await WaitingLinePart.createAsync(note, [asked]);
+    let messages: readonly Message[] = [reply, named("m4", 3, "Build")];
+    part.context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(reply).toJson());
+    part.context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    await part.showAsync(1);
+    part.emitApproval(asked.withDecision("allow", later));
+    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Build"]));
+
+    messages = [reply];
+    part.context.emit(EventName.ChatRewound, new ChatRewoundPayload("org-bob", 3).toJson());
+
+    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Tools"]));
   });
 
   it("opens the card of a request from a chat deleted since", async () => {

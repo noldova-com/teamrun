@@ -62,12 +62,14 @@ export class HiddenKeys {
     const input = HiddenKeys.decoded(ApprovalInputs.givenIn(request));
     if (!HiddenKeys.isObject(input))
       return null;
-    const routed = [...Resources.approvalRoutedInputs].find(([name]) => HiddenKeys.isSendKeys(input[name]));
-    if (!Object.isUndefined(routed))
-      return HiddenKeys.hiddenIn(HiddenKeys.decoded(input[routed[1]] ?? null));
     const call = request[Resources.approvalToolCallField] ?? null;
     const name = request[Resources.approvalToolField] ?? (HiddenKeys.isObject(call) ? call[Resources.approvalCallTitleField] : null);
-    return HiddenKeys.isSendKeys(name) ? HiddenKeys.hiddenIn(input) : null;
+    const tool = Object.isString(name) ? name : "";
+    const routedName = Resources.approvalRoutedNames.get(tool);
+    const routedInput = Resources.approvalRoutedInputs.get(tool);
+    if (Object.isUndefined(routedName) || Object.isUndefined(routedInput))
+      return HiddenKeys.isSendKeys(tool) ? HiddenKeys.hiddenIn(input) : null;
+    return HiddenKeys.isSendKeys(input[routedName]) ? HiddenKeys.hiddenIn(HiddenKeys.decoded(input[routedInput] ?? null)) : null;
   }
 
   private static hiddenIn(input: JsonValue): string | null {

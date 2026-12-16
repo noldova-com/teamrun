@@ -697,6 +697,39 @@ describe("ChatStoreService", () => {
     expect([before, store.terminalNameOf("c1", "t1"), pages, context.count(MethodName.MessageSummary) - asked]).toEqual([[null, 0], "Tools", [2], 2]);
   });
 
+  it("takes a renamed terminal's name from the reply that ended, not from the older copy of it the window held", async () => {
+    const named = (title: string, status: MessageStatus): Message => SampleData.withStatus(SampleData.reply, status)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: title }, SampleData.timestamp)]);
+    context.answer(MethodName.MessageListOpen, () => [named("Tools", MessageStatus.Running).toJson()]);
+    await store.initialize();
+    const before = store.terminalNameOf("c1", "t1");
+
+    context.emit(EventName.MessageUpdated, named("Build", MessageStatus.Completed).toJson());
+
+    expect([before, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Build"]);
+  });
+
+  it("forgets a chat's terminal names once that chat is rewound, and reads a reply's names again", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const names: (string | null)[] = [];
+    let messages: readonly Message[] = [named("n1", 0, "Tools"), named("n3", 3, "Build")];
+    await store.initialize();
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    messages = messages.slice(0, 1);
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    await store.readTerminalNames("c1", "m2");
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Build", "Build", null, "Tools"]);
+  });
+
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {
     const first = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
     context.answer(MethodName.MessageListOpen, () => [first.toJson()]);

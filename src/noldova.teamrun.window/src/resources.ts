@@ -1078,8 +1078,10 @@ export class Resources {
   public static readonly approvalTerminalIdField: string = "terminal_id";
   public static readonly approvalKeysField: string = "keys";
   public static readonly approvalSendKeysTool: RegExp = /(?:^|[^A-Za-z0-9])terminal_write(?![A-Za-z0-9_])/u;
-  public static readonly approvalRoutedInputs: ReadonlyMap<string, string> = new Map([["tool", "args"], ["tool_name", "tool_input"],
-    ["ToolName", "Arguments"]]);
+  public static readonly approvalRoutedNames: ReadonlyMap<string, string> = new Map([["mcp", "tool"], ["use_tool", "tool_name"],
+    ["call_mcp_tool", "ToolName"]]);
+  public static readonly approvalRoutedInputs: ReadonlyMap<string, string> = new Map([["mcp", "args"], ["use_tool", "tool_input"],
+    ["call_mcp_tool", "Arguments"]]);
   public static readonly terminalModule: string = "terminal";
   public static readonly terminalNameLabel: string = "Terminal";
   public static readonly terminalKeysLabel: string = "Keys";

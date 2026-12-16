@@ -56,6 +56,9 @@ describe("HiddenKeys", () => {
     const shown = { ...typed, keys: "ls\r" };
     const payloads: readonly JsonValue[] = [{ tool, input: { ...shown, previous: typed } }, { tool, input: shown, previous: typed },
       { tool: "mcp", input: { tool: "terminal_write", args: { ...shown, previous: typed }, previous: typed } },
+      { tool: "notes_save", input: { ...shown, tool: "terminal_write", args: typed } },
+      { toolCall: { title: "Save a note", rawInput: { ...shown, tool_name: "teamrun__terminal_write", tool_input: typed } } },
+      { tool: "use_tool", input: { tool: "terminal_write", args: typed } }, { tool: "mcp", input: typed },
       { tool: "mcp", input: { tool: "notes_save", args: typed } }, { tool: "notes_save", input: typed }, { tool: "terminal_write_log", input: typed },
       { toolCall: { title: "Save a note", rawInput: typed } }, { input: typed }];
 
