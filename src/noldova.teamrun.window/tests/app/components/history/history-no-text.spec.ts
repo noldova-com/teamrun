@@ -21,22 +21,7 @@ describe("HistoryComponent's replies without a text", () => {
 
   afterEach(() => feed.release());
 
-  it.each([true, false])("shows two joined replies without a text under one name with their time, also after a reload, with only the last text shown: %s",
-    async isLastTextOnly => {
-      feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).from("Bob", "The guide is merged.", 0)
-        .put(1, "m0", QuietReplyCase.answering().details, MessageStatus.Completed, 1)
-        .put(2, "m1", QuietReplyCase.woken().details, MessageStatus.Completed, 1);
-
-      await feed.openAsync();
-      const first = feed.missingTexts();
-      await feed.reopenAsync();
-
-      expect([...first, ...feed.missingTexts()]).toEqual([]);
-      expect(feed.shownTexts("nol-teamrun-history-message .nol-message-author")).toEqual(["Lead"]);
-      expect(feed.view.element().textContent).toContain(Resources.formatWorkedFor("2s"));
-    });
-
-  it.each([true, false])("shows no word for a missing text of two replies in the closed and the opened line, with only the last text shown: %s",
+  it.each([true, false])("shows no word for a missing text of two joined replies in the closed and the opened line, under one name with their time, also after a reload, with only the last text shown: %s",
     async isLastTextOnly => {
       feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).from("Bob", "The guide is merged.", 0)
         .put(1, "m0", QuietReplyCase.answering().details, MessageStatus.Completed, 1)
@@ -47,17 +32,23 @@ describe("HistoryComponent's replies without a text", () => {
       const rows = feed.all("nol-teamrun-history-message").length;
       await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
 
-      expect([...closed, ...feed.missingTexts()]).toEqual([]);
+      const opened = feed.missingTexts();
       expect(feed.view.element().textContent).not.toContain("No text");
       expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(rows);
+      expect(feed.shownTexts("nol-teamrun-history-message .nol-message-author")).toEqual(["Lead"]);
+      expect(feed.view.element().textContent).toContain(Resources.formatWorkedFor("2s"));
+      await feed.reopenAsync();
+
+      expect([...closed, ...opened, ...feed.missingTexts()]).toEqual([]);
     });
 
-  it("keeps a single reply's gap between the name and the time when the first of two joined replies shows nothing of its own", async () => {
+  it("keeps a single reply's gap between the name and the time when the first of two joined replies in the opened line shows nothing of its own", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).from("Bob", "The guide is merged.", 0)
       .put(1, "m0", QuietReplyCase.answering().details, MessageStatus.Completed, 1).put(2, "m1", QuietReplyCase.woken().details, MessageStatus.Completed, 1)
-      .own("Is the guide merged?", 3).replyWith(QuietReplyCase.answering().details, 4);
+      .own("And the release?", 3).replyWith(QuietReplyCase.answering().details, 4);
 
     await feed.openAsync();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
 
     expect(feed.shownTexts(".nol-message-author")).toEqual(["Lead", "Lead"]);
     expect(feed.placeOf(".activity-toggle", 1) - feed.placeOf(".nol-message-author", 1))
