@@ -23,10 +23,22 @@ import { KeptPushLogs } from "./kept-push-logs.js";
 export class PushLogReader {
   private readonly logs: KeptPushLogs;
   private readonly places: Map<string, GitPlace | null> = new Map();
+  private readonly under: Map<string, readonly GitPlace[]> = new Map();
   private readonly files: Map<string, readonly PushLogFile[]> = new Map();
+  private readonly openedAt: number = Date.now();
+  private readonly opened: number = performance.now();
+  private fileCount: number = 0;
 
   public constructor(logs: KeptPushLogs = new KeptPushLogs()) {
     this.logs = logs;
+  }
+
+  public isFresh(interval: number, limit: number = Resources.pushLogFilesLimit): boolean {
+    return performance.now() - this.opened < interval && this.fileCount <= limit;
+  }
+
+  public covers(endedAt: string | null): boolean {
+    return !Object.isNull(endedAt) && Date.parse(endedAt) < this.openedAt;
   }
 
   public async placeOfAsync(folder: string): Promise<GitPlace | null> {
@@ -40,6 +52,9 @@ export class PushLogReader {
   }
 
   public async placesUnderAsync(folder: string): Promise<readonly GitPlace[]> {
+    const known = this.under.get(folder);
+    if (!Object.isUndefined(known))
+      return known;
     const own = await this.placeOfAsync(folder);
     const places = Object.isNull(own) ? [] : [own];
     for (const name of await PushLogReader.foldersInAsync(folder)) {
@@ -47,6 +62,7 @@ export class PushLogReader {
       if (!Object.isNull(place))
         places.push(place);
     }
+    this.under.set(folder, places);
     return places;
   }
 
@@ -94,6 +110,7 @@ export class PushLogReader {
       }
     }
     this.files.set(gitFolder, files);
+    this.fileCount += files.length;
     return files;
   }
 

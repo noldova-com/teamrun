@@ -16846,6 +16846,14 @@ export declare class PushStepReader {
 export declare class PushLogReader {
   /** @param logs What readers that follow one another keep of the logs; its own by default. */
   public constructor(logs?: KeptPushLogs);
+  /**
+   * Whether the reader can go on being used.
+   * @param interval For how long after it was made, in milliseconds.
+   * @param limit With how many log files looked at, so what it keeps stays small; 50,000 by default.
+   */
+  public isFresh(interval: number, limit?: number): boolean;
+  /** Whether a reply ended before the reader was made, so its pushes were in the logs when the reader first looked at them. */
+  public covers(endedAt: string | null): boolean;
   /** Finds the checkout a folder is in, or `null`. */
   public placeOfAsync(folder: string): Promise<GitPlace | null>;
   /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
@@ -16927,15 +16935,16 @@ export declare class PushRecorder implements IEventListener {
   public recordAsync(reply: Message, reader?: PushLogReader): Promise<boolean>;
   /**
    * Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log.
-   * @param reader What reads the logs; a new one by default, which sees them as they are now.
+   * @param reader What reads the logs, unless the reply ended after it was made; a new one by default, which sees them as they are now.
    */
   public settleAsync(messageId: string, reader?: PushLogReader): Promise<void>;
 }
 
 /** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
- * clones once a step and reads a log again only when its file has changed. */
+ * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }

@@ -29,18 +29,22 @@ export class EarlierPushes {
   private readonly log: ILog;
   private readonly timer: ITimer;
   private readonly pace: StepPace;
+  private readonly lookInterval: number;
 
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer()) {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer(),
+    lookInterval: number = Resources.pushLogsLookInterval) {
     this.context = context;
     this.recorder = recorder;
     this.remotes = remotes;
     this.log = log;
     this.timer = timer;
     this.pace = new StepPace(timer);
+    this.lookInterval = lookInterval;
   }
 
   public async runAsync(signal: AbortSignal): Promise<void> {
     const logs = new KeptPushLogs();
+    let reader = new PushLogReader(logs);
     try {
       while (!signal.aborted) {
         const position = await this.positionAsync();
@@ -51,7 +55,9 @@ export class EarlierPushes {
           continue;
         }
         const started = performance.now();
-        await this.stepAsync(position, new PushLogReader(logs), signal);
+        if (!reader.isFresh(this.lookInterval))
+          reader = new PushLogReader(logs);
+        await this.stepAsync(position, reader, signal);
         await this.pace.restAsync(performance.now() - started, signal);
       }
     }

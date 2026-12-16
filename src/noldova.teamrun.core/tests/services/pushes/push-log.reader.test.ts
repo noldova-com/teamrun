@@ -44,6 +44,20 @@ export class PushLogReaderTests {
   }
 
   @TestMethod
+  public async staysFreshForItsTimeAndItsNumberOfFilesAndCoversOnlyRepliesThatEndedBeforeIt(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    clone.push("one", "2026-12-15T08:00:00Z");
+    clone.push("two", "2026-12-15T08:00:00Z");
+    const reader = new PushLogReader();
+    await reader.readAsync(await reader.placesUnderAsync(folder.path), 0);
+
+    Assert.areEqual("true,false,true,false", [reader.isFresh(60_000), reader.isFresh(0), reader.isFresh(60_000, 2), reader.isFresh(60_000, 1)].join());
+    Assert.areEqual("true,false,false", [reader.covers("2026-01-01T08:00:00.000Z"), reader.covers(new Date(Date.now() + 60_000).toISOString()),
+      reader.covers(null)].join());
+  }
+
+  @TestMethod
   public async readsOnlyPushesOutsideTheDefaultBranchOfLogsWrittenSince(): Promise<void> {
     using folder = new TemporaryDataDirectory();
     const clone = new PushedClone(join(folder.path, "app"));

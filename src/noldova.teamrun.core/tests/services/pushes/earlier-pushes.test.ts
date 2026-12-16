@@ -7,11 +7,12 @@
  */
 
 
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { EarlierPushes } from "@noldova/teamrun.core";
+import { EarlierPushes, PushLogReader } from "@noldova/teamrun.core";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
@@ -101,9 +102,47 @@ export class EarlierPushesTests {
     const remotes = new FakePushRemotes();
     const rests = new FirstRest(() => clone.push("late", at, "bbbbbb"));
 
-    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests).runAsync(new AbortController().signal);
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests, 0).runAsync(new AbortController().signal);
 
     Assert.areEqual("noldova-com/app:b1,noldova-com/app:b2,noldova-com/app:b3,noldova-com/app:late", await PushRecording.pushesAsync(host));
+  }
+
+  @TestMethod
+  public async looksAtTheClonesOnceForTheStepsOfAMinute(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const folder = join(project.rootPath, "app");
+    const clone = new PushedClone(folder);
+    for (const name of ["b1", "b2", "b3", "b4"])
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    await PushRecording.askAsync(host, chat, "Look", null, PushRecording.ended("ls", "a"));
+    const remotes = new FakePushRemotes();
+    const rests = new FirstRest(() => renameSync(folder, join(project.rootPath, "..", "moved")));
+
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests).runAsync(new AbortController().signal);
+
+    Assert.areEqual("noldova-com/app:b1,noldova-com/app:b2,noldova-com/app:b3,noldova-com/app:b4", await PushRecording.pushesAsync(host));
+  }
+
+  @TestMethod
+  public async readsTheLogsAnewForAReplyThatEndedAfterTheRunLookedAtThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const remotes = new FakePushRemotes();
+    const recorder = PushRecording.recorderOf(host, remotes);
+    clone.push("one", "2026-01-01T08:00:00Z");
+    const reader = new PushLogReader();
+    await reader.readAsync(await reader.placesUnderAsync(project.rootPath), 0);
+
+    const reply = await PushRecording.askAsync(host, chat, "Push two", null, PushRecording.ended("git push origin two", "a"),
+      () => clone.push("two", new Date().toISOString()));
+    await recorder.settleAsync(reply.id, reader);
+
+    Assert.areEqual("noldova-com/app:two", await PushRecording.pushesAsync(host));
   }
 
   @TestMethod

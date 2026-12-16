@@ -83,18 +83,19 @@ export class PushRecorder implements IEventListener {
     const pushes = PushStepReader.pushesOf(reply, home);
     if (pushes.steps.length === 0)
       return true;
+    const logs = reader.covers(reply.endedAt) ? reader : new PushLogReader();
     const places: GitPlace[] = [];
     for (const folder of folders)
-      places.push(...await reader.placesUnderAsync(folder));
+      places.push(...await logs.placesUnderAsync(folder));
     for (const folder of pushes.folders) {
-      const place = await reader.placeOfAsync(folder);
+      const place = await logs.placeOfAsync(folder);
       if (!Object.isNull(place))
         places.push(place);
     }
-    const log = await reader.readAsync(places, pushes.since);
+    const log = await logs.readAsync(places, pushes.since);
     for (const folder of log.unread)
       this.log.write(Resources.formatPushLogUnread(folder));
-    const own = await reader.placeOfAsync(home);
+    const own = await logs.placeOfAsync(home);
     const matched = new Set(pushes.steps.flatMap(t => t.matchesOf(log.entries)));
     const found = await this.pushesOfAsync(reply, [...matched], own?.gitFolder ?? null);
     if (matched.size > 0 && !this.remotes.isReady)
