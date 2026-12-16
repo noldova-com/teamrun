@@ -995,9 +995,10 @@ describe("ReplyHistoryComponent", () => {
       AppearanceFixture.expectPixels(text.left, header.left);
       AppearanceFixture.expectPixels(files.top - text.bottom, AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(files.left, header.left);
+      const inset = forcedColors === "active" ? AppearanceFixture.measureLook("border-width") : 0;
       for (const row of [box("nol-teamrun-edited-files .header"), box("nol-teamrun-edited-files .file")]) {
-        AppearanceFixture.expectPixels(row.left, files.left);
-        AppearanceFixture.expectPixels(row.right, files.right);
+        AppearanceFixture.expectPixels(row.left, files.left + inset);
+        AppearanceFixture.expectPixels(row.right, files.right - inset);
       }
       if (forcedColors !== "active")
         expect(getComputedStyle(note).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
