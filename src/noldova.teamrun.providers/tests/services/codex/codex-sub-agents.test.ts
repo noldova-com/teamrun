@@ -18,6 +18,7 @@ import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, Delta
 import { CodexSubAgentRecording } from "../../fixtures/codex-sub-agent.recording.js";
 import { CodexSubAgentV2Recording } from "../../fixtures/codex-sub-agent-v2.recording.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
+import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -398,7 +399,7 @@ export class CodexSubAgentsTests {
       CodexSubAgentsTests.thread("early", "parent", "worker")]);
     await agents.stopAll(Promise.resolve());
     await CodexSubAgentsTests.replayAsync(agents, [CodexSubAgentsTests.turn("turn/started", "early", "early-turn")]);
-    await Wait.until(() => requests.length > 1, "Codex got only one request.");
+    await Wait.forAsync(() => requests.length > 1);
 
     Assert.areEqual(JSON.stringify(["turn/interrupt {\"threadId\":\"early\",\"turnId\":\"early-turn\"}",
       "thread/backgroundTerminals/clean {\"threadId\":\"early\"}"]), JSON.stringify(requests));
@@ -418,7 +419,7 @@ export class CodexSubAgentsTests {
     await CodexSubAgentsTests.replayAsync(agents, [CodexSubAgentsTests.turn("turn/started", "early", "early-turn"),
       CodexSubAgentsTests.turn("turn/completed", "early", "early-turn", "interrupted", 50), CodexSubAgentsTests.turn("turn/started", "early", "early-turn-2")]);
 
-    await Wait.until(() => requests.length > 1, "Codex got only one request.");
+    await Wait.forAsync(() => requests.length > 1);
 
     Assert.areEqual(0, before);
     Assert.areEqual(JSON.stringify(["turn/interrupt {\"threadId\":\"early\",\"turnId\":\"early-turn\"}",
@@ -473,7 +474,7 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(host.createRequest("subAgent"), first, new AbortController().signal);
       await first.taskStarts[0]!.stop();
-      await Wait.until(() => first.taskEnds.length === 1, "The first listener did not see a task end.");
+      await first.untilAsync(() => first.taskEnds.length === 1);
       const second = new RecordingTurnListener();
       const followed = await adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentFollowUp", new RequestedSettings("codex", null, null),
         result.nativeSessionId), second, new AbortController().signal);
@@ -497,7 +498,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(host.createRequest("subAgent"), listener, new AbortController().signal);
       const during = CodexSubAgentsTests.rows(listener).at(-1)!["status"];
       await listener.taskStarts[0]!.stop();
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await listener.untilAsync(() => listener.taskEnds.length === 1);
       host.idleTimer.advance(host.timings.idleLimit);
       const next = new RecordingTurnListener();
       await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
@@ -921,7 +922,7 @@ export class CodexSubAgentsTests {
       await adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [], null, null,
         SenderEnvironment.of("first-turn")), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => reply.texts.includes("Waking"), "The reply listener did not see 'Waking'.");
+      await reply.textAsync("Waking");
       stop.abort();
       const ended = await wake;
 
@@ -953,7 +954,7 @@ export class CodexSubAgentsTests {
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const ended = await wake;
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued), "The thread was not released after its failed wake.");
+      await Wait.forAsync(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued));
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The listener refused the detail."]), JSON.stringify([ended.outcome, ended.error]));
       Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
@@ -980,11 +981,11 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.nestedRequest(host, "subAgentNested"), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 2, "The second sub-agent did not end during the first one's wake.");
+      await listener.untilAsync(() => listener.taskEnds.length === 2);
       writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
       const ended = await wake;
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed), "The thread was not released after its failed wake.");
+      await Wait.forAsync(() => existsSync(unsubscribed));
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the wake."]), JSON.stringify([ended.outcome, ended.error]));
       Assert.isTrue(reply.texts.includes("Woken with: notes.txt says hello."));
@@ -1012,11 +1013,11 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.nestedRequest(host, "subAgentNestedPair"), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 3, "The other two sub-agents did not end during the first one's wake.");
+      await listener.untilAsync(() => listener.taskEnds.length === 3);
       writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
       const ended = await wake;
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed), "The thread was not released after its failed wake.");
+      await Wait.forAsync(() => existsSync(unsubscribed));
       const thread = String(result.nativeSessionId);
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The chat could not take the second wake."]), JSON.stringify([ended.outcome, ended.error]));
@@ -1041,7 +1042,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "answering", new RequestedSettings("codex", null, null), result.nativeSessionId),
         next, new AbortController().signal);
-      await Wait.until(() => next.thinking === 1, "The next listener did not see thinking.");
+      await Promise.race([next.untilAsync(() => next.thinking === 1), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const after = await running;
       const ended = await wake;
@@ -1068,7 +1069,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "reasoningThenAnswer", new RequestedSettings("codex", null, null),
         result.nativeSessionId), next, new AbortController().signal);
-      await Wait.until(() => next.texts.includes("Weighing it."), "The next listener did not see 'Weighing it.'");
+      await Promise.race([next.textAsync("Weighing it."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const after = await running;
       const ended = await wake;
@@ -1098,7 +1099,7 @@ export class CodexSubAgentsTests {
         null, [docs]);
       const result = await adapter.runTurn(request, listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.wakes.length === 1, "The listener did not see a wake.");
+      await listener.untilAsync(() => listener.wakes.length === 1);
       const before = await wake.reachAsync();
       readOnly = true;
       const ended = await wake.follow(reply, new AbortController().signal);
@@ -1123,7 +1124,7 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.wakes.length === 1, "The listener did not see a wake.");
+      await listener.untilAsync(() => listener.wakes.length === 1);
       const refused = await adapter.runTurn(new TurnRequest(null, host.directory.path, "reject", new RequestedSettings("codex", null, null),
         result.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
       const ended = await wake.follow(reply, new AbortController().signal);
@@ -1146,7 +1147,8 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentWakesLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1207,7 +1209,8 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1235,7 +1238,8 @@ export class CodexSubAgentsTests {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate", new RequestedSettings("codex", null, null), null, [], null, null,
         {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [], null, true, new Map([[InstructionKey.CodexWake, "An earlier edit."]])),
         listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await running;
       const ended = await wake;
@@ -1270,7 +1274,7 @@ export class CodexSubAgentsTests {
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const ended = await wake;
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued), "The thread was not released after its failed wake.");
+      await Wait.forAsync(() => existsSync(unsubscribed) && !endpoint.isLive(endpoint.lastIssued));
       const released = readFileSync(unsubscribed, "utf8");
       const again = await adapter.runTurn(request(result.nativeSessionId), next, new AbortController().signal);
       const woken = await nextWake;
@@ -1296,7 +1300,8 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1352,7 +1357,8 @@ export class CodexSubAgentsTests {
     try {
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakesLate",
         new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const ended = await wake;
@@ -1375,9 +1381,10 @@ export class CodexSubAgentsTests {
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentWakesLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "");
-      await Wait.until(() => existsSync(host.directory.resolve("sub-agent-end-seen")), "The fake did not write sub-agent-end-seen.");
+      await Wait.untilOrSettled(() => existsSync(host.directory.resolve("sub-agent-end-seen")), running);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       await running;
       const ended = await wake;
@@ -1449,7 +1456,8 @@ export class CodexSubAgentsTests {
     const ended = wake.follow(reply, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, prompt), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), status);
       await running;
       const woken = await ended;
@@ -1475,7 +1483,7 @@ export class CodexSubAgentsTests {
     try {
       await adapter.runTurn(CodexSubAgentsTests.nestedRequest(host, "subAgentNestedPair"), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 3, "The other two sub-agents did not end during the first one's wake.");
+      await listener.untilAsync(() => listener.taskEnds.length === 3);
       writeFileSync(host.directory.resolve("sub-agent-end-wake"), String.empty);
       const outcomes = [(await firstEnd).outcome, (await secondEnd).outcome];
 
@@ -1500,7 +1508,8 @@ export class CodexSubAgentsTests {
     const secondEnd = two.follow(second, new AbortController().signal);
     try {
       const running = adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null, "subAgentPairLate"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("Spawned."), "The listener did not see 'Spawned.'");
+      await Promise.race([listener.textAsync("Spawned."), running]);
+      Assert.isTrue(listener.texts.includes("Spawned."));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const result = await running;
       const woken = await firstEnd;
@@ -1532,7 +1541,7 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "toolThenAnswer", new RequestedSettings("codex", null, null),
         result.nativeSessionId), next, new AbortController().signal);
-      await Wait.until(() => next.texts.includes("Looking."), "The next listener did not see 'Looking.'");
+      await Promise.race([next.textAsync("Looking."), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
       const after = await running;
 
@@ -1558,10 +1567,10 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => reply.texts.includes("Waking"), "The reply listener did not see 'Waking'.");
+      await reply.textAsync("Waking");
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null),
         result.nativeSessionId), next, new AbortController().signal);
-      await Wait.until(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(String(result.nativeSessionId)))), "The log did not say the turn awaits the sub-agent's thread.");
+      await Wait.untilOrSettled(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(String(result.nativeSessionId)))), running);
       const during = next.starts.length;
       stop.abort();
       const ended = await wake;
@@ -1586,7 +1595,7 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.wakes.length === 1, "The listener did not see a wake.");
+      await listener.untilAsync(() => listener.wakes.length === 1);
       const after = await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null),
         result.nativeSessionId), next, new AbortController().signal);
       const ended = await listener.wakeTurn.follow(reply, new AbortController().signal);
@@ -1609,13 +1618,13 @@ export class CodexSubAgentsTests {
     const reply = new RecordingTurnListener();
     const next = new RecordingTurnListener();
     const stop = new AbortController();
-    const wake = new WakeTurn({});
+    const wake = new FollowableWakeTurn();
     listener.wakeTurn = wake;
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await wake.followableAsync();
       if (how === "cancel")
         wake.cancel();
       else
@@ -1641,7 +1650,7 @@ export class CodexSubAgentsTests {
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await listener.untilAsync(() => listener.wakes.length === 1);
       host.idleTimer.advance(host.timings.idleLimit);
       const next = new RecordingTurnListener();
       await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
@@ -1665,9 +1674,9 @@ export class CodexSubAgentsTests {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "hold", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
         stop.signal);
-      await Wait.until(() => next.starts.length === 1, "The next listener did not see a turn start.");
+      await Promise.race([next.untilAsync(() => next.starts.length === 1), running]);
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await Promise.race([listener.untilAsync(() => listener.taskEnds.length === 1), running]);
       stop.abort();
       await running;
 
@@ -1691,7 +1700,7 @@ export class CodexSubAgentsTests {
         await listener.taskStarts[0]?.stop();
       else
         await adapter.shutdown();
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await listener.untilAsync(() => listener.taskEnds.length === 1);
 
       Assert.areEqual(BackgroundTaskStatus.Stopped, listener.taskEnds[0]?.status);
       Assert.areEqual(0, listener.wakes.length);

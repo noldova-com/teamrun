@@ -39,13 +39,18 @@ export class MessagesService implements IMessagesService {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
+  private readonly shortenedReadLength: number;
+  private readonly foldedReadLength: number;
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, shortenedReadLength: number = Resources.shortenedReadLength,
+    foldedReadLength: number = Resources.foldedReadLength) {
     this.context = context;
     this.table = context.messageTable;
+    this.shortenedReadLength = shortenedReadLength;
+    this.foldedReadLength = foldedReadLength;
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -75,7 +80,7 @@ export class MessagesService implements IMessagesService {
       return this.context.database.connection.runInTransactionAsync(t => this.pageAsync(params, t, signal));
     }
     signal.throwIfAborted();
-    const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
+    const length = params.shortensSteps ? this.shortenedReadLength : Resources.messageReadLength;
     const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
     const read = !Object.isNull(params.afterSequence)
       ? await this.listInAsync(MessageQuery.ofPage(Resources.selectMessagesAfterSequenceLimited, params.chatId, params.afterSequence, params.limit,
@@ -121,7 +126,7 @@ export class MessagesService implements IMessagesService {
   public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
     const before = params.beforeSequence ?? Number.MAX_SAFE_INTEGER;
     const records = await this.table.queryAsync(new MessageQuery(Resources.selectMessageDetailsBefore,
-      [before, params.shortensSteps ? Resources.shortenedReadLength : ProtocolResources.messagePageLength, before, params.messageId],
+      [before, params.shortensSteps ? this.shortenedReadLength : ProtocolResources.messagePageLength, before, params.messageId],
       MessageReach.ofMessage(params.messageId)), transaction);
     const [record] = records;
     const [message] = this.table.reader.readAll(records);
@@ -447,7 +452,7 @@ export class MessagesService implements IMessagesService {
       return [];
     const folded: Message[] = [];
     let { sequence } = edge;
-    for (let left = params.limit - read.length, length = 0; left > 0 && length < Resources.foldedReadLength; left--) {
+    for (let left = params.limit - read.length, length = 0; left > 0 && length < this.foldedReadLength; left--) {
       await StepPace.hearStopAsync(signal);
       const [record] = await this.table.queryAsync(MessageQuery.ofPage(
         Object.isNull(params.afterSequence) ? Resources.selectMessagesBeforeSequence : Resources.selectMessagesAfterSequenceLimited,
