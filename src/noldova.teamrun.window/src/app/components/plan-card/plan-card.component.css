@@ -109,6 +109,11 @@
 :host(:not(.authored)) {
   border: 0;
   background-color: var(--nol-raised);
+
+  @media (forced-colors: active) {
+    outline: var(--nol-border-width) solid CanvasText;
+    outline-offset: calc(-1 * var(--nol-border-width));
+  }
 }
 
 :host(:not(.authored)) .header {

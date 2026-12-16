@@ -254,6 +254,17 @@ describe("PageCardComponent", () => {
         .toEqual([true, "Onboarding options, v2 · Made by Opus · Edited by Sol · just now"]);
     });
 
+    it("keeps its maker and age in a wide row of a zoomed part, measuring every part in the same units", async () => {
+      await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
+      element().style.zoom = "2";
+      element().style.width = "40rem";
+      await fixture.whenStable();
+      await AccessibilityFixture.framesAsync(2);
+
+      expect(meta()).toBe("v2 · Made by Opus · Edited by Sol · just now");
+      element().style.zoom = String.empty;
+    });
+
     it("stands its icon, title and meta on one line 0.5rem apart, with no border or fill", async () => {
       await create();
       element().style.width = "40rem";

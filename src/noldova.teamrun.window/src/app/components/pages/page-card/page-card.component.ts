@@ -106,7 +106,8 @@ export class PageCardComponent {
   private measureHiddenParts(): number {
     const row = this.host.nativeElement;
     const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
-    const widthOf = (part: string): number => row.querySelector(part)?.getBoundingClientRect().width ?? 0;
+    const scale = row.offsetWidth / row.getBoundingClientRect().width;
+    const widthOf = (part: string): number => (row.querySelector(part)?.getBoundingClientRect().width ?? 0) * scale;
     const left = row.clientWidth - widthOf(".glyph") - (row.querySelector(".title")?.scrollWidth ?? 0) - widthOf(".version") - gap * 2;
     const age = widthOf(".age");
     return left >= widthOf(".people") + age ? 0 : left >= age ? 1 : 2;

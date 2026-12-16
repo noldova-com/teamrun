@@ -369,4 +369,14 @@ describe("Resources", () => {
     expect(Resources.profileHintFor("other")).toBe("Use the full path to the profile folder. Sign-in is managed by the provider's own application.");
     expect(Resources.profileHintFor("")).toBe("Choose a provider first; the hint then says where its profile folder usually is.");
   });
+
+  it("writes an attached file's size in bytes, kilobytes or megabytes, with one decimal under ten", () => {
+    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024].map(t => Resources.formatFileSize(t)))
+      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB"]);
+  });
+
+  it("finds a picture named by a text only as a code span or a link to it, never as a bare word or a longer name", () => {
+    expect(["See `chart.png`.", "In `out/chart.png`.", "[The chart](out/chart.png)", "[chart](chart.png)", "Saved chart.png.", "See `old-chart.png`.", "[x](out/old-chart.png)"]
+      .map(t => Resources.namesFile(t, "chart.png"))).toEqual([true, true, true, true, false, false, false]);
+  });
 });

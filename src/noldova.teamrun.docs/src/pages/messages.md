@@ -338,6 +338,8 @@ You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB p
 Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
+Your message lists each attached file on its own line, in order: its icon, its name and its size.
+A long name ends in "…" and the size stays; hover over the line for the file's full path.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
 TeamRun checks links on its attachments folder and on the folders and files inside it.
@@ -349,6 +351,12 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
 Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A reply's images sit side by side when the chat is wide enough, and wrap to the next line otherwise.
+An image's name shows under it, except for a reply's only image when its last paragraph already links that image.
+If that image can't be loaded, the reply says only that the preview could not be loaded.
+
+![A message with two attached files, each on its own line with its size, and Builder's reply with its plan, the page it showed as one line, and two charts side by side](/screenshots/messages-results.png)
+
 A picture a reply shows in its text can be in the chat's folder, in one of its [extra folders](projects.md#extra-folders) or in its [scratch folder](projects.md#scratch-folders).
 For a picture anywhere else, the reply names the file and says that it's outside the chat's folders; TeamRun doesn't read it.
 

@@ -116,6 +116,7 @@ The **Edited files** panel, beside it, lists the files each reply's tools change
 A teammate keeps work of several steps in its own plan.
 TeamRun shows it in the reply as one block, with the plan's title and its progress, such as "1 of 3".
 Opening the block shows the plan and its checklist, and the **Plans** panel lists the chat's plans.
+A plan that waits for you to approve it opens by itself; you can fold it and open it again without approving it.
 
 In the Plans panel, each plan folds to its header, which shows who wrote it, when, how many steps are done, and **Copy**.
 Choose the header, or press Enter or Space on it, to open or fold the plan.

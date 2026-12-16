@@ -2522,6 +2522,26 @@ describe("HistoryMessageComponent", () => {
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
   });
 
+  it("opens a plan waiting for approval by itself, folds and opens it again on its header without approving it, Approve plan and the chevron staying put",
+    async () => {
+      await planningChat();
+      render(awaitingPlan());
+      await Wait.until(() => expect(approveButton()).not.toBeNull());
+      const header = (): HTMLButtonElement => Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-plan-card .header"));
+      const chevronGap = (): number => header().getBoundingClientRect().right - Required.of(header().querySelector(".chevron")).getBoundingClientRect().right;
+      const inset = AppearanceFixture.measureLook("space-3");
+      expect(header().getAttribute("aria-expanded")).toBe("true");
+      AppearanceFixture.expectPixels(chevronGap(), inset);
+
+      await click(header());
+      expect([header().getAttribute("aria-expanded"), approveButton()?.textContent?.trim(), element().querySelector("nol-teamrun-plan-card .body")])
+        .toEqual(["false", Resources.approvePlanLabel, null]);
+      AppearanceFixture.expectPixels(chevronGap(), inset);
+      await click(header());
+      expect([header().getAttribute("aria-expanded"), approveButton()?.textContent?.trim(), context.count(MethodName.MessageApprovePlan)])
+        .toEqual(["true", Resources.approvePlanLabel, 0]);
+    });
+
   it("offers Move to background on the live line of a running command its provider offered to move, at the line's end before its Running state, moves it once, offers it on an older running command's row in the open steps, which moves that one once too, and offers none on another step or provider",
     async () => {
       const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
@@ -4207,6 +4227,32 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-image-viewer")).toBeNull());
   });
 
+  it("leaves out a written picture's caption only when the reply's last paragraph links that one picture, and keeps it for another name or a second picture", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 30;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const chart = { path: "D:\\repo\\out\\chart.png", kind: "add" };
+    const wrote = (text: string, ...changes: object[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.FileChange, "Wrote the chart", { changes }), detail(1, DetailKind.Text, `I drew it.\n\n${text}`)]);
+    const captions = (): (string | undefined)[] => [...element().querySelectorAll("nol-teamrun-image-preview")]
+      .map(t => t.querySelector(".nol-teamrun-image-caption")?.textContent?.trim());
+
+    for (const [message, shown] of [
+      [wrote("Here is [the chart](out/chart.png).", chart), [undefined]],
+      [wrote("Here is [the graph](out/graph.png).", chart), ["chart.png"]],
+      [wrote("Here is [the chart](out/chart.png).", chart, { path: "D:\\repo\\out\\graph.png", kind: "add" }), ["chart.png", "graph.png"]]
+    ] as const) {
+      render(message);
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(shown.length), MarkdownWait.coldImport);
+      expect(captions()).toEqual(shown);
+    }
+  });
+
   it("shows each image a reply generated in its place among the answers, column-wide up to 24rem, each opening in the viewer among them", async () => {
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
     const png = (width: number, height: number): string => {
@@ -4727,6 +4773,29 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(context.openedFiles).toEqual([stored, stored]));
     expect(document.activeElement).toBe(button);
     expect(context.shownNotices()).toEqual([]);
+  });
+
+  it("stacks a message's attached files one per line in order, each its own button with its size, a long name cut with an ellipsis that leaves the size whole", async () => {
+    const long = `${"a-very-long-report-name-".repeat(12)}final.txt`;
+    const saved = "D:/data/attachments/c1/0192f3a4-7b1c-7cde-8f00-5d6e7f809a1d.txt";
+    render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the files.")], null,
+      SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, stored),
+        new MessageAttachment(long, "text/plain", 1536, saved)]));
+    await Wait.until(() => expect(element().querySelectorAll(".attached-file")).toHaveLength(2), MarkdownWait.coldImport);
+    const [first, second] = [...element().querySelectorAll<HTMLButtonElement>(".attached-file")].map(t => Required.of(t));
+    const name = Required.of(second?.querySelector<HTMLElement>(".attached-file-name"));
+    const size = Required.of(second?.querySelector<HTMLElement>(".attached-file-size"));
+
+    expect([first, second].map(t => [t?.querySelector(".attached-file-name")?.textContent?.trim(), t?.querySelector(".attached-file-size")?.textContent?.trim()]))
+      .toEqual([["notes.txt", "2 KB"], [long, "1.5 KB"]]);
+    expect(Required.of(second).getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(first).getBoundingClientRect().bottom - 1);
+    expect([getComputedStyle(name).textOverflow, name.scrollWidth > name.clientWidth, size.scrollWidth <= size.clientWidth]).toEqual(["ellipsis", true, true]);
+    expect(size.getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(second).getBoundingClientRect().right + 1);
+    Required.of(first).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(second);
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(context.openedFiles).toEqual([saved]));
   });
 
   const linkedFile = "D:\\repo\\docs/notes.md";
@@ -5795,7 +5864,10 @@ describe("HistoryMessageComponent", () => {
       expect([element().querySelector("nol-teamrun-plan-card .glyph"), style(card).borderTopWidth, style(header).backgroundColor.endsWith(", 0)")])
         .toEqual([null, "0px", true]);
       if (forcedColors === "none")
-        expect([style(card).backgroundColor, style(card).borderTopLeftRadius]).toEqual(raised);
+        expect([style(card).backgroundColor, style(card).borderTopLeftRadius, style(card).outlineStyle]).toEqual([...raised, "none"]);
+      else
+        expect([style(card).outlineStyle, Number.parseFloat(style(card).outlineWidth) > 0, Number.parseFloat(style(card).outlineOffset) + Number.parseFloat(style(card).outlineWidth)])
+          .toEqual(["solid", true, 0]);
       AppearanceFixture.expectPixels(rect(header).height, AppearanceFixture.measureLook("code-header-height"));
       AppearanceFixture.expectPixels(rect(card).height, rect(header).height);
       expect(element().querySelector("nol-teamrun-plan-card .body")).toBeNull();
@@ -7079,11 +7151,13 @@ describe("HistoryMessageComponent", () => {
       expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]);
     });
 
-    it("shows the item's card under a person's message that's only its link, in the card's look for a message", async () => {
+    it("shows the item's card under a person's message that's only its link, in the card's look for a message, with no stroke around it but its own fill", async () => {
       render(own(issueUrl));
 
       await Wait.until(() => expect(cardTitle()).toBe("Add a README"), MarkdownWait.coldImport);
-      expect(messageCard()?.classList.contains("nol-link-reference-card-in-message")).toBe(true);
+      const shown = getComputedStyle(Required.of(messageCard()));
+      expect([messageCard()?.classList.contains("nol-link-reference-card-in-message"), shown.borderTopColor.endsWith(", 0)") || shown.borderTopColor === "transparent",
+        shown.backgroundColor.endsWith(", 0)")]).toEqual([true, true, false]);
     });
 
     it("shows no card under a message with more than one link's text, with a link no reference knows, or with a link whose read fails", async () => {

@@ -281,8 +281,10 @@
   margin: var(--nol-space-2) 0;
 }
 
-.link-card > nol-link-reference-card {
-  border-color: transparent;
+@media not (forced-colors: active) {
+  .link-card > nol-link-reference-card {
+    border-color: transparent;
+  }
 }
 
 .attached-files {
