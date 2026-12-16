@@ -146,8 +146,26 @@
 
 .numbered {
   display: flex;
+  min-width: 0;
   gap: var(--nol-space-2);
   align-items: flex-start;
+}
+
+.numbered-title {
+  display: flex;
+  gap: var(--nol-space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.numbered-title .repository {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.numbered-title .number {
+  flex: none;
 }
 
 .numbered .icon {

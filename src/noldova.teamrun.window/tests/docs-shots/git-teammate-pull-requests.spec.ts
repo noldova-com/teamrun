@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostPullRequestHeads, HostReference, HostSignIn,
-  ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
+  PullRequestHeadsQuery, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { ChatMember, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -63,7 +63,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
       .answer(MethodName.TeammatePullRequestList, t => listOf(own.get(TeammateIdParams.fromJson(t).teammateId) ?? []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
       .answerModule("git-github.readPullRequestHeads", t => {
-        const repository = RepositoryQuery.fromJson(t).path.replace("noldova-com/", "");
+        const repository = PullRequestHeadsQuery.fromJson(t).path.replace("noldova-com/", "");
         const numbers = [...answers.values()].flatMap(u => u.pullRequest ?? []).filter(u => u.reference.repository === repository).map(u => u.reference.number);
         return new HostPullRequestHeads(PullRequestSamples.heads(repository, numbers).rows, false).toJson();
       })

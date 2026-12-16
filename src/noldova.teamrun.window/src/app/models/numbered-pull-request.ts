@@ -19,7 +19,11 @@ export class NumberedPullRequest {
     this.url = url;
   }
 
+  public get repository(): string {
+    return this.path.slice(this.path.lastIndexOf("/") + 1);
+  }
+
   public get label(): string {
-    return Resources.formatNumberedPullRequest(this.path.slice(this.path.lastIndexOf("/") + 1), this.number);
+    return Resources.formatNumberedPullRequest(this.repository, this.number);
   }
 }

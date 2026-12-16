@@ -195,7 +195,9 @@ export class TeammateOpenPullRequests {
       }
       if (!Object.isNull(answer.failure))
         failures.push(answer.failure);
-      failures.push(...answer.unread);
+      const unreadNumber = answer.unreadOf(head.number);
+      if (!Object.isNull(unreadNumber))
+        failures.push(unreadNumber);
       const item = answer.numbered(head.number);
       if (Object.isNull(item))
         numbered.push(new NumberedPullRequest(branch.path, head.number, head.url));

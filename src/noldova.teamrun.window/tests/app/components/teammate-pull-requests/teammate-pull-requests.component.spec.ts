@@ -188,9 +188,27 @@ describe("TeammatePullRequestsComponent", () => {
 
     await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 2"], "Builder: 2 pull requests"]));
     const card = openCard();
-    expect([texts(card, ".title"), texts(card, ".numbered"), card.querySelector(".unread")]).toEqual([["Change 2", "app #1"], ["app #1"], null]);
+    expect([texts(card, ".title"), PartReads.one(card, ".numbered .title").getAttribute("aria-label"), card.querySelector(".unread")])
+      .toEqual([["Change 2", "app#1"], "app #1", null]);
     PartReads.one(card, ".numbered .title").click();
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("cuts a long repository name of a pull request known by its number and keeps its number inside the card", async () => {
+    const name = "customer-notifications-and-preferences-service-for-every-region";
+    const repository = new PushedRepository("github.com", `noldova-com/${name}`);
+    await showAsync();
+    heads = PullRequestSamples.heads(name, [1]);
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded(name, 1, "b1")], [repository], []).toJson());
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+
+    const card = openCard();
+    const [label, number] = [".numbered .repository", ".numbered .number"].map(t => PartReads.one(card, t));
+    expect([(label?.scrollWidth ?? 0) > (label?.clientWidth ?? 0), PartReads.text(card, ".numbered .number")]).toEqual([true, "#1"]);
+    expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+    expect(card.scrollWidth).toBe(card.clientWidth);
   });
 
   it("opens the Changes view and closes", async () => {

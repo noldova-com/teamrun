@@ -104,13 +104,13 @@ describe("PullRequestWatch", () => {
 
     isFailing = true;
     watch.readAll();
-    await Wait.until(() => expect(read()?.unread).toEqual(["Couldn't read noldova-com/app #5: offline"]));
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: offline"));
     expect([read()?.failure, ...[7, 5].map(t => read()?.numbered(t)?.item.reference.number)]).toEqual([null, 7, 5]);
 
     isFailing = false;
     watch.unfollow(feature, 5);
     watch.readAll();
-    await Wait.until(() => expect(read()?.unread).toEqual([]));
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBeNull());
     expect(asked).toHaveLength(3);
     watch.unfollow(feature, 5);
     watch.readAll();
@@ -136,7 +136,8 @@ describe("PullRequestWatch", () => {
     answers.set(6, () => PullRequestSamples.item("app", 6, ReferenceState.Merged).toJson());
     watch.readAll();
     await Wait.until(() => expect(read()?.numbered(6)?.item.state).toBe(ReferenceState.Merged));
-    expect([read()?.numbered(5)?.item.title, read()?.unread, read()?.failure]).toEqual(["Change 5", ["Couldn't read noldova-com/app #5: offline"], null]);
+    expect([read()?.numbered(5)?.item.title, read()?.unreadOf(5), read()?.unreadOf(6), read()?.failure])
+      .toEqual(["Change 5", "Couldn't read noldova-com/app #5: offline", null, null]);
 
     answers.set(6, () => null);
     answers.set(5, () => {
@@ -144,8 +145,21 @@ describe("PullRequestWatch", () => {
     });
     const asks = context.requests.length;
     watch.readAll();
-    await Wait.until(() => expect(read()?.unread).toEqual(["Couldn't read noldova-com/app #5: The rate limit is used up."]));
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: The rate limit is used up."));
     expect([context.requests.length - asks, read()?.numbered(6)?.item.state]).toEqual([2, ReferenceState.Merged]);
+  });
+
+  it("keeps the title but not the checks and review of a branch's former pull request once a newer one takes the branch", async () => {
+    checks = [new HostCheck("build", CheckState.Failed, null)];
+    context.answerModule("git-github.readReference", () => null);
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.isFailing).toBe(true));
+
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 8, ReferenceState.Open), checks).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.pullRequest?.item.reference.number).toBe(8));
+    const kept = read()?.numbered(7);
+    expect([kept?.item.title, kept?.checksState, kept?.reviewDecision, kept?.isFailing]).toEqual(["Change 7", null, null, false]);
   });
 
   it("reads a branch with no pull request every five minutes", async () => {

@@ -53,7 +53,10 @@ LICENSE file in the root directory of this source tree.
             @for (item of section.numbered; track item.url) {
               <li class="numbered">
                 <span class="icon" aria-hidden="true" [style.mask-image]="openLook.mask" [style.background-color]="openLook.color"></span>
-                <button type="button" class="title" (click)="openPage(item.url)">{{ item.label }}</button>
+                <button type="button" class="title numbered-title" [attr.aria-label]="item.label" (click)="openPage(item.url)">
+                  <span class="repository" data-truncates [nolTooltip]="item.repository" [nolTooltipTruncated]="true">{{ item.repository }}</span>
+                  <span class="number">{{ resources.formatTeammatePullRequestNumber(item.number) }}</span>
+                </button>
               </li>
             }
           </ul>

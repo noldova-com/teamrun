@@ -13,14 +13,18 @@ export class PullRequestRead {
   public readonly failure: string | null;
 
   public readonly others: readonly ChatPullRequest[];
-  public readonly unread: readonly string[];
+  public readonly unread: ReadonlyMap<number, string>;
 
   public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null, others: readonly ChatPullRequest[] = [],
-    unread: readonly string[] = []) {
+    unread: ReadonlyMap<number, string> = new Map()) {
     this.pullRequest = pullRequest;
     this.failure = failure;
     this.others = [...others];
-    this.unread = [...unread];
+    this.unread = new Map(unread);
+  }
+
+  public unreadOf(number: number): string | null {
+    return this.unread.get(number) ?? null;
   }
 
   public numbered(number: number): ChatPullRequest | null {

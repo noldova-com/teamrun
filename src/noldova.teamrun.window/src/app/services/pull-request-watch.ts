@@ -141,7 +141,8 @@ export class PullRequestWatch {
       }
       entry.failures++;
       const reason = Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, error.message);
-      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others, Object.isNull(previous) ? [] : previous.unread);
+      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others,
+        Object.isNull(previous) ? new Map() : previous.unread);
     }
     if (isLimited)
       this.holdAll();
@@ -154,11 +155,12 @@ export class PullRequestWatch {
   private async readNumbersAsync(entry: PullRequestWatchEntry, pullRequest: ChatPullRequest | null,
     previous: PullRequestRead | null): Promise<PullRequestRead> {
     const others: ChatPullRequest[] = [];
-    const unread: string[] = [];
+    const unread = new Map<number, string>();
     for (const number of entry.numbers.keys()) {
       if (pullRequest?.item.reference.number === number)
         continue;
-      const known = previous?.numbered(number) ?? null;
+      const last = previous?.numbered(number) ?? null;
+      const known = Object.isNull(last) ? null : ChatPullRequest.ofItem(last.item);
       const item = this.timer.now() < this.limitedUntil ? known : await this.readNumberAsync(entry, number, known, unread);
       if (!Object.isNull(item))
         others.push(item);
@@ -167,7 +169,7 @@ export class PullRequestWatch {
   }
 
   private async readNumberAsync(entry: PullRequestWatchEntry, number: number, known: ChatPullRequest | null,
-    unread: string[]): Promise<ChatPullRequest | null> {
+    unread: Map<number, string>): Promise<ChatPullRequest | null> {
     try {
       const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
       return Object.isNull(answer) ? known : ChatPullRequest.ofItem(HostItem.fromJson(answer));
@@ -180,7 +182,7 @@ export class PullRequestWatch {
         this.limitedUntil = until;
         this.limitedFailure = error.message;
       }
-      unread.push(Resources.formatPullRequestNumberUnread(entry.branch.path, number, error.message));
+      unread.set(number, Resources.formatPullRequestNumberUnread(entry.branch.path, number, error.message));
       return known;
     }
   }
