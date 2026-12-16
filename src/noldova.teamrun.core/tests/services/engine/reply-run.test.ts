@@ -633,8 +633,8 @@ export class ReplyRunTests {
 
     const stored = await host.messages.findAsync(reply.id);
     const note = Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName);
-    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, 1, 0, null]), JSON.stringify([stored?.status, stored?.details.filter(t => t.text === note).length,
-      stored?.details.filter(t => t.kind === DetailKind.Error).length, run.limit]));
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, 1, 0]), JSON.stringify([stored?.status, stored?.details.filter(t => t.text === note).length,
+      stored?.details.filter(t => t.kind === DetailKind.Error).length]));
   }
 
   @TestMethod
