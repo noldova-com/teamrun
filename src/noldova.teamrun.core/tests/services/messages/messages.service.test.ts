@@ -16,7 +16,7 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChangeEntity, FolderState, Resources, StepPace } from "@noldova/teamrun.core";
+import { ChangeEntity, FolderState, MessagesService, Resources, StepPace } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
   ChatPlanFirstParams,
@@ -352,16 +352,18 @@ export class MessagesServiceTests {
     await using host = await CoreHost.createInMemoryAsync();
     const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
+    const unit = 16_384;
+    const messages = new MessagesService(host.context, 524_288, 2_097_152);
     await host.context.database.connection.runInTransactionAsync(async transaction => {
       for (const [index, length] of [1, 15, 15, 15, 1].entries()) {
         const reply = PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-          [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
+          [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * unit), null, "t"),
           new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]);
         await host.context.messageTable.insertAsync(reply, JSON.stringify(reply.toJson()), transaction);
       }
     });
 
-    const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+    const page = await messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
 
     Assert.areEqual("2,3,4,5 true", `${page.messages.map(t => t.sequence).join(",")} ${String(page.hasEarlier)}`);
   }
