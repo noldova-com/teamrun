@@ -18,7 +18,7 @@ import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, Delta
 import { CodexSubAgentRecording } from "../../fixtures/codex-sub-agent.recording.js";
 import { CodexSubAgentV2Recording } from "../../fixtures/codex-sub-agent-v2.recording.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
-import { InterruptibleWakeTurn } from "../../fixtures/interruptible-wake-turn.fixture.js";
+import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -1618,13 +1618,13 @@ export class CodexSubAgentsTests {
     const reply = new RecordingTurnListener();
     const next = new RecordingTurnListener();
     const stop = new AbortController();
-    const wake = new InterruptibleWakeTurn();
+    const wake = new FollowableWakeTurn();
     listener.wakeTurn = wake;
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
       Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
       writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
-      await wake.interruptibleAsync();
+      await wake.followableAsync();
       if (how === "cancel")
         wake.cancel();
       else
