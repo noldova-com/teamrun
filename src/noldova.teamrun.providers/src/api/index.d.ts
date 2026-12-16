@@ -5515,6 +5515,10 @@ export declare class Resources {
    */
   public static readonly threadForkMethod: string;
   /**
+   * The field of `thread/resume` and `thread/fork` that leaves the thread's past turns out of the answer: `excludeTurns`.
+   */
+  public static readonly excludeTurnsField: string;
+  /**
    * Name of a fork request's last turn: `lastTurnId`.
    */
   public static readonly lastTurnIdField: string;
@@ -10646,7 +10650,7 @@ export declare class ClaudeChat {
    * {@link Resources.claudeUsageTimeout} by default.
    * @param ownServersStarted Whether the MCP servers Claude Code starts itself have all started, read before each sender token is set, since a server it
    * starts afterwards would get the token; it takes the servers the query's last init message named, none before the first one. When it answers no, the
-   * token is set empty and the turn is noted. None by default, for a query whose servers never see the token.
+   * token is set empty and the turn is noted. Its signal aborts when the turn's message is stopped, which ends the wait. None by default, for a query whose servers never see the token.
    * @param timer Tells the time the query's background work has been silent; a `NodeTimer` by default.
    * @param silenceLimit How long the query stays open, held only by its background work, while that work is silent, in milliseconds;
    * {@link Resources.silenceLimit} by default.
@@ -10661,8 +10665,8 @@ export declare class ClaudeChat {
    */
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
-    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
-    silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach);
 
   /**
    * The settings the query was started with.
@@ -10828,17 +10832,20 @@ export declare class ClaudeChat {
    * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
    * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
    * turn in this chat.
+   * @param signal The signal of a turn whose message isn't sent yet, or `null` (the default): once it aborted, nothing is noted, and `giveUpUnsent`
+   * ends the wait for the switch.
    */
-  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener, signal?: AbortSignal | null): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;
    * while Claude Code runs a turn it started, the environment is set once the next turn's reply begins.
    * @param environment The variables to set.
    * @param listener The next turn, which is told when its sender token is left out while Claude Code still starts its own servers.
+   * @param signal Aborts when the next turn is stopped, which ends the wait for those servers and sets nothing after it; never by default.
    * @returns Whether Claude Code took them; a query that did not is not reused.
    */
-  public prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<boolean>;
+  public prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener, signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Sets the environment of the processes Claude Code starts from then on, such as the first turn's sender token of a query started without it, so that
@@ -10847,8 +10854,17 @@ export declare class ClaudeChat {
    * @param query The chat's query.
    * @param environment The variables to set.
    * @param listener The turn that is told of a refusal.
+   * @param signal Aborts when the turn is stopped, which ends the wait for those servers and sets nothing after it; never by default.
    */
-  public setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void>;
+  public setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener, signal?: AbortSignal): Promise<void>;
+
+  /**
+   * Gives the query the MCP servers TeamRun passes it.
+   * @param query The chat's query.
+   * @param servers The servers by name.
+   * @returns Why a server wasn't set, by its name, or `null` when `giveUpUnsent` ended the wait.
+   */
+  public setServersAsync(query: IClaudeQuery, servers: Record<string, McpServerConfig>): Promise<Readonly<Record<string, string>> | null>;
 
   /**
    * Sends a turn's message and waits for its reply's result, or for the query to end. A later turn first receives the query's init message. While Claude
@@ -10902,6 +10918,12 @@ export declare class ClaudeChat {
    * @param turn The stopped turn.
    */
   public abortStopped(turn: ClaudeTurn): void;
+
+  /**
+   * Ends what a turn still waits for before its message goes, for a turn stopped while Claude Code doesn't answer, and ends Claude Code's process
+   * without asking it first, unless Claude Code runs a wake, which nobody stopped.
+   */
+  public giveUpUnsent(): void;
 
   /**
    * Stops and ends the tasks, interrupts the query, ends its process and closes it; a second call waits for the first stop. A listener's failure to
@@ -11031,9 +11053,24 @@ export declare class ClaudeTurn {
   public deliverNotesAsync(): Promise<void>;
 
   /**
-   * Records that an interruption was requested, so later failures count as interruptions and add no note.
+   * Records that an interruption was requested, so later failures count as interruptions and add no note, and aborts `stopSignal`.
    */
   public markInterrupted(): void;
+
+  /**
+   * Records that the turn's message was sent to Claude Code, or that Claude Code started the turn itself.
+   */
+  public markSent(): void;
+
+  /**
+   * Aborts once an interruption was requested.
+   */
+  public get stopSignal(): AbortSignal;
+
+  /**
+   * Whether the turn's message was sent to Claude Code, or Claude Code started the turn itself; the turn's result carries it.
+   */
+  public get isSent(): boolean;
 
   /**
    * Ends the turn as failed unless it already ended.
