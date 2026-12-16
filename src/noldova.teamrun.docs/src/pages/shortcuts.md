@@ -22,7 +22,7 @@ On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, excep
 | Enter | Send. With **Send a message with** set to Ctrl+Enter, Ctrl+Enter sends instead. |
 | Shift+Enter | New line. (With Ctrl+Enter as the send key, Enter makes a new line.) |
 | Enter, while a reply runs | What **While a reply runs, Enter** says: Steer, Queue or Stop and send. |
-| Alt+Enter, while a reply runs | Queue: send once the replies end. |
+| Alt+Enter, while a reply runs | Queue: send once the running reply ends. |
 | Ctrl+Enter, while a reply runs | Stop and send. (Ctrl+Shift+Enter when Ctrl+Enter is your send key.) |
 | ↑, in an empty box | Edit the last waiting message. |
 | Escape | Stop the running reply, or leave a waiting message's edit as it was. |

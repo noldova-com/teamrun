@@ -103,6 +103,12 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(records.toReversed());
   }
 
+  public async listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string,
+    transaction?: SqlTransaction): Promise<readonly Message[]> {
+    return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectRepliesEndedAfter,
+      [chatId, beforeSequence, teammateId, endedAfter], MessageReach.ofChat(chatId)), transaction));
+  }
+
   private async existsAsync(query: MessageQuery, transaction: SqlTransaction): Promise<boolean> {
     return (await this.table.queryAsync(query, transaction)).length > 0;
   }

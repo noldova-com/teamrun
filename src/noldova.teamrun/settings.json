@@ -197,7 +197,7 @@
     {
       "name": "teamrun.whileReplying",
       "title": "While a reply runs, Enter",
-      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the replies end; Stop and send stops the replies and sends it. The other two keep their keys: {key:Alt+Enter} queues, and {key:Mod+Enter} stops and sends.",
+      "description": "What Enter does with a message typed while a teammate's reply runs. Steer puts it into the running reply, or queues it where the reply's provider can't take one; Queue sends it once the running reply ends; Stop and send stops the replies and sends it. The other two keep their keys: {key:Alt+Enter} queues, and {key:Mod+Enter} stops and sends.",
       "type": {
         "kind": "Choice",
         "options": [

@@ -424,6 +424,21 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForACallThatTypes(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+
+    for (const [tool, input] of Object.entries({ terminal_write: { terminal_id: "t1", keys: "hunter2" }, write: { path: "/a", content: "b" } }))
+      PiTurnTests.feed(turn, { type: "extension_ui_request", id: tool, method: "confirm", title: Resources.piApprovalTitle,
+        message: JSON.stringify({ toolName: tool, input }) });
+    await turn.drainAsync();
+
+    Assert.areEqual(JSON.stringify([{ tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } },
+      { summary: "terminal_write", payload: { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } } }, null]),
+      JSON.stringify([listener.asks[0]?.payload, ...listener.asks.map(t => t.hidden)]));
+  }
+
+  @TestMethod
   public async asksForAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);

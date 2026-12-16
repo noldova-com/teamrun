@@ -1787,6 +1787,105 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async sendsNothingForAMessageStoppedBeforeOrAsItsReplyStartsAndAnswersTheNextInTheSameChat(isEarly: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1529", "none", "high", [], Resources.claudeStampingVersion),
+      new StampedStep(SdkMessages.success("s-1529", "First answer")),
+      SdkMessages.sessionState("s-1529", "idle"),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-1529", "Third answer")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const stop = new AbortController();
+    const second = new RecordingTurnListener();
+    const onStarted = second.onStartedAsync.bind(second);
+    second.onStartedAsync = start => {
+      stop.abort();
+      return onStarted(start);
+    };
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
+      if (isEarly)
+        stop.abort();
+      const stopped = await adapter.runTurn(host.createRequest("Second", null, "s-1529"), second, stop.signal);
+      const sent = query.inputs.length;
+      const third = await adapter.runTurn(host.createRequest("Third", null, "s-1529"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, isEarly ? 0 : 1, 1, 0, TurnOutcome.Completed, 2]),
+        JSON.stringify([stopped.outcome, second.starts.length, sent, query.interruptCount, third.outcome, query.inputs.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public marksATurnItDoesNotHoldAsInterrupted(): void {
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+
+    chat.interrupt(turn);
+
+    Assert.isTrue(turn.isInterrupted);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsAMessageStoppedWhileAnOpenClaudeCodeAppliesItsSettings(answers: boolean): Promise<void> {
+    const answer = Promise.withResolvers<void>();
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+      new StampedStep(SdkMessages.success("s-1496", "First answer")),
+      SdkMessages.sessionState("s-1496", "idle"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(host.createRequest("First"), new RecordingTurnListener(), new AbortController().signal);
+      const asked = Promise.withResolvers<void>();
+      query.applyFlagSettings = () => {
+        asked.resolve();
+        return answer.promise;
+      };
+      const next = adapter.runTurn(host.createRequest("Second", null, "s-1496"), new RecordingTurnListener(), stop.signal);
+      await asked.promise;
+      stop.abort();
+      if (answers)
+        answer.resolve();
+
+      const stopped = await next;
+      const isEnded = query.options?.abortController?.signal.aborted;
+      const third = new FakeClaudeQuery([
+        new WaitForInputStep(),
+        SdkMessages.init("s-1496", "none", "high", [], Resources.claudeStampingVersion),
+        new StampedStep(SdkMessages.success("s-1496", "Third answer")),
+        new WaitForCloseStep()
+      ]);
+      host.factory.next = third;
+      const after = answers ? null : await adapter.runTurn(host.createRequest("Third", null, "s-1496"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, 1, !answers, answers ? null : TurnOutcome.Completed]),
+        JSON.stringify([stopped.outcome, query.inputs.length, isEnded, after?.outcome ?? null]));
+    }
+    finally {
+      answer.resolve();
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async failsAMessageAnEmptyTurnAlreadyRunningWhenItCameEndsWhenClaudeCodeDoesNotSayWhatItTook(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -3515,8 +3614,12 @@ export class ClaudeChatTests {
     try {
       await adapter.runTurn(host.createRequest("Test"), first, new AbortController().signal);
       await Wait.until(() => reply.texts.includes("Fixing"), "The reply listener did not see 'Fixing'.");
-      if (stoppedFirst)
-        stop.abort();
+      const onStarted = second.onStartedAsync.bind(second);
+      second.onStartedAsync = start => {
+        if (stoppedFirst)
+          stop.abort();
+        return onStarted(start);
+      };
       const next = adapter.runTurn(host.createRequest("Check the logs", null, "s-18"), second, stop.signal);
       await Wait.until(() => second.starts.length === 1, "The second listener did not see a turn start.");
       stop.abort();

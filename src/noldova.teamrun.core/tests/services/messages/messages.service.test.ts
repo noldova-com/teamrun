@@ -714,14 +714,16 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async findsATeammatesLastReplyBeforeASequencePastOtherMessagesAndNoneWhenItHasNone(): Promise<void> {
+  public async findsATeammatesLastStartedReplyBeforeASequencePastOtherMessagesAndNoneWhenItHasNone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 0, null, MessageStatus.Failed, "t", []));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "alice", MessageStatus.Completed, "t", []));
     await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 2, "Hi"));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 3, null, MessageStatus.Completed, "t", []));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 4, "alice", MessageStatus.Pending, null, []));
 
+    Assert.areEqual("reply-1", (await host.messages.findLastReplyAsync(chat.id, "alice", 5))?.id);
     Assert.areEqual("reply-0", (await host.messages.findLastReplyAsync(chat.id, null, 3))?.id);
     Assert.areEqual("reply-3", (await host.messages.findLastReplyAsync(chat.id, null, 4))?.id);
     Assert.areEqual("reply-1", (await host.messages.findLastReplyAsync(chat.id, "alice", 4))?.id);
@@ -1147,8 +1149,8 @@ export class MessagesServiceTests {
   private static said(chatId: string, sequence: number, teammateId: string | null, status: MessageStatus, endedAt: string | null,
     details: readonly MessageDetail[]): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, status, details, provenance, "t", "t", endedAt, [],
-      teammateId, teammateId);
+    return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, status, details, provenance, "t",
+      status === MessageStatus.Pending ? null : "t", endedAt, [], teammateId, teammateId);
   }
 
   private static teammateReply(chatId: string, sequence: number, teammateId: string, usage: ReplyUsage | null,
