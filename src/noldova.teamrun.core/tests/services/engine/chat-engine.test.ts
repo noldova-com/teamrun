@@ -491,8 +491,7 @@ export class ChatEngineTests {
     const chat = await host.createChatAsync();
 
     const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Wait"));
-    await host.until("the running reply", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.status === MessageStatus.Running,
-      host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.details.length === 1, host.runs());
     const cancelled = await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(result)));
 
     Assert.areEqual(MessageStatus.Cancelled, cancelled.status);
@@ -1311,9 +1310,9 @@ export class ChatEngineTests {
   public async givesEveryWindowAndAReloadTheKeysOfAWaitingRequestFromTheStoredRequestAlone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    await using window = await TestDatabase.openAsync(host.directory.path);
     const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM __changes"));
-    await using window = await TestDatabase.openAsync(host.directory.path);
 
     const reloaded = await host.approvals.listAsync(new ChatIdParams(chat.id));
     const second = await new ApprovalsService(window).listPendingAllAsync();
@@ -1330,8 +1329,8 @@ export class ChatEngineTests {
   public async keepsTheKeysOfAWaitingRequestUntilTheNextRuntimeEndsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
     await using restarted = await TestDatabase.openAsync(host.directory.path);
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
     const approvals = new ApprovalsService(restarted);
 
     const before = await approvals.findAsync(approval.id);

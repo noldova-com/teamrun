@@ -267,9 +267,13 @@ A teammate has at most five open flags, and can take one back once it no longer 
 
 ## Stop
 
-**Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
+**Stop**, beside Send while a reply runs, stops the chat's replies that ran when you chose it; it reads **Stopping…** until they've stopped.
+Replies that wait for their turn keep their place, and the next one starts.
+When a reply ends just as you choose Stop, the one that starts after it runs on.
+A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
 When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
 With **Show only a reply's last text** on, that line stands under every text they wrote before.

@@ -1205,6 +1205,13 @@ export declare enum MethodName {
    */
   ChatCancel = "ChatCancel",
   /**
+   * Stops the named replies that have started and not ended when the runtime takes the request, also one that is still prepared or waits for
+   * an answer. One that has ended or waits for its turn is left as it is, and one that is already stopping isn't cancelled a second time.
+   * Parameters: `MessageIdsParams`. Result: an array of `Message`, the replies it stopped or found stopping, once each has ended; empty when
+   * none ran.
+   */
+  RunningRepliesStop = "RunningRepliesStop",
+  /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
    * since a reply over 1 MB keeps them from the first, at least one; a reader asks again until a reply brings no new one. Result: an
@@ -12270,6 +12277,41 @@ export declare class MessageContentReadParams {
 }
 
 /**
+ * Parameters of the methods that address several messages: `RunningRepliesStop`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageIdsParams {
+  /**
+   * The `Message` ids.
+   */
+  public readonly messageIds: readonly string[];
+
+  /**
+   * Initializes the parameters.
+   * @param messageIds The `Message` ids.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(messageIds: readonly string[]);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageIds`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when the field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): MessageIdsParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of the methods that address one message: `MessageCancel`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -13053,8 +13095,7 @@ export declare class ProviderKindInstallation {
    */
   public readonly foundPath: string | null;
   /**
-   * What the person should know about how TeamRun runs the kind while `Installed`, such as Codex's chats still showing in the Codex app; `null`
-   * otherwise.
+   * What the person should know about how TeamRun runs the kind while `Installed`, such as a failed check for updates; `null` otherwise.
    */
   public readonly notice: string | null;
 

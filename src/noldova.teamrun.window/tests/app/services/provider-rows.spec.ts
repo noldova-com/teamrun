@@ -322,6 +322,19 @@ describe("ProviderRows", () => {
       expect(group.rows[5]?.warning).not.toBeNull();
     });
 
+  it("names every plan Codex sends as words, and one it doesn't know by its code's words", () => {
+    const named = [["Free", "free"], ["Go", "go"], ["Plus", "plus"], ["Pro", "pro"], ["Pro Lite", "prolite"], ["Pro Max", "promax"],
+      ["Business", "team", "business", "self_serve_business_usage_based"], ["Business Pro Lite", "self_serve_business_prolite"],
+      ["Enterprise", "enterprise", "ent26", "hc", "hc_consumption", "law", "finserv", "enterprise_cbp_automation", "enterprise_cbp_usage_based"],
+      ["Edu", "edu", "education"], ["Edu Plus", "edu_plus"], ["Edu Pro", "edu_pro"], ["Academic Researchers", "sci"], ["Academic Researchers Plus", "sci_plus"],
+      ["Brand New", "brand_new"]];
+    const tagOf = (code: string): string | undefined =>
+      rows.groupOf("codex", [RowProvider.of("p1", "codex", "Work", AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", code))]).rows[0]?.plan;
+
+    for (const [name, ...codes] of named)
+      expect(codes.map(t => tagOf(t))).toEqual(codes.map(() => name));
+  });
+
   it("describes an unchecked found profile as checked once added, a signed-out one by its status, and a signed-in one by its account, organization and plan", () => {
     const unchecked = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.Unknown), false);
     const signedOut = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedOut), false);

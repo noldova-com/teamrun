@@ -59,6 +59,7 @@ import {
   MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
   type MessageBlock,
+  MessageBlockKind,
   MessageComponent,
   MessageFooterEndDirective,
   MessageFooterPlacement,
@@ -189,7 +190,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()",
+    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -789,8 +790,12 @@ export class HistoryMessageComponent implements OnInit {
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
   protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => NoteRows.noteOf(note);
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() =>
-    this.worksBelow() ? this.contentBlocks() : [...this.contentBlocks(), ...this.noteBlocks()]);
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+    const blocks = this.worksBelow() ? this.contentBlocks() : [...this.contentBlocks(), ...this.noteBlocks()];
+    const hasContent = blocks.some(t => t.kind !== MessageBlockKind.Text || !String.isNullOrWhitespace(t.text));
+    return hasContent || this.status() === Status.Streaming ? blocks : [new MessageSlot(Resources.nothingSlot)];
+  });
+  protected readonly showsNameOnly: Signal<boolean> = computed(() => this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.nothingSlot));
   private readonly hasOwnContent: Signal<boolean> = computed(() =>
     this.segments().length > 0
     || [...this.startBlocks(), ...this.contentParts(), ...this.endBlocks()].some(t => this.isOwnBlock(t)) || this.noteLines().length > 0);
@@ -1484,7 +1489,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private isOwnBlock(block: MessageBlock): boolean {
     return this.hasOwnFiles() || !(block instanceof MessageSlot)
-      || block.id !== Resources.filesSlot && block.id !== Resources.clippedFilesSlot;
+      || block.id !== Resources.filesSlot && block.id !== Resources.clippedFilesSlot && block.id !== Resources.nothingSlot;
   }
 
   private contentParts(): readonly MessageBlock[] {

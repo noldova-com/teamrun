@@ -298,6 +298,7 @@ Anywhere else, a tab, a character that turns text around such as U+202E, or any 
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
 An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
+On a Stage or Unstage card, each file gets the same bar when a name after the first starts with a space, which could look like the rest of the name above it; one file alone never gets it.
 A secret keeps its label and shows as hidden.
 
 A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
