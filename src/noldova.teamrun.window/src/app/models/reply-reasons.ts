@@ -10,11 +10,11 @@ import "@noldova/context.core";
 import { DetailKind, type Message, MessageStatus } from "@noldova/teamrun.protocol";
 import { ToolCallStatus } from "@noldova/ui.components.angular";
 
-import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { SegmentKind } from "../enums/segment-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
+import { PageStep } from "./pages/page-step";
 import { ReplyFacts } from "./reply-facts";
 import type { ReplySegment } from "./reply-segment";
 import { SentMessage } from "./sent-message";
@@ -54,9 +54,9 @@ export class ReplyReasons {
     return reply.attachments.length > 0 || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
       || !isActive && this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
       || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
-      || this.formatter.callsOf(reply, segments.flatMap(t => t.entries).filter(t =>
-        !Object.isNull(PageCardComponent.stepTitleOf(t.detail.payload, t.detail.text, t.result?.text ?? null, false, false))), null)
-        .some(t => t.status !== ToolCallStatus.Failed && t.status !== ToolCallStatus.Denied);
+      || this.formatter.callsOf(reply, segments.flatMap(t => t.entries)
+        .filter(t => PageStep.shows(t.detail.payload, t.detail.text, t.result?.text ?? null)), null)
+        .some(t => t.status === ToolCallStatus.Succeeded);
   }
 
   private static isPersons(steer: Message): boolean {

@@ -104,6 +104,11 @@ describe("ReplyReasons", () => {
       .withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true)])),
     new ChangedReplyCase("changed a file inside the chat's folder and one outside it", t => t.withFiles([
       new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true), new FileChangeSummary("d:/Repo/src/a.ts", "update", 1, 1, true)])),
+    new ChangedReplyCase("read a page", t => t.withDetails(SendSteps.page(t.details, "teamrun_read_page", "{}"))),
+    new ChangedReplyCase("listed the chat's pages", t => t.withDetails(SendSteps.page(t.details, "teamrun_list_pages", "{\"pages\":[]}"))),
+    new ChangedReplyCase("read the canvas", t => t.withDetails(SendSteps.page(t.details, "teamrun_canvas_read", "{}"))),
+    new ChangedReplyCase("still shows a page", t => SampleData.withStatus(t.withDetails(SendSteps.page(t.details, "teamrun_show_page", null)),
+      MessageStatus.Running)),
     new ChangedReplyCase("failed to show a page", t => t.withDetails([...t.details, new MessageDetail(2, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
       { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-2" }, at),
       new MessageDetail(3, DetailKind.Note, "No page.", { toolUseId: "tu-2", isError: true }, at)])),
@@ -131,8 +136,10 @@ describe("ReplyReasons", () => {
       t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))),
     new ChangedReplyCase("shows an error", t => t.withDetail(SampleData.detail(2, DetailKind.Error, "The limit is reached."))),
     new ChangedReplyCase("made an image", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "Image", { itemType: "imageGeneration" }, at))),
-    new ChangedReplyCase("showed a page", t => t.withDetail(new MessageDetail(2, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
-      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-2" }, at))),
+    new ChangedReplyCase("showed a page", t => t.withDetails(SendSteps.page(t.details, "teamrun_show_page", "{}"))),
+    new ChangedReplyCase("edited a page", t => t.withDetails(SendSteps.page(t.details, "teamrun_edit_page", "{}"))),
+    new ChangedReplyCase("made a canvas", t => t.withDetails(SendSteps.page(t.details, "teamrun_canvas_create", "{}"))),
+    new ChangedReplyCase("arranged the canvas", t => t.withDetails(SendSteps.page(t.details, "teamrun_canvas_arrange", "{}"))),
     new ChangedReplyCase("ended on what it said after its steps", t => t.withDetails([SampleData.detail(0, DetailKind.Text, "ok"), ...t.details,
       SampleData.detail(3, DetailKind.Text, "Both know.")]))
   ])("gives a reply rows of its own that $name", ({ change }) => {
