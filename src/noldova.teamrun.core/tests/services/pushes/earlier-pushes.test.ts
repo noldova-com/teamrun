@@ -127,6 +127,27 @@ export class EarlierPushesTests {
   }
 
   @TestMethod
+  public async findsTheClonesOfALaterStepThatCameBackAfterAnEarlierStepLookedForThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const folder = join(project.rootPath, "app");
+    const clone = new PushedClone(folder);
+    for (const name of ["b1", "b2", "b3", "b4", "b5", "b6"])
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    const away = join(project.rootPath, "..", "away");
+    renameSync(folder, away);
+    const remotes = new FakePushRemotes();
+    const rests = new FirstRest(() => renameSync(away, folder));
+
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests).runAsync(new AbortController().signal);
+
+    const pushes = await PushRecording.pushesAsync(host);
+    Assert.areEqual("false,true", [pushes.includes("app:b1"), pushes.includes("app:b6")].join(), pushes);
+  }
+
+  @TestMethod
   public async readsTheLogsAnewForAReplyThatEndedAfterTheRunLookedAtThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

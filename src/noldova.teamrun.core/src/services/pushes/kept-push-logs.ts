@@ -35,8 +35,10 @@ export class KeptPushLogs {
         return kept.lines;
       this.forget(kept);
     }
-    const read = new KeptPushLog(file, KeptPushLogs.linesOf(await readFile(file.path, Resources.utf8Encoding)));
-    this.keep(read);
+    const bytes = await readFile(file.path);
+    const read = new KeptPushLog(file, KeptPushLogs.linesOf(bytes.toString(Resources.utf8Encoding)));
+    if (bytes.length === file.size)
+      this.keep(read);
     return read.lines;
   }
 

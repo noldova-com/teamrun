@@ -48,6 +48,20 @@ export class KeptPushLogsTests {
   }
 
   @TestMethod
+  public async keepsNoLogThatGrewAfterItsSizeWasTaken(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const path = join(folder.path, "one");
+    const listed = KeptPushLogsTests.write(path, "aaaaaa");
+    const logs = new KeptPushLogs(listed.size + 10);
+    KeptPushLogsTests.write(path, "aaaaaa", "bbbbbb");
+
+    const read = await KeptPushLogsTests.commitsAsync(logs, listed);
+
+    Assert.areEqual("aaaaaa,bbbbbb", read);
+    Assert.areEqual(0, logs.bytes);
+  }
+
+  @TestMethod
   public async forgetsTheLogsItReadFirstPastItsLimitAndKeepsNoneLargerThanIt(): Promise<void> {
     using folder = new TemporaryDataDirectory();
     const one = KeptPushLogsTests.write(join(folder.path, "one"), "aaaaaa");
