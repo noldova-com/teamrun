@@ -36,6 +36,22 @@ describe("HistoryComponent's replies without a text", () => {
       expect(feed.view.element().textContent).toContain(Resources.formatWorkedFor("2s"));
     });
 
+  it.each([true, false])("shows no word for a missing text of two replies in the closed and the opened line, with only the last text shown: %s",
+    async isLastTextOnly => {
+      feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).from("Bob", "The guide is merged.", 0)
+        .put(1, "m0", QuietReplyCase.answering().details, MessageStatus.Completed, 1)
+        .put(2, "m1", QuietReplyCase.woken().details, MessageStatus.Completed, 1);
+
+      await feed.openAsync();
+      const closed = feed.missingTexts();
+      const rows = feed.all("nol-teamrun-history-message").length;
+      await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+
+      expect([...closed, ...feed.missingTexts()]).toEqual([]);
+      expect(feed.view.element().textContent).not.toContain("No text");
+      expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(rows);
+    });
+
   it("keeps a single reply's gap between the name and the time when the first of two joined replies shows nothing of its own", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).from("Bob", "The guide is merged.", 0)
       .put(1, "m0", QuietReplyCase.answering().details, MessageStatus.Completed, 1).put(2, "m1", QuietReplyCase.woken().details, MessageStatus.Completed, 1)
