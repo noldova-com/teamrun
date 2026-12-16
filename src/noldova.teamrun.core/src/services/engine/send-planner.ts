@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message, type MessageAttachment,
-  MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent, type PersonFlag,
+  MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
   type Provider, type RequestedSettings, type Teammate, TeammateFallback, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -385,8 +385,7 @@ export class SendPlanner {
       if (!Object.isNull(teammateId) && !called.some(t => t.id === teammateId))
         called.push(await this.requireTeammateAsync(teammateId, transaction));
     const responderId = params.responderTeammateId ?? fixedTo;
-    const defaultAsk = answered.findLast(t => Object.isNull(t.teammateId));
-    const asker = Object.isUndefined(defaultAsk) ? null : await this.askerOfAsync(defaultAsk, chat, params, transaction);
+    const asker = answered.some(t => Object.isNull(t.teammateId)) ? await this.askerOfAsync(chat, params, transaction) : null;
     const answersDefault = !Object.isNull(asker);
     const responder = called.length > 0 || answersDefault || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
@@ -474,22 +473,16 @@ export class SendPlanner {
     return createHash("sha256").update(text).digest("hex");
   }
 
-  private async askerOfAsync(flag: PersonFlag, chat: Chat, params: MessageSendParams, transaction?: SqlTransaction): Promise<ChatResponder | null> {
+  private async askerOfAsync(chat: Chat, params: MessageSendParams, transaction?: SqlTransaction): Promise<ChatResponder | null> {
     if (!Object.isNull(params.requested))
       return new ChatResponder(null, params.requested, params.providerId);
-    const provenance = (await this.messages.findAsync(flag.messageId, transaction))?.provenance ?? null;
-    const raiser = Object.isNull(provenance) ? null : new ChatResponder(null, provenance.requested, provenance.providerId);
-    const usual = await this.teammates.readDefaultAsync(transaction);
-    for (const known of [chat.responder, raiser, Object.isNull(usual) ? null : new ChatResponder(null, usual.requested, usual.providerId)])
-      if (!Object.isNull(known) && Object.isNull(known.teammateId) && !Object.isNull(await this.findProviderAsync(known.providerId, transaction)))
-        return known;
-    return null;
+    const kept = chat.defaultSettings;
+    return Object.isNull(kept) || Object.isNull(await this.findProviderAsync(kept.providerId, transaction)) ? null : kept;
   }
 
   public async answeringSettingsOfAsync(params: MessageSendParams): Promise<RequestedSettings | null> {
-    const answered = Object.isNull(params.senderToken) ? await this.context.personFlags.answeredAsync(params.chatId, params.answeredFlagIds) : [];
-    const flag = answered.findLast(t => Object.isNull(t.teammateId));
-    const asker = Object.isUndefined(flag) ? null : await this.askerOfAsync(flag, await this.requireChatAsync(params.chatId), params);
+    const answered = await this.context.personFlags.answeredAsync(params.chatId, params.answeredFlagIds);
+    const asker = answered.some(t => Object.isNull(t.teammateId)) ? await this.askerOfAsync(await this.requireChatAsync(params.chatId), params) : null;
     return Object.isNull(asker) ? null : asker.requested;
   }
 

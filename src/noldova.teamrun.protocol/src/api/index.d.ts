@@ -1979,6 +1979,8 @@ export declare class Resources {
   public static readonly allowedGitHubAccountsField: string;
   /** Name of a chat's field for the GitHub accounts a person refused: `refusedGitHubAccounts`. */
   public static readonly refusedGitHubAccountsField: string;
+  /** Name of a chat's field for the default teammate's settings kept while a named teammate answers: `defaultResponder`. */
+  public static readonly defaultResponderField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -5440,6 +5442,11 @@ export declare class Chat {
   public readonly allowedGitHubAccounts: readonly string[];
   /** The GitHub accounts, by login, a person refused for the chat's turns, which sign in with the default account instead. Written only when there are any. */
   public readonly refusedGitHubAccounts: readonly string[];
+  /**
+   * The settings last chosen in the chat for the default teammate, kept while `responder` is a named teammate or none; `null` while
+   * `responder` is the default teammate, or when none was chosen. Written only when set.
+   */
+  public readonly defaultResponder: ChatResponder | null;
 
   /**
    * Initializes the chat.
@@ -5464,6 +5471,7 @@ export declare class Chat {
    * @param extraFolders The folders a person added beside the main folder; none by default.
    * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
+   * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
    * folder, an approved teammate or a GitHub account is blank.
    */
@@ -5487,7 +5495,8 @@ export declare class Chat {
     place?: ChatPlace | null,
     extraFolders?: readonly string[],
     allowedGitHubAccounts?: readonly string[],
-    refusedGitHubAccounts?: readonly string[]);
+    refusedGitHubAccounts?: readonly string[],
+    defaultResponder?: ChatResponder | null);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5522,8 +5531,13 @@ export declare class Chat {
   public withChosenTitle(title: string, updatedAt: string): Chat;
 
   /**
+   * The settings the chat has now for the default teammate: `responder`'s when that is the default teammate, or else `defaultResponder`'s.
+   */
+  public get defaultSettings(): ChatResponder | null;
+
+  /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
-   * the newest-first list.
+   * the newest-first list. It keeps the default teammate's settings in `defaultResponder` while another answers.
    * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */

@@ -1168,9 +1168,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing; an undo or redo that itself brings the quote back takes the id up again while the flag is open.
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
   The engine gives a person's message to the teammates that raised the open flags it answers, beside those it names and otherwise instead of the chat's chosen teammate, so the flags' ids decide it and the added name only shows the person who gets it; the default teammate has no name to add (`SendPlanner.planSendAsync`).
-  A message that names someone carries no settings for the default teammate, so the engine then takes those the chat keeps for it, or while a named teammate answers the chat those of the reply that raised the flag.
-  It takes settings only while their provider exists, and then goes on to those the person chose for the default teammate.
-  When none are left, the others still get the message and the flag stays open.
+  A message that names someone carries no settings for the default teammate, so the engine then takes those the chat has for it now (`Chat.defaultSettings`), which a chat also keeps while a named teammate answers it (`Chat.defaultResponder`).
+  It never takes the settings of the reply that raised the flag, since the person may have lowered the mode since.
+  When the chat has none, or their provider was removed, the others still get the message and the flag stays open until the person chooses the default teammate's settings in the chat.
   From any client but the window's process, those settings follow the rule for a requested mode: when neither the chat's chosen responder nor the default teammate has their mode, the message is refused, also one that waits.
   A message that answers another teammate's flag isn't steered into the running turn; it waits and then goes to each of them.
   It ends only the flags of the teammates that get that message; one that gets no reply, such as a teammate whose provider can't answer, keeps its flag open.

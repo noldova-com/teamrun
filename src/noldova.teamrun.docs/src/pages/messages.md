@@ -258,6 +258,7 @@ The line shows above the message box:
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
   The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
+  It answers with the settings and permissions last chosen for it in the chat; when there are none, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
