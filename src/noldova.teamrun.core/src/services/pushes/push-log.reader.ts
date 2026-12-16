@@ -7,7 +7,7 @@
  */
 
 import { constants } from "node:fs";
-import { open, readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -15,11 +15,19 @@ import "@noldova/context.core";
 import { GitPlace } from "../../models/git-place.js";
 import { PushLog } from "../../models/push-log.js";
 import { PushLogEntry } from "../../models/push-log-entry.js";
+import { PushLogFile } from "../../models/push-log-file.js";
 import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "../engine/file-system-errors.js";
+import { KeptPushLogs } from "./kept-push-logs.js";
 
 export class PushLogReader {
+  private readonly logs: KeptPushLogs;
   private readonly places: Map<string, GitPlace | null> = new Map();
+  private readonly files: Map<string, readonly PushLogFile[]> = new Map();
+
+  public constructor(logs: KeptPushLogs = new KeptPushLogs()) {
+    this.logs = logs;
+  }
 
   public async placeOfAsync(folder: string): Promise<GitPlace | null> {
     const known = this.places.get(folder);
@@ -47,7 +55,7 @@ export class PushLogReader {
     const unread: string[] = [];
     for (const place of new Map(places.map(t => [t.gitFolder, t])).values()) {
       try {
-        entries.push(...await PushLogReader.entriesOfAsync(place, since));
+        entries.push(...await this.entriesOfAsync(place, since));
       }
       catch (error) {
         if (!FileSystemErrors.isFileSystemError(error))
@@ -58,23 +66,35 @@ export class PushLogReader {
     return new PushLog(entries, unread);
   }
 
-  private static async entriesOfAsync(place: GitPlace, since: number): Promise<readonly PushLogEntry[]> {
-    const logs = join(place.gitFolder, Resources.remoteLogsPath);
+  private async entriesOfAsync(place: GitPlace, since: number): Promise<readonly PushLogEntry[]> {
     const entries: PushLogEntry[] = [];
-    for (const remote of await PushLogReader.foldersInAsync(logs)) {
-      const branches = await PushLogReader.branchLogsOfAsync(join(logs, remote));
-      const usual = await PushLogReader.usualBranchesOfAsync(place.gitFolder, remote, branches);
-      for (const [branch, path] of branches) {
-        if (usual.includes(branch) || (await stat(path)).mtimeMs < since - 1000)
-          continue;
-        for (const line of (await readFile(path, Resources.utf8Encoding)).split(Resources.lineSeparator)) {
-          const match = Resources.pushLogPattern.exec(line);
-          if (!Object.isNull(match))
-            entries.push(new PushLogEntry(place.gitFolder, place.folder, remote, branch, match[1] as string, Number(match[2])));
-        }
-      }
+    for (const file of await this.filesOfAsync(place.gitFolder)) {
+      if (file.writtenAt < since - 1000)
+        continue;
+      for (const line of await this.logs.readAsync(file))
+        entries.push(new PushLogEntry(place.gitFolder, place.folder, file.remote, file.branch, line.commit, line.seconds));
     }
     return entries;
+  }
+
+  private async filesOfAsync(gitFolder: string): Promise<readonly PushLogFile[]> {
+    const known = this.files.get(gitFolder);
+    if (!Object.isUndefined(known))
+      return known;
+    const logs = join(gitFolder, Resources.remoteLogsPath);
+    const files: PushLogFile[] = [];
+    for (const remote of await PushLogReader.foldersInAsync(logs)) {
+      const branches = await PushLogReader.branchLogsOfAsync(join(logs, remote));
+      const usual = await PushLogReader.usualBranchesOfAsync(gitFolder, remote, branches);
+      for (const [branch, path] of branches) {
+        if (usual.includes(branch))
+          continue;
+        const { mtimeMs, size } = await stat(path);
+        files.push(new PushLogFile(remote, branch, path, mtimeMs, size));
+      }
+    }
+    this.files.set(gitFolder, files);
+    return files;
   }
 
   private static async branchLogsOfAsync(folder: string): Promise<ReadonlyMap<string, string>> {

@@ -20,6 +20,21 @@ import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
 import { StoppingTimer } from "../../fixtures/stopping-timer.fixture.js";
 
+class FirstRest extends RecordedRests {
+  private readonly act: () => void;
+
+  public constructor(act: () => void) {
+    super();
+    this.act = act;
+  }
+
+  public override async delayAsync(milliseconds: number): Promise<void> {
+    if (this.events.length === 0)
+      this.act();
+    await super.delayAsync(milliseconds);
+  }
+}
+
 @TestClass
 export class EarlierPushesTests {
   @TestMethod
@@ -67,6 +82,28 @@ export class EarlierPushesTests {
 
     Assert.areEqual("noldova-com/app:b1", await PushRecording.pushesAsync(host));
     Assert.areEqual(1, owed.length);
+  }
+
+  @TestMethod
+  public async recordsAPushWhoseLogChangedAfterAnEarlierStepReadIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    clone.push("late", "2026-01-01T08:00:00Z", "aaaaaa");
+    for (const name of ["b1", "b2", "b3"])
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    let at = "";
+    await PushRecording.askAsync(host, chat, "Push late", null, PushRecording.ended("git push origin late", "a"), () => {
+      at = new Date().toISOString();
+    });
+    const remotes = new FakePushRemotes();
+    const rests = new FirstRest(() => clone.push("late", at, "bbbbbb"));
+
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests).runAsync(new AbortController().signal);
+
+    Assert.areEqual("noldova-com/app:b1,noldova-com/app:b2,noldova-com/app:b3,noldova-com/app:late", await PushRecording.pushesAsync(host));
   }
 
   @TestMethod

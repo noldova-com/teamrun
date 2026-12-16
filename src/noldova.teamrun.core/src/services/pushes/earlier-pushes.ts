@@ -18,6 +18,8 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { NodeTimer } from "../node-timer.js";
 import { StepPace } from "../step-pace.js";
+import { KeptPushLogs } from "./kept-push-logs.js";
+import { PushLogReader } from "./push-log.reader.js";
 import type { PushRecorder } from "./push-recorder.js";
 
 export class EarlierPushes {
@@ -38,6 +40,7 @@ export class EarlierPushes {
   }
 
   public async runAsync(signal: AbortSignal): Promise<void> {
+    const logs = new KeptPushLogs();
     try {
       while (!signal.aborted) {
         const position = await this.positionAsync();
@@ -48,7 +51,7 @@ export class EarlierPushes {
           continue;
         }
         const started = performance.now();
-        await this.stepAsync(position, signal);
+        await this.stepAsync(position, new PushLogReader(logs), signal);
         await this.pace.restAsync(performance.now() - started, signal);
       }
     }
@@ -63,7 +66,7 @@ export class EarlierPushes {
     return owed?.readString(Resources.positionColumn) ?? null;
   }
 
-  private async stepAsync(position: string, signal: AbortSignal): Promise<void> {
+  private async stepAsync(position: string, reader: PushLogReader, signal: AbortSignal): Promise<void> {
     const connection = this.context.database.connection;
     const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep],
       MessageReach.none));
@@ -72,7 +75,7 @@ export class EarlierPushes {
         return;
       const id = row.readString(Resources.idColumn);
       if (row.readInteger(Resources.mayPushColumn) === 1)
-        await this.recorder.settleAsync(id);
+        await this.recorder.settleAsync(id, reader);
       await connection.executeAsync(new SqlQuery(Resources.advanceEarlierPushes, [id]));
     }
     if (rows.length === 0)

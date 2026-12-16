@@ -11,7 +11,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { GitPlace, PushLogReader } from "@noldova/teamrun.core";
+import { GitPlace, KeptPushLogs, PushLogReader } from "@noldova/teamrun.core";
 
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
@@ -59,6 +59,26 @@ export class PushLogReaderTests {
     Assert.areEqual("one", read.entries.map(t => t.branch).join());
     Assert.areEqual(0, later.entries.length);
     Assert.areEqual(1, (await reader.placesUnderAsync(clone.path)).length);
+  }
+
+  @TestMethod
+  public async seesALogAsItWasWhenItFirstLookedAndLetsTheNextReaderSeeWhatChanged(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    clone.push("one", "2026-12-15T08:00:00Z", "aaaaaa");
+    const logs = new KeptPushLogs();
+    const first = new PushLogReader(logs);
+    const places = await first.placesUnderAsync(clone.path);
+
+    const before = await first.readAsync(places, 0);
+    clone.push("one", "2026-12-15T08:01:00Z", "bbbbbb");
+    clone.push("two", "2026-12-15T08:01:00Z", "cccccc");
+    const same = await first.readAsync(places, 0);
+    const next = await new PushLogReader(logs).readAsync(places, 0);
+
+    Assert.areEqual("aaaaaa", before.entries.map(t => t.commit).join());
+    Assert.areEqual("aaaaaa", same.entries.map(t => t.commit).join());
+    Assert.areEqual("one:aaaaaa,one:bbbbbb,two:cccccc", next.entries.map(t => `${t.branch}:${t.commit}`).sort().join());
   }
 
   @TestMethod

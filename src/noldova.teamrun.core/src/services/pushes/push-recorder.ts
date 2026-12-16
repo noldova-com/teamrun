@@ -63,11 +63,11 @@ export class PushRecorder implements IEventListener {
     await this.work;
   }
 
-  public async settleAsync(messageId: string): Promise<void> {
+  public async settleAsync(messageId: string, reader: PushLogReader = new PushLogReader()): Promise<void> {
     let isSettled = false;
     try {
       const reply = await this.messages.findAsync(messageId);
-      isSettled = Object.isNull(reply) || await this.recordAsync(reply) && !Object.isNull(reply.endedAt);
+      isSettled = Object.isNull(reply) || await this.recordAsync(reply, reader) && !Object.isNull(reply.endedAt);
     }
     catch (error) {
       this.writeFailure(messageId, error);
@@ -75,7 +75,7 @@ export class PushRecorder implements IEventListener {
     await this.markAsync(messageId, isSettled);
   }
 
-  public async recordAsync(reply: Message): Promise<boolean> {
+  public async recordAsync(reply: Message, reader: PushLogReader = new PushLogReader()): Promise<boolean> {
     const folders = await this.foldersOfAsync(reply.chatId);
     const [home] = folders;
     if (Object.isUndefined(home))
@@ -83,7 +83,6 @@ export class PushRecorder implements IEventListener {
     const pushes = PushStepReader.pushesOf(reply, home);
     if (pushes.steps.length === 0)
       return true;
-    const reader = new PushLogReader();
     const places: GitPlace[] = [];
     for (const folder of folders)
       places.push(...await reader.placesUnderAsync(folder));

@@ -342,6 +342,7 @@ export class Resources {
   public static readonly pushRemotesWait: number = 10_000;
   public static readonly owedPushesWait: number = 1_800_000;
   public static readonly unreadPushLogLimit: number = 86_400_000;
+  public static readonly keptPushLogsLimit: number = 16_777_216;
   public static readonly owePushes: string = "INSERT OR IGNORE INTO owedPushes (messageId) VALUES (?)";
   public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
   public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
