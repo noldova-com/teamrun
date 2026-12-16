@@ -447,7 +447,7 @@ export class CodexAdapter implements IProviderAdapter {
       }, signal);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedCommand(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
@@ -1374,6 +1374,10 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static stoppedBeforeStart(threadId: string | null): TurnResult {
+    return new TurnResult(TurnOutcome.Interrupted, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), null, null, null, null, null, false);
+  }
+
+  private static stoppedCommand(threadId: string): TurnResult {
     return new TurnResult(TurnOutcome.Interrupted, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), null);
   }
 
