@@ -3179,7 +3179,7 @@ describe("ComposerComponent", () => {
 
     await pick([imageFile("image.png")]);
     await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
-    await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
     expect(sendButton()?.disabled).toBe(true);
     expect(note()).toBeUndefined();
     for (const written of ["@Bob please look", "@Offline please look", "@Alice please look"]) {
@@ -3427,7 +3427,7 @@ describe("ComposerComponent", () => {
     await render();
 
     await pick([new File(["fixture"], "broken.png", { type: "image/png" })]);
-    await Wait.until(() => expect(failed).toHaveBeenCalledOnce());
+    await Wait.changed(() => expect(failed).toHaveBeenCalledOnce());
     await fixture.whenStable();
     expect([rows().length, previews().length, alert()]).toEqual([1, 0, undefined]);
     expect(rows()[0]?.textContent).toContain("broken.png");
@@ -4888,7 +4888,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png"), new File(["a"], "notes.txt")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect([frames().length, Required.of(frames()[0]).tabIndex, Required.of(frames()[0]).getAttribute("aria-label")]).toEqual([1, 0, "shot.png"]);
     await openImageMenu(Required.of(frames()[0]));
@@ -4913,7 +4913,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect(Required.of(frames()[0]).tabIndex).toBe(0);
     await openImageMenu(Required.of(frames()[0]));
@@ -4924,7 +4924,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("first.png"), new File(["a"], "notes.txt"), imageFile("second.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
     const shownName = (): string | undefined => viewer()?.querySelector(".nol-teamrun-image-viewer-name")?.textContent?.trim();
 
@@ -4945,7 +4945,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     await click(Required.of(frames()[0]));
@@ -4966,7 +4966,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     const frame = Required.of(frames()[0]);
@@ -4990,7 +4990,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png"), imageFile("shot.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = ImageViewerService.of(context);
 
     for (const frame of frames()) {
@@ -5009,7 +5009,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const run = async (label: string): Promise<void> => {
       await openImageMenu(Required.of(frames()[0]));
       await click(item(label));
@@ -5050,7 +5050,7 @@ describe("ComposerComponent", () => {
     const answers: ((value: boolean) => void)[] = [];
     const written = nextWrite(() => new Promise<boolean>(resolve => answers.push(resolve)));
     await pick([imageFile("first.png"), imageFile("second.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
 
     await openImageMenu(Required.of(frames()[0]));
     await click(item("Copy Image"));
@@ -5588,7 +5588,7 @@ describe("ComposerComponent", () => {
       await render();
 
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
 
       expect(await Promise.all(previews().map(t => decode(t.src)))).toEqual([[3, 2], [3, 2]]);
     });
@@ -6628,7 +6628,7 @@ describe("ComposerComponent", () => {
       await show();
       root().dir = direction;
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const frame = box(card());
       const text = box(field());
       const style = getComputedStyle(field());
@@ -7426,7 +7426,7 @@ describe("ComposerComponent", () => {
     it("shows an attached image as a 7rem card, whose remove button shows in its corner on focus, a white × on the overlay's round fill that reads on any image", async () => {
       await show();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const image = part(".nol-teamrun-composer-image");
       const remove = part(".nol-teamrun-composer-remove", image);
       const preview = box(part(".nol-teamrun-composer-preview"));
@@ -7510,7 +7510,7 @@ describe("ComposerComponent", () => {
     it("rings an attached image inside its card when it takes focus, and opens its menu from the keyboard", async () => {
       await show();
       await pick([imageFile("shot.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const preview = Required.of(frames()[0]);
       const remove = part(".nol-teamrun-composer-remove");
 
@@ -7546,7 +7546,7 @@ describe("ComposerComponent", () => {
 
       await click(part(".nol-teamrun-composer-remove"));
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
 
       AppearanceFixture.expectPixels(Required.of(before[0]).width, AppearanceFixture.toPixels(7));
       AppearanceFixture.expectPixels(Required.of(before[0]).height, AppearanceFixture.toPixels(7));
@@ -7764,7 +7764,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectVisibleForcedAsync(root());
     });
 
@@ -7773,7 +7773,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable());
     });
 
@@ -7839,7 +7839,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(await AccessibilityFixture.expectKeyboardAsync(root())).toBeGreaterThan(0);
     });
 
@@ -7848,7 +7848,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(AccessibilityFixture.expectNamed(root())).toBeGreaterThan(0);
     });
   });
