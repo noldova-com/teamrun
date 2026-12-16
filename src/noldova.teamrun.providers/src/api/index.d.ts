@@ -32,6 +32,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  McpEndpoint,
   MovableCommand,
   PlanReading,
   ProfileSearch,
