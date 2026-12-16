@@ -11783,8 +11783,12 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
+   * @param shortenedReadLength The bytes of stored messages a page or a reply's steps with `shortensSteps` are read from;
+   * `Resources.shortenedReadLength` by default.
+   * @param foldedReadLength The bytes a page with `shortensSteps` reads past that, one message at a time, before it ends short;
+   * `Resources.foldedReadLength` by default.
    */
-  public constructor(context: DatabaseContext);
+  public constructor(context: DatabaseContext, shortenedReadLength?: number, foldedReadLength?: number);
 
   /**
    * @inheritdoc
