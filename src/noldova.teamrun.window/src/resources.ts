@@ -128,6 +128,7 @@ export class Resources {
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
+  public static readonly previewLoadFailed: string = "The preview could not be loaded.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
@@ -3089,8 +3090,6 @@ export class Resources {
   public static formatImageFileName(name: string, mediaType: string): string {
     return Resources.imageExtensionPattern.test(name) ? name : `${name}${Resources.imageExtensions[mediaType] ?? String.empty}`;
   }
-
-  public static readonly previewLoadFailed: string = "The preview could not be loaded.";
 
   public static namesFile(text: string, name: string): boolean {
     return text.includes(`\`${name}\``) || text.includes(`/${name}\``) || text.includes(`/${name})`) || text.includes(`(${name})`);
