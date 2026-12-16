@@ -104,13 +104,13 @@ describe("PullRequestWatch", () => {
 
     isFailing = true;
     watch.readAll();
-    await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: offline"));
-    expect([7, 5].map(t => read()?.numbered(t)?.item.reference.number)).toEqual([7, 5]);
+    await Wait.until(() => expect(read()?.unread).toEqual(["Couldn't read noldova-com/app #5: offline"]));
+    expect([read()?.failure, ...[7, 5].map(t => read()?.numbered(t)?.item.reference.number)]).toEqual([null, 7, 5]);
 
     isFailing = false;
     watch.unfollow(feature, 5);
     watch.readAll();
-    await Wait.until(() => expect(read()?.failure).toBeNull());
+    await Wait.until(() => expect(read()?.unread).toEqual([]));
     expect(asked).toHaveLength(3);
     watch.unfollow(feature, 5);
     watch.readAll();
@@ -120,6 +120,32 @@ describe("PullRequestWatch", () => {
     const asks = context.requestCount(method);
     watch.readAll();
     expect(context.requestCount(method)).toBe(asks);
+  });
+
+  it("keeps each number's own answer when another number's read fails or finds nothing, and holds the rest while the rate limit lasts", async () => {
+    const answers = new Map<number, () => JsonValue>([[5, () => PullRequestSamples.item("app", 5, ReferenceState.Open).toJson()],
+      [6, () => PullRequestSamples.item("app", 6, ReferenceState.Open).toJson()]]);
+    context.answerModule("git-github.readReference", t => (answers.get(HostReference.fromJson(t).number) as () => JsonValue)());
+    const read = watch.follow(feature, 5);
+    watch.follow(feature, 6);
+    await Wait.until(() => expect([5, 6].map(t => read()?.numbered(t)?.item.title)).toEqual(["Change 5", "Change 6"]));
+
+    answers.set(5, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    answers.set(6, () => PullRequestSamples.item("app", 6, ReferenceState.Merged).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(6)?.item.state).toBe(ReferenceState.Merged));
+    expect([read()?.numbered(5)?.item.title, read()?.unread, read()?.failure]).toEqual(["Change 5", ["Couldn't read noldova-com/app #5: offline"], null]);
+
+    answers.set(6, () => null);
+    answers.set(5, () => {
+      throw new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 60_000 });
+    });
+    const asks = context.requests.length;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unread).toEqual(["Couldn't read noldova-com/app #5: The rate limit is used up."]));
+    expect([context.requests.length - asks, read()?.numbered(6)?.item.state]).toEqual([2, ReferenceState.Merged]);
   });
 
   it("reads a branch with no pull request every five minutes", async () => {
@@ -185,6 +211,20 @@ describe("PullRequestWatch", () => {
 
       await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
       expect([read(), timer.pending]).toEqual([null, 0]);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("passes on a failure that isn't a read's when it reads a pull request by its number", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule("git-github.readReference", () => Promise.reject(new TypeError("readReference is not a function")));
+      watch.follow(feature, 5);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(timer.pending).toBe(0);
     }
     finally {
       failures.stop();

@@ -144,6 +144,32 @@
   list-style: none;
 }
 
+.numbered {
+  display: flex;
+  gap: var(--nol-space-2);
+  align-items: flex-start;
+}
+
+.numbered .icon {
+  margin-top: 0.125rem;
+}
+
+.title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
 .more {
   flex: none;
   align-self: flex-start;
@@ -163,6 +189,7 @@
 }
 
 .counts:focus-visible,
+.title:focus-visible,
 .more:focus-visible {
   outline: var(--nol-border-width) solid var(--nol-accent);
   outline-offset: calc(var(--nol-border-width) * -1);
@@ -176,6 +203,7 @@
   }
 
   .counts:focus-visible,
+  .title:focus-visible,
   .more:focus-visible {
     outline-color: Highlight;
   }

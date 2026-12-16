@@ -30,6 +30,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationMembersComponent>;
   let answers: Map<string, BranchPullRequest>;
+  let frame: HTMLElement;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const put = (repository: string, number: number, title: string, check: CheckState, decision: ReviewDecision = ReviewDecision.Waiting): void => {
@@ -72,17 +73,20 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     fixture = TestBed.createComponent(ConversationMembersComponent);
     fixture.componentRef.setInput("conversationId", SampleData.conversation.id);
-    element().style.display = "block";
-    element().style.boxSizing = "border-box";
-    element().style.width = "640px";
-    element().style.height = "460px";
-    element().style.padding = "8px";
-    element().style.zoom = "1.5";
+    frame = document.createElement("div");
+    frame.style.boxSizing = "border-box";
+    frame.style.width = "640px";
+    frame.style.height = "460px";
+    frame.style.padding = "8px";
+    frame.style.zoom = "1.5";
+    frame.append(element());
+    document.body.append(frame);
     fixture.autoDetectChanges();
   });
 
   afterEach(() => {
     fixture.destroy();
+    frame.remove();
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
@@ -99,7 +103,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     const card = Required.of(document.querySelector<HTMLElement>(".card"));
     card.style.transformOrigin = "top left";
     card.style.transform = "scale(1.5)";
-    await DocsShot.takeAsync("git-teammate-pull-requests", element());
+    await DocsShot.takeAsync("git-teammate-pull-requests", frame);
     expect(card.isConnected).toBe(true);
   });
 });

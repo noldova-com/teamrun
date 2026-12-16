@@ -127,7 +127,7 @@ export class PullRequestWatch {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson()));
       pullRequest = ChatPullRequest.of(answer);
-      read = new PullRequestRead(pullRequest, null, await this.readOthersAsync(entry, pullRequest));
+      read = await this.readNumbersAsync(entry, pullRequest, previous);
       entry.failures = 0;
     }
     catch (error) {
@@ -141,7 +141,7 @@ export class PullRequestWatch {
       }
       entry.failures++;
       const reason = Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, error.message);
-      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others);
+      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others, Object.isNull(previous) ? [] : previous.unread);
     }
     if (isLimited)
       this.holdAll();
@@ -151,16 +151,38 @@ export class PullRequestWatch {
     this.schedule(entry, read);
   }
 
-  private async readOthersAsync(entry: PullRequestWatchEntry, pullRequest: ChatPullRequest | null): Promise<readonly ChatPullRequest[]> {
+  private async readNumbersAsync(entry: PullRequestWatchEntry, pullRequest: ChatPullRequest | null,
+    previous: PullRequestRead | null): Promise<PullRequestRead> {
     const others: ChatPullRequest[] = [];
+    const unread: string[] = [];
     for (const number of entry.numbers.keys()) {
       if (pullRequest?.item.reference.number === number)
         continue;
-      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
-      if (!Object.isNull(answer))
-        others.push(ChatPullRequest.ofItem(HostItem.fromJson(answer)));
+      const known = previous?.numbered(number) ?? null;
+      const item = this.timer.now() < this.limitedUntil ? known : await this.readNumberAsync(entry, number, known, unread);
+      if (!Object.isNull(item))
+        others.push(item);
     }
-    return others;
+    return new PullRequestRead(pullRequest, null, others, unread);
+  }
+
+  private async readNumberAsync(entry: PullRequestWatchEntry, number: number, known: ChatPullRequest | null,
+    unread: string[]): Promise<ChatPullRequest | null> {
+    try {
+      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
+      return Object.isNull(answer) ? known : ChatPullRequest.ofItem(HostItem.fromJson(answer));
+    }
+    catch (error) {
+      if (!PullRequestWatch.isExpected(error))
+        throw error;
+      const until = PullRequestWatch.limitedUntilOf(error);
+      if (!Object.isNull(until) && until > this.limitedUntil) {
+        this.limitedUntil = until;
+        this.limitedFailure = error.message;
+      }
+      unread.push(Resources.formatPullRequestNumberUnread(entry.branch.path, number, error.message));
+      return known;
+    }
   }
 
   private holdAll(): void {

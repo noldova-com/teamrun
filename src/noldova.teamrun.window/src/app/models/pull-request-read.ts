@@ -13,11 +13,14 @@ export class PullRequestRead {
   public readonly failure: string | null;
 
   public readonly others: readonly ChatPullRequest[];
+  public readonly unread: readonly string[];
 
-  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null, others: readonly ChatPullRequest[] = []) {
+  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null, others: readonly ChatPullRequest[] = [],
+    unread: readonly string[] = []) {
     this.pullRequest = pullRequest;
     this.failure = failure;
     this.others = [...others];
+    this.unread = [...unread];
   }
 
   public numbered(number: number): ChatPullRequest | null {

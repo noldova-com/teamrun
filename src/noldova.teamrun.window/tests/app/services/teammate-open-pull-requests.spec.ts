@@ -203,6 +203,22 @@ describe("TeammateOpenPullRequests", () => {
     await Wait.until(() => expect(names(list)).toEqual([]));
   });
 
+  it("keeps a pull request the repository lists as open, with its number alone when no read gives its title, or with its last title", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two"), PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect([list().numbered.map(t => [t.label, t.url]), list().total, list().failures])
+      .toEqual([[["app #1", "https://github.com/noldova-com/app/pull/1"]], 2, []]);
+
+    context.answerModule(referenceMethod, () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson());
+    watch.readAll();
+    await Wait.until(() => expect([names(list), list().numbered]).toEqual([["app 2", "app 1"], []]));
+    context.answerModule(referenceMethod, () => null);
+    watch.readAll();
+    await Wait.until(() => expect(context.requestCount(referenceMethod)).toBe(3));
+    await Wait.until(() => expect([names(list), list().numbered]).toEqual([["app 2", "app 1"], []]));
+  });
+
   it("says a repository the account isn't signed in for needs a sign-in", async () => {
     heads.set("noldova-com/lib", HostPullRequestHeads.signedOut());
     const list = lists.follow("t1");

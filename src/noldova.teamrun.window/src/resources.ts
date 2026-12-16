@@ -2442,6 +2442,14 @@ export class Resources {
     return `${name}: ${counts.join(", ")}`;
   }
 
+  public static formatNumberedPullRequest(repository: string, number: number): string {
+    return `${repository} #${number}`;
+  }
+
+  public static formatPullRequestNumberUnread(path: string, number: number, reason: string): string {
+    return `Couldn't read ${path} #${number}: ${reason}`;
+  }
+
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
     return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
   }

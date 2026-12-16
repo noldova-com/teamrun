@@ -176,6 +176,23 @@ describe("TeammatePullRequestsComponent", () => {
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
   });
 
+  it("counts a pull request it knows only by its number, shows its repository and number, and opens it", async () => {
+    put(2, []);
+    await showAsync();
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2"),
+        PullRequestSamples.recorded("app", 2, "b2")], [app], []).toJson());
+    heads = PullRequestSamples.heads("app", [1, 2]);
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    context.emit(EventName.BranchPushed, app.toJson());
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 2"], "Builder: 2 pull requests"]));
+    const card = openCard();
+    expect([texts(card, ".title"), texts(card, ".numbered"), card.querySelector(".unread")]).toEqual([["Change 2", "app #1"], ["app #1"], null]);
+    PartReads.one(card, ".numbered .title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
   it("opens the Changes view and closes", async () => {
     put(1, []);
     await showAsync();
