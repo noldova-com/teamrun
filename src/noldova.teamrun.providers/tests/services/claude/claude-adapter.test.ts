@@ -6695,10 +6695,15 @@ export class ClaudeAdapterTests {
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("claude", LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, false, 32768);
 
+    const seen = (): string => JSON.stringify({ marks, methods: docs.methods, details: follower.details.map(t => t.text) });
     const step = async <T>(name: string, work: Promise<T>, by: number): Promise<T> => {
       mark(name);
-      const seen = (): string => JSON.stringify({ marks, methods: docs.methods, details: follower.details.map(t => t.text) });
-      return await Wait.within(work, Math.max(1, by - elapsed()), () => `${name} had not ended ${String(by)} ms into the test: ${seen()}`);
+      const failed = work.catch((error: unknown) => {
+        throw new Error(`${name} failed: ${String(error)} ${seen()}`);
+      });
+      const done = await Wait.within(failed, Math.max(1, by - elapsed()), () => `${name} had not ended ${String(by)} ms into the test: ${seen()}`);
+      mark(`${name} ended`);
+      return done;
     };
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
@@ -6730,14 +6735,16 @@ export class ClaudeAdapterTests {
     const connected = docs.methods.slice();
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
 
+    const turns = [first, reply, again].map(t => ({ outcome: t?.outcome ?? null, error: String(t?.error ?? null) }));
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), `${JSON.stringify(turns)} ${seen()}`);
     Assert.areEqual(JSON.stringify([readOnly, readOnly]), JSON.stringify([aborted, ownExit]),
-      "the refused session's abort fired and its process exited before Again");
-    Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)));
-    Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
-    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
-    Assert.areEqual(1, docs.count("initialize"), JSON.stringify(docs.methods));
+      `the refused session's abort fired and its process exited before Again: ${seen()}`);
+    Assert.areEqual(JSON.stringify(["initialize", "tools/list"]), JSON.stringify(connected.filter(t => t === "initialize" || t === "tools/list").slice(0, 2)),
+      seen());
+    Assert.areEqual(readOnly, docs.count("tools/call") === 0, `${JSON.stringify(notes)} ${seen()}`);
+    Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), `${JSON.stringify(notes)} ${seen()}`);
+    Assert.areEqual(1, docs.count("initialize"), seen());
   }
 
   @TestMethod
