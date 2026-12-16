@@ -10,8 +10,8 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestCommitIds, HostPullRequestHeads, HostSignIn,
-  ReferenceState, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
+  HostSignIn, PullRequestHeadsQuery, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
 import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
   PushedRepositoryList } from "@noldova/teamrun.protocol";
 
@@ -80,6 +80,12 @@ export class PushedPullRequests {
 
   public readAgain(repository: PushedRepository): void {
     this.readNow(this.entryOf(repository));
+  }
+
+  public expect(repository: PushedRepository, number: number, recordedAt: number): void {
+    const entry = this.readsOf(repository);
+    if (entry.open?.has(number) !== true && recordedAt >= entry.readAt)
+      this.readNow(entry);
   }
 
   public async startAsync(): Promise<void> {
@@ -219,15 +225,24 @@ export class PushedPullRequests {
   private async matchAsync(entry: PushedRepositoryReads): Promise<void> {
     const repository = entry.repository;
     const { host, path } = repository;
-    const listed = HostPullRequestHeads.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestHeadsMethod,
-      new RepositoryQuery(host, path).toJson()));
-    if (!listed.isSignedIn) {
-      entry.failure = Resources.formatRepositorySignedOut(path);
-      return;
-    }
-    entry.isLarge = listed.hasMore;
+    const rows: HostPullRequestHead[] = [];
+    let page = 0;
+    let listed: HostPullRequestHeads;
+    do {
+      listed = HostPullRequestHeads.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestHeadsMethod,
+        new PullRequestHeadsQuery(host, path, ++page).toJson()));
+      if (entry.isForgotten)
+        return;
+      if (!listed.isSignedIn) {
+        entry.failure = Resources.formatRepositorySignedOut(path);
+        return;
+      }
+      rows.push(...listed.rows);
+    } while (listed.hasMore && page < Resources.pullRequestHeadPages);
+    entry.isLarge = page > 1;
+    entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.commitReads = 0;
-    const left = await this.sendAsync(entry, listed.rows.flatMap(t => Object.isNull(t.headCommit) ? []
+    const left = await this.sendAsync(entry, rows.flatMap(t => Object.isNull(t.headCommit) ? []
       : [new OpenPullRequest(t.reference, t.headBranch, t.url, t.headCommit)]));
     for (const branch of listed.hasMore ? left.unmatchedBranches : []) {
       if (entry.isForgotten)
@@ -246,7 +261,7 @@ export class PushedPullRequests {
     }
     if (!listed.hasMore)
       entry.found.clear();
-    entry.open = new Set([...listed.rows.map(t => t.reference.number), ...entry.found.values()]);
+    entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.failure = null;
   }
 

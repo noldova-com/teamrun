@@ -24,6 +24,13 @@ describe("ChatPullRequest", () => {
     expect(ChatPullRequest.of(new BranchPullRequest(null, []))).toBeNull();
   });
 
+  it("names its review, and none for one read by its number", () => {
+    const item = PullRequestSamples.item("app", 7, ReferenceState.Open);
+    const labels = [PullRequestSamples.answer(item, [], ReviewDecision.Approved)].map(t => ChatPullRequest.of(t)?.reviewLabel);
+
+    expect([...labels, ChatPullRequest.ofItem(item).reviewLabel, ChatPullRequest.ofItem(item).checksState]).toEqual(["Approved", null, null]);
+  });
+
   it("refuses a pull request without a review decision", () => {
     expect(() => ChatPullRequest.of(new UndecidedBranchPullRequest(7, ReferenceState.Open))).toThrow(ReviewDecisionMissingException);
   });

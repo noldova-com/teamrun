@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -29,5 +30,14 @@ export class TestDatabaseTests {
     Assert.areEqual(TestDatabaseTests.SYNCHRONOUS_NORMAL, rows[0]?.readInteger("synchronous"));
     Assert.areEqual(join(directory.path, TestDatabase.FILE_NAME), context.database.connection.dataSource.location);
     Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await context.database.getAppliedMigrationsAsync()).join(","));
+  }
+
+  @TestMethod
+  public async opensAMigratedDatabaseInMemoryThatWritesNoFile(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await TestDatabase.openAsync(directory.path, null, TestDatabase.IN_MEMORY);
+
+    Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await context.database.getAppliedMigrationsAsync()).join(","));
+    Assert.isFalse(existsSync(join(directory.path, TestDatabase.FILE_NAME)));
   }
 }

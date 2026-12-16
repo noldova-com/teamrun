@@ -1723,10 +1723,22 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
-  /** The most characters a flag's line has. */
+  /** The most characters a flag's line has, and a suggested answer. */
   public static readonly maximumPersonFlagLength: number;
   /** The most flags one teammate has open at a time. */
   public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's suggested answer. */
+  public static readonly suggestedAnswerField: string;
+  /** Finds what a person can't see in a text: a control, line break or invisible character, other than the joiners and variation selectors of words and emoji. */
+  public static readonly unseenTextPattern: RegExp;
+
+  /** A character that shows by itself: not whitespace, a joiner, an emoji style mark or the blank Braille pattern. */
+  public static readonly seenTextPattern: RegExp;
+
+  /** The refusal of a flag's line that nothing shows in, or that holds a control or invisible character. */
+  public static readonly personFlagUnseen: string;
+  /** The refusal of a suggested answer that isn't one plain line. */
+  public static readonly suggestedAnswerNotOneLine: string;
   /** The wire name of a flag's line. */
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
@@ -1984,6 +1996,8 @@ export declare class Resources {
   public static readonly allowedGitHubAccountsField: string;
   /** Name of a chat's field for the GitHub accounts a person refused: `refusedGitHubAccounts`. */
   public static readonly refusedGitHubAccountsField: string;
+  /** Name of a chat's field for the default teammate's settings kept while a named teammate answers: `defaultResponder`. */
+  public static readonly defaultResponderField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -5543,6 +5557,11 @@ export declare class Chat {
   public readonly allowedGitHubAccounts: readonly string[];
   /** The GitHub accounts, by login, a person refused for the chat's turns, which sign in with the default account instead. Written only when there are any. */
   public readonly refusedGitHubAccounts: readonly string[];
+  /**
+   * The settings last chosen in the chat for the default teammate, kept while `responder` is a named teammate or none; `null` while
+   * `responder` is the default teammate, or when none was chosen. Written only when set.
+   */
+  public readonly defaultResponder: ChatResponder | null;
 
   /**
    * Initializes the chat.
@@ -5567,6 +5586,7 @@ export declare class Chat {
    * @param extraFolders The folders a person added beside the main folder; none by default.
    * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
+   * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
    * folder, an approved teammate or a GitHub account is blank.
    */
@@ -5590,7 +5610,8 @@ export declare class Chat {
     place?: ChatPlace | null,
     extraFolders?: readonly string[],
     allowedGitHubAccounts?: readonly string[],
-    refusedGitHubAccounts?: readonly string[]);
+    refusedGitHubAccounts?: readonly string[],
+    defaultResponder?: ChatResponder | null);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5625,8 +5646,13 @@ export declare class Chat {
   public withChosenTitle(title: string, updatedAt: string): Chat;
 
   /**
+   * The settings the chat has now for the default teammate: `responder`'s when that is the default teammate, or else `defaultResponder`'s.
+   */
+  public get defaultSettings(): ChatResponder | null;
+
+  /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
-   * the newest-first list.
+   * the newest-first list. It keeps the default teammate's settings in `defaultResponder` while another answers.
    * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */
@@ -17129,6 +17155,11 @@ export declare class PersonFlag {
   public readonly createdAt: string;
 
   /**
+   * The answer the teammate suggests, which **Answer** puts into the message box, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param id The flag's id.
    * @param chatId The id of the chat it was raised in.
@@ -17137,11 +17168,12 @@ export declare class PersonFlag {
    * @param messageSequence The sequence of that reply in its chat.
    * @param line The flag's one line, at most 200 characters.
    * @param createdAt ISO 8601 timestamp of when it was raised.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters.
    * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, messageId: string, messageSequence: number, line: string,
-    createdAt: string);
+    createdAt: string, suggestedAnswer?: string | null);
 
   /**
    * Checks a flag's line.
@@ -17149,6 +17181,20 @@ export declare class PersonFlag {
    * @throws ArgumentException when it is blank, longer than 200 characters or holds a line break.
    */
   public static requireLine(line: string): void;
+
+  /**
+   * Checks the line of a flag a teammate raises now; a flag stored earlier keeps a line this refuses.
+   * @param line The line.
+   * @throws ArgumentException when {@link PersonFlag.requireLine} refuses it, it holds a control or invisible character, or nothing in it shows.
+   */
+  public static requireSeenLine(line: string): void;
+
+  /**
+   * Checks a suggested answer.
+   * @param answer The answer, or `null` for none.
+   * @throws ArgumentException when nothing in it shows, it is longer than 200 characters, or it holds a line break or a control or invisible character.
+   */
+  public static requireSuggestedAnswer(answer: string | null): void;
 
   /**
    * Reads the value from untrusted JSON.
@@ -17270,12 +17316,19 @@ export declare class PersonFlagAddParams {
   public readonly line: string;
 
   /**
+   * The answer the teammate suggests, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param senderToken The sender token of the running turn.
    * @param line The flag's one line, at most 200 characters.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters or holds a control or
+   * invisible character.
    */
-  public constructor(senderToken: string, line: string);
+  public constructor(senderToken: string, line: string, suggestedAnswer?: string | null);
 
   /**
    * Reads the value from untrusted JSON.

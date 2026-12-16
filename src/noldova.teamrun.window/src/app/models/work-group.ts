@@ -9,6 +9,7 @@
 import type { Teammate } from "@noldova/teamrun.protocol";
 
 import type { ChatPullRequest } from "./chat-pull-request";
+import type { NumberedPullRequest } from "./numbered-pull-request";
 import type { SourceFailure } from "./source-failure";
 
 export class WorkGroup {
@@ -16,17 +17,21 @@ export class WorkGroup {
   public readonly name: string;
   public readonly teammate: Teammate | null;
   public readonly items: readonly ChatPullRequest[];
+  public readonly numbered: readonly NumberedPullRequest[];
   public readonly unread: readonly SourceFailure[];
-  public readonly hints: readonly string[];
 
-  public constructor(key: string, name: string, teammate: Teammate | null, items: readonly ChatPullRequest[], unread: readonly SourceFailure[],
-    hints: readonly string[]) {
+  public constructor(key: string, name: string, teammate: Teammate | null, items: readonly ChatPullRequest[],
+    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[]) {
     this.key = key;
     this.name = name;
     this.teammate = teammate;
     this.items = [...items];
+    this.numbered = [...numbered];
     this.unread = [...unread];
-    this.hints = [...hints];
+  }
+
+  public get total(): number {
+    return this.items.length + this.numbered.length;
   }
 
   public get failing(): number {

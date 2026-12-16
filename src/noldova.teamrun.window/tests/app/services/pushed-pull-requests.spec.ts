@@ -10,7 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
-  HostSignIn, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
+  HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -36,13 +36,19 @@ describe("PushedPullRequests", () => {
   let repositories: readonly PushedRepository[];
   let failure: Error | null;
   let answer: HostPullRequestHeads;
+  let later: readonly HostPullRequestHeads[];
   let sent: PullRequestsMatchParams[];
   let undecided: readonly number[];
 
   const headOf = (number: number, name: string, headCommit: string | null = newer): HostPullRequestHead => new HostPullRequestHead(
     new HostReference("git-github", "noldova-com", "app", number),
     `Change ${number}`, `https://github.com/noldova-com/app/pull/${number}`, name, "main", undefined, headCommit);
-  const fullList = (): HostPullRequestHeads => new HostPullRequestHeads(Array.from({ length: 100 }, (_, index) => headOf(index + 1, `b${index + 1}`)), true);
+  const fullList = (page: number = 1): HostPullRequestHeads => new HostPullRequestHeads(Array.from({ length: 100 },
+    (_, index) => headOf((page === 1 ? 0 : page * 1000) + index + 1, `b${(page === 1 ? 0 : page * 1000) + index + 1}`)), true);
+  const endless = (): void => {
+    answer = fullList(1);
+    later = Array.from({ length: 9 }, (_, index) => fullList(index + 2));
+  };
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
   beforeEach(() => {
@@ -51,6 +57,7 @@ describe("PushedPullRequests", () => {
     sent = [];
     undecided = [];
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "two")], false);
+    later = [];
     timer = new ManualPullRequestTimer();
     context = new FakeWindowPartContext()
       .answer(MethodName.PushedRepositoryList, () => new PushedRepositoryList(repositories).toJson())
@@ -60,10 +67,11 @@ describe("PushedPullRequests", () => {
         return new PullRequestsMatch(match.pullRequests.length > 2 ? ["late", "merged", "gone"] : [],
           match.pullRequests.filter(t => !t.isWhole && undecided.includes(t.head.number)).map(t => t.head.url)).toJson();
       })
-      .answerModule(heads, () => {
+      .answerModule(heads, (parameters: JsonValue) => {
         if (!Object.isNull(failure))
           throw failure;
-        return answer.toJson();
+        const page = PullRequestHeadsQuery.fromJson(parameters).page;
+        return (page === 1 ? answer : later[page - 2] ?? new HostPullRequestHeads([], false)).toJson();
       })
       .answerModule(branch, (parameters: JsonValue) => {
         const asked = BranchQuery.fromJson(parameters).branch;
@@ -85,12 +93,24 @@ describe("PushedPullRequests", () => {
 
     await Wait.until(() => expect(sent.map(t => `${t.path} ${t.pullRequests.map(p => `${p.head.number}:${p.head.branch}`).join("+")}`))
       .toEqual(["noldova-com/app 1:one+2:two", "noldova-com/site 1:one+2:two"]));
-    expect(context.requests.filter(t => t.method === heads).map(t => RepositoryQuery.fromJson(t.parameters).path)).toEqual(["noldova-com/app", "noldova-com/site"]);
+    expect(context.requests.filter(t => t.method === heads).map(t => PullRequestHeadsQuery.fromJson(t.parameters).path))
+      .toEqual(["noldova-com/app", "noldova-com/site"]);
     expect(context.requestCount(branch)).toBe(0);
   });
 
-  it("asks by branch for the pushes left when the host has more than it listed, and sends only the open ones, then waits half an hour after a reply but not after a push", async () => {
-    answer = fullList();
+  it("reads every page of a repository's open pull requests and asks no branch when the last page ends the list", async () => {
+    answer = fullList(1);
+    later = [new HostPullRequestHeads(Array.from({ length: 50 }, (_, index) => headOf(2001 + index, `c${index}`)), false)];
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(sent.length).toBe(1));
+    expect([sent[0]?.pullRequests.length, pushed.readsOf(app).open?.size, context.requestCount(branch)]).toEqual([150, 150, 0]);
+    expect(context.requests.filter(t => t.method === heads).map(t => PullRequestHeadsQuery.fromJson(t.parameters).page)).toEqual([1, 2]);
+  });
+
+  it("asks by branch for the pushes left past ten pages, sends only the open ones, then waits half an hour after a reply but not after a push", async () => {
+    endless();
 
     await pushed.startAsync();
 
@@ -104,7 +124,7 @@ describe("PushedPullRequests", () => {
     context.emit(EventName.BranchPushed, app.toJson());
     expect(timer.pending).toBe(0);
     await Wait.until(() => expect(sent.length).toBe(4));
-    expect([context.requestCount(heads), timer.waits]).toEqual([2, [1_800_000]]);
+    expect([context.requestCount(heads), timer.waits]).toEqual([20, [1_800_000]]);
   });
 
   it("asks for all the commits of those the last one doesn't decide, once for each last commit, and sends them again on each read", async () => {
@@ -167,7 +187,7 @@ describe("PushedPullRequests", () => {
   });
 
   it("asks for at most twenty also with those found by branch, and goes on at the next read with the branch it had no read left for", async () => {
-    answer = fullList();
+    endless();
     undecided = [...answer.rows.slice(0, 20).map(t => t.reference.number), 300];
     context.answerModule(commits, () => new HostPullRequestCommitIds([newer]).toJson());
 
@@ -181,7 +201,7 @@ describe("PushedPullRequests", () => {
   });
 
   it("goes on after the branch last asked about, also after a failure between two", async () => {
-    answer = fullList();
+    endless();
     const asked: string[] = [];
     context.answerModule(branch, (parameters: JsonValue) => {
       asked.push(BranchQuery.fromJson(parameters).branch);
@@ -208,7 +228,7 @@ describe("PushedPullRequests", () => {
     context.answer(MethodName.PushedRepositoryList, () => listed.promise);
     context.emit(EventName.StateInvalidated, null);
     failure = null;
-    answer = fullList();
+    endless();
     const asked = new DeferredResponse();
     context.answerModule(branch, () => asked.promise);
     context.emit(EventName.BranchPushed, app.toJson());
@@ -229,8 +249,28 @@ describe("PushedPullRequests", () => {
     expect([context.requestCount(branch), context.requestCount("teamrun.pushedRepositoryList")]).toEqual([1, 3]);
   });
 
+  it("reads no more pages and sends nothing for a repository forgotten while its first page is read", async () => {
+    repositories = [app, site];
+    const page = new DeferredResponse();
+    context.answerModule(heads, (parameters: JsonValue) => PullRequestHeadsQuery.fromJson(parameters).path === app.path ? page.promise
+      : new HostPullRequestHeads([headOf(1, "one")], false).toJson());
+    const readSiteAsync = async (count: number): Promise<void> => {
+      context.emit(EventName.BranchPushed, site.toJson());
+      await Wait.until(() => expect(sent.filter(t => t.path === site.path).length).toBe(count));
+    };
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(1));
+    repositories = [site];
+    context.emit(EventName.StateInvalidated, null);
+    await readSiteAsync(2);
+    page.resolve(fullList().toJson());
+    await readSiteAsync(3);
+
+    expect([context.requestCount(heads), sent.filter(t => t.path === app.path).length]).toEqual([4, 0]);
+  });
+
   it("keeps an open pull request it found by its branch while later reads ask about other branches, and lets it go once it is closed", async () => {
-    answer = fullList();
+    endless();
     let left: readonly string[] = ["late"];
     context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch(left, []).toJson());
     const states: boolean[] = [];
@@ -361,7 +401,7 @@ describe("PushedPullRequests", () => {
   });
 
   it("sends nothing more when none of the pushes left has an open pull request", async () => {
-    answer = fullList();
+    endless();
     context.answerModule(branch, () => new BranchPullRequest(null, []).toJson());
 
     await pushed.startAsync();

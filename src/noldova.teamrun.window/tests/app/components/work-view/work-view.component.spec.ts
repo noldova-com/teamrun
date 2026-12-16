@@ -7,8 +7,8 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostPullRequestHeads, HostSignIn, ReferenceState, RepositoryQuery,
-  ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostPullRequestHeads, HostSignIn, PullRequestHeadsQuery,
+  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { DiffTotals, GitChanged, GitDiffParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch, Teammate,
   TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
@@ -65,7 +65,7 @@ describe("WorkViewComponent", () => {
     pill?.click();
   };
   const shownGroups = (shown: PullRequestViewPage<WorkViewComponent>): string[] => [...shown.element.querySelectorAll(".group")].map(t => {
-    const titles = [...t.querySelectorAll(".title")].map(u => u.textContent.trim());
+    const titles = [...t.querySelectorAll(".title")].map(u => u.getAttribute("aria-label") ?? u.textContent.trim());
     const counts = [...t.querySelectorAll(".count")].map(u => u.textContent.trim());
     return `${t.getAttribute("aria-label") ?? ""}: ${[...counts, ...titles].join(", ")}`;
   });
@@ -101,7 +101,7 @@ describe("WorkViewComponent", () => {
       })
       .answerModule("git-github.readSignIn", () => signIn)
       .answerModule("git-github.readPullRequestHeads", t => {
-        const repository = RepositoryQuery.fromJson(t).path.replace("noldova-com/", "");
+        const repository = PullRequestHeadsQuery.fromJson(t).path.replace("noldova-com/", "");
         const numbers = [...pullRequests].filter(([key]) => key.startsWith(`noldova-com/${repository}:`)).map(([, u]) => u.pullRequest)
           .filter(u => u?.state === ReferenceState.Open || u?.state === ReferenceState.Draft).map(u => u?.reference.number ?? 0);
         return PullRequestSamples.heads(repository, numbers).toJson();
@@ -318,18 +318,20 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shown.texts(".note")).toEqual([]));
   });
 
-  it("says the chats' own pull requests can't be read, and what may be missing in a group", async () => {
+  it("says the chats' own pull requests can't be read, and shows an open pull request its branch no longer names by its number", async () => {
     context.answer(MethodName.CreatedPullRequestList, () => {
       throw PullRequestSamples.failure("closed");
     });
+    context.answerModule("git-github.readReference", () => null);
     records.set("t1", [PullRequestSamples.recorded("app", 7, "feature"), PullRequestSamples.recorded("web", 5, "draft")]);
     const shown = await showAsync();
     choose(shown, "All chats");
 
-    await Wait.until(() => expect(shown.texts(".note")).toEqual(["Couldn't read the pull requests teammates opened: closed Try again",
-      "noldova-com/web #5 is open too, but only #6, the newest from its branch, shows here."]));
+    await Wait.until(() => expect([shown.texts(".note"), shownGroups(shown)]).toEqual([["Couldn't read the pull requests teammates opened: closed Try again"],
+      ["Scout: Change 7, web #5"]]));
+    expect(PartReads.one(shown.element, ".group").querySelectorAll("li")).toHaveLength(2);
     context.answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson());
     action(shown, "Try again");
-    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 1"]));
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, web #5", "First: 1"]));
   });
 });

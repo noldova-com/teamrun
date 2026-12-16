@@ -131,8 +131,9 @@ export class TeammateOpenPullRequests {
     if (reading !== entry.reading)
       return;
     entry.failure.set(Object.isNull(failure) ? null : new SourceFailure(failure, () => void this.readAsync(entry)));
-    if (!Object.isNull(list))
-      this.records.set(entry, new PullRequestRecord(list.pullRequests.map(t => new RecordedPullRequest(t.host, t.path, t.head)), list.repositories,
-        list.unreadFolders));
+    if (Object.isNull(list))
+      return;
+    const pullRequests = list.pullRequests.map(t => new RecordedPullRequest(t.host, t.path, t.head, Date.parse(t.createdAt)));
+    this.records.set(entry, new PullRequestRecord(pullRequests, list.repositories, list.unreadFolders));
   }
 }

@@ -139,8 +139,8 @@ export class ChatOpenPullRequests {
     }
     for (const [chatId, created] of groups) {
       const entry = known.get(chatId) ?? new PullRequestRecordEntry(chatId);
-      this.records.set(entry, new PullRequestRecord(created.map(t => new RecordedPullRequest(t.host, t.path, new PullRequestHead(t.number, t.branch, t.url))),
-        [], []));
+      const pullRequests = created.map(t => new RecordedPullRequest(t.host, t.path, new PullRequestHead(t.number, t.branch, t.url), Date.parse(t.createdAt)));
+      this.records.set(entry, new PullRequestRecord(pullRequests, [], []));
       shown.set(chatId, entry);
     }
     for (const [chatId, entry] of known)

@@ -70,12 +70,45 @@ export class BranchPushesServiceTests {
     const mended = await BranchPushesServiceTests.listAsync(host, bob);
 
     Assert.areEqual('{"pullRequests":[],"repositories":[],"unreadFolders":[]}', JSON.stringify(none.toJson()));
-    Assert.areEqual("1 1 2 3", [pushes, again, matched, mends].join(" "));
+    Assert.areEqual("2 2 3 4", [pushes, again, matched, mends].join(" "));
     Assert.areEqual("noldova-com/app", pushed.repositories.map(t => t.path).join());
     Assert.areEqual(broken.path, pushed.unreadFolders.join());
     Assert.areEqual(0, mended.unreadFolders.length);
     Assert.areEqual("1", mended.pullRequests.map(t => t.head.number).join());
     Assert.areEqual(0, (await BranchPushesServiceTests.listAsync(host, ann)).repositories.length);
+  }
+
+  @TestMethod
+  public async saysAPushLogCouldNotBeReadWhileGitCannotNameTheRepositoryOfAnotherPush(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const bob = await PushRecording.teammateAsync(host, "Bob");
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const broken = new PushedClone(join(project.rootPath, "broken"));
+    mkdirSync(join(broken.path, ".git", "logs", "refs", "remotes", "fork"), { recursive: true });
+    mkdirSync(join(broken.path, ".git", "refs", "remotes", "fork", "HEAD"), { recursive: true });
+    const remotes = new FakePushRemotes();
+    remotes.isReady = false;
+    remotes.unknown.add("app");
+    const recorder = PushRecording.recorderOf(host, remotes);
+    const reply = await PushRecording.askAsync(host, chat, "@Bob push", bob, PushRecording.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
+
+    const isDone = await recorder.recordAsync(reply);
+    const waiting = await BranchPushesServiceTests.listAsync(host, bob);
+    const changes = BranchPushesServiceTests.changesOf(host);
+    remotes.isReady = true;
+    remotes.unknown.clear();
+    await recorder.recordAsync(reply);
+    const read = await BranchPushesServiceTests.listAsync(host, bob);
+
+    Assert.isFalse(isDone);
+    Assert.areEqual(broken.path, waiting.unreadFolders.join());
+    Assert.areEqual(0, waiting.repositories.length);
+    Assert.areEqual(1, changes);
+    Assert.areEqual("noldova-com/app", read.repositories.map(t => t.path).join());
+    Assert.areEqual(2, BranchPushesServiceTests.changesOf(host));
   }
 
   @TestMethod

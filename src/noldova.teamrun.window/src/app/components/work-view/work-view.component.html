@@ -35,8 +35,8 @@ LICENSE file in the root directory of this source tree.
             @if (group.failing > 0) {
               <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
             }
-            @if (group.items.length > 0) {
-              <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.items.length }}</span>
+            @if (group.total > 0) {
+              <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
             }
           </span>
         }
@@ -47,6 +47,9 @@ LICENSE file in the root directory of this source tree.
         @for (item of group.items; track item.item.url) {
           <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
         }
+        @for (item of group.numbered; track item.url) {
+          <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>
+        }
       </ul>
       @for (failure of group.unread; track failure.text) {
         <p class="note is-failure in-group">{{ failure.text }}
@@ -54,9 +57,6 @@ LICENSE file in the root directory of this source tree.
             <button type="button" class="action" (click)="retry()">{{ resources.tryAgainLabel }}</button>
           }
         </p>
-      }
-      @for (hint of group.hints; track hint) {
-        <p class="note in-group">{{ hint }}</p>
       }
     }
   </section>

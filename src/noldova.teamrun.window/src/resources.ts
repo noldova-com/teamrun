@@ -459,6 +459,7 @@ export class Resources {
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
   public static readonly pullRequestCommitReads: number = 20;
+  public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
@@ -1089,6 +1090,16 @@ export class Resources {
   public static readonly approvalTypedLabel: string = "Text";
   public static readonly approvalTerminalIdField: string = "terminal_id";
   public static readonly approvalKeysField: string = "keys";
+  public static readonly approvalSendKeysTool: RegExp = /(?:^|[^A-Za-z0-9])terminal_write(?![A-Za-z0-9_])/u;
+  public static readonly approvalRoutingTool: string = "mcp";
+  public static readonly approvalRoutingInputs: ReadonlyMap<string, string> = new Map([["tool", "args"]]);
+  public static readonly approvalRoutedInputs: ReadonlyMap<string, string> = new Map([["tool_name", "tool_input"], ["ToolName", "Arguments"]]);
+  public static readonly terminalModule: string = "terminal";
+  public static readonly terminalNameLabel: string = "Terminal";
+  public static readonly terminalKeysLabel: string = "Keys";
+  public static readonly stepTerminalIdField: string = "terminalId";
+  public static readonly stepTerminalTitleField: string = "terminalTitle";
+  public static readonly unnamedTerminal: string = "a terminal";
   public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
   public static readonly approvalTimeLimitField: string = "timeout";
   public static readonly approvalTimeLimitLabel: string = "Time limit";
@@ -1955,6 +1966,14 @@ export class Resources {
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
   public static readonly answerFlagLabel: string = "Answer";
+  public static readonly insertTextCommand: string = "insertText";
+  public static readonly selectionEnd: SelectionMode = "end";
+  public static readonly inputEvent: string = "input";
+  public static readonly keyUpEvent: string = "keyup";
+  public static readonly textAreaTag: "textarea" = "textarea";
+  public static readonly scopeAttributePrefix: string = "_ngcontent";
+  public static readonly codeProbeName: string = "end";
+  public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
@@ -2429,14 +2448,6 @@ export class Resources {
     return `Couldn't read what was pushed from ${folder}, so some pull requests may be missing.`;
   }
 
-  public static formatLargeRepository(path: string): string {
-    return `${path} has over 100 open pull requests, so older ones may be missing.`;
-  }
-
-  public static formatOlderPullRequest(path: string, number: number, newer: number): string {
-    return `${path} #${number} is open too, but only #${newer}, the newest from its branch, shows here.`;
-  }
-
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
   }
@@ -2461,6 +2472,14 @@ export class Resources {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
       ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
     return `${name}: ${counts.join(", ")}`;
+  }
+
+  public static formatNumberedPullRequest(repository: string, number: number): string {
+    return `${repository} #${number}`;
+  }
+
+  public static formatPullRequestNumberUnread(path: string, number: number, reason: string): string {
+    return `Couldn't read ${path} #${number}: ${reason}`;
   }
 
   public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
@@ -2577,6 +2596,16 @@ export class Resources {
 
   public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
     return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
+  }
+
+  public static formatNamedFlagQuote(flag: PersonFlag, name: string | undefined): string {
+    return [...Object.isUndefined(name) ? [] : [Resources.formatMention(name)], Resources.formatFlagQuote(flag), String.empty].join(Resources.paragraphSeparator);
+  }
+
+  public static formatSuggestedAnswerStart(draft: string, flag: PersonFlag, name: string | undefined): string {
+    const gap = draft.length === 0 || draft.endsWith(Resources.paragraphSeparator) ? String.empty
+      : draft.endsWith(Resources.lineSeparator) ? Resources.lineSeparator : Resources.paragraphSeparator;
+    return `${gap}${Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], name, String.empty)}`;
   }
 
   public static formatMoreFlags(count: number): string {
@@ -2973,6 +3002,10 @@ export class Resources {
 
   public static formatAnswerLineNext(heading: string | null): string {
     return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
+  }
+
+  public static formatKeysHidden(terminal: string | null): string {
+    return `Keys hidden${Resources.titleSeparator}Send keys to ${terminal ?? Resources.unnamedTerminal}`;
   }
 
   public static formatAnswerLineRisk(risk: PermissionRisk): string {

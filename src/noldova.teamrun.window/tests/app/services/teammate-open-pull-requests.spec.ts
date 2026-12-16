@@ -8,8 +8,8 @@
 
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHeads, HostSignIn, ReferenceState,
-  RepositoryQuery } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHeads, HostReference, HostSignIn,
+  PullRequestHeadsQuery, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
@@ -29,6 +29,7 @@ describe("TeammateOpenPullRequests", () => {
   const signInMethod = "git-github.readSignIn";
   const headsMethod = "git-github.readPullRequestHeads";
   const branchMethod = "git-github.readBranchPullRequest";
+  const referenceMethod = "git-github.readReference";
   const app = new PushedRepository("github.com", "noldova-com/app");
   const lib = new PushedRepository("github.com", "noldova-com/lib");
   const signedIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"]));
@@ -60,7 +61,8 @@ describe("TeammateOpenPullRequests", () => {
       .answer(MethodName.TeammatePullRequestList, () => record.toJson())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule(signInMethod, () => signIn.toJson())
-      .answerModule(headsMethod, t => (heads.get(RepositoryQuery.fromJson(t).path) ?? new HostPullRequestHeads([], false)).toJson())
+      .answerModule(headsMethod, t => (heads.get(PullRequestHeadsQuery.fromJson(t).path) ?? new HostPullRequestHeads([], false)).toJson())
+      .answerModule(referenceMethod, () => null)
       .answerModule(branchMethod, t => (answers.get(BranchQuery.fromJson(t).branch) ?? new BranchPullRequest(null, [])).toJson());
     context.changeDependency("git", true);
     context.changeDependency("git-github", true);
@@ -82,7 +84,7 @@ describe("TeammateOpenPullRequests", () => {
 
     expect(list().state).toBe(TeammateSourceState.Reading);
     await Wait.until(() => expect(names(list)).toEqual(["app 5", "lib 4", "app 3", "app 2", "app 1"]));
-    expect([list().state, list().failures, list().hints]).toEqual([TeammateSourceState.Shown, [], []]);
+    expect([list().state, list().failures]).toEqual([TeammateSourceState.Shown, []]);
     expect(list().items[0]?.failedChecks.map(t => t.name)).toEqual(["Check 1", "Check 3"]);
     expect(context.allParametersOf(MethodName.TeammatePullRequestList).map(t => TeammateIdParams.fromJson(t).teammateId)).toEqual(["t1"]);
     expect(context.requestCount(headsMethod)).toBe(2);
@@ -93,7 +95,7 @@ describe("TeammateOpenPullRequests", () => {
   it("says nothing while it knows none yet, and shows those it knows while it still reads the rest", async () => {
     record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two"), PullRequestSamples.recorded("lib", 4, "four")], [app, lib], []);
     const [appHeads, libHeads, two] = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
-    context.answerModule(headsMethod, t => (RepositoryQuery.fromJson(t).path === app.path ? appHeads : libHeads).promise);
+    context.answerModule(headsMethod, t => (PullRequestHeadsQuery.fromJson(t).path === app.path ? appHeads : libHeads).promise);
     context.answerModule(branchMethod, t => BranchQuery.fromJson(t).branch === "two" ? two.promise : (answers.get("four") as BranchPullRequest).toJson());
     const list = lists.follow("t1");
 
@@ -152,18 +154,19 @@ describe("TeammateOpenPullRequests", () => {
 
     record = new TeammatePullRequestList([], [], []);
     changed();
-    await Wait.until(() => expect([list().state, list().failures, list().hints]).toEqual([TeammateSourceState.Shown, [], []]));
+    await Wait.until(() => expect([list().state, list().failures]).toEqual([TeammateSourceState.Shown, []]));
   });
 
-  it("says which repository, branch and push log couldn't be read, beside what it could, and what may be missing", async () => {
+  it("says which repository, branch and push log couldn't be read, beside what it could", async () => {
     record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two"), PullRequestSamples.recorded("app", 3, "three"),
-      PullRequestSamples.recorded("app", 9, "nine"), PullRequestSamples.recorded("app", 1, "two")], [app, lib], ["/work/broken"]);
+      PullRequestSamples.recorded("app", 9, "nine")], [app, lib], ["/work/broken"]);
     heads.set("noldova-com/app", PullRequestSamples.heads("app", Array.from({ length: 100 }, (_, index) => index < 8 ? index + 1 : index + 2), true));
     context.answerModule(headsMethod, t => {
-      const { path } = RepositoryQuery.fromJson(t);
+      const { path, page } = PullRequestHeadsQuery.fromJson(t);
       if (path === "noldova-com/lib")
         throw PullRequestSamples.failure("offline");
-      return (heads.get(path) as HostPullRequestHeads).toJson();
+      const later = PullRequestSamples.heads("app", Array.from({ length: 100 }, (_, index) => page * 1000 + index), true);
+      return (page === 1 ? heads.get(path) as HostPullRequestHeads : later).toJson();
     });
     context.answerModule(branchMethod, t => {
       if (BranchQuery.fromJson(t).branch === "three")
@@ -176,8 +179,60 @@ describe("TeammateOpenPullRequests", () => {
       "Couldn't read the open pull requests of noldova-com/lib for the pushed branches: offline",
       "Couldn't read the pull request of noldova-com/app three: busy"]));
     await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
-    expect(list().hints).toEqual(["noldova-com/app has over 100 open pull requests, so older ones may be missing.",
-      "noldova-com/app #1 is open too, but only #2, the newest from its branch, shows here."]);
+  });
+
+  it("shows two open pull requests of one branch, and the older one alone, until it is merged", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two"), PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const asked: number[] = [];
+    let state: ReferenceState = ReferenceState.Open;
+    context.answerModule(referenceMethod, t => {
+      const { number } = HostReference.fromJson(t);
+      asked.push(number);
+      return PullRequestSamples.item("app", number, state).toJson();
+    });
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 2", "app 1"]));
+    expect(list().items.map(t => [t.item.title, t.checksState, t.reviewDecision])).toEqual([["Change 2", CheckState.Succeeded, ReviewDecision.Waiting],
+      ["Change 1", null, null]]);
+    expect([list().failures, asked]).toEqual([[], [1]]);
+
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two")], [app], []);
+    changed();
+    await Wait.until(() => expect(names(list)).toEqual(["app 1"]));
+    state = ReferenceState.Merged;
+    watch.readAll();
+    await Wait.until(() => expect(names(list)).toEqual([]));
+  });
+
+  it("keeps a pull request the repository lists as open, with its number alone when no read gives its title, or with its last title", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two"), PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect([list().numbered.map(t => [t.label, t.url]), list().total, list().failures])
+      .toEqual([[["app #1", "https://github.com/noldova-com/app/pull/1"]], 2, []]);
+
+    context.answerModule(referenceMethod, () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson());
+    watch.readAll();
+    await Wait.until(() => expect([names(list), list().numbered]).toEqual([["app 2", "app 1"], []]));
+    context.answerModule(referenceMethod, () => null);
+    watch.readAll();
+    await Wait.until(() => expect(context.requestCount(referenceMethod)).toBe(3));
+    await Wait.until(() => expect([names(list), list().numbered]).toEqual([["app 2", "app 1"], []]));
+  });
+
+  it("names a failed read by number only for the teammate whose pull request it is, when two teammates share a branch", async () => {
+    const own = new Map([["t1", new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two")], [app], [])],
+      ["t2", new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two")], [app], [])]]);
+    context.answer(MethodName.TeammatePullRequestList, t => (own.get(TeammateIdParams.fromJson(t).teammateId) as TeammatePullRequestList).toJson())
+      .answerModule(referenceMethod, () => {
+        throw PullRequestSamples.failure("offline");
+      });
+    const first = lists.follow("t1");
+    const second = lists.follow("t2");
+
+    await Wait.until(() => expect(first().failures).toEqual(["Couldn't read noldova-com/app #1: offline"]));
+    await Wait.until(() => expect([names(second), second().failures]).toEqual([["app 2"], []]));
+    expect([first().numbered.map(t => t.label), names(first)]).toEqual([["app #1"], []]);
   });
 
   it("says a repository the account isn't signed in for needs a sign-in", async () => {
@@ -206,6 +261,60 @@ describe("TeammateOpenPullRequests", () => {
     context.answer(MethodName.TeammatePullRequestList, failing);
     changed();
     await Wait.until(() => expect([list().items.length, list().failures]).toEqual([5, [unread]]));
+  });
+
+  it("says a failed read after a teammate had nothing, and nothing again once it is read", async () => {
+    record = new TeammatePullRequestList([], [], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(list().state).toBe(TeammateSourceState.Shown));
+
+    context.answer(MethodName.TeammatePullRequestList, () => {
+      throw PullRequestSamples.failure("closed");
+    });
+    changed();
+    await Wait.until(() => expect([list().state, list().failures]).toEqual([TeammateSourceState.Failed,
+      ["Couldn't read this teammate's pull requests: closed"]]));
+    context.answer(MethodName.TeammatePullRequestList, () => record.toJson());
+    changed();
+    await Wait.until(() => expect([list().state, list().failures]).toEqual([TeammateSourceState.Shown, []]));
+  });
+
+  it("reads a known repository again for a pull request recorded since, after a read already going, and not for an older one", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(1);
+
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 9, "merged")], [app], []);
+    changed();
+    await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(2));
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(1);
+
+    answers.set("seven", PullRequestSamples.answer(PullRequestSamples.item("app", 7, ReferenceState.Open)));
+    heads.set("noldova-com/app", PullRequestSamples.heads("app", [2, 7]));
+    timer.time += 1_000;
+    const opened = new Date(timer.time).toISOString();
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 7, "seven", opened)], [app], []);
+    changed();
+    await Wait.until(() => expect(names(list)).toEqual(["app 7", "app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(2);
+
+    const late = new DeferredResponse();
+    const older = PullRequestSamples.heads("app", [2, 7]).toJson();
+    context.answerModule(headsMethod, () => late.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(context.requestCount(headsMethod)).toBe(3));
+    context.answerModule(headsMethod, () => PullRequestSamples.heads("app", [2, 7, 8]).toJson());
+    answers.set("eight", PullRequestSamples.answer(PullRequestSamples.item("app", 8, ReferenceState.Open)));
+    timer.time += 1_000;
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 8, "eight", new Date(timer.time).toISOString())],
+      [app], []);
+    changed();
+    await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(4));
+    late.resolve(older);
+    await Wait.until(() => expect(names(list)).toEqual(["app 8", "app 7", "app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(4);
   });
 
   it("keeps the newest record when an older read ends later, and stops reading once nobody follows the teammate", async () => {

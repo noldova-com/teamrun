@@ -8,8 +8,8 @@ LICENSE file in the root directory of this source tree.
 
 <span class="icon" aria-hidden="true" [style.mask-image]="look().mask" [style.background-color]="look().color"></span>
 <div class="text">
-  <button type="button" class="title" [nolTooltip]="item().item.title" [nolTooltipTruncated]="true"
-    (click)="openPage(item().item.url)"><span class="title-text">{{ item().item.title }}</span></button>
+  <button type="button" class="title" [nolTooltip]="item().item.title" [nolTooltipDisabled]="!isTitleCut()"
+    (click)="openPage(item().item.url)"><span class="title-text" #titleText>{{ item().item.title }}</span></button>
   <div class="place">
     <span class="source">
       <span class="repository" data-truncates [nolTooltip]="item().item.reference.repository"
@@ -40,6 +40,8 @@ LICENSE file in the root directory of this source tree.
         }
       </span>
     }
-    <span class="review">{{ review() }}</span>
+    @if (review(); as label) {
+      <span class="review">{{ label }}</span>
+    }
   </div>
 </div>

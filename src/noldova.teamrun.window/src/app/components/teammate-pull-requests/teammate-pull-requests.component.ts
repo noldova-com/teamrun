@@ -18,18 +18,20 @@ import { IconButtonComponent, OverlayAlignment, OverlaySide, PopoverDirective, P
 
 import { Resources } from "../../../resources";
 import type { ChatPullRequest } from "../../models/chat-pull-request";
+import type { NumberedPullRequest } from "../../models/numbered-pull-request";
 import { OpenPullRequestList } from "../../models/open-pull-request-list";
 import type { PullRequestIconGroup } from "../../models/pull-request-icon-group";
 import { PullRequestSection } from "../../models/pull-request-section";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
+import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
 
 @Component({
   selector: "nol-teamrun-teammate-pull-requests",
   templateUrl: "./teammate-pull-requests.component.html",
   styleUrl: "./teammate-pull-requests.component.css",
-  imports: [IconButtonComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
+  imports: [IconButtonComponent, NumberedPullRequestRowComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
 })
 export class TeammatePullRequestsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -51,18 +53,20 @@ export class TeammatePullRequestsComponent {
   protected readonly items: Signal<readonly ChatPullRequest[]> = computed(() => this.list().items);
   protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
   protected readonly running: Signal<number> = computed(() => this.items().filter(t => t.isChecking).length);
-  protected readonly isShown: Signal<boolean> = computed(() => this.items().length > 0 || this.list().failures.length > 0);
+  protected readonly isShown: Signal<boolean> = computed(() => this.list().total > 0 || this.list().failures.length > 0);
   protected readonly label: Signal<string> = computed(() => {
     const failing = this.failing().length;
-    return Resources.formatTeammateCounts(this.name(), this.items().length, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0);
+    return Resources.formatTeammateCounts(this.name(), this.list().total, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0);
   });
   private readonly shown: Signal<readonly ChatPullRequest[]> = computed(() => this.isOpen() ? this.items()
     : this.items().slice(0, Resources.teammatePullRequestRows));
-  protected readonly hidden: Signal<number> = computed(() => this.items().length - this.shown().length);
+  private readonly shownNumbered: Signal<readonly NumberedPullRequest[]> = computed(() => this.isOpen() ? this.list().numbered
+    : this.list().numbered.slice(0, Math.max(0, Resources.teammatePullRequestRows - this.items().length)));
+  protected readonly hidden: Signal<number> = computed(() => this.list().total - this.shown().length - this.shownNumbered().length);
   protected readonly sections: Signal<readonly PullRequestSection[]> = computed(() => [
     new PullRequestSection(Resources.teammatePullRequestsFailingHeading, this.shown().filter(t => t.isFailing)),
-    new PullRequestSection(Resources.chatPullRequestsHeading, this.shown().filter(t => !t.isFailing))
-  ].filter(t => t.items.length > 0));
+    new PullRequestSection(Resources.chatPullRequestsHeading, this.shown().filter(t => !t.isFailing), this.shownNumbered())
+  ].filter(t => t.items.length + t.numbered.length > 0));
 
   public constructor() {
     effect(onCleanup => {

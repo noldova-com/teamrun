@@ -17,6 +17,7 @@ import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { ChatPullRequest } from "../models/chat-pull-request";
 import { FollowedPullRequest } from "../models/followed-pull-request";
+import { NumberedPullRequest } from "../models/numbered-pull-request";
 import { OpenPullRequestList } from "../models/open-pull-request-list";
 import { PullRequestBranch } from "../models/pull-request-branch";
 import type { PullRequestRecord } from "../models/pull-request-record";
@@ -60,6 +61,8 @@ export class OpenPullRequestRecords {
     entry.record.set(record);
     for (const repository of record.repositories)
       this.pushed.readsOf(repository);
+    for (const pullRequest of record.pullRequests)
+      this.pushed.expect(new PushedRepository(pullRequest.host, pullRequest.path), pullRequest.head.number, pullRequest.recordedAt);
     this.followOpen(entry);
   }
 
@@ -67,7 +70,7 @@ export class OpenPullRequestRecords {
     entry.reading++;
     this.entries.delete(entry);
     for (const followed of entry.followed())
-      this.watch.unfollow(followed.branch);
+      this.watch.unfollow(followed.branch, followed.head.number);
     entry.followed.set([]);
   }
 
@@ -81,13 +84,13 @@ export class OpenPullRequestRecords {
   public listOf(entry: PullRequestRecordEntry, record: PullRequestRecord | null = entry.record()): OpenPullRequestList {
     const unread = entry.failure();
     if (Object.isNull(record))
-      return Object.isNull(unread) ? OpenPullRequestList.reading : new OpenPullRequestList(TeammateSourceState.Failed, [], [unread], []);
+      return Object.isNull(unread) ? OpenPullRequestList.reading : new OpenPullRequestList(TeammateSourceState.Failed, [], [], [unread]);
     if (record.isEmpty)
-      return OpenPullRequestList.none;
+      return Object.isNull(unread) ? OpenPullRequestList.none : new OpenPullRequestList(TeammateSourceState.Failed, [], [], [unread]);
     const state = this.access.state();
     if (state !== TeammateSourceState.Shown) {
       const failure = this.accessFailure();
-      return new OpenPullRequestList(state, [], Object.isNull(failure) ? [] : [failure], []);
+      return new OpenPullRequestList(state, [], [], Object.isNull(failure) ? [] : [failure]);
     }
     this.repositoryReads();
     return this.shownOf(record, entry.followed().filter(t => record.has(t.head.url)), Object.isNull(unread) ? [] : [unread]);
@@ -103,10 +106,10 @@ export class OpenPullRequestRecords {
     const previous = entry.followed();
     entry.followed.set((entry.record()?.pullRequests ?? []).filter(t => this.repositoryOf(t).open?.has(t.head.number) === true).map(t => {
       const branch = new PullRequestBranch(t.host, t.path, t.head.branch);
-      return new FollowedPullRequest(t.head, branch, this.watch.follow(branch));
+      return new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number));
     }));
     for (const followed of previous)
-      this.watch.unfollow(followed.branch);
+      this.watch.unfollow(followed.branch, followed.head.number);
   }
 
   private repositoryOf(pullRequest: RecordedPullRequest): PushedRepositoryReads {
@@ -115,8 +118,8 @@ export class OpenPullRequestRecords {
 
   private shownOf(record: PullRequestRecord, followed: readonly FollowedPullRequest[], unread: readonly SourceFailure[]): OpenPullRequestList {
     const failures = [...unread, ...record.unreadFolders.map(t => new SourceFailure(Resources.formatPushLogUnread(t), null))];
-    const hints: string[] = [];
     const items: ChatPullRequest[] = [];
+    const numbered: NumberedPullRequest[] = [];
     let isPending = false;
     const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))];
     for (const reads of new Set(repositories)) {
@@ -124,11 +127,6 @@ export class OpenPullRequestRecords {
         failures.push(new SourceFailure(reads.failure, () => this.pushed.readAgain(reads.repository)));
       else if (Object.isNull(reads.open))
         isPending = true;
-    }
-    for (const pullRequest of record.pullRequests) {
-      const reads = this.repositoryOf(pullRequest);
-      if (reads.isLarge && reads.open?.has(pullRequest.head.number) === false)
-        hints.push(Resources.formatLargeRepository(pullRequest.path));
     }
     for (const { head, branch, read } of followed) {
       const answer = read();
@@ -138,17 +136,19 @@ export class OpenPullRequestRecords {
       }
       if (!Object.isNull(answer.failure))
         failures.push(new SourceFailure(answer.failure, () => this.watch.readAgain(branch)));
-      const item = answer.pullRequest;
+      const unreadNumber = answer.unreadOf(head.number);
+      if (!Object.isNull(unreadNumber))
+        failures.push(new SourceFailure(unreadNumber, () => this.watch.readAgain(branch)));
+      const item = answer.numbered(head.number);
       if (Object.isNull(item))
-        continue;
-      if (item.item.reference.number !== head.number)
-        hints.push(Resources.formatOlderPullRequest(branch.path, head.number, item.item.reference.number));
+        numbered.push(new NumberedPullRequest(branch.path, head.number, head.url));
       else if (item.isOpen)
         items.push(item);
     }
-    const isReading = isPending && items.length === 0 && failures.length === 0;
+    const isReading = isPending && items.length === 0 && numbered.length === 0 && failures.length === 0;
     return isReading ? OpenPullRequestList.reading
-      : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => OpenPullRequestRecords.compare(a, b)), failures, hints);
+      : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => OpenPullRequestRecords.compare(a, b)), numbered,
+        failures);
   }
 
   private static rankOf(pullRequest: ChatPullRequest): number {

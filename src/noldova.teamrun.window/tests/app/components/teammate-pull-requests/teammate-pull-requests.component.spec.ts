@@ -115,8 +115,8 @@ describe("TeammatePullRequestsComponent", () => {
     expect(texts(card, ".heading")).toEqual(["Failing", "Pull requests"]);
     expect(texts(card, ".title")).toEqual(["Change 5", "Change 4", "Change 3", "Change 2", "Change 1"]);
     expect(texts(card, ".place")).toEqual(["app#5", "app#4", "app#3", "app#2", "app#1"]);
-    expect([...card.querySelectorAll(".state")].map(t => [...t.children].map(u => u.textContent.trim()))).toEqual([
-      ["Check 1 failed", "Check 2 failed", "Waiting for review"], ["Checks running", "Waiting for review"], ["Checks passed", "Changes requested"],
+    expect([...card.querySelectorAll(".state")].map(t => texts(t, ".check, .checks-state, .review"))).toEqual([
+      ["Check 1 failed", "Check 2 failed", "Waiting for review"], ["Checks running", "Waiting for review"], ["Changes requested"],
       ["Checks passed", "Approved"], ["Draft"]]);
     expect(card.querySelector(".more")).toBeNull();
     PartReads.one(card, ".title").click();
@@ -132,13 +132,13 @@ describe("TeammatePullRequestsComponent", () => {
     await Wait.until(() => expect(counts()).toEqual(["open 7"]));
     let card = openCard();
 
-    const rows = [...card.querySelectorAll(".row")].map(t => t.getBoundingClientRect());
+    const rows = [...card.querySelectorAll("nol-teamrun-pull-request-row")].map(t => t.getBoundingClientRect());
     expect(rows).toHaveLength(5);
     expect(rows.slice(1).map((t, index) => Math.round(t.top - (rows[index]?.bottom ?? 0)))).toEqual([16, 16, 16, 16]);
     expect(PartReads.text(card, ".more")).toBe("Show 2 more pull requests");
     PartReads.one(card, ".more").click();
     await Wait.until(() => expect(document.activeElement?.textContent).toBe("Change 2"));
-    expect([card.querySelectorAll(".row").length, card.querySelector(".more")]).toEqual([7, null]);
+    expect([card.querySelectorAll("nol-teamrun-pull-request-row").length, card.querySelector(".more")]).toEqual([7, null]);
 
     await userEvent.keyboard("{Escape}");
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
@@ -161,19 +161,62 @@ describe("TeammatePullRequestsComponent", () => {
     expect([texts(card, ".note"), card.querySelector(".total")]).toEqual([["Sign in to GitHub to see pull requests"], null]);
   });
 
-  it("names an older pull request of one branch without a warning, and opens the Changes view and closes", async () => {
+  it("shows an older open pull request of one branch as a row with its title and number alone, counted, and opens it", async () => {
     put(1, []);
+    put(2, [CheckState.Succeeded]);
+    await showAsync();
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
+    const card = openCard();
+    expect([texts(card, ".title"), texts(card, ".place"), texts(card, ".state"), texts(card, ".note")]).toEqual([["Change 1"], ["app#1"], [""], []]);
+    PartReads.one(card, ".title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("counts a pull request it knows only by its number, shows its repository and number, and opens it", async () => {
     put(2, []);
     await showAsync();
-    context.answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "b2"),
-      PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2"),
+        PullRequestSamples.recorded("app", 2, "b2")], [app], []).toJson());
+    heads = PullRequestSamples.heads("app", [1, 2]);
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    context.emit(EventName.BranchPushed, app.toJson());
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 2"], "Builder: 2 pull requests"]));
+    const card = openCard();
+    expect([texts(card, ".title"), PartReads.one(card, ".numbered .title").getAttribute("aria-label"), card.querySelector(".unread")])
+      .toEqual([["Change 2", "app#1"], "app #1", null]);
+    PartReads.one(card, ".numbered .title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("cuts a long repository name of a pull request known by its number and keeps its number inside the card", async () => {
+    const name = "customer-notifications-and-preferences-service-for-every-region";
+    const repository = new PushedRepository("github.com", `noldova-com/${name}`);
+    await showAsync();
+    heads = PullRequestSamples.heads(name, [1]);
+    context.answerModule("git-github.readReference", () => null)
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded(name, 1, "b1")], [repository], []).toJson());
     context.emit(EventName.TeammatePullRequestsChanged, null);
     await Wait.until(() => expect(counts()).toEqual(["open 1"]));
-    const card = openCard();
 
-    await Wait.until(() => expect(texts(card, ".note")).toEqual(["noldova-com/app #1 is open too, but only #2, the newest from its branch, shows here."]));
-    expect(page.element.querySelector(".unread")).toBeNull();
-    const changes = PartReads.one(card, ".changes");
+    const card = openCard();
+    const [label, number] = [".numbered .repository", ".numbered .number"].map(t => PartReads.one(card, t));
+    expect([(label?.scrollWidth ?? 0) > (label?.clientWidth ?? 0), PartReads.text(card, ".numbered .number")]).toEqual([true, "#1"]);
+    expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+    expect(card.scrollWidth).toBe(card.clientWidth);
+  });
+
+  it("opens the Changes view and closes", async () => {
+    put(1, []);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const changes = PartReads.one(openCard(), ".changes");
+
     expect(changes.getAttribute("aria-label")).toBe("Work");
     changes.click();
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
@@ -194,6 +237,8 @@ describe("TeammatePullRequestsComponent", () => {
     expect((repository?.scrollWidth ?? 0) > (repository?.clientWidth ?? 0)).toBe(true);
     expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
     expect(title?.getBoundingClientRect().height).toBe(36);
+    await screen.elementLocator(title as HTMLElement).hover();
+    await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe("CustomerNotification".repeat(12)));
     await userEvent.keyboard("{Escape}");
     await userEvent.tab();
     await Wait.until(() => expect([document.activeElement, document.querySelector(".card") === null]).toEqual([button(), false]));

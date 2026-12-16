@@ -30,9 +30,9 @@ export class PersonFlagsService implements IPersonFlagsService {
     return await this.context.personFlags.listAsync();
   }
 
-  public async addAsync(reply: Message, line: string): Promise<PersonFlag> {
+  public async addAsync(reply: Message, line: string, suggestedAnswer: string | null = null): Promise<PersonFlag> {
     const flag = new PersonFlag(Guid.createVersion7().toString(), reply.chatId, reply.teammateId, reply.id, reply.sequence, line,
-      new Date().toISOString());
+      new Date().toISOString(), suggestedAnswer);
     const left = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const open = await this.context.personFlags.listOfAsync(reply.chatId, reply.teammateId, transaction);
       if (open.length >= ProtocolResources.maximumPersonFlags)

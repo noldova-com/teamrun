@@ -55,6 +55,7 @@ export class Resources {
   public static readonly flagForPersonCommand: string = "teamrun.flagForPerson";
   public static readonly removeFlagCommand: string = "teamrun.removeFlag";
   public static readonly lineValue: string = "line";
+  public static readonly answerValue: string = "answer";
   public static readonly flagIdValue: string = "flagId";
   public static readonly flagOutsideTurn: string = "Only a teammate's running turn flags something for the person or removes a flag.";
 

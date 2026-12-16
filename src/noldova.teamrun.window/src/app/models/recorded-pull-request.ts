@@ -12,10 +12,12 @@ export class RecordedPullRequest {
   public readonly host: string;
   public readonly path: string;
   public readonly head: PullRequestHead;
+  public readonly recordedAt: number;
 
-  public constructor(host: string, path: string, head: PullRequestHead) {
+  public constructor(host: string, path: string, head: PullRequestHead, recordedAt: number) {
     this.host = host;
     this.path = path;
     this.head = head;
+    this.recordedAt = recordedAt;
   }
 }

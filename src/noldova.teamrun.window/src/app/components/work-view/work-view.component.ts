@@ -20,7 +20,9 @@ import { ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/u
 import { Resources } from "../../../resources";
 import { TeammateSourceState } from "../../enums/teammate-source-state";
 import { WorkScope } from "../../enums/work-scope";
+import type { ChatPullRequest } from "../../models/chat-pull-request";
 import { ChatPullRequestList } from "../../models/chat-pull-request-list";
+import type { NumberedPullRequest } from "../../models/numbered-pull-request";
 import type { OpenPullRequestList } from "../../models/open-pull-request-list";
 import { RepositoryLines } from "../../models/repository-lines";
 import { SourceFailure } from "../../models/source-failure";
@@ -32,6 +34,7 @@ import { OpenPullRequestRecords } from "../../services/open-pull-request-records
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
 import { WorkPanelState } from "../../services/work-panel-state";
+import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 
@@ -40,7 +43,7 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [ChatStoreService.provider],
   templateUrl: "./work-view.component.html",
   styleUrl: "./work-view.component.css",
-  imports: [ChoicePillsComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
+  imports: [ChoicePillsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
 })
 export class WorkViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -71,7 +74,7 @@ export class WorkViewComponent {
     if (!this.hasAccess())
       return [];
     const groups = this.isAllChats() ? this.allGroups() : this.chatGroups();
-    const named = NameOrder.sort(groups.filter(t => t.items.length > 0 || t.unread.length > 0 || t.hints.length > 0), t => t.name);
+    const named = NameOrder.sort(groups.filter(t => t.total > 0 || t.unread.length > 0), t => t.name);
     return [...named.filter(t => t.failing > 0), ...named.filter(t => t.failing === 0)];
   });
   protected readonly isHeadless: Signal<boolean> = computed(() => !this.isAllChats() && this.groups().length === 1 && !Object.isNull(this.groups()[0]!.teammate));
@@ -144,7 +147,7 @@ export class WorkViewComponent {
   }
 
   protected labelOf(group: WorkGroup): string {
-    return this.isOpen(group) ? group.name : Resources.formatTeammateCounts(group.name, group.items.length, group.failing, 0, group.unread.length > 0);
+    return this.isOpen(group) ? group.name : Resources.formatTeammateCounts(group.name, group.total, group.failing, 0, group.unread.length > 0);
   }
 
   protected totalsOf(lines: RepositoryLines): string | null {
@@ -177,16 +180,18 @@ export class WorkViewComponent {
 
   private allGroups(): readonly WorkGroup[] {
     const groups = [...this.teammateReads()].map(([id, read]) => {
-      const { items, unread, hints } = read();
-      return this.teammateGroup(id, items, unread, hints);
+      const { items, numbered, unread } = read();
+      return this.teammateGroup(id, items, numbered, unread);
     });
     const lists = this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false));
-    return [...groups, ...[...lists].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, list.items, list.unread, list.hints))];
+    return [...groups, ...[...lists].map(([chatId, list]) => new WorkGroup(this.keyOf(chatId), this.titleOf(chatId), null, list.items, list.numbered,
+      list.unread))];
   }
 
-  private teammateGroup(teammateId: string, items: OpenPullRequestList["items"], unread: readonly SourceFailure[], hints: readonly string[]): WorkGroup {
+  private teammateGroup(teammateId: string, items: readonly ChatPullRequest[], numbered: readonly NumberedPullRequest[],
+    unread: readonly SourceFailure[]): WorkGroup {
     const teammate = this.store.teammate(teammateId);
-    return new WorkGroup(this.keyOf(teammateId), teammate?.name ?? Resources.defaultTeammateLabel, teammate, items, unread, hints);
+    return new WorkGroup(this.keyOf(teammateId), teammate?.name ?? Resources.defaultTeammateLabel, teammate, items, numbered, unread);
   }
 
   private keyOf(id: string): string {
