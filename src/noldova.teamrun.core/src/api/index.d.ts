@@ -2738,7 +2738,8 @@ export interface IChatEngine {
 
   /**
    * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes.
+   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
+   * default teammate and that teammate would answer in a mode neither has.
    * @param params The send, as a client other than the window's process sent it.
    * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
    */

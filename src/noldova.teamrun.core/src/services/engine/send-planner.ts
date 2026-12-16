@@ -477,10 +477,19 @@ export class SendPlanner {
   private async askerOfAsync(flag: PersonFlag, chat: Chat, params: MessageSendParams, transaction?: SqlTransaction): Promise<ChatResponder | null> {
     if (!Object.isNull(params.requested))
       return new ChatResponder(null, params.requested, params.providerId);
-    if (!Object.isNull(chat.responder) && Object.isNull(chat.responder.teammateId))
-      return chat.responder;
     const provenance = (await this.messages.findAsync(flag.messageId, transaction))?.provenance ?? null;
-    return Object.isNull(provenance) ? null : new ChatResponder(null, provenance.requested, provenance.providerId);
+    const raiser = Object.isNull(provenance) ? null : new ChatResponder(null, provenance.requested, provenance.providerId);
+    for (const known of [chat.responder, raiser])
+      if (!Object.isNull(known) && Object.isNull(known.teammateId) && !Object.isNull(await this.findProviderAsync(known.providerId, transaction)))
+        return known;
+    return null;
+  }
+
+  public async answeringSettingsOfAsync(params: MessageSendParams): Promise<RequestedSettings | null> {
+    const answered = Object.isNull(params.senderToken) ? await this.context.personFlags.answeredAsync(params.chatId, params.answeredFlagIds) : [];
+    const flag = answered.findLast(t => Object.isNull(t.teammateId));
+    const asker = Object.isUndefined(flag) ? null : await this.askerOfAsync(flag, await this.requireChatAsync(params.chatId), params);
+    return Object.isNull(asker) ? null : asker.requested;
   }
 
   private async usableResponderOfAsync(chat: Chat, sender: MessageSender, transaction?: SqlTransaction): Promise<UsableResponder | null> {

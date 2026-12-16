@@ -445,7 +445,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async refuseRaisedModeAsync(params: MessageSendParams): Promise<void> {
-    const requested = params.requested;
+    const requested = params.requested ?? await this.sendPlanner.answeringSettingsOfAsync(params);
     if (Object.isNull(requested) || Object.isNull(requested.mode))
       return;
     const chosen = (await this.chats.findAsync(params.chatId))?.responder?.requested ?? null;

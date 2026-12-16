@@ -1169,6 +1169,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
   The engine gives a person's message to the teammates that raised the open flags it answers, beside those it names and otherwise instead of the chat's chosen teammate, so the flags' ids decide it and the added name only shows the person who gets it; the default teammate has no name to add (`SendPlanner.planSendAsync`).
   A message that names someone carries no settings for the default teammate, so the engine then takes those the chat keeps for it, or while a named teammate answers the chat those of the reply that raised the flag.
+  It takes settings only while their provider exists; when none are left, the others still get the message and the flag stays open.
+  From any client but the window's process, those settings follow the rule for a requested mode: when neither the chat's chosen responder nor the default teammate has their mode, the message is refused, also one that waits.
   A message that answers another teammate's flag isn't steered into the running turn; it waits and then goes to each of them.
   It ends only the flags of the teammates that get that message; one that gets no reply, such as a teammate whose provider can't answer, keeps its flag open.
   In the Explorer, a click on the blue dot, or **Show what's for you** in the row's menu, opens the newest flag's own chat at its message (`ConversationActions.showFlagAsync`).
