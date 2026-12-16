@@ -195,7 +195,7 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
 - **Update:** TeamRun updates a Codex it installed; one installed by npm or Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
 - **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
-  Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
+  Until then, TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
 - **API key:** a provider whose **Signs in with** names an OpenAI key from **Settings › API keys** runs on that key instead of its ChatGPT sign-in, and its row says "Runs on the API key" and the key's name.

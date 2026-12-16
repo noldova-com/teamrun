@@ -12,19 +12,17 @@ import { CodexAppServerProgram, CommandRunner, NodeProcessStarter, type ProcessC
 import { HeldAppServerDownload } from "./held-app-server-download.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 
-export class NoticingAppServerProgram extends CodexAppServerProgram {
-  public static readonly NOTICE: string = "Codex chats show in the Codex app.";
-
-  public readonly reads: string[] = [];
+export class RecordingAppServerProgram extends CodexAppServerProgram {
+  public readonly started: string[] = [];
   public readonly environments: NodeJS.ProcessEnv[] = [];
 
   public constructor() {
     super(new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), new StampedVersionReader(), new HeldAppServerDownload(), 1);
   }
 
-  public override readNotice(command: ProcessCommand, environment: NodeJS.ProcessEnv, downloads: boolean): Promise<string | null> {
-    this.reads.push(`${command.executable} ${downloads ? "downloads" : "reads"}`);
+  public override startDownload(command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<void> {
+    this.started.push(command.executable);
     this.environments.push(environment);
-    return Promise.resolve(NoticingAppServerProgram.NOTICE);
+    return Promise.resolve();
   }
 }

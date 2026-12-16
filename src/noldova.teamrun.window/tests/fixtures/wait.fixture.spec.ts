@@ -41,6 +41,75 @@ describe("Wait", () => {
     });
   });
 
+  describe("changed", () => {
+    let shown: HTMLElement;
+
+    beforeEach(() => {
+      shown = document.createElement("p");
+      document.body.append(shown);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      shown.remove();
+    });
+
+    const hold = (duration: number): void => {
+      const end = performance.now() + duration;
+      while (performance.now() < end)
+        shown.getBoundingClientRect();
+    };
+
+    it("takes what the page already shows, and leaves no timer", async () => {
+      vi.useFakeTimers();
+      shown.textContent = "Ready";
+
+      await Wait.changed(() => expect(shown.textContent).toBe("Ready"));
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("waits for a file's read to show its text, also while the page is held for two seconds", async () => {
+      const reader = new FileReader();
+      reader.onload = () => shown.textContent = String(reader.result);
+      reader.readAsText(new File(["Read"], "notes.txt"));
+
+      const waited = Wait.changed(() => expect(shown.textContent).toBe("Read"));
+      hold(2_000);
+      await waited;
+
+      expect(shown.textContent).toBe("Read");
+    });
+
+    it("checks again on a changed attribute, and no more once the check has passed", async () => {
+      const check = vi.fn(() => expect(shown.title).toBe("Ready"));
+      const waited = Wait.changed(check);
+
+      shown.title = "Ready";
+      await waited;
+      const checks = check.mock.calls.length;
+      shown.title = "Gone";
+      await Promise.resolve();
+
+      expect([checks, check.mock.calls.length]).toEqual([2, 2]);
+    });
+
+    it("fails with the check's own error when the change never comes, 10 seconds on unless the caller sets another bound", async () => {
+      vi.useFakeTimers();
+
+      const waited = expect(Wait.changed(() => expect(shown.textContent).toBe("Ready"))).rejects.toThrow("Ready");
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await waited;
+      const shorter = expect(Wait.changed(() => expect(shown.textContent).toBe("Soon"), { timeout: 50 })).rejects.toThrow("Soon");
+      await vi.advanceTimersByTimeAsync(50);
+      await shorter;
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   describe("settled", () => {
     afterEach(() => {
       vi.useRealTimers();

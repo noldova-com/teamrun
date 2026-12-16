@@ -16,7 +16,7 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
+import { ChangeEntity, FolderState, Resources, StepPace } from "@noldova/teamrun.core";
 import {
   Approval,
   ApprovalKind,
@@ -318,14 +318,73 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
+  public async runsNoStatementOfAPageReadAfterTheOneItsCancelCameIn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    for (let sequence = 1; sequence <= 5; sequence++)
+      await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? Resources.shortenedReadLength : 1), null, "t")]));
+    const open = PlanReplies.reply(chat.id, 6, MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, "One.", null, "t")]);
+    await host.messages.insertAsync(open);
+    await host.messages.updateAsync(open);
+    await host.messages.updateAsync(open.withDetails([...open.details, new MessageDetail(1, DetailKind.Text, "Two.", null, "t")]));
+    const statements = [Resources.selectUnjoinedRepliesByChat, Resources.joinOpenReplySteps, Resources.deleteOpenReplySteps,
+      Resources.selectNewestMessagesByChat, Resources.selectMessagesBeforeSequence, Resources.selectEarlierMessageExists, Resources.selectLaterMessageExists];
+    let stop = new AbortController();
+    let cancelledIn: string = String.empty;
+    using trap = new StatementTrap(host.context.database.connection, t => {
+      if (t.text === cancelledIn)
+        setImmediate(() => stop.abort());
+      return t;
+    });
+
+    const last: string[] = [];
+    for (const statement of statements) {
+      cancelledIn = statement;
+      stop = new AbortController();
+      await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true), undefined, stop.signal), DOMException);
+      last.push(Listed.at(trap.statements, trap.statements.length - 1));
+    }
+
+    Assert.areEqual(statements.join("\n"), last.join("\n"));
+  }
+
+  @TestMethod
+  public async runsNoStatementOfAPageReadCancelledBeforeOrWhileItWaitsForTheConnection(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const params = new MessagePageParams(chat.id, null, null, 50, true);
+    const [early, queued] = [new AbortController(), new AbortController()];
+    const connection = host.context.database.connection;
+    const release = Promise.withResolvers<undefined>();
+    using trap = new StatementTrap(connection);
+
+    const holding = connection.runInTransactionAsync(() => release.promise);
+    const left = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, early.signal), DOMException);
+    early.abort();
+    await left;
+    const waiting = Assert.throwsAsync(() => host.messages.pageAsync(params, undefined, queued.signal), DOMException);
+    await StepPace.yieldAsync();
+    queued.abort();
+    release.resolve(undefined);
+    await Promise.all([holding, waiting]);
+
+    Assert.areEqual(0, trap.statements.length);
+  }
+
+  @TestMethod
+  public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
+    await using host = await CoreHost.createInMemoryAsync();
+    const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
-    for (const [index, length] of [15, 15, 15, 15, 11].entries())
-      await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
-        new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
+    await host.context.database.connection.runInTransactionAsync(async transaction => {
+      for (const [index, length] of [1, 15, 15, 15, 1].entries()) {
+        const reply = PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Command, threeBytes.repeat(length * ProtocolResources.messagePageLength), null, "t"),
+          new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]);
+        await host.context.messageTable.insertAsync(reply, JSON.stringify(reply.toJson()), transaction);
+      }
+    });
 
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
 

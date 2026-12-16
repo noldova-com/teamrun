@@ -344,9 +344,15 @@ export class Resources {
   public static readonly viewBoxSeparatorPattern: RegExp = /[\s,]+/;
   public static readonly planNames: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
     ["claude", new Map([["pro", "Pro"], ["max", "Max"]])],
-    ["codex", new Map([["plus", "Plus"], ["pro", "Pro"], ["team", "Business"], ["business", "Business"], ["self_serve_business_usage_based", "Business"],
-      ["enterprise", "Enterprise"]])]
+    ["codex", new Map([
+      ["free", "Free"], ["go", "Go"], ["plus", "Plus"], ["pro", "Pro"], ["prolite", "Pro Lite"], ["promax", "Pro Max"],
+      ["team", "Business"], ["business", "Business"], ["self_serve_business_usage_based", "Business"], ["self_serve_business_prolite", "Business Pro Lite"],
+      ["enterprise", "Enterprise"], ["ent26", "Enterprise"], ["hc", "Enterprise"], ["hc_consumption", "Enterprise"], ["law", "Enterprise"],
+      ["finserv", "Enterprise"], ["enterprise_cbp_automation", "Enterprise"], ["enterprise_cbp_usage_based", "Enterprise"],
+      ["edu", "Edu"], ["education", "Edu"], ["edu_plus", "Edu Plus"], ["edu_pro", "Edu Pro"],
+      ["sci", "Academic Researchers"], ["sci_plus", "Academic Researchers Plus"]])]
   ]);
+  public static readonly lessThanOneLeft: string = "Less than 1 left";
   public static readonly planCodeSeparator: string = "_";
   public static readonly planWordSeparator: string = " ";
   public static readonly upperCasePattern: RegExp = /\p{Lu}/u;
@@ -1940,6 +1946,14 @@ export class Resources {
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
   public static readonly doneLabel: string = "Done";
   public static readonly answerFlagLabel: string = "Answer";
+  public static readonly insertTextCommand: string = "insertText";
+  public static readonly selectionEnd: SelectionMode = "end";
+  public static readonly inputEvent: string = "input";
+  public static readonly keyUpEvent: string = "keyup";
+  public static readonly textAreaTag: "textarea" = "textarea";
+  public static readonly scopeAttributePrefix: string = "_ngcontent";
+  public static readonly codeProbeName: string = "end";
+  public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
@@ -2516,6 +2530,16 @@ export class Resources {
 
   public static formatFlagAnswer(quotes: readonly string[], name: string | undefined, text: string): string {
     return `${quotes.join(Resources.paragraphSeparator)}${Resources.paragraphSeparator}${Object.isUndefined(name) ? String.empty : `${Resources.formatMention(name)}${Resources.paragraphSeparator}`}${text}`;
+  }
+
+  public static formatNamedFlagQuote(flag: PersonFlag, name: string | undefined): string {
+    return [...Object.isUndefined(name) ? [] : [Resources.formatMention(name)], Resources.formatFlagQuote(flag), String.empty].join(Resources.paragraphSeparator);
+  }
+
+  public static formatSuggestedAnswerStart(draft: string, flag: PersonFlag, name: string | undefined): string {
+    const gap = draft.length === 0 || draft.endsWith(Resources.paragraphSeparator) ? String.empty
+      : draft.endsWith(Resources.lineSeparator) ? Resources.lineSeparator : Resources.paragraphSeparator;
+    return `${gap}${Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], name, String.empty)}`;
   }
 
   public static formatMoreFlags(count: number): string {

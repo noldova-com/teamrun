@@ -103,6 +103,11 @@ export class Resources {
   public static readonly maximumPersonFlagLength: number = 200;
   public static readonly maximumPersonFlags: number = 5;
   public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly suggestedAnswerField: string = "suggestedAnswer";
+  public static readonly unseenTextPattern: RegExp = /(?![\u200c\u200d\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\ud800-\udfff]/u;
+  public static readonly seenTextPattern: RegExp = /[^\s\u200c\u200d\u2800\ufe0e\ufe0f]/u;
+  public static readonly suggestedAnswerNotOneLine: string = "A suggested answer is one line of at most 200 characters that shows, with no control or invisible character.";
+  public static readonly personFlagUnseen: string = "A flag for the person is text that shows, with no control or invisible character.";
   public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
   public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
@@ -149,6 +154,7 @@ export class Resources {
   public static readonly extraFoldersField: string = "extraFolders";
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
+  public static readonly defaultResponderField: string = "defaultResponder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";

@@ -26,4 +26,14 @@ export class FlagForPersonCommandTests {
     Assert.areEqual(JSON.stringify(flag.toJson()), JSON.stringify(raised.value));
     Assert.areEqual(JSON.stringify([{ senderToken: "token-1", line: "Which name?" }]), JSON.stringify(context.payloadsOf("teamrun.personFlagAdd")));
   }
+  @TestMethod
+  public async suggestsTheAnswerItWasGiven(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync(SenderEnvironment.of("token-1"));
+    context.answer("teamrun.personFlagAdd", () => new PersonFlag("f1", "c1", "t1", "m1", 1, "Release today?", SampleData.time, "Yes, release it.").toJson());
+
+    await context.runAsync("teamrun.flagForPerson", { line: ["Release", "today?"], answer: "Yes, release it." });
+
+    Assert.areEqual(JSON.stringify([{ senderToken: "token-1", line: "Release today?", suggestedAnswer: "Yes, release it." }]),
+      JSON.stringify(context.payloadsOf("teamrun.personFlagAdd")));
+  }
 }
