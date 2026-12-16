@@ -18,7 +18,7 @@ export class DocsWords {
   };
 
   public static async holdAsync(page: Page): Promise<JSHandle<MutationObserver>> {
-    const observer = await page.evaluateHandle(rules => {
+    return page.evaluateHandle(rules => {
       const patterns = Object.entries(rules).map(([source, words]) => ({ pattern: new RegExp(source, "gu"), words }));
       const write = (): void => {
         const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -33,8 +33,6 @@ export class DocsWords {
       watched.observe(document.body, { subtree: true, childList: true, characterData: true });
       return watched;
     }, DocsWords.RULES);
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    return observer;
   }
 
   public static async releaseAsync(observer: JSHandle<MutationObserver>): Promise<void> {

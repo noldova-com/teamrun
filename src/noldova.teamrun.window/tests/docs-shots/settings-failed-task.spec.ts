@@ -22,7 +22,7 @@ import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
 
 describe("the settings page's folded failed background task docs shot", () => {
-  const now = Date.now();
+  const now = Date.parse(SampleData.timestamp);
   const at = (seconds: number): string => new Date(now + seconds * 1000).toISOString();
   const task = (id: string, command: string, status: BackgroundTaskStatus, exitCode: number | null, started: number, ended: number | null,
     output: string): BackgroundTask =>
@@ -39,6 +39,8 @@ describe("the settings page's folded failed background task docs shot", () => {
     [...element().querySelectorAll<HTMLElement>(".task")].find(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() === command);
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
     details = SampleData.createContext();
     details.changeSetting(Resources.openFailedStepsSetting, false);
     ChatDetails.register(details);
@@ -56,6 +58,7 @@ describe("the settings page's folded failed background task docs shot", () => {
     ChatDetails.release(details);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
+    vi.useRealTimers();
   });
 
   it("shows npm test failed and folded, with Failed on its line, between a finished and a running task, in light and dark", async () => {
