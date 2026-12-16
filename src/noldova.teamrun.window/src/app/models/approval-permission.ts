@@ -68,6 +68,7 @@ export class ApprovalPermission {
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
     const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
+      ...ApprovalPermission.isUnsaid(approval) ? [Resources.formatApprovalUnsaid(ApprovalPermission.namedOf(providerName))] : [],
       ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
@@ -104,8 +105,21 @@ export class ApprovalPermission {
   }
 
   private static filesUnnamedOf(providerName: string | null): string {
-    return Resources.formatApprovalFilesUnnamed(Object.isNull(providerName) || String.isNullOrWhitespace(providerName)
-      ? Resources.approvalUnnamedProvider : providerName);
+    return Resources.formatApprovalFilesUnnamed(ApprovalPermission.namedOf(providerName));
+  }
+
+  private static namedOf(providerName: string | null): string {
+    return Object.isNull(providerName) || String.isNullOrWhitespace(providerName) ? Resources.approvalUnnamedProvider : providerName;
+  }
+
+  private static isUnsaid(approval: Approval): boolean {
+    const toolCall = ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalToolCallField] : undefined;
+    return ApprovalPermission.isJsonObject(toolCall)
+      && [Resources.approvalRawInputField, Resources.approvalCallContentField].every(t => ApprovalPermission.isEmpty(toolCall[t] ?? null));
+  }
+
+  private static isEmpty(value: JsonValue): boolean {
+    return Object.isNull(value) || Object.isString(value) && String.isNullOrWhitespace(value) || Object.isObject(value) && Object.keys(value).length === 0;
   }
 
   private static isWithoutFiles(approval: Approval): boolean {

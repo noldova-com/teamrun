@@ -2769,6 +2769,10 @@ export class Resources {
     return `tool "${tool}"`;
   }
 
+  public static formatApprovalUnsaid(provider: string): string {
+    return `${provider} didn't say what it will do: the request has no input and no changes.`;
+  }
+
   public static formatApprovalFilesUnnamed(provider: string): string {
     return `${provider} didn't say which files it wants to change. If you allow this, it can change any of them.`;
   }
