@@ -13,7 +13,7 @@ import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 
 export class PlanHeader {
-  public static readonly NARROWEST: number = 13;
+  public static readonly NARROWEST: number = 10;
   public static readonly WIDE: number = 30;
   private static readonly PARTS: readonly string[] = [".avatar", ".name", ".time", ".progress", ".chevron"];
 
@@ -24,13 +24,12 @@ export class PlanHeader {
     return Number.parseFloat(getComputedStyle(this.one(".header")).columnGap);
   }
 
-  public get shown(): readonly DOMRect[] {
-    return [...PlanHeader.PARTS.flatMap(t => [...this.row.querySelectorAll(`.header ${t}`)]), this.one(".nol-message-copy")]
-      .map(t => t.getBoundingClientRect()).filter(t => t.width > 0 && t.top < this.boxOf(".byline").bottom);
+  public get shown(): readonly string[] {
+    return PlanHeader.PARTS.filter(t => this.isShown(t));
   }
 
   public get tightest(): number {
-    const shown = this.shown;
+    const shown = [...this.shown, ".nol-message-copy"].map(t => this.boxOf(t));
     return Math.min(...shown.slice(1).map((t, index) => t.left - Required.of(shown[index]).right));
   }
 
@@ -38,12 +37,18 @@ export class PlanHeader {
     return this.boxOf("nol-teamrun-plan-card").right - this.boxOf(".nol-message-copy").right;
   }
 
-  public get isTimeShown(): boolean {
-    return this.boxOf(".time").top < this.boxOf(".byline").bottom;
+  public get isInOrder(): boolean {
+    return PlanHeader.PARTS.slice(0, 3).map(t => this.isShown(t)).every((t, index, all) => index === 0 || !t || all[index - 1] === true);
   }
 
-  public get isTimeWhole(): boolean {
-    return this.boxOf(".time").right <= this.boxOf(".byline").right + 0.5;
+  public get isWhole(): boolean {
+    const line = this.boxOf(".byline");
+    return this.shown.every(t => this.boxOf(t).top >= line.top - 0.5 && this.boxOf(t).bottom <= line.bottom + 0.5)
+      && [".avatar", ".time"].every(t => !this.isShown(t) || this.boxOf(t).right <= line.right + 0.5);
+  }
+
+  public get isTimeShown(): boolean {
+    return this.isShown(".time");
   }
 
   public get isStatusCut(): boolean {
@@ -65,6 +70,11 @@ export class PlanHeader {
   public isCut(selector: string): boolean {
     const part = this.one(selector);
     return part.scrollWidth > part.clientWidth;
+  }
+
+  private isShown(selector: string): boolean {
+    return !Object.isNull(this.row.querySelector(`.header ${selector}`)) && this.boxOf(selector).width > 0
+      && [".byline", ".who"].every(t => this.boxOf(selector).top < this.boxOf(t).bottom);
   }
 
   private boxOf(selector: string): DOMRect {
