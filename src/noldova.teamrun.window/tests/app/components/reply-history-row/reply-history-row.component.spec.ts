@@ -35,6 +35,7 @@ import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-s
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PlanFold } from "../../../fixtures/plan-fold.fixture";
+import { PlanHeader } from "../../../fixtures/plan-header.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -878,7 +879,7 @@ describe("ReplyHistoryRowComponent", () => {
       const message = within(element(), ".nol-teamrun-reply-plan");
       const card = within(message, "nol-teamrun-plan-card");
       const header = within(card, ".header");
-      const parts = [...header.children].map(t => t.localName === "nol-avatar" ? "avatar" : t.classList[0]);
+      const parts = [...header.children].flatMap(t => t.classList.contains("byline") ? [...t.children] : [t]).map(t => t.localName === "nol-avatar" ? "avatar" : t.classList[0]);
       const chevron = within(header, ".chevron").getBoundingClientRect();
       const avatar = within(header, "nol-avatar").getBoundingClientRect();
       const name = within(header, ".name").getBoundingClientRect();
@@ -1095,6 +1096,36 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(copy.top + copy.height / 2, header.top + header.height / 2);
       expect([padding.paddingTop, padding.paddingRight, padding.paddingBottom]).toEqual([padding.paddingLeft, padding.paddingLeft, padding.paddingLeft]);
       AppearanceFixture.expectPixels(Number.parseFloat(padding.paddingTop), AppearanceFixture.measureLook("space-2"));
+    });
+
+    it("keeps a plan card's arrow and Copy whole at their place and its parts a gap apart in the narrowest Plans panel, with a count, with Not approved and with neither, the time whole or left out and still in the header's text", async () => {
+      await create(new Map(), PlanHeader.reply("r0", 2, 2));
+      fixture.componentRef.setInput("panel", ReplyPanel.Plan);
+      await fixture.whenStable();
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .header .name")).not.toBeNull());
+      const header = new PlanHeader(element());
+
+      for (const reply of [PlanHeader.reply("r1", 6, 6), PlanHeader.reply("r2", 12, 24), PlanHeader.reply("r3", 0, 0, true), PlanHeader.reply("r4", 0, 0)]) {
+        await show(reply);
+        element().style.width = `${PlanHeader.WIDE}rem`;
+        const [arrow, copy, spare] = [header.widthOf(".chevron"), header.widthOf(".nol-message-copy"), header.spare];
+        expect([header.isTimeShown, header.isCut(".name"), header.tightest >= header.gap - 0.5]).toEqual([true, false, true]);
+        for (let width = PlanHeader.WIDE; width > PlanHeader.NARROWEST; width--) {
+          element().style.width = `${width}rem`;
+          expect([!header.isTimeShown || header.isTimeWhole, header.tightest >= header.gap - 0.5], `${reply.id} at ${width}rem`).toEqual([true, true]);
+        }
+        element().style.width = `${PlanHeader.NARROWEST}rem`;
+
+        expect(header.tightest, reply.id).toBeGreaterThanOrEqual(header.gap - 0.5);
+        AppearanceFixture.expectPixels(header.widthOf(".chevron"), arrow);
+        AppearanceFixture.expectPixels(header.widthOf(".nol-message-copy"), copy);
+        AppearanceFixture.expectPixels(header.spare, spare);
+        expect(header.isStatusCut, reply.id).toBe(false);
+      }
+      await show(PlanHeader.reply("r5", 6, 6));
+
+      expect([header.isTimeShown, header.isCut(".name"), within(element(), "nol-teamrun-plan-card .header").textContent?.includes(TestBed.inject(TimeFormatService)
+        .time(SampleData.timestamp))]).toEqual([false, false, true]);
     });
 
     it("folds a plan card in the Plan view to its header, the card ending one border below it, with its chevron at the header's end before Copy, and opens it again", async () => {

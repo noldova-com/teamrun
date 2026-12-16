@@ -45,6 +45,20 @@
   white-space: nowrap;
 }
 
+.byline {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: 1lh;
+  margin-inline-start: calc(var(--nol-space-2) * -1);
+  overflow: hidden;
+}
+
+.byline > * {
+  margin-inline-start: var(--nol-space-2);
+}
+
 .name {
   min-width: 0;
   overflow: hidden;
@@ -58,13 +72,14 @@
   opacity: 0.5;
 }
 
-.avatar,
-.time {
+.avatar {
   flex-shrink: 0;
 }
 
 .time {
+  flex-shrink: 0;
   color: var(--nol-text-muted);
+  white-space: nowrap;
 }
 
 :host(.authored) .header {
@@ -72,9 +87,8 @@
     calc((var(--nol-code-header-height) + var(--nol-icon-button-target)) / 2 + var(--nol-space-2));
 }
 
-:host(.authored) .progress,
-:host(.authored) .time + .chevron {
-  margin-inline-start: auto;
+:host(.authored) .progress {
+  max-width: calc(100% - 2 * var(--nol-icon) - 2 * var(--nol-space-2));
 }
 
 .glyph,
@@ -82,6 +96,12 @@
 .chevron {
   flex-shrink: 0;
   color: var(--nol-text-muted);
+}
+
+.progress {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .body {
