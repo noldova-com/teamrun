@@ -54,6 +54,10 @@ export class CodexKeyStart {
     this.#clients.push(client);
   }
 
+  public async waitForExitAsync(): Promise<void> {
+    await Promise.all(this.#clients.filter(t => !t.hasExited).map(t => t.waitForExit()));
+  }
+
   public end(): void {
     this.#ended = true;
   }

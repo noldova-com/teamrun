@@ -509,7 +509,7 @@ export class CodexAdapter implements IProviderAdapter {
   private async freeAfterExitAsync(starting: Promise<AppServerClient>, start: CodexKeyStart, slot: Disposable): Promise<void> {
     await Promise.allSettled([starting]);
     this.trialStarts.delete(starting);
-    await Promise.all(start.clients.filter(t => !t.hasExited).map(t => t.waitForExit()));
+    await start.waitForExitAsync();
     slot[Symbol.dispose]();
   }
 
@@ -1762,10 +1762,21 @@ export class CodexAdapter implements IProviderAdapter {
       if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || start.isEnded || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
-      if (start.isTrial && !start.hasAllExited)
+      if (start.isTrial && !await this.exitsInTimeAsync(start))
         throw error;
       return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);
     }
+  }
+
+  private async exitsInTimeAsync(start: CodexKeyStart): Promise<boolean> {
+    const elapsed = new AbortController();
+    try {
+      await Promise.race([start.waitForExitAsync(), this.timer.delayAsync(this.timings.killWait, elapsed.signal)]);
+    }
+    finally {
+      elapsed.abort();
+    }
+    return start.hasAllExited;
   }
 
   private async startOn(choice: CodexServerChoice, command: ProcessCommand, environment: NodeJS.ProcessEnv, origin: ProcessOrigin, keepsOwnServers: boolean,

@@ -2088,7 +2088,7 @@ export declare class ProviderTimings {
    */
   public readonly stopGrace: number;
   /**
-   * How long a terminated ACP agent may take to exit before stopping fails.
+   * How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    */
   public readonly killWait: number;
   /**
@@ -2144,7 +2144,7 @@ export declare class ProviderTimings {
    * @param interruptTimeout How long `turn/interrupt` may take.
    * @param interruptGrace The grace after an abort before a Codex turn is given up.
    * @param stopGrace The grace before a stopping app-server is terminated.
-   * @param killWait How long a terminated ACP agent may take to exit before stopping fails.
+   * @param killWait How long a terminated ACP agent may take to exit before stopping fails, and a Codex try's failed app-server before the try fails.
    * @param abortGrace The grace after an abort before a Claude Code process is aborted, and the wait
    * for Codex's answer to a sign-in's cancel.
    * @param streamInterval How often, at most, a streamed text is reported while it grows.
@@ -18658,6 +18658,8 @@ export declare class CodexKeyStart {
   public join(ticket: CodexKeyTicket): void;
   /** Adds an app-server the start launches. */
   public add(client: AppServerClient): void;
+  /** Waits until every app-server the start has launched so far has exited. */
+  public waitForExitAsync(): Promise<void>;
   /** Ends the start: `CodexKeyDelivery.checkStart` refuses it from now on. */
   public end(): void;
 }

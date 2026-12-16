@@ -4507,6 +4507,40 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsTheInstalledAppServerOnceATrialsDownloadedOneHasExitedAfterItsStopAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1", TEAMRUN_FAKE_CODEX_INIT: "release" }, 0);
+    const release = Promise.withResolvers<void>();
+    starter.holds.set(0, release.promise);
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 20_000, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, program));
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    const initialization = join(provider.profileDir, "initialize-release");
+    writeFileSync(initialization, "ok\n");
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "steps-1-wait"), new RecordingTurnListener(), new AbortController().signal);
+    await CodexAdapterTests.triedAsync(provider, "steps-1-wait", 1, running);
+    writeFileSync(initialization, "fail\n");
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => starter.stopsAsked === 1, running);
+    writeFileSync(initialization, "ok\n");
+    release.resolve();
+    const result = await running;
+    await adapter.shutdown();
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(`${TurnOutcome.Completed} steps-1-wait`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(4, host.programs.started.length);
+    Assert.areEqual(1, program.refusals.length);
+  }
+
+  @TestMethod
   public async startsNoOtherAppServerBesideATrialsDownloadedOneWhoseStopIsRefusedAsync(): Promise<void> {
     await using host = new CodexTestHost();
     using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1", TEAMRUN_FAKE_CODEX_INIT: "release" }, 1);
