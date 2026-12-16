@@ -341,9 +341,15 @@ export class Resources {
   public static readonly viewBoxSeparatorPattern: RegExp = /[\s,]+/;
   public static readonly planNames: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
     ["claude", new Map([["pro", "Pro"], ["max", "Max"]])],
-    ["codex", new Map([["plus", "Plus"], ["pro", "Pro"], ["team", "Business"], ["business", "Business"], ["self_serve_business_usage_based", "Business"],
-      ["enterprise", "Enterprise"]])]
+    ["codex", new Map([
+      ["free", "Free"], ["go", "Go"], ["plus", "Plus"], ["pro", "Pro"], ["prolite", "Pro Lite"], ["promax", "Pro Max"],
+      ["team", "Business"], ["business", "Business"], ["self_serve_business_usage_based", "Business"], ["self_serve_business_prolite", "Business Pro Lite"],
+      ["enterprise", "Enterprise"], ["ent26", "Enterprise"], ["hc", "Enterprise"], ["hc_consumption", "Enterprise"], ["law", "Enterprise"],
+      ["finserv", "Enterprise"], ["enterprise_cbp_automation", "Enterprise"], ["enterprise_cbp_usage_based", "Enterprise"],
+      ["edu", "Edu"], ["education", "Edu"], ["edu_plus", "Edu Plus"], ["edu_pro", "Edu Pro"],
+      ["sci", "Academic Researchers"], ["sci_plus", "Academic Researchers Plus"]])]
   ]);
+  public static readonly lessThanOneLeft: string = "Less than 1 left";
   public static readonly planCodeSeparator: string = "_";
   public static readonly planWordSeparator: string = " ";
   public static readonly upperCasePattern: RegExp = /\p{Lu}/u;
@@ -678,6 +684,7 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly lineStartingWithSpace: RegExp = /\n[\s\u2800]/u;
   public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
   public static readonly unseenFormats: RegExp =
     /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
@@ -719,6 +726,7 @@ export class Resources {
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
   public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
   public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
+  public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";

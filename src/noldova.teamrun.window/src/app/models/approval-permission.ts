@@ -137,9 +137,7 @@ export class ApprovalPermission {
       return value.includes(Resources.lineBreak)
         ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalDetail.marked(value)].join(Resources.lineBreak)
         : Resources.formatPermissionDetail(detail.label, value);
-    if (detail.kind !== PermissionDetailKind.AgentText)
-      return value;
-    return ApprovalDetail.marked(value);
+    return detail.kind === PermissionDetailKind.AgentText || Resources.lineStartingWithSpace.test(value) ? ApprovalDetail.marked(value) : value;
   }
 
   private static isShownBare(detail: PermissionDetail): boolean {

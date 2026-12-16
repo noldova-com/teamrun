@@ -324,8 +324,8 @@ describe("UsageFormatterService", () => {
     expect([copilot.text, copilot.icon, copilot.tooltip]).toEqual(["Premium 285/300 (95%) · Chat Unlimited", "warning",
       "GitHub Copilot. Near the plan limit. Monthly premium requests: 285 of 300 used (95%), no reset time reported. Monthly chat requests: Unlimited. "
       + "Monthly completions: Unlimited."]);
-    expect([codex.text, codex.icon, codex.tooltip]).toEqual(["5h 20% · Credits 12.5 left", "data_usage",
-      "Codex. 5-hour: 20% used, no reset time reported. Credits: 12.5 left."]);
+    expect([codex.text, codex.icon, codex.tooltip]).toEqual(["5h 20% · Credits 12 left", "data_usage",
+      "Codex. 5-hour: 20% used, no reset time reported. Credits: 12 left."]);
   });
 
   it("puts a window used in full first in the status bar, ahead of unlimited ones, and keeps the tooltip in the windows' order", () => {
@@ -397,7 +397,18 @@ describe("UsageFormatterService", () => {
     expect(limits(usage, plan(new PlanWindow(PlanWindowName.Weekly, null, null, 225, 300))))
       .toEqual([["Week", 25, "75 of 300 left", UsageLevel.Warning, "Weekly: 225 of 300 used, no reset time reported"]]);
     expect(limits(usage, words))
-      .toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12.5 left", UsageLevel.Normal, "Weekly: 12.5 left"]]);
+      .toEqual([["5h", null, "Unlimited", UsageLevel.Normal, "5-hour: Unlimited"], ["Week", null, "12 left", UsageLevel.Normal, "Weekly: 12 left"]]);
+  });
+
+  it("shows credits whole, rounded down, says less than 1 for a part of one, and repeats neither them nor Unlimited in the hover text", () => {
+    const usage = formatter();
+    const credits = (balance: number | null): unknown =>
+      limits(usage, plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, Object.isNull(balance), balance)))[0];
+
+    expect([0, 0.004, 0.999, 1, 1_234.567, 1_234_567, null].map(t => credits(t)))
+      .toEqual(["0 left", "Less than 1 left", "Less than 1 left", "1 left", "1,234 left", "1,234,567 left", "Unlimited"]
+        .map(t => ["Credits", null, t, UsageLevel.Normal, ""]));
+    expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 1_234.567)), "Codex").text).toBe("Credits 1,234 left");
   });
 
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
@@ -405,7 +416,7 @@ describe("UsageFormatterService", () => {
 
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 12.5), new PlanWindow(PlanWindowName.Weekly, 20, null),
       new PlanWindow(PlanWindowName.WeeklyOpus, 5, null), new PlanWindow(PlanWindowName.FiveHour, 10, null))))
-      .toEqual(["Weekly Opus: 5% used, no reset time reported", "Credits: 12.5 left"]);
+      .toEqual(["Weekly Opus: 5% used, no reset time reported", "Credits: 12 left"]);
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.FiveHour, 10, null), new PlanWindow(PlanWindowName.Weekly, 20, null), new PlanWindow(PlanWindowName.WeeklyOpus, 100, null))))
       .toEqual(["Weekly: 20% used, no reset time reported"]);
     expect(usage.otherLines(plan(new PlanWindow(PlanWindowName.FiveHour, 10, null)))).toEqual([]);

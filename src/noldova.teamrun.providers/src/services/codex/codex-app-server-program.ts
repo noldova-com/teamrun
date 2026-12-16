@@ -51,18 +51,10 @@ export class CodexAppServerProgram {
       : new CodexServerChoice(new ProcessCommand(program, [Resources.codexSessionSourceArgument, Resources.codexHiddenSessionSource]), program);
   }
 
-  public async readNotice(command: ProcessCommand, environment: NodeJS.ProcessEnv, downloads: boolean): Promise<string | null> {
+  public async startDownload(command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<void> {
     const reading = await this.read(command, environment, this.stopping.signal);
-    if (reading.acceptsSource)
-      return null;
-    if (Object.isNull(reading.version))
-      return Resources.codexThreadsListedNotice;
-    const program = this.download.programOf(reading.version);
-    if (!Object.isNull(program) && !this.refused.has(program))
-      return null;
-    if (downloads && Object.isNull(program))
+    if (!reading.acceptsSource && !Object.isNull(reading.version) && Object.isNull(this.download.programOf(reading.version)))
       void this.download.fetch(reading.version, this.stopping.signal);
-    return Resources.codexThreadsListedNotice;
   }
 
   public stop(): void {

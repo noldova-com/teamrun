@@ -179,8 +179,11 @@ export class UsageFormatterService {
 
   private meterOf(window: PlanWindow): UsageMeter {
     const label = Resources.planWindowShortLabels[window.name];
-    if (window.unlimited || !Object.isNull(window.balance))
-      return new UsageMeter(label, null, UsageFormatterService.figureOf(window, true), UsageLevel.Normal, this.lineOf(window));
+    if (window.unlimited || !Object.isNull(window.balance)) {
+      const text = UsageFormatterService.figureOf(window, true);
+      const isWhole = label === Resources.planWindowLabels[window.name];
+      return new UsageMeter(label, null, text, UsageLevel.Normal, isWhole ? String.empty : this.lineOf(window));
+    }
     const used = UsageFormatterService.shownPercent(window) ?? UsageFormatterService.countPercent(window);
     const left = Math.max(0, Resources.wholePercent - used);
     const level = UsageFormatterService.levelOf(used);
@@ -299,12 +302,16 @@ export class UsageFormatterService {
     if (window.unlimited)
       return Resources.unlimitedPlanLabel;
     if (!Object.isNull(window.balance))
-      return Resources.formatBalanceLeft(UsageFormatterService.count(window.balance));
+      return UsageFormatterService.balanceLeft(window.balance);
     if (Object.isNull(window.used))
       return short ? Resources.formatShortPercent(percent!) : Resources.formatPercentUsed(percent!);
     const used = UsageFormatterService.count(window.used);
     const allowance = UsageFormatterService.count(window.allowance!);
     return short ? Resources.formatShortCount(used, allowance, percent) : Resources.formatCountUsed(used, allowance, percent);
+  }
+
+  private static balanceLeft(balance: number): string {
+    return balance > 0 && balance < 1 ? Resources.lessThanOneLeft : Resources.formatBalanceLeft(UsageFormatterService.count(Math.floor(balance)));
   }
 
   private static countPercent(window: PlanWindow): number {

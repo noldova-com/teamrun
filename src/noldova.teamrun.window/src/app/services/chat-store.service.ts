@@ -89,6 +89,7 @@ import {
   type MessageDetail,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   MessagePage,
   MessagePageParams,
   MessageSendParams,
@@ -832,6 +833,10 @@ export class ChatStoreService {
       ChatStoreService.rethrowUnlessRead(error);
       this.namedReplies.delete(messageId);
     }
+  }
+
+  public runningRepliesOf(conversationId: string | null): readonly Message[] {
+    return [...this.workingSignal().values()].filter(t => t.chatId === conversationId && t.status === MessageStatus.Running);
   }
 
   public takeArrived(messageId: string): boolean {
@@ -1770,6 +1775,19 @@ export class ChatStoreService {
     return this.stoppingSignal().has(conversationId);
   }
 
+  public async stopRunning(conversationId: string): Promise<boolean> {
+    const running = this.runningRepliesOf(conversationId).map(t => t.id);
+    if (this.isStopping(conversationId) || running.length === 0)
+      return false;
+    this.stoppingSignal.update(t => new Map([...t, [conversationId, running]]));
+    try {
+      return await this.perform(() => this.stopIfRunning(running), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
+    }
+    finally {
+      this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
+    }
+  }
+
   public async stop(conversationId: string): Promise<boolean> {
     if (this.isStopping(conversationId))
       return false;
@@ -1779,10 +1797,8 @@ export class ChatStoreService {
       return await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
         const replies = ChatStoreService.readArray(await this.request(MethodName.ChatCancel, new ChatIdParams(conversationId).toJson()),
           Message.fromJson);
-        for (const reply of replies) {
-          this.trackWorking(reply);
-          this.upsertMessage(reply);
-        }
+        for (const reply of replies)
+          this.takeReply(reply);
       }, async () => {
         await Promise.all(open.map(t => this.stopReply(t)));
       })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId));
@@ -3933,11 +3949,23 @@ export class ChatStoreService {
     return { ...environment, ...profile.signInValues };
   }
 
+  private stopIfRunning(messageIds: readonly string[]): Promise<void> {
+    return ChatStoreService.unlessOverdue(async () => {
+      const replies = ChatStoreService.readArray(await this.request(MethodName.RunningRepliesStop, new MessageIdsParams(messageIds).toJson()),
+        Message.fromJson);
+      for (const reply of replies)
+        this.takeReply(reply);
+    }, () => this.stopIfRunning(messageIds));
+  }
+
+  private takeReply(reply: Message): void {
+    this.trackWorking(reply);
+    this.upsertMessage(reply);
+  }
+
   private stopReply(messageId: string): Promise<void> {
     return ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
-      const message = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
-      this.trackWorking(message);
-      this.upsertMessage(message);
+      this.takeReply(Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson())));
     }, () => this.stopReply(messageId)));
   }
 
