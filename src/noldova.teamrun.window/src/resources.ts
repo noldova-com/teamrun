@@ -1114,7 +1114,6 @@ export class Resources {
   public static readonly approvalEditOldNames: readonly string[] = ["oldtext", "oldstring", "oldstr"];
   public static readonly approvalEditNewNames: readonly string[] = ["newtext", "newstring", "newstr", "content", "contents"];
   public static readonly approvalFieldSeparators: RegExp = /[_-]/gu;
-  public static readonly approvalPathSeparators: readonly string[] = ["/", "\\"];
   public static readonly approvalContentNewTextField: string = "newText";
   public static readonly approvalUpdateChangeKind: string = "update";
   public static readonly approvalKnownFields: readonly string[] = [...Object.keys(Resources.approvalNameLabels), Resources.approvalInputField,

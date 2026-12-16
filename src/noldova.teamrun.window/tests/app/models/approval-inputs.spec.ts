@@ -183,17 +183,18 @@ describe("ApprovalInputs", () => {
     expect(linesOf("edit", "Edit", { ...envelope, toolCall: { title: 7 } })).toEqual(["Edit", "title: 7", "Kind: edit"]);
   });
 
-  it("shows an ACP agent's locations beside its raw input unless the input or a diff names each of their files", () => {
+  it("shows an ACP agent's locations beside its raw input unless a path the input or a diff names is each of their files whole", () => {
     const placed = (locations: JsonValue, rawInput: JsonValue, content: JsonValue = []): boolean => linesOf("edit", "Edit", { toolCall: { title: "Edit", rawInput,
       content, locations } }).some(t => t.startsWith("locations: "));
 
     expect(linesOf("edit", "Edit", { toolCall: { title: "Edit", rawInput: { new_string: "b" }, locations: [{ path: "/w/a.ts" }] } }))
       .toEqual(["Edit", "locations: [{\"path\":\"/w/a.ts\"}]", "New text: b", "Kind: edit"]);
-    expect([placed([{ path: "/w/a.ts" }], { file: { path: "/w/a.ts" } }), placed([{ path: "C:\\w\\a.ts", line: 2 }], { path: "a.ts" }),
-      placed([{ path: "/private/w/a.ts" }], { path: "/w/a.ts" }), placed([{ path: "/w/a.ts" }], { text: "b" }, [{ type: "diff", path: "/w/a.ts", newText: "b" }]),
-      placed([], { text: "b" })]).toEqual([false, false, false, false, false]);
-    expect([placed([{ path: "/w/ba.ts" }], { path: "a.ts" }), placed([{ path: "/w/a.ts" }, { path: "/w/b.ts" }], { path: "/w/a.ts" }), placed([7], { path: "7" }),
-      placed("/w/a.ts", { path: "/w/a.ts" }), placed([{ path: "/w/a.ts" }], { path: "", count: 1 })]).toEqual([true, true, true, true, true]);
+    expect([placed([{ path: "/w/a.ts" }], { edits: [{ file_path: "/w/a.ts" }] }), placed([{ path: "C:\\w\\a.ts", line: 2 }], { FilePath: "C:\\w\\a.ts" }),
+      placed([{ path: "/w/a.ts" }], { text: "b" }, [{ type: "diff", path: "/w/a.ts", newText: "b" }]), placed([], { text: "b" })]).toEqual([false, false, false, false]);
+    expect([placed([{ path: "/other/project/README.md" }], { new_string: "README.md" }), placed([{ path: "/other/project/README.md" }], { path: "/project/README.md" }),
+      placed([{ path: "/other/project/README.md" }], { new_string: "/other/project/README.md" }), placed([{ path: "C:\\w\\a.ts" }], { path: "a.ts" }),
+      placed([{ path: "/w/a.ts" }, { path: "/w/b.ts" }], { path: "/w/a.ts" }), placed([7], { path: "7" }), placed("/w/a.ts", { path: "/w/a.ts" }),
+      placed([{ path: "/w/a.ts" }], { path: 1 })]).toEqual([true, true, true, true, true, true, true, true]);
   });
 
   it("leaves out an ACP agent's diff only when one edit of its raw input has its file, old and new text, each in its own place", () => {
@@ -239,10 +240,11 @@ describe("ApprovalInputs", () => {
         content: [{ type: "diff", path: "/tmp/project/probe.txt", newText: "hello" }] } });
     const shown = ["Content: hello", "Overwrite: true", "Path: /tmp/project/probe.txt", "Kind: edit"];
 
+    const located = "locations: [{\"path\":\"/private/tmp/project/probe.txt\"}]";
     expect(asked({ Path: "/tmp/project/probe.txt", Content: "hello", Overwrite: true }))
-      .toEqual(["File ../../../private/tmp/project/probe.txt", "name: write_file", ...shown]);
+      .toEqual(["File ../../../private/tmp/project/probe.txt", "name: write_file", located, ...shown]);
     expect(asked({ Path: "/etc/hosts" }))
-      .toEqual(["File ../../../private/tmp/project/probe.txt", "name: write_file", "args: {\"Path\":\"/etc/hosts\"}", ...shown]);
+      .toEqual(["File ../../../private/tmp/project/probe.txt", "name: write_file", "args: {\"Path\":\"/etc/hosts\"}", located, ...shown]);
     expect(linesOf("execute", "ls", { toolCall: { args: { a: 1 } } })).toEqual(["ls", "args: {\"a\":1}"]);
     expect(linesOf("plan", "The plan", { toolCallId: "tc-1", plan: "Do it" })).toEqual(["The plan", "plan: Do it", "Kind: plan"]);
   });

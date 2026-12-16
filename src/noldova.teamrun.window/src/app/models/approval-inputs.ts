@@ -168,20 +168,21 @@ export class ApprovalInputs {
   }
 
   private static isPlaced(locations: JsonValue, told: JsonValue): boolean {
-    const texts = ApprovalInputs.textsIn(told).filter(t => t.length > 0);
+    const paths = ApprovalInputs.pathsIn(told);
     return Array.isArray(locations) && locations.every(t => {
       const path = ApprovalInputs.isObject(t) ? t[Resources.approvalPathField] : null;
-      return Object.isString(path) && texts.some(text => path === text || Resources.approvalPathSeparators.some(mark => text.startsWith(mark)
-        ? path.endsWith(text) : path.endsWith(`${mark}${text}`)));
+      return Object.isString(path) && paths.includes(path);
     });
   }
 
-  private static textsIn(value: JsonValue): readonly string[] {
-    if (Object.isString(value))
-      return [value];
+  private static pathsIn(value: JsonValue): readonly string[] {
     if (Array.isArray(value))
-      return value.flatMap(t => ApprovalInputs.textsIn(t));
-    return ApprovalInputs.isObject(value) ? Object.values(value).flatMap(t => ApprovalInputs.textsIn(t)) : [];
+      return value.flatMap(t => ApprovalInputs.pathsIn(t));
+    if (!ApprovalInputs.isObject(value))
+      return [];
+    return Object.entries(value).flatMap(([key, item]) => Object.isString(item)
+      ? Resources.approvalEditPathNames.includes(key.replaceAll(Resources.approvalFieldSeparators, String.empty).toLowerCase()) ? [item] : []
+      : ApprovalInputs.pathsIn(item));
   }
 
   private static marked(text: string, mark: string): readonly string[] {

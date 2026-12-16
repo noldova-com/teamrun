@@ -297,7 +297,7 @@ It also says when Codex asks to change files without naming them: if you allow t
 When an ACP agent sends a step's input or changes before it asks about that step, and the request leaves them out, the card shows them from the step; what the request says itself comes first.
 The card's title is the request's own when it has one, and a TeamRun tool you approved runs without asking only when the request itself names it, never when only its step does.
 A request from a sub-agent takes only that sub-agent's step, even before TeamRun knows the sub-agent, and never a step of the main chat with the same id.
-The files an ACP agent's request names as its locations show on the card unless its inputs or diffs name each of them already.
+The files an ACP agent's request names as its locations show on the card unless a path in its inputs or diffs is each of them, whole and the same.
 When neither the request nor its step says what the agent will do, the card says so, so you don't allow something you can't see.
 Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
