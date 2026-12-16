@@ -16734,6 +16734,42 @@ export declare class PushLogEntry {
   public get pushedAt(): string;
 }
 
+/** Git's log of one remote branch, as its file stood when it was looked at. */
+export declare class PushLogFile {
+  /** The remote's name, such as `origin`. */
+  public readonly remote: string;
+  /** The branch. */
+  public readonly branch: string;
+  /** The log file's path. */
+  public readonly path: string;
+  /** When the file was last written, in milliseconds since 1970. */
+  public readonly writtenAt: number;
+  /** The file's size in bytes. */
+  public readonly size: number;
+  public constructor(remote: string, branch: string, path: string, writtenAt: number, size: number);
+  /** Whether the file was neither written nor resized between two looks at it. */
+  public isSameAs(other: PushLogFile): boolean;
+}
+
+/** A push as a line of Git's log tells it. */
+export declare class PushLogLine {
+  /** The commit the branch got. */
+  public readonly commit: string;
+  /** When Git logged it, in seconds since 1970. */
+  public readonly seconds: number;
+  public constructor(commit: string, seconds: number);
+}
+
+/** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
+export declare class KeptPushLogs {
+  /** @param limit The size in bytes of the files it keeps the pushes of, 16 MB by default. The ones read first go first. */
+  public constructor(limit?: number);
+  /** The size in bytes of the files whose pushes it keeps. */
+  public get bytes(): number;
+  /** Gives a log's pushes, and reads its file only when it isn't kept or has changed since. */
+  public readAsync(file: PushLogFile): Promise<readonly PushLogLine[]>;
+}
+
 /** The pushes read from the logs of some clones. */
 export declare class PushLog {
   /** The pushes. */
@@ -16920,9 +16956,18 @@ export declare class PushStepReader {
   public static shownIn(output: string): readonly ShownPush[];
 }
 
-/** Finds clones and reads their logs of pushed branches. One reader looks at each folder once. */
+/** Finds clones and reads their logs of pushed branches. One reader looks at each folder and each log file once. */
 export declare class PushLogReader {
-  public constructor();
+  /** @param logs What readers that follow one another keep of the logs; its own by default. */
+  public constructor(logs?: KeptPushLogs);
+  /**
+   * Whether the reader can go on being used.
+   * @param interval For how long after it was made, in milliseconds.
+   * @param limit With how many log files looked at, so what it keeps stays small; 50,000 by default.
+   */
+  public isFresh(interval: number, limit?: number): boolean;
+  /** Whether a reply ended before the reader was made, so its pushes were in the logs when the reader first looked at them. */
+  public covers(endedAt: string | null): boolean;
   /** Finds the checkout a folder is in, or `null`. */
   public placeOfAsync(folder: string): Promise<GitPlace | null>;
   /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
@@ -16998,16 +17043,22 @@ export declare class PushRecorder implements IEventListener {
   /**
    * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
    * a new push.
+   * @param reader What reads the logs; a new one by default, which sees them as they are now.
    * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
    */
-  public recordAsync(reply: Message): Promise<boolean>;
-  /** Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log. */
-  public settleAsync(messageId: string): Promise<void>;
+  public recordAsync(reply: Message, reader?: PushLogReader): Promise<boolean>;
+  /**
+   * Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log.
+   * @param reader What reads the logs, unless the reply ended after it was made; a new one by default, which sees them as they are now.
+   */
+  public settleAsync(messageId: string, reader?: PushLogReader): Promise<void>;
 }
 
-/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. */
+/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
+ * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }

@@ -7,11 +7,11 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { GitPlace, PushLogReader } from "@noldova/teamrun.core";
+import { GitPlace, KeptPushLogs, PushLogReader } from "@noldova/teamrun.core";
 
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
 import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
@@ -44,6 +44,20 @@ export class PushLogReaderTests {
   }
 
   @TestMethod
+  public async staysFreshForItsTimeAndItsNumberOfFilesAndCoversOnlyRepliesThatEndedBeforeIt(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    clone.push("one", "2026-12-15T08:00:00Z");
+    clone.push("two", "2026-12-15T08:00:00Z");
+    const reader = new PushLogReader();
+    await reader.readAsync(await reader.placesUnderAsync(folder.path), 0);
+
+    Assert.areEqual("true,false,true,false", [reader.isFresh(60_000), reader.isFresh(0), reader.isFresh(60_000, 2), reader.isFresh(60_000, 1)].join());
+    Assert.areEqual("true,false,false", [reader.covers("2026-01-01T08:00:00.000Z"), reader.covers(new Date(Date.now() + 60_000).toISOString()),
+      reader.covers(null)].join());
+  }
+
+  @TestMethod
   public async readsOnlyPushesOutsideTheDefaultBranchOfLogsWrittenSince(): Promise<void> {
     using folder = new TemporaryDataDirectory();
     const clone = new PushedClone(join(folder.path, "app"));
@@ -59,6 +73,83 @@ export class PushLogReaderTests {
     Assert.areEqual("one", read.entries.map(t => t.branch).join());
     Assert.areEqual(0, later.entries.length);
     Assert.areEqual(1, (await reader.placesUnderAsync(clone.path)).length);
+  }
+
+  @TestMethod
+  public async seesALogAsItWasWhenItFirstLookedAndLetsTheNextReaderSeeWhatChanged(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    clone.push("one", "2026-12-15T08:00:00Z", "aaaaaa");
+    const logs = new KeptPushLogs();
+    const first = new PushLogReader(logs);
+    const places = await first.placesUnderAsync(clone.path);
+
+    const before = await first.readAsync(places, 0);
+    clone.push("one", "2026-12-15T08:01:00Z", "bbbbbb");
+    clone.push("two", "2026-12-15T08:01:00Z", "cccccc");
+    const same = await first.readAsync(places, 0);
+    const next = await new PushLogReader(logs).readAsync(places, 0);
+
+    Assert.areEqual("aaaaaa", before.entries.map(t => t.commit).join());
+    Assert.areEqual("aaaaaa", same.entries.map(t => t.commit).join());
+    Assert.areEqual("one:aaaaaa,one:bbbbbb,two:cccccc", next.entries.map(t => `${t.branch}:${t.commit}`).sort().join());
+  }
+
+  @TestMethod
+  public async findsAFolderAndACloneThatCameAfterItLookedAndKeepsOneThatWentAway(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const project = join(folder.path, "project");
+    const reader = new PushLogReader();
+
+    const missing = await reader.placesUnderAsync(project);
+    new PushedClone(join(project, "app"));
+    const back = await reader.placesUnderAsync(project);
+    renameSync(join(project, "app"), join(folder.path, "away"));
+    new PushedClone(join(project, "web"));
+    const changed = await reader.placesUnderAsync(project);
+
+    Assert.areEqual(0, missing.length);
+    Assert.areEqual("app", back.map(t => basename(t.folder)).join());
+    Assert.areEqual("app,web", changed.map(t => basename(t.folder)).sort().join());
+    Assert.isNull(await reader.placeOfAsync(join(folder.path, "later")));
+    new PushedClone(join(folder.path, "later"));
+    Assert.areEqual("later", basename((await reader.placeOfAsync(join(folder.path, "later")))?.folder ?? ""));
+  }
+
+  @TestMethod
+  public async readsTheLogsOfAnotherCloneThatTookThePlaceOfOneItRead(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const path = join(folder.path, "app");
+    new PushedClone(path).push("one", "2026-12-15T08:00:00Z", "aaaaaa");
+    const reader = new PushLogReader();
+    const places = await reader.placesUnderAsync(path);
+    const first = await reader.readAsync(places, 0);
+
+    renameSync(path, join(folder.path, "old"));
+    new PushedClone(path).push("two", "2026-12-15T08:00:00Z", "bbbbbb");
+    const second = await reader.readAsync(places, 0);
+
+    Assert.areEqual("one:aaaaaa", first.entries.map(t => `${t.branch}:${t.commit}`).join());
+    Assert.areEqual("two:bbbbbb", second.entries.map(t => `${t.branch}:${t.commit}`).join());
+  }
+
+  @TestMethod
+  public async listsAClonesLogsAgainWhenOneItKeptTheNameOfWasPruned(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const clone = new PushedClone(join(folder.path, "app"));
+    clone.push("one", "2026-12-15T08:00:00Z", "aaaaaa");
+    clone.push("two", "2026-12-15T08:00:00Z", "bbbbbb");
+    const reader = new PushLogReader(new KeptPushLogs(1));
+    const places = await reader.placesUnderAsync(clone.path);
+    const first = await reader.readAsync(places, 0);
+
+    unlinkSync(join(clone.path, ".git", "logs", "refs", "remotes", "origin", "one"));
+    const pruned = await reader.readAsync(places, 0);
+
+    Assert.areEqual("one:aaaaaa,two:bbbbbb", first.entries.map(t => `${t.branch}:${t.commit}`).sort().join());
+    Assert.areEqual("two:bbbbbb", pruned.entries.map(t => `${t.branch}:${t.commit}`).join());
+    Assert.areEqual(0, pruned.unread.length);
+    Assert.isTrue(reader.isFresh(60_000, 1));
   }
 
   @TestMethod

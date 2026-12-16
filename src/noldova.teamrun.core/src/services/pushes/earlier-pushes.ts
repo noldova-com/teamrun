@@ -18,6 +18,8 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { NodeTimer } from "../node-timer.js";
 import { StepPace } from "../step-pace.js";
+import { KeptPushLogs } from "./kept-push-logs.js";
+import { PushLogReader } from "./push-log.reader.js";
 import type { PushRecorder } from "./push-recorder.js";
 
 export class EarlierPushes {
@@ -27,17 +29,22 @@ export class EarlierPushes {
   private readonly log: ILog;
   private readonly timer: ITimer;
   private readonly pace: StepPace;
+  private readonly lookInterval: number;
 
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer()) {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer(),
+    lookInterval: number = Resources.pushLogsLookInterval) {
     this.context = context;
     this.recorder = recorder;
     this.remotes = remotes;
     this.log = log;
     this.timer = timer;
     this.pace = new StepPace(timer);
+    this.lookInterval = lookInterval;
   }
 
   public async runAsync(signal: AbortSignal): Promise<void> {
+    const logs = new KeptPushLogs();
+    let reader = new PushLogReader(logs);
     try {
       while (!signal.aborted) {
         const position = await this.positionAsync();
@@ -48,7 +55,9 @@ export class EarlierPushes {
           continue;
         }
         const started = performance.now();
-        await this.stepAsync(position, signal);
+        if (!reader.isFresh(this.lookInterval))
+          reader = new PushLogReader(logs);
+        await this.stepAsync(position, reader, signal);
         await this.pace.restAsync(performance.now() - started, signal);
       }
     }
@@ -63,7 +72,7 @@ export class EarlierPushes {
     return owed?.readString(Resources.positionColumn) ?? null;
   }
 
-  private async stepAsync(position: string, signal: AbortSignal): Promise<void> {
+  private async stepAsync(position: string, reader: PushLogReader, signal: AbortSignal): Promise<void> {
     const connection = this.context.database.connection;
     const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep],
       MessageReach.none));
@@ -72,7 +81,7 @@ export class EarlierPushes {
         return;
       const id = row.readString(Resources.idColumn);
       if (row.readInteger(Resources.mayPushColumn) === 1)
-        await this.recorder.settleAsync(id);
+        await this.recorder.settleAsync(id, reader);
       await connection.executeAsync(new SqlQuery(Resources.advanceEarlierPushes, [id]));
     }
     if (rows.length === 0)
