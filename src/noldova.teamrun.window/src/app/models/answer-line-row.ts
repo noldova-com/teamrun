@@ -17,9 +17,12 @@ import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class AnswerLineRow {
+  private static readonly UNNAMED: () => null = () => null;
+
   public readonly approval: Approval;
   public readonly heading: string | null;
   public readonly hiddenKeys: string | null;
+  public readonly terminalId: string | null;
   public readonly words: string;
   public readonly isCode: boolean;
   public readonly risk: PermissionRisk | null;
@@ -29,10 +32,11 @@ export class AnswerLineRow {
   public readonly allow: ApprovalOption | null;
   public readonly deny: ApprovalOption | null;
 
-  public constructor(approval: Approval, chatFolder: string | null, nameOf: (terminalId: string) => string | null = () => null) {
+  public constructor(approval: Approval, chatFolder: string | null, nameOf: (terminalId: string) => string | null = AnswerLineRow.UNNAMED) {
     this.approval = approval;
     this.heading = Resources.answerLineHeadings[approval.kind];
     this.hiddenKeys = HiddenKeys.wordsOf(approval, nameOf);
+    this.terminalId = HiddenKeys.terminalIdOf(approval);
     this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
@@ -89,7 +93,7 @@ export class AnswerLineRow {
   }
 
   public static of(approvals: readonly Approval[], chatFolder: string | null,
-    nameOf: (terminalId: string) => string | null = () => null): readonly AnswerLineRow[] {
+    nameOf: (terminalId: string) => string | null = AnswerLineRow.UNNAMED): readonly AnswerLineRow[] {
     return approvals.map(t => new AnswerLineRow(t, chatFolder, nameOf));
   }
 }

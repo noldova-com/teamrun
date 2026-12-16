@@ -544,7 +544,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ApprovalList` with a `messageId` lists every request of that one reply, answered or not; a waiting line in another chat's history reads them this way, since that chat's own list doesn't hold them.
   A waiting line offers **Allow** only when its one line shows all of the request, and **Review**, which opens the card, for any other.
   Once a request to send keys to a terminal has ended, its line and its card start with **Keys hidden** and name the terminal (`HiddenKeys`).
-  Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from the steps it holds of that chat, and says "a terminal" when none has it.
+  Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from that chat's steps: those of its running replies and every message page it reads, kept once the reply ends or the chat closes (`ChatStoreService.terminalNameOf`).
+  When it knows none, it reads the page of messages up to the reply that asked, once (`readTerminalNames`), and says "a terminal" when no step there names it.
+  Only the call's own input counts, also as JSON text or inside a call through a tool that calls MCP tools, and only of `terminal_write`, so hidden keys elsewhere in a request never relabel keys it still shows.
   The provider decides the first half when it makes the summary: `RequestSummary` is whole only when nothing was cut, hidden or left out of the request's input, and `ApprovalAsk.isSummaryWhole` carries that to the stored `Approval`, whose `summaryWhole` is written only when true, so a request from an older version or a provider that says nothing gets **Review**.
   An approval whose payload was cut is never whole, whatever it says.
   A provider may leave two things out and still call the summary whole.

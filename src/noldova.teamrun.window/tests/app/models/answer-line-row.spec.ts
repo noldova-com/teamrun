@@ -122,13 +122,14 @@ describe("AnswerLineRow", () => {
   });
 
   it("says that an ended request's keys are hidden, with the terminal's name it is given, and shows a waiting one as it came", () => {
-    const keys = ask("k", ApprovalKind.Tool, "terminal_write", { input: { terminal_id: "t1", keys: ProtocolResources.maskedText } });
+    const keys = ask("k", ApprovalKind.Tool, "terminal_write",
+      { tool: "terminal_write", input: { terminal_id: "t1", keys: ProtocolResources.maskedText } });
     const requests = [keys, keys.withDecision("deny", later)];
     const rows = [...AnswerLineRow.of(requests, "/w", t => `Terminal ${t}`), ...AnswerLineRow.of(requests, "/w")];
 
-    expect(rows.map(t => [t.hiddenKeys, t.words])).toEqual([[null, "terminal_write"],
-      ["Keys hidden · Send keys to Terminal t1", "Keys hidden · Send keys to Terminal t1"], [null, "terminal_write"],
-      ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to a terminal"]]);
+    expect(rows.map(t => [t.hiddenKeys, t.words, t.terminalId])).toEqual([[null, "terminal_write", null],
+      ["Keys hidden · Send keys to Terminal t1", "Keys hidden · Send keys to Terminal t1", "t1"], [null, "terminal_write", null],
+      ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to a terminal", "t1"]]);
   });
 
   it("keeps a reply's requests in the order it gets them", () => {

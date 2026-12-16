@@ -654,15 +654,46 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBe("Disconnected");
   });
 
-  it("gives the messages it holds of a chat, from its history and its running replies, and none of another chat", async () => {
-    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
-      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+  it("names a chat's terminal from its history and its running replies, keeps the name once the reply ends, and forgets it with the chat", async () => {
+    const named = (message: Message, terminalId: string, terminalTitle: string): Message =>
+      message.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId, terminalTitle }, SampleData.timestamp)]);
+    const running = named(SampleData.withStatus(SampleData.reply, MessageStatus.Running), "t1", "Tools");
+    const other = new Message("m9", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [running, other].map(t => t.toJson()))
+      .answer(MethodName.MessagePage, () => SampleData.page([named(SampleData.userMessage, "t2", "Build")], false, false).toJson());
+    const names = (): readonly (string | null)[] => ["t1", "t2", "t3"].map(t => store.terminalNameOf("c1", t));
+    const elsewhere = (): readonly (string | null)[] => ["t1", "t3"].map(t => store.terminalNameOf("c2", t));
     await store.initialize();
-    const before = store.heldMessagesOf("c1").map(t => t.id);
+    const before = [names(), elsewhere()];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, named(SampleData.withStatus(other, MessageStatus.Completed), "t3", "Logs").toJson());
+    const ended = [names(), elsewhere()];
     await store.selectConversation("c1");
-    await Wait.until(() => expect(store.heldMessagesOf("c1").map(t => t.id)).toContain("m1"));
+    await Wait.until(() => expect(names()).toEqual(["Tools", "Build", null]));
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
 
-    expect([before, store.heldMessagesOf("c1").map(t => t.id).toSorted(), store.heldMessagesOf("c2")]).toEqual([["m2"], ["m1", "m2"], []]);
+    expect([before, ended, elsewhere()]).toEqual([[["Tools", null, null], [null, null]], [["Tools", null, null], [null, "Logs"]], [null, null]]);
+  });
+
+  it("reads the messages up to a reply for its terminals' names once, and none when the reply is gone", async () => {
+    await store.initialize();
+    const pages: (number | null)[] = [];
+    const summary = ReplySummary.fromMessage(SampleData.reply).toJson();
+    context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "gone" ? null : summary)
+      .answer(MethodName.MessagePage, t => {
+        pages.push(MessagePageParams.fromJson(t).beforeSequence);
+        return SampleData.page([SampleData.reply.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" },
+          SampleData.timestamp)])], false, false).toJson();
+      });
+    const asked = context.count(MethodName.MessageSummary);
+
+    await store.readTerminalNames("c1", "gone");
+    const before = [store.terminalNameOf("c1", "t1"), pages.length];
+    await store.readTerminalNames("c1", "m2");
+    await store.readTerminalNames("c1", "m2");
+
+    expect([before, store.terminalNameOf("c1", "t1"), pages, context.count(MethodName.MessageSummary) - asked]).toEqual([[null, 0], "Tools", [2], 2]);
   });
 
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {

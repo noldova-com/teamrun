@@ -22,7 +22,6 @@ import { Resources } from "../../../resources";
 import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
-import { HiddenKeys } from "../../models/hidden-keys";
 import type { MessageControlState } from "../../models/message-control-state";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
@@ -88,7 +87,7 @@ export class WaitingLineComponent {
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
     return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
-      t => HiddenKeys.nameIn(this.store.heldMessagesOf(chatId), t));
+      t => this.store.terminalNameOf(chatId, t));
   });
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
   protected readonly request: Signal<PermissionRequest | null> = computed(() => {
@@ -119,6 +118,12 @@ export class WaitingLineComponent {
       this.store.resyncs();
       if (!Object.isNull(messageId))
         untracked(() => void this.store.readReplyApprovals(chatId, messageId));
+    });
+    effect(() => {
+      const { chatId, messageId } = this.note();
+      const isUnnamed = this.rows().some(({ terminalId }) => !Object.isNull(terminalId) && Object.isNull(this.store.terminalNameOf(chatId, terminalId)));
+      if (isUnnamed && !Object.isNull(messageId))
+        untracked(() => void this.store.readTerminalNames(chatId, messageId));
     });
     effect(() => {
       const row = this.openRow();

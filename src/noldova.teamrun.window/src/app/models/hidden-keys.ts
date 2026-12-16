@@ -12,6 +12,8 @@ import { type Approval, ApprovalKind, ApprovalStatus, type Message, type Permiss
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { ApprovalInputs } from "./approval-inputs";
+import { TerminalName } from "./terminal-name";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class HiddenKeys {
@@ -20,15 +22,26 @@ export class HiddenKeys {
       return null;
     if (approval.kind === ApprovalKind.Permission)
       return HiddenKeys.permissionWordsOf(PermissionPayload.fromJson(approval.payload));
-    const terminalId = HiddenKeys.terminalIdIn(approval.payload);
+    const terminalId = HiddenKeys.terminalIdOf(approval);
     return Object.isNull(terminalId) ? null : HiddenKeys.wordsFor(nameOf(terminalId));
   }
 
-  public static nameIn(messages: readonly Message[], terminalId: string): string | null {
-    const details = messages.toSorted((a, b) => b.sequence - a.sequence).flatMap(t => t.details.toReversed());
-    const titles = details.map(t => HiddenKeys.isObject(t.payload) && t.payload[Resources.stepTerminalIdField] === terminalId
-      ? t.payload[Resources.stepTerminalTitleField] : null);
-    return titles.filter(t => Object.isString(t)).find(t => !String.isNullOrWhitespace(t)) ?? null;
+  public static terminalIdOf(approval: Approval): string | null {
+    return approval.status === ApprovalStatus.Pending || approval.kind === ApprovalKind.Permission ? null : HiddenKeys.terminalIdIn(approval.payload);
+  }
+
+  public static namesIn(messages: readonly Message[], known: ReadonlyMap<string, TerminalName> = new Map()): ReadonlyMap<string, TerminalName> {
+    const names = new Map(known);
+    for (const message of messages)
+      for (const { payload } of message.details) {
+        const step = HiddenKeys.isObject(payload) ? payload : {};
+        const terminalId = step[Resources.stepTerminalIdField];
+        const title = step[Resources.stepTerminalTitleField];
+        if (Object.isString(terminalId) && Object.isString(title) && !String.isNullOrWhitespace(title)
+          && message.sequence >= (names.get(terminalId)?.sequence ?? 0))
+          names.set(terminalId, new TerminalName(title, message.sequence));
+      }
+    return names;
   }
 
   public static isKeys(detail: PermissionDetail): boolean {
@@ -44,13 +57,39 @@ export class HiddenKeys {
     return Resources.formatKeysHidden(Object.isNull(name) || String.isNullOrWhitespace(name) ? null : UnseenCharacters.escapeName(name));
   }
 
-  private static terminalIdIn(value: JsonValue): string | null {
-    if (!HiddenKeys.isObject(value))
+  private static terminalIdIn(payload: JsonValue): string | null {
+    const request = HiddenKeys.isObject(payload) ? payload : {};
+    const input = HiddenKeys.decoded(ApprovalInputs.givenIn(request));
+    if (!HiddenKeys.isObject(input))
       return null;
-    const terminalId = value[Resources.approvalTerminalIdField];
-    if (Object.isString(terminalId) && value[Resources.approvalKeysField] === ProtocolResources.maskedText)
-      return terminalId;
-    return Object.values(value).map(t => HiddenKeys.terminalIdIn(t)).find(t => !Object.isNull(t)) ?? null;
+    const routed = [...Resources.approvalRoutedInputs].find(([name]) => HiddenKeys.isSendKeys(input[name]));
+    if (!Object.isUndefined(routed))
+      return HiddenKeys.hiddenIn(HiddenKeys.decoded(input[routed[1]] ?? null));
+    const call = request[Resources.approvalToolCallField] ?? null;
+    const name = request[Resources.approvalToolField] ?? (HiddenKeys.isObject(call) ? call[Resources.approvalCallTitleField] : null);
+    return HiddenKeys.isSendKeys(name) ? HiddenKeys.hiddenIn(input) : null;
+  }
+
+  private static hiddenIn(input: JsonValue): string | null {
+    const given = HiddenKeys.isObject(input) ? input : {};
+    const terminalId = given[Resources.approvalTerminalIdField];
+    return Object.isString(terminalId) && given[Resources.approvalKeysField] === ProtocolResources.maskedText ? terminalId : null;
+  }
+
+  private static isSendKeys(name: JsonValue | undefined): boolean {
+    return Object.isString(name) && Resources.approvalSendKeysTool.test(name);
+  }
+
+  private static decoded(value: JsonValue): JsonValue {
+    if (!Object.isString(value))
+      return value;
+    try {
+      const read: JsonValue = JSON.parse(value);
+      return HiddenKeys.decoded(read);
+    }
+    catch {
+      return value;
+    }
   }
 
   private static isObject(value: JsonValue): value is JsonObject {

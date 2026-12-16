@@ -29,7 +29,7 @@ export class ApprovalInputs {
     const payload = approval.payload;
     const request = ApprovalInputs.isObject(payload) ? payload : {};
     const toolCall = ApprovalInputs.objectIn(request, Resources.approvalToolCallField);
-    const input = request[Resources.approvalInputField] ?? request[Resources.approvalArgumentsField] ?? toolCall[Resources.approvalRawInputField] ?? null;
+    const input = ApprovalInputs.givenIn(request);
     const all = ApprovalInputs.isObject(input) ? input : Object.isNull(input) ? {} : { [Resources.approvalInputLabel]: input };
     const { description, ...rest } = all;
     const isNote = approval.nativeKind === Resources.approvalBashTool && Object.isString(description);
@@ -66,6 +66,11 @@ export class ApprovalInputs {
       ...this.inputsOf(inputs),
       ...ApprovalInputs.isObject(payload) || Object.isNull(payload) ? [] : [new ApprovalDetail(Resources.approvalInputLabel, payload)]
     ].filter(t => !Object.isNull(t));
+  }
+
+  public static givenIn(request: JsonObject): JsonValue {
+    return request[Resources.approvalInputField] ?? request[Resources.approvalArgumentsField]
+      ?? ApprovalInputs.objectIn(request, Resources.approvalToolCallField)[Resources.approvalRawInputField] ?? null;
   }
 
   private variablesOf(request: JsonObject): readonly ApprovalDetail[] {
