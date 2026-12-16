@@ -405,10 +405,10 @@ describe("UsageFormatterService", () => {
     const credits = (balance: number | null): unknown =>
       limits(usage, plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, Object.isNull(balance), balance)))[0];
 
-    expect([0, 0.004, 0.999, 1, 74_184.987, 1_234_567, null].map(t => credits(t)))
-      .toEqual(["0 left", "Less than 1 left", "Less than 1 left", "1 left", "74,184 left", "1,234,567 left", "Unlimited"]
+    expect([0, 0.004, 0.999, 1, 1_234.567, 1_234_567, null].map(t => credits(t)))
+      .toEqual(["0 left", "Less than 1 left", "Less than 1 left", "1 left", "1,234 left", "1,234,567 left", "Unlimited"]
         .map(t => ["Credits", null, t, UsageLevel.Normal, ""]));
-    expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 74_184.987)), "Codex").text).toBe("Credits 74,184 left");
+    expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 1_234.567)), "Codex").text).toBe("Credits 1,234 left");
   });
 
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
