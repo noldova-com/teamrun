@@ -759,7 +759,8 @@ export class RequestDispatcher {
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {
         const params = PersonFlagAddParams.fromJson(payload);
-        return (await RequestDispatcher.require(this.personFlags, method).addAsync(this.engine.runningReplyOf(params.senderToken), params.line)).toJson();
+        const reply = this.engine.runningReplyOf(params.senderToken);
+        return (await RequestDispatcher.require(this.personFlags, method).addAsync(reply, params.line, params.suggestedAnswer)).toJson();
       }
       case MethodName.PersonFlagRemove: {
         const params = PersonFlagRemoveParams.fromJson(payload);

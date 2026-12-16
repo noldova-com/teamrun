@@ -2740,7 +2740,8 @@ export interface IChatEngine {
 
   /**
    * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes.
+   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
+   * default teammate and that teammate would answer in a mode neither has.
    * @param params The send, as a client other than the window's process sent it.
    * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
    */
@@ -16641,6 +16642,8 @@ export declare class PersonFlagStore {
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
   public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
+  /** Gives the chat's open flags with these ids, leaving out an id that names none of them. */
+  public answeredAsync(chatId: string, ids: readonly string[], transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Keeps a flag. */
   public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
   /** Removes a flag, or does nothing when it isn't kept. */
@@ -17012,10 +17015,10 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
-  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   /**
    * Takes back a flag of the reply's teammate.
    * @throws ServiceException `NotFound` when the teammate has no such open flag.
@@ -17029,7 +17032,7 @@ export interface IPersonFlagsService {
 export declare class PersonFlagsService implements IPersonFlagsService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<readonly PersonFlag[]>;
-  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   public removeAsync(reply: Message, flagId: string): Promise<void>;
   public endAsync(params: PersonFlagIdParams): Promise<void>;
 }
