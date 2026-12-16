@@ -3097,10 +3097,9 @@ export class Resources {
 
   public static formatFileSize(bytes: number): string {
     const kilobyte = 1024;
-    const units = ["B", "KB", "MB"];
-    const unit = bytes < kilobyte ? 0 : bytes < kilobyte * kilobyte ? 1 : 2;
+    const [unit, name] = bytes < kilobyte ? [0, "B"] : bytes < kilobyte * kilobyte ? [1, "KB"] : [2, "MB"];
     const value = bytes / kilobyte ** unit;
-    return `${unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit] ?? String.empty}`;
+    return `${unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${name}`;
   }
 
   public static formatImageLoadFailed(name: string): string {
