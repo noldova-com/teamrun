@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
-  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
+  DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
 
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -20,6 +20,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ForkRequest } from "../../models/fork-request.js";
+import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { RestorePlan } from "../../models/restore-plan.js";
 import { RewoundChat } from "../../models/rewound-chat.js";
 import { WorkFolder } from "../../models/work-folder.js";
@@ -258,18 +259,15 @@ export class KeptSessions {
     let wholeFolderReason = going.some(t => KeptSessions.isUnreadable(t)) ? Resources.wholeFolderPartialEvidenceReason : null;
     for (const t of going.filter(u => u.author === MessageAuthor.Provider)) {
       const message = await this.requireMessageAsync(t.id);
-      if (Object.isNull(message.startedAt) || !KeptSessions.ranIn(folder, await this.messages.findCheckpointFolderAsync(t.id)))
+      const folderId = await this.messages.findCheckpointFolderAsync(t.id);
+      const taken = await this.messages.findCheckpointAsync(t.id);
+      if (Object.isNull(message.startedAt) || !KeptSessions.ranIn(folder, folderId)
+        || (Object.isNull(folderId) && Object.isNull(taken) && KeptSessions.endedBeforeItsTurn(message)))
         continue;
-      wholeFolderReason ??= await this.wholeFolderReasonAsync(message);
+      wholeFolderReason ??= KeptSessions.wholeFolderReasonOf(message, taken);
       replies.push(message);
     }
     return new RestorePlan(checkpoint, Object.isNull(wholeFolderReason) ? replies.flatMap(t => ReplyRun.reportedFiles(t.details)) : null, wholeFolderReason);
-  }
-
-  private async wholeFolderReasonAsync(reply: Message): Promise<string | null> {
-    if (Object.isNull(await this.messages.findCheckpointAsync(reply.id)))
-      return Resources.wholeFolderNoCheckpointReason;
-    return KeptSessions.isUnreadable(reply) || ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
   }
 
   private async countShownAsync(going: readonly Message[], params: ChatRewindParams): Promise<number> {
@@ -305,6 +303,17 @@ export class KeptSessions {
 
   private static isUnreadable(message: Message): boolean {
     return message.details.some(t => t.isUnreadable);
+  }
+
+  private static wholeFolderReasonOf(reply: Message, checkpoint: string | null): string | null {
+    if (Object.isNull(checkpoint))
+      return Resources.wholeFolderNoCheckpointReason;
+    return KeptSessions.isUnreadable(reply) || ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
+  }
+
+  private static endedBeforeItsTurn(reply: Message): boolean {
+    return Object.isNull(ReplyProvenance.of(reply).nativeSessionId)
+      && reply.details.every(t => t.kind === DetailKind.Note || t.kind === DetailKind.Error);
   }
 
   private static ranIn(folder: WorkFolder, folderId: string | null): boolean {
