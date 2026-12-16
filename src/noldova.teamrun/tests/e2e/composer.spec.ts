@@ -100,9 +100,10 @@ test.describe("the composer", () => {
 
     await answer.click();
     await expect(field).toHaveValue(`> ${QUESTION}\n\n@${TEAMMATE} can do it.`);
+    const isSendable = await page.getByRole("button", { name: "Send", exact: true }).isEnabled();
     await page.keyboard.press("Enter");
 
-    await expect(field).toHaveValue("");
+    await expect(field, `the box after Enter, pressed while Send was ${isSendable ? "enabled" : "disabled"}`).toHaveValue("");
     await expect(answer).toBeHidden({ timeout: 60_000 });
     await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([4, 2, 0]);
     expect(app.unexpectedFailures).toEqual([]);
