@@ -4563,7 +4563,8 @@ export class CodexAdapterTests {
       if (thread === "released")
         host.idleTimer.advance(host.timings.idleLimit);
       const result = await adapter.runTurn(request(prompt, started ? threadId : null, "t2", compacts), listener, listener.stop.signal);
-      host.idleTimer.advance(host.timings.idleLimit);
+      if (thread === "kept")
+        host.idleTimer.advance(host.timings.idleLimit);
       const followed = await adapter.runTurn(request("role-payload", threadId, "t3", false), next, new AbortController().signal);
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, null, false]),
