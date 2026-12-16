@@ -392,7 +392,7 @@ The version pull request also retakes the docs screenshots, so the docs show the
 The two computer use shots, `computer-use-card` and `computer-use-page`, are the one exception: computer use runs on macOS only, so the Linux run skips them and the same command on a macOS test machine retakes them.
 `npm run docs:shots:compare` then lists the pictures that differ from the ones in the last commit and puts old and new side by side in `_build/docs-shots/index.html`, which is looked at before the pull request merges.
 Given a folder with another run's pictures, `npm run docs:shots:compare -- <folder>` compares with those instead: two runs on the same commit show the same in every picture, so one that visibly differs is a fault in its spec, which is fixed there.
-At most, a few pixels where a rounded corner ends differ by a shade nobody sees, 6 pixels by 4 of 255 levels in the runs measured, since the browser doesn't always smooth them the same.
+At most, some pixels where a rounded corner ends differ by a shade nobody sees, since the browser doesn't always smooth them the same.
 The comparison allows no difference, so it can list such a picture, which then looks the same on both sides.
 For that, the app's shots show the same time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
 A spec whose picture shows an age or running seconds counts them from a fixed clock, or from a date that is always as far back.
