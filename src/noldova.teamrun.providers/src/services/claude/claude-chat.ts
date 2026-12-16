@@ -12,7 +12,7 @@ import type { McpServerConfig, PermissionMode, PermissionResult, SDKAssistantMes
   SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -37,6 +37,7 @@ import { ClaudePlan } from "./claude-plan.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
+import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
 
 export class ClaudeChat {
@@ -91,7 +92,8 @@ export class ClaudeChat {
   private leaveTo: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
   private readonly requestTimeout: number;
-  private readonly token: string | null;
+  private token: string | null;
+  private servers: Record<string, McpServerConfig> = {};
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null;
   private readonly refreshMasks: () => Promise<void>;
@@ -156,6 +158,27 @@ export class ClaudeChat {
     if (this.refused)
       return false;
     return Object.isNull(this.token) ? Object.isNullOrUndefined(tools?.endpoint) : tools?.adopt(this.token) === true;
+  }
+
+  public async renewAsync(tools: TurnTools): Promise<boolean> {
+    const query = this.query;
+    const token = this.token;
+    const endpoint = tools.endpoint;
+    if (this.refused || Object.isNull(query) || Object.isNull(token) || Object.isNull(endpoint))
+      return false;
+    const renewed = endpoint.renew(token);
+    if (Object.isNull(renewed))
+      return false;
+    const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed));
+    if (isPassed)
+      this.token = renewed;
+    endpoint.revoke(isPassed ? token : renewed);
+    return isPassed;
+  }
+
+  public revokeToken(endpoint: McpEndpoint): void {
+    if (!Object.isNull(this.token))
+      endpoint.revoke(this.token);
   }
 
   public get isPlanning(): boolean {
@@ -300,6 +323,7 @@ export class ClaudeChat {
   }
 
   public async setServersAsync(query: IClaudeQuery, servers: Record<string, McpServerConfig>): Promise<Readonly<Record<string, string>> | null> {
+    this.servers = servers;
     return (await this.unlessGivenUp(query.setMcpServers(servers)))?.errors ?? null;
   }
 
@@ -875,7 +899,7 @@ export class ClaudeChat {
     const token = this.token;
     if (!Object.isNull(token))
       await wake.onToolsAsync(async t => {
-        if (!t.adopt(token))
+        if (!t.adopt(token) && !await this.renewAsync(t))
           await this.refuseAsync(wake);
       });
     await turn.deliverNotesAsync();
@@ -958,6 +982,22 @@ export class ClaudeChat {
     await Promise.race([this.pumped, new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
     clearTimeout(timer);
     this.close();
+  }
+
+  private async passToolsAsync(query: IClaudeQuery, server: McpServerConfig): Promise<boolean> {
+    const waited = new AbortController();
+    try {
+      const errors = await Promise.race([this.setServersAsync(query, { ...this.servers, [ProtocolResources.mcpServerName]: server }),
+        this.timer.delayAsync(this.requestTimeout, waited.signal).then(() => null)]);
+      return !this.closed && !Object.isNull(errors) && !Object.hasOwn(errors, ProtocolResources.mcpServerName);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeServerNotSet(ProtocolResources.mcpServerName, this.diagnostics.describe(error)));
+      return false;
+    }
+    finally {
+      waited.abort();
+    }
   }
 
   private async refuseAsync(wake: WakeTurn): Promise<void> {
