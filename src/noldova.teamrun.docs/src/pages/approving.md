@@ -312,6 +312,10 @@ After a very long reply with many such calls, a late update of an old step shows
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
+A card that asks to send keys to a terminal or to type into an app shows that text in full while it waits for you; once the request has ended, whichever way, TeamRun keeps it masked, and for a call it can't read it keeps only a note that the input is hidden.
+On a card for an ACP agent's call that types, the choices are named **Allow once** and **Deny** in TeamRun's words, since the agent's names for them could repeat the text; when the agent offers two of a kind, its own words follow only while the card waits.
+A card for an ACP agent's call that TeamRun can't recognize, as described above, keeps its text after it has ended too.
+Requests that ended before you updated stay as they were stored.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 

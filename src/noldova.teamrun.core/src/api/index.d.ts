@@ -33,6 +33,7 @@ import type {
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
+  HiddenRequest,
   ApprovalQuestion,
   AttachedFolderState,
   AttachmentContent,
@@ -8944,6 +8945,10 @@ export declare class ApprovalAsk {
    * reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever the adapter can't tell.
    */
   public readonly isSummaryWhole: boolean;
+  /**
+   * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
+   */
+  public readonly hidden: HiddenRequest | null;
 
   /**
    * Initializes the ask.
@@ -8954,6 +8959,7 @@ export declare class ApprovalAsk {
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
+   * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -8963,7 +8969,8 @@ export declare class ApprovalAsk {
     summary: string,
     payload: JsonValue,
     options: readonly ApprovalOption[],
-    isSummaryWhole?: boolean);
+    isSummaryWhole?: boolean,
+    hidden?: HiddenRequest | null);
 }
 
 /**

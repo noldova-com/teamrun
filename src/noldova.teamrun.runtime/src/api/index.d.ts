@@ -108,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ServedCall,
   SharedMcpAccount,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
@@ -3774,27 +3775,6 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
    * @returns The connection.
    */
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection;
-}
-
-/**
- * A served tool call in flight: its tool and input.
- */
-export declare class ServedCall {
-  /**
-   * The tool's name.
-   */
-  public readonly tool: string;
-  /**
-   * The call's input.
-   */
-  public readonly input: JsonObject;
-
-  /**
-   * Initializes the call.
-   * @param tool The tool's name.
-   * @param input The call's input.
-   */
-  public constructor(tool: string, input: JsonObject);
 }
 
 /**

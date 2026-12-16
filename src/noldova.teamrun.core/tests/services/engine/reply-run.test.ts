@@ -256,7 +256,7 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, approvals, host.events, host.directory.path);
-    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", null, false);
+    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", { module: "notes", subject: null, risk: "Low", details: [] }, false);
 
     const decided = await run.decideAsync(ask, new AbortController().signal);
     const answered = await run.onPermissionRequested(ask, new AbortController().signal);

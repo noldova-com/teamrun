@@ -2585,7 +2585,17 @@ export class Resources {
       Resources.antigravityMcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
-  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
+  public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
+  public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
+  public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
+    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
+  ]);
+  public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+  public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -3983,6 +3993,10 @@ export class Resources {
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
+  }
+
+  public static formatOptionInAgentsWords(label: string, words: string): string {
+    return `${label}: ${words}`;
   }
 
   public static formatToolWithCommand(tool: string, command: string): string {

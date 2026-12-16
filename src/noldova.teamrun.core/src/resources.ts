@@ -106,7 +106,7 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
-  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskReasonLabel: string = ProtocolResources.askedReasonLabel;
   public static readonly unrestrictedAskOutsideSession: string =
     "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
   public static readonly unrestrictedAskForChat: string =
@@ -990,7 +990,7 @@ export class Resources {
   public static readonly idParameterName: string = "id";
   public static readonly appParameterName: string = "app";
   public static readonly nameParameterName: string = "name";
-  public static readonly maskedSecret: string = "••••••••";
+  public static readonly maskedSecret: string = ProtocolResources.maskedText;
   public static readonly browserTypeTool: string = "browser_type";
   public static readonly browserElementField: string = "element";
   public static readonly browserIsSecretField: string = "isSecret";

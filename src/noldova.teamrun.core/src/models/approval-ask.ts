@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import type { ApprovalKind, ApprovalOption } from "@noldova/teamrun.protocol";
+import type { ApprovalKind, ApprovalOption, HiddenRequest } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
@@ -20,6 +20,7 @@ export class ApprovalAsk {
   public readonly payload: JsonValue;
   public readonly options: readonly ApprovalOption[];
   public readonly isSummaryWhole: boolean;
+  public readonly hidden: HiddenRequest | null;
 
   public constructor(
     providerRequestId: string,
@@ -28,7 +29,8 @@ export class ApprovalAsk {
     summary: string,
     payload: JsonValue,
     options: readonly ApprovalOption[],
-    isSummaryWhole: boolean = false) {
+    isSummaryWhole: boolean = false,
+    hidden: HiddenRequest | null = null) {
     ArgumentException.throwIfNullOrWhitespace(providerRequestId, Resources.providerRequestIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindParameterName);
     ArgumentException.throwIfNullOrWhitespace(summary, Resources.summaryParameterName);
@@ -41,5 +43,6 @@ export class ApprovalAsk {
     this.payload = payload;
     this.options = [...options];
     this.isSummaryWhole = isSummaryWhole;
+    this.hidden = hidden;
   }
 }
