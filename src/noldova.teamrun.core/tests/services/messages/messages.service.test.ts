@@ -345,7 +345,7 @@ export class MessagesServiceTests {
 
   @TestMethod
   public async endsAPageOfVeryLargeRepliesShortOnceItReadEnoughBytesAndSaysThereAreEarlierOnes(): Promise<void> {
-    await using host = await CoreHost.createAsync();
+    await using host = await CoreHost.createInMemoryAsync();
     const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
     await host.context.database.connection.runInTransactionAsync(async transaction => {
