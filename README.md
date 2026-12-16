@@ -744,7 +744,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/outside-connection-view/outside-connection-view.component.spec.ts` | 86-167 ms in 3 runs on Linux x64 beside the other slow files; 66 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests click through the browser's real pointer. |
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
 
-These component tests take over 1 second:
+These Window tests take over 1 second:
 
 | Test | Time on Linux x64 | Why it takes longer |
 |---|---|---|
@@ -757,6 +757,7 @@ These component tests take over 1 second:
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
+| `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
 ### Fixed pauses
 
@@ -783,6 +784,9 @@ The check treats these as fixed pauses, outside strings:
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
 One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
 The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
+`Wait.changed`, from the same fixture, checks again on each change in the document instead, and fails with the check's own error after 10 seconds; the composer spec waits with it for a picked image, whose `FileReader` the browser doesn't order against timers.
+Its test in `wait.fixture.spec.ts`, beside the fixture, keeps the page busy for two seconds while a file is read, to show that a page held for longer than the second `Wait.until` gives doesn't fail the wait (#1603); a loop holds the page, which the check doesn't count as a fixed pause either.
+That spec also replaces the page's timers with Vitest's, in its tests of `Wait.changed`'s and `Wait.settled`'s limits and of the timers they leave, so none waits a limit out, and puts the real ones back after each test.
 The check refuses `vi.waitFor` in any file under `src/noldova.teamrun.window/tests` but that fixture, naming its file and line, since `vi.waitFor` checks every 50 ms and so costs a whole 50 ms each time its first check fails.
 It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and also `["waitFor"]`.
 It fails when that fixture is missing or no test file is under that folder, since the rule would then check nothing.
