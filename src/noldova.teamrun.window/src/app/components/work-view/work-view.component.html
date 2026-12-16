@@ -1,0 +1,82 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-choice-pills class="scopes" [options]="scopes" [value]="scope()" [label]="resources.workScopeLabel" (valueChange)="chooseScope($event)" />
+@if (note(); as note) {
+  <p class="note">{{ note }}</p>
+}
+@if (isSignedOut()) {
+  <p class="note">{{ resources.workSignedOutText }} <button type="button" class="action" (click)="signIn()">{{ resources.workSignInLabel }}</button></p>
+}
+@for (failure of failures(); track failure.text) {
+  <p class="note is-failure">{{ failure.text }}
+    @if (failure.retry; as retry) {
+      <button type="button" class="action" (click)="retry()">{{ resources.tryAgainLabel }}</button>
+    }
+  </p>
+}
+@for (group of groups(); track group.key) {
+  <section class="group" [attr.aria-label]="group.name">
+    @if (!isHeadless()) {
+      <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
+        <nol-teamrun-teammate-avatar [teammate]="group.teammate" [decorative]="true" />
+        <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
+        <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+        @if (!isOpen(group)) {
+          <span class="counts" aria-hidden="true">
+            @if (group.unread.length > 0) {
+              <span class="unread material-symbols-rounded">{{ resources.pullRequestsUnreadIcon }}</span>
+            }
+            @if (group.failing > 0) {
+              <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
+            }
+            @if (group.items.length > 0) {
+              <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.items.length }}</span>
+            }
+          </span>
+        }
+      </button>
+    }
+    @if (isHeadless() || isOpen(group)) {
+      <ul class="rows" [class.is-headless]="isHeadless()">
+        @for (item of group.items; track item.item.url) {
+          <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
+        }
+      </ul>
+      @for (failure of group.unread; track failure.text) {
+        <p class="note is-failure in-group">{{ failure.text }}
+          @if (failure.retry; as retry) {
+            <button type="button" class="action" (click)="retry()">{{ resources.tryAgainLabel }}</button>
+          }
+        </p>
+      }
+      @for (hint of group.hints; track hint) {
+        <p class="note in-group">{{ hint }}</p>
+      }
+    }
+  </section>
+}
+@if (lines().length > 0) {
+  <section class="uncommitted" [attr.aria-label]="resources.chatUncommittedHeading">
+    <h3 class="heading">{{ isAllChats() ? resources.workUncommittedThisChatHeading : resources.chatUncommittedHeading }}</h3>
+    <ul class="repositories">
+      @for (repository of lines(); track repository.folder) {
+        <li class="repository">
+          <span class="repository-name" [nolTooltip]="repository.folder">{{ nameOf(repository.folder) }}</span>
+          @if (totalsOf(repository); as totals) {
+            <span class="totals">{{ totals }}</span>
+          } @else {
+            <span class="is-failure">{{ resources.chatLinesUnreadText }}
+              <button type="button" class="action" (click)="readLinesAgain()">{{ resources.tryAgainLabel }}</button>
+            </span>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}

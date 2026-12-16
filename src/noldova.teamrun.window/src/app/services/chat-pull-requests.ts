@@ -24,6 +24,7 @@ import { ChatPullRequestList } from "../models/chat-pull-request-list";
 import { ChatPullRequestsEntry } from "../models/chat-pull-requests-entry";
 import { CreatedPullRequestChange } from "../models/created-pull-request-change";
 import { PullRequestBranch } from "../models/pull-request-branch";
+import { ChatOpenPullRequests } from "./chat-open-pull-requests";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
 import { GitHubReferenceLinks } from "./github-reference-links";
@@ -83,6 +84,7 @@ export class ChatPullRequests {
     if (!Object.isUndefined(lists))
       lists.stop();
     TeammateOpenPullRequests.release(context);
+    ChatOpenPullRequests.release(context);
     PullRequestWatch.release(context);
   }
 
@@ -108,6 +110,13 @@ export class ChatPullRequests {
     if (Object.isUndefined(entry) || --entry.holders > 0)
       return;
     this.drop(entry);
+  }
+
+  public readAgain(chatId: string): void {
+    this.createdRead = null;
+    for (const branch of this.entries.get(chatId)?.branches() ?? [])
+      this.watch.readAgain(branch);
+    this.refreshWhole(chatId);
   }
 
   public checkFolders(chatId: string): void {

@@ -78,6 +78,10 @@ export class PushedPullRequests {
     return this.entryOf(repository);
   }
 
+  public readAgain(repository: PushedRepository): void {
+    this.readNow(this.entryOf(repository));
+  }
+
   public async startAsync(): Promise<void> {
     if (!this.context.isDependencyActive(GitHubNames.moduleId))
       return;

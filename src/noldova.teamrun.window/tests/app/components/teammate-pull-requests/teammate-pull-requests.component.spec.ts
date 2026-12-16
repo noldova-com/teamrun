@@ -174,7 +174,7 @@ describe("TeammatePullRequestsComponent", () => {
     await Wait.until(() => expect(texts(card, ".note")).toEqual(["noldova-com/app #1 is open too, but only #2, the newest from its branch, shows here."]));
     expect(page.element.querySelector(".unread")).toBeNull();
     const changes = PartReads.one(card, ".changes");
-    expect(changes.getAttribute("aria-label")).toBe("Changes");
+    expect(changes.getAttribute("aria-label")).toBe("Work");
     changes.click();
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
     expect(context.shownViews).toEqual(["teamrun.chatChanges"]);

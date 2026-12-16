@@ -1,0 +1,45 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<span class="icon" aria-hidden="true" [style.mask-image]="look().mask" [style.background-color]="look().color"></span>
+<div class="text">
+  <button type="button" class="title" [nolTooltip]="item().item.title" [nolTooltipTruncated]="true"
+    (click)="openPage(item().item.url)"><span class="title-text">{{ item().item.title }}</span></button>
+  <div class="place">
+    <span class="source">
+      <span class="repository" data-truncates [nolTooltip]="item().item.reference.repository"
+        [nolTooltipTruncated]="true">{{ item().item.reference.repository }}</span>
+      <span class="number">{{ resources.formatTeammatePullRequestNumber(item().item.reference.number) }}</span>
+    </span>
+    @if (lines(); as lines) {
+      <span class="lines">{{ lines }}</span>
+    }
+  </div>
+  <div class="state">
+    @if (item().failedChecks.length > 0 || item().isChecking || hasPassed()) {
+      <span class="checks">
+        @for (check of item().failedChecks; track $index) {
+          <span class="check">
+            <span class="failed-icon" aria-hidden="true" [style.mask-image]="failedMask"></span>
+            @if (check.url; as url) {
+              <button type="button" class="check-link" (click)="openPage(url)">{{ resources.formatCheckFailed(check.name) }}</button>
+            } @else {
+              <span class="check-name">{{ resources.formatCheckFailed(check.name) }}</span>
+            }
+          </span>
+        }
+        @if (item().isChecking) {
+          <span class="checks-state"><span class="dot" aria-hidden="true"></span>{{ resources.checksRunningLabel }}</span>
+        } @else if (hasPassed()) {
+          <span class="checks-state"><span class="dot is-passed" aria-hidden="true"></span>{{ resources.checksPassedLabel }}</span>
+        }
+      </span>
+    }
+    <span class="review">{{ review() }}</span>
+  </div>
+</div>

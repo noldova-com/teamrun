@@ -1,0 +1,335 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { JsonValue } from "@noldova/context.json";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostPullRequestHeads, HostSignIn, ReferenceState, RepositoryQuery,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
+import { DiffTotals, GitChanged, GitDiffParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
+import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullRequestList, EventName, Harness, MethodName, PullRequestsMatch, Teammate,
+  TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { RanCommand } from "@noldova/desktop.window/testing";
+
+import { WorkViewComponent } from "../../../../src/app/components/work-view/work-view.component";
+import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
+import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("WorkViewComponent", () => {
+  const folder = SampleData.project.rootPath;
+  const signedIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson();
+  let context: FakeWindowPartContext;
+  let page: PullRequestViewPage<WorkViewComponent> | null;
+  let pullRequests: Map<string, BranchPullRequest>;
+  let created: CreatedPullRequest[];
+  let records: Map<string, readonly TeammatePullRequest[]>;
+  let members: ChatMember[];
+  let totals: DiffTotals;
+  let signIn: JsonValue;
+
+  const put = (repository: string, number: number, state: ReferenceState, branch: string, checks: readonly HostCheck[] = [],
+    changes: HostChanges = HostChanges.uncounted(branch, "main", "c".repeat(40)), decision: ReviewDecision = ReviewDecision.Waiting): void => {
+    pullRequests.set(`noldova-com/${repository}:${branch}`, new BranchPullRequest(PullRequestSamples.item(repository, number, state, number, changes), checks,
+      decision));
+  };
+  const member = (teammateId: string): ChatMember => new ChatMember(SampleData.conversation.id, teammateId, SampleData.timestamp, null, false);
+  const unreadBranch = (branch: string): void => {
+    context.answerModule("git-github.readBranchPullRequest", t => {
+      const query = BranchQuery.fromJson(t);
+      if (query.branch === branch)
+        throw PullRequestSamples.failure("GitHub's rate limit is used up.");
+      return (pullRequests.get(`${query.path}:${query.branch}`) ?? new BranchPullRequest(null, [])).toJson();
+    });
+  };
+  const showAsync = async (): Promise<PullRequestViewPage<WorkViewComponent>> => {
+    const shown = await PullRequestViewPage.renderAsync(WorkViewComponent, context);
+    page = shown;
+    await ChatStoreService.of(context).conversationInView(SampleData.conversation.id);
+    return shown;
+  };
+  const choose = (shown: PullRequestViewPage<WorkViewComponent>, label: string): void => {
+    const pill = [...shown.element.querySelectorAll<HTMLElement>("nol-choice-pills [role=radio]")].find(t => t.textContent.trim() === label);
+    expect(pill, label).toBeDefined();
+    pill?.click();
+  };
+  const shownGroups = (shown: PullRequestViewPage<WorkViewComponent>): string[] => [...shown.element.querySelectorAll(".group")].map(t => {
+    const titles = [...t.querySelectorAll(".title")].map(u => u.textContent.trim());
+    const counts = [...t.querySelectorAll(".count")].map(u => u.textContent.trim());
+    return `${t.getAttribute("aria-label") ?? ""}: ${[...counts, ...titles].join(", ")}`;
+  });
+  const headOf = (shown: PullRequestViewPage<WorkViewComponent>, name: string): HTMLButtonElement =>
+    PartReads.one(shown.element, `.group[aria-label="${name}"] .head`) as HTMLButtonElement;
+  const action = (shown: PullRequestViewPage<WorkViewComponent>, label: string): void => {
+    const button = [...shown.element.querySelectorAll<HTMLButtonElement>(".action")].find(t => t.textContent.trim() === label);
+    expect(button, label).toBeDefined();
+    button?.click();
+  };
+
+  beforeEach(() => {
+    page = null;
+    pullRequests = new Map();
+    put("app", 7, ReferenceState.Open, "feature", [new HostCheck("build", CheckState.Failed, "https://github.com/noldova-com/app/actions/runs/1")],
+      new HostChanges(12, 4, 3, "feature", "main", "a".repeat(40)), ReviewDecision.ChangesRequested);
+    put("lib", 3, ReferenceState.Merged, "fix");
+    put("web", 5, ReferenceState.Open, "page", [new HostCheck("build", CheckState.Succeeded, null)]);
+    put("web", 6, ReferenceState.Draft, "draft");
+    created = [PullRequestSamples.created("c1", "lib", 3, "fix"), PullRequestSamples.created("c1", "web", 5, "page"),
+      PullRequestSamples.created("c1", "web", 6, "draft")];
+    records = new Map([["t1", [PullRequestSamples.recorded("app", 7, "feature")]]]);
+    members = [member("t1")];
+    totals = new DiffTotals(2, 9, 1);
+    signIn = signedIn;
+    context = SampleData.createContext()
+      .answerModule("git.scanRepositories", () => new GitRepositoryScan(ScanEnd.Repository, [folder]).toJson())
+      .answerModule("git.status", () => new GitStatus("feature", "a".repeat(40), null, [], false, "f", null,
+        new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson())
+      .answerModule("git.diffTotals", t => {
+        expect(GitDiffParams.fromJson(t).folder).toBe(folder);
+        return totals.toJson();
+      })
+      .answerModule("git-github.readSignIn", () => signIn)
+      .answerModule("git-github.readPullRequestHeads", t => {
+        const repository = RepositoryQuery.fromJson(t).path.replace("noldova-com/", "");
+        const numbers = [...pullRequests].filter(([key]) => key.startsWith(`noldova-com/${repository}:`)).map(([, u]) => u.pullRequest)
+          .filter(u => u?.state === ReferenceState.Open || u?.state === ReferenceState.Draft).map(u => u?.reference.number ?? 0);
+        return PullRequestSamples.heads(repository, numbers).toJson();
+      })
+      .answer(MethodName.TeammateList, () => [new Teammate("t1", "Scout", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp),
+        new Teammate("t2", "Builder", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()))
+      .answer(MethodName.ChatListMembers, () => members.map(t => t.toJson()))
+      .answer(MethodName.TeammatePullRequestList, t => new TeammatePullRequestList(records.get(TeammateIdParams.fromJson(t).teammateId) ?? [], [], []).toJson())
+      .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
+      .answer(MethodName.ChatWrittenFolders, () => new ChatWrittenFolders([]).toJson())
+      .answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson());
+    unreadBranch("none");
+    context.changeDependency("git", true);
+    context.changeDependency("git-github", true);
+  });
+
+  afterEach(() => {
+    page?.fixture.destroy();
+    ChatPullRequests.release(context);
+    PushedPullRequests.release(context);
+    ChatStoreService.release(context);
+  });
+
+  it("says no chat is open until one is shown", async () => {
+    page = await PullRequestViewPage.renderAsync(WorkViewComponent, context);
+
+    expect(page.texts(".note")).toEqual(["No chat open."]);
+  });
+
+  it("groups the shown chat's open pull requests by teammate, failing ones first, and the rest under the chat's title, with lines and local changes",
+    async () => {
+      const shown = await showAsync();
+
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+      expect(shown.texts(".place")).toEqual(["app #7 +12 −4", "web #5", "web #6"]);
+      expect(shown.texts(".state")).toEqual(["build failed Changes requested", "Checks passed Waiting for review", "Draft"]);
+      await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+      expect(shown.texts(".heading")).toEqual(["Uncommitted changes"]);
+
+      shown.element.querySelector<HTMLButtonElement>(".title")?.click();
+      shown.element.querySelector<HTMLButtonElement>(".check-link")?.click();
+      expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/7", "https://github.com/noldova-com/app/actions/runs/1"]);
+      headOf(shown, "Scout").click();
+      await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: 1 failed, 1", "First: Change 5, Change 6"]));
+      expect(headOf(shown, "Scout").getAttribute("aria-label")).toBe("Scout: 1 pull request, 1 failing");
+      headOf(shown, "Scout").click();
+      await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
+    });
+
+  it("has no heading for a lone teammate in this chat", async () => {
+    created = [];
+    const shown = await showAsync();
+
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7"]));
+    expect(shown.element.querySelector(".head")).toBeNull();
+  });
+
+  it("shows every teammate's and every chat's open work, failing groups open and the others folded, and keeps the person's choice", async () => {
+    records.set("t2", [PullRequestSamples.recorded("web", 5, "page")]);
+    put("web", 8, ReferenceState.Open, "other");
+    created.push(PullRequestSamples.created("c9", "web", 8, "other"));
+    const shown = await showAsync();
+    choose(shown, "All chats");
+
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "Builder: 1", "First: 1", "Untitled: 1"]));
+    await Wait.until(() => expect(shown.texts(".heading")).toEqual(["Uncommitted changes · This chat"]));
+    headOf(shown, "Builder").click();
+    await Wait.until(() => expect(shownGroups(shown)[1]).toBe("Builder: Change 5"));
+
+    put("app", 7, ReferenceState.Open, "feature");
+    put("web", 5, ReferenceState.Open, "page", [new HostCheck("build", CheckState.Running, null)]);
+    context.emitModule("git-github.signInChanged", signedIn);
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Builder: Change 5", "First: 1", "Scout: Change 7", "Untitled: 1"]));
+    expect(shown.texts(".checks-state")).toEqual(["Checks running"]);
+
+    created = created.filter(t => t.chatId !== "c9");
+    context.emit(EventName.ChatDeleted, { chatId: "c9" });
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Builder: Change 5", "First: 1", "Scout: Change 7"]));
+    choose(shown, "This chat");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6", "Scout: Change 7"]));
+  });
+
+  it("holds back a pull request until it knows whose it is, and says why when it can't know", async () => {
+    const asked = new DeferredResponse();
+    context.answer(MethodName.TeammatePullRequestList, () => asked.promise);
+    const shown = await showAsync();
+    await Wait.until(() => expect(context.requestCount("git-github.readBranchPullRequest")).toBe(4));
+    await Wait.until(() => expect(shown.rows(".repository")).toHaveLength(1));
+    expect([shownGroups(shown), shown.texts(".note")]).toEqual([[], []]);
+
+    context.answer(MethodName.TeammatePullRequestList, () => {
+      throw PullRequestSamples.failure("closed");
+    });
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["Couldn't read this teammate's pull requests: closed Try again"]));
+    expect(shownGroups(shown)).toEqual(["First: Change 7, Change 5, Change 6"]);
+
+    context.answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList(records.get("t1") ?? [], [], []).toJson());
+    action(shown, "Try again");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+    expect(shown.texts(".note")).toEqual([]);
+  });
+
+  it("lists only repositories with local changes or whose state can't be read, and reads them again", async () => {
+    const shown = await showAsync();
+    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+
+    totals = new DiffTotals(1, 2, 0);
+    context.emitModule("git.changed", new GitChanged("D:\\other").toJson());
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 1 file, +2 −0"]));
+    totals = new DiffTotals(0, 0, 0);
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(shown.element.querySelector(".uncommitted")).toBeNull());
+
+    context.answerModule("git.diffTotals", () => {
+      throw PullRequestSamples.failure("Git failed.");
+    });
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(shown.texts(".repository")).toEqual(["repo Couldn't read changes. Try again"]));
+    expect(context.lines.some(t => t.includes("Git failed."))).toBe(true);
+    context.answerModule("git.diffTotals", () => new DiffTotals(4, 4, 4).toJson());
+    action(shown, "Try again");
+    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 4 files, +4 −4"]));
+  });
+
+  it("keeps the newest uncommitted lines when an older read ends later", async () => {
+    const shown = await showAsync();
+    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+    const answer = new DeferredResponse();
+    const reads = context.requestCount("git.diffTotals");
+    context.answerModule("git.diffTotals", () => answer.promise);
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(context.requestCount("git.diffTotals")).toBe(reads + 1));
+
+    context.answerModule("git.diffTotals", () => new DiffTotals(3, 4, 5).toJson());
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(shown.rows(".repository")).toEqual(["repo | 3 files, +4 −5"]));
+    answer.resolve(new DiffTotals(1, 2, 0).toJson());
+    await answer.promise;
+    expect(shown.rows(".repository")).toEqual(["repo | 3 files, +4 −5"]);
+  });
+
+  it("passes on a failure of the uncommitted lines that isn't a read's", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule("git.diffTotals", () => Promise.reject(new TypeError("diffTotals is not a function")));
+      await showAsync();
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("says when nothing is open, and opens the accounts when GitHub is signed out", async () => {
+    pullRequests.clear();
+    created = [];
+    records.clear();
+    const shown = await showAsync();
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
+    choose(shown, "All chats");
+    await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(2));
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["No open pull requests."]));
+
+    signIn = HostSignIn.signedOut().toJson();
+    context.emitModule("git-github.signInChanged", signIn);
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["You're signed out of GitHub. Sign in"]));
+    expect(shown.rows(".repository")).toEqual(["repo | 2 files, +9 −1"]);
+    action(shown, "Sign in");
+    expect(context.ranCommands).toEqual([new RanCommand("desktop.openSettings", { page: "git.accounts" })]);
+  });
+
+  it("says which module is missing and why the sign-in can't be read, and reads the sign-in again", async () => {
+    context.changeDependency("git-github", false);
+    const shown = await showAsync();
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["The GitHub module isn't installed, so pull requests don't show."]));
+    expect(shown.element.querySelector(".action")).toBeNull();
+
+    context.answerModule("git-github.readSignIn", () => {
+      throw PullRequestSamples.failure("GitHub can't be reached.");
+    });
+    context.changeDependency("git-github", true);
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["GitHub can't be reached. Try again"]));
+    context.answerModule("git-github.readSignIn", () => signedIn);
+    action(shown, "Try again");
+    await Wait.until(() => expect(shown.texts(".note")).toEqual([]));
+  });
+
+  it("says a read failed beside the pull requests it could read, in this chat and in a folded group, and reads only that again", async () => {
+    unreadBranch("feature");
+    const shown = await showAsync();
+    const unread = "Couldn't read the pull request of noldova-com/app feature: GitHub's rate limit is used up.";
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6"]));
+    expect(shown.texts(".note")).toEqual([`${unread} Try again`]);
+
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: 2", "Scout: "]));
+    expect(shown.element.querySelectorAll(".unread")).toHaveLength(1);
+    expect(headOf(shown, "Scout").getAttribute("aria-label")).toBe("Scout: some pull requests couldn't be read");
+    headOf(shown, "Scout").click();
+    await Wait.until(() => expect(shown.texts(".in-group")).toEqual([`${unread} Try again`]));
+    unreadBranch("none");
+    action(shown, "Try again");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 2"]));
+
+    choose(shown, "This chat");
+    unreadBranch("feature");
+    context.emitModule("git-github.signInChanged", signedIn);
+    await Wait.until(() => expect(shown.texts(".note")).toEqual([`${unread} Try again`]));
+    unreadBranch("none");
+    action(shown, "Try again");
+    await Wait.until(() => expect(shown.texts(".note")).toEqual([]));
+  });
+
+  it("says the chats' own pull requests can't be read, and what may be missing in a group", async () => {
+    context.answer(MethodName.CreatedPullRequestList, () => {
+      throw PullRequestSamples.failure("closed");
+    });
+    records.set("t1", [PullRequestSamples.recorded("app", 7, "feature"), PullRequestSamples.recorded("web", 5, "draft")]);
+    const shown = await showAsync();
+    choose(shown, "All chats");
+
+    await Wait.until(() => expect(shown.texts(".note")).toEqual(["Couldn't read the pull requests teammates opened: closed Try again",
+      "noldova-com/web #5 is open too, but only #6, the newest from its branch, shows here."]));
+    context.answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson());
+    action(shown, "Try again");
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: 1"]));
+  });
+});

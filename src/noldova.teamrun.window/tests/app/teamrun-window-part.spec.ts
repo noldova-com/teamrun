@@ -132,7 +132,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 10, true],
       ["teamrun.backgroundTasks", "Background tasks", "pending_actions", DockSide.Right, 0, 10, true],
       ["teamrun.pages", "Pages", "web_asset", DockSide.Right, 0, 15, true],
-      ["teamrun.chatChanges", "Changes", "merge", DockSide.Right, 0, 20, true],
+      ["teamrun.chatChanges", "Work", "merge", DockSide.Right, 0, 20, true],
       ["teamrun.plan", "Plans", "checklist", DockSide.Right, 1, 10, true],
       ["teamrun.subAgents", "Sub-agents", "device_hub", DockSide.Right, 1, 20, true],
       ["teamrun.activity", "Activity", "list_alt", DockSide.Bottom, 0, 10, true],

@@ -6,25 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, type Signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
-import { ReferenceState } from "@noldova/git.hosting.protocol";
-import { EventName, MethodName, ProtocolException, PushedRepository, TeammateIdParams, type TeammatePullRequest,
-  TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, ProtocolException, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import { TeammateSourceState } from "../enums/teammate-source-state";
-import type { ChatPullRequest } from "../models/chat-pull-request";
-import { FollowedPullRequest } from "../models/followed-pull-request";
-import { OpenPullRequestList } from "../models/open-pull-request-list";
-import { PullRequestBranch } from "../models/pull-request-branch";
-import type { PushedRepositoryReads } from "../models/pushed-repository-reads";
-import { TeammateRecordEntry } from "../models/teammate-record-entry";
+import type { TeammateSourceState } from "../enums/teammate-source-state";
+import type { OpenPullRequestList } from "../models/open-pull-request-list";
+import { PullRequestRecord } from "../models/pull-request-record";
+import { PullRequestRecordEntry } from "../models/pull-request-record-entry";
+import { RecordedPullRequest } from "../models/recorded-pull-request";
+import { SourceFailure } from "../models/source-failure";
 import { EngineResync } from "./engine-resync";
-import { PullRequestAccess } from "./pull-request-access";
+import { OpenPullRequestRecords } from "./open-pull-request-records";
 import { PullRequestWatch } from "./pull-request-watch";
 import { PushedPullRequests } from "./pushed-pull-requests";
 
@@ -32,22 +29,21 @@ export class TeammateOpenPullRequests {
   private static readonly lists: WeakMap<IWindowPartContext, TeammateOpenPullRequests> = new WeakMap();
 
   private readonly context: IWindowPartContext;
-  private readonly pushed: PushedPullRequests;
-  private readonly watch: PullRequestWatch;
-  private readonly access: PullRequestAccess;
-  private readonly entries: Map<string, TeammateRecordEntry> = new Map();
-  private readonly repositoryReads: WritableSignal<number> = signal(0);
+  private readonly records: OpenPullRequestRecords;
+  private readonly entries: Map<string, PullRequestRecordEntry> = new Map();
   private readonly releases: readonly (() => void)[];
+
+  public readonly accessState: Signal<TeammateSourceState>;
+  public readonly accessFailure: Signal<SourceFailure | null>;
 
   public constructor(context: IWindowPartContext, pushed: PushedPullRequests, watch: PullRequestWatch) {
     this.context = context;
-    this.pushed = pushed;
-    this.watch = watch;
-    this.access = new PullRequestAccess(context);
+    this.records = new OpenPullRequestRecords(context, pushed, watch);
+    this.accessState = this.records.accessState;
+    this.accessFailure = this.records.accessFailure;
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.TeammatePullRequestsChanged), () => this.readAll()),
-      EngineResync.on(context, () => this.readAll()),
-      pushed.onRead(() => this.onRepositoryRead())
+      EngineResync.on(context, () => this.readAll())
     ];
   }
 
@@ -66,14 +62,21 @@ export class TeammateOpenPullRequests {
   }
 
   public follow(teammateId: string): Signal<OpenPullRequestList> {
-    const known = this.entries.get(teammateId);
-    const entry = known ?? new TeammateRecordEntry(teammateId);
+    const entry = this.entryOf(teammateId);
     entry.holders++;
-    if (Object.isUndefined(known)) {
-      this.entries.set(teammateId, entry);
-      void this.readAsync(entry);
-    }
-    return computed(() => this.listOf(entry));
+    return computed(() => this.records.listOf(entry));
+  }
+
+  public hasRecorded(teammateId: string, url: string): boolean | null {
+    const entry = this.entries.get(teammateId);
+    const record = entry?.record() ?? null;
+    if (!Object.isNull(record))
+      return record.has(url);
+    return Object.isNull(this.failureOf(teammateId)) ? null : false;
+  }
+
+  public failureOf(teammateId: string): SourceFailure | null {
+    return this.entries.get(teammateId)?.failure() ?? null;
   }
 
   public unfollow(teammateId: string): void {
@@ -84,19 +87,26 @@ export class TeammateOpenPullRequests {
   }
 
   public stop(): void {
-    this.access.stop();
     for (const release of this.releases)
       release();
     for (const entry of [...this.entries.values()])
       this.drop(entry);
+    this.records.stop();
   }
 
-  private drop(entry: TeammateRecordEntry): void {
-    entry.reading++;
-    this.entries.delete(entry.teammateId);
-    for (const followed of entry.followed())
-      this.watch.unfollow(followed.branch);
-    entry.followed.set([]);
+  private entryOf(teammateId: string): PullRequestRecordEntry {
+    const known = this.entries.get(teammateId);
+    if (!Object.isUndefined(known))
+      return known;
+    const entry = new PullRequestRecordEntry(teammateId);
+    this.entries.set(teammateId, entry);
+    void this.readAsync(entry);
+    return entry;
+  }
+
+  private drop(entry: PullRequestRecordEntry): void {
+    this.entries.delete(entry.id);
+    this.records.drop(entry);
   }
 
   private readAll(): void {
@@ -104,19 +114,13 @@ export class TeammateOpenPullRequests {
       void this.readAsync(entry);
   }
 
-  private onRepositoryRead(): void {
-    for (const entry of this.entries.values())
-      this.followOpen(entry);
-    this.repositoryReads.update(t => t + 1);
-  }
-
-  private async readAsync(entry: TeammateRecordEntry): Promise<void> {
+  private async readAsync(entry: PullRequestRecordEntry): Promise<void> {
     const reading = ++entry.reading;
-    let record: TeammatePullRequestList | null = null;
+    let list: TeammatePullRequestList | null = null;
     let failure: string | null = null;
     try {
-      record = TeammatePullRequestList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammatePullRequestList),
-        new TeammateIdParams(entry.teammateId).toJson()));
+      list = TeammatePullRequestList.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.TeammatePullRequestList),
+        new TeammateIdParams(entry.id).toJson()));
     }
     catch (error) {
       if (!(error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof ProtocolException))
@@ -126,98 +130,9 @@ export class TeammateOpenPullRequests {
     }
     if (reading !== entry.reading)
       return;
-    entry.failure.set(failure);
-    if (Object.isNull(record))
-      return;
-    entry.record.set(record);
-    for (const repository of record.repositories)
-      this.pushed.readsOf(repository);
-    this.followOpen(entry);
-  }
-
-  private followOpen(entry: TeammateRecordEntry): void {
-    const record = entry.record();
-    if (Object.isNull(record))
-      return;
-    const previous = entry.followed();
-    entry.followed.set(record.pullRequests.filter(t => this.repositoryOf(t).open?.has(t.head.number) === true).map(t => {
-      const branch = new PullRequestBranch(t.host, t.path, t.head.branch);
-      return new FollowedPullRequest(t.head, branch, this.watch.follow(branch));
-    }));
-    for (const followed of previous)
-      this.watch.unfollow(followed.branch);
-  }
-
-  private repositoryOf(pullRequest: TeammatePullRequest): PushedRepositoryReads {
-    return this.pushed.readsOf(new PushedRepository(pullRequest.host, pullRequest.path));
-  }
-
-  private listOf(entry: TeammateRecordEntry): OpenPullRequestList {
-    const record = entry.record();
-    const unread = entry.failure();
-    if (Object.isNull(record))
-      return Object.isNull(unread) ? OpenPullRequestList.reading : new OpenPullRequestList(TeammateSourceState.Failed, [], [unread], []);
-    if (record.pullRequests.length === 0 && record.repositories.length === 0 && record.unreadFolders.length === 0)
-      return OpenPullRequestList.none;
-    const state = this.access.state();
-    if (state !== TeammateSourceState.Shown)
-      return new OpenPullRequestList(state, [], this.accessFailures(state), []);
-    this.repositoryReads();
-    return this.shownOf(record, entry.followed(), Object.isNull(unread) ? [] : [unread]);
-  }
-
-  private accessFailures(state: TeammateSourceState): readonly string[] {
-    const failure = state === TeammateSourceState.SignedOut ? Resources.teammateGitHubSignedOut : this.access.failure();
-    return Object.isNull(failure) ? [] : [failure];
-  }
-
-  private shownOf(record: TeammatePullRequestList, followed: readonly FollowedPullRequest[], unread: readonly string[]): OpenPullRequestList {
-    const failures = [...unread, ...record.unreadFolders.map(t => Resources.formatPushLogUnread(t))];
-    const hints: string[] = [];
-    const items: ChatPullRequest[] = [];
-    let isPending = false;
-    const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))];
-    for (const reads of new Set(repositories)) {
-      if (!Object.isNull(reads.failure))
-        failures.push(reads.failure);
-      else if (Object.isNull(reads.open))
-        isPending = true;
-    }
-    for (const pullRequest of record.pullRequests) {
-      const reads = this.repositoryOf(pullRequest);
-      if (reads.isLarge && reads.open?.has(pullRequest.head.number) === false)
-        hints.push(Resources.formatLargeRepository(pullRequest.path));
-    }
-    for (const { head, branch, read } of followed) {
-      const answer = read();
-      if (Object.isNull(answer)) {
-        isPending = true;
-        continue;
-      }
-      if (!Object.isNull(answer.failure))
-        failures.push(answer.failure);
-      const item = answer.pullRequest;
-      if (Object.isNull(item))
-        continue;
-      if (item.item.reference.number !== head.number)
-        hints.push(Resources.formatOlderPullRequest(branch.path, head.number, item.item.reference.number));
-      else if (item.item.state === ReferenceState.Open || item.item.state === ReferenceState.Draft)
-        items.push(item);
-    }
-    const isReading = isPending && items.length === 0 && failures.length === 0;
-    return isReading ? OpenPullRequestList.reading
-      : new OpenPullRequestList(TeammateSourceState.Shown, items.sort((a, b) => TeammateOpenPullRequests.compare(a, b)), failures, hints);
-  }
-
-  private static compare(a: ChatPullRequest, b: ChatPullRequest): number {
-    return TeammateOpenPullRequests.rankOf(a) - TeammateOpenPullRequests.rankOf(b) || b.item.createdAt - a.item.createdAt;
-  }
-
-  private static rankOf(pullRequest: ChatPullRequest): number {
-    if (pullRequest.isFailing)
-      return 0;
-    if (pullRequest.item.state === ReferenceState.Draft)
-      return 3;
-    return pullRequest.isChecking ? 1 : 2;
+    entry.failure.set(Object.isNull(failure) ? null : new SourceFailure(failure, () => void this.readAsync(entry)));
+    if (!Object.isNull(list))
+      this.records.set(entry, new PullRequestRecord(list.pullRequests.map(t => new RecordedPullRequest(t.host, t.path, t.head)), list.repositories,
+        list.unreadFolders));
   }
 }

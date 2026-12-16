@@ -79,6 +79,12 @@ export class PullRequestWatch {
     this.entries.delete(branch.key);
   }
 
+  public readAgain(branch: PullRequestBranch): void {
+    const entry = this.entries.get(branch.key);
+    if (!Object.isUndefined(entry))
+      void this.readAsync(entry);
+  }
+
   public readAll(): void {
     for (const entry of this.entries.values())
       void this.readAsync(entry);

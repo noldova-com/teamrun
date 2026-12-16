@@ -36,6 +36,10 @@ export class PullRequestAccess {
     void this.readAsync();
   }
 
+  public readAgain(): void {
+    void this.readAsync();
+  }
+
   public stop(): void {
     this.reading++;
     for (const release of this.releases)

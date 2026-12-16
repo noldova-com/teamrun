@@ -8,6 +8,7 @@
 
 import { TeammateSourceState } from "../enums/teammate-source-state";
 import type { ChatPullRequest } from "./chat-pull-request";
+import type { SourceFailure } from "./source-failure";
 
 export class OpenPullRequestList {
   public static readonly reading: OpenPullRequestList = new OpenPullRequestList(TeammateSourceState.Reading, [], [], []);
@@ -15,13 +16,17 @@ export class OpenPullRequestList {
 
   public readonly state: TeammateSourceState;
   public readonly items: readonly ChatPullRequest[];
-  public readonly failures: readonly string[];
+  public readonly unread: readonly SourceFailure[];
   public readonly hints: readonly string[];
 
-  public constructor(state: TeammateSourceState, items: readonly ChatPullRequest[], failures: readonly string[], hints: readonly string[]) {
+  public constructor(state: TeammateSourceState, items: readonly ChatPullRequest[], unread: readonly SourceFailure[], hints: readonly string[]) {
     this.state = state;
     this.items = [...items];
-    this.failures = [...new Set(failures)];
+    this.unread = [...new Map(unread.map(t => [t.text, t])).values()];
     this.hints = [...new Set(hints)];
+  }
+
+  public get failures(): readonly string[] {
+    return this.unread.map(t => t.text);
   }
 }

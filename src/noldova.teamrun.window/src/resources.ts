@@ -487,14 +487,19 @@ export class Resources {
     [ReferenceState.ClosedNotPlanned]: "Closed"
   };
   public static readonly chatChangesViewName: string = "teamrun.chatChanges";
-  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesTitle: string = "Work";
   public static readonly chatChangesViewIcon: IconName = "merge";
   public static readonly chatPullRequestsHeading: string = "Pull requests";
-  public static readonly chatUncommittedHeading: string = "Uncommitted";
-  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
-  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
-  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
-  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
+  public static readonly chatUncommittedHeading: string = "Uncommitted changes";
+  public static readonly workUncommittedThisChatHeading: string = "Uncommitted changes · This chat";
+  public static readonly workScopeLabel: string = "Chats";
+  public static readonly workThisChatLabel: string = "This chat";
+  public static readonly workAllChatsLabel: string = "All chats";
+  public static readonly workNothingOpenText: string = "No open pull requests.";
+  public static readonly workSignedOutText: string = "You're signed out of GitHub.";
+  public static readonly workSignInLabel: string = "Sign in";
+  public static readonly gitAccountsSettingsPage: string = "git.accounts";
+  public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
   public static readonly chatPullRequestFailureSeparator: string = "\n";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
@@ -2438,6 +2443,14 @@ export class Resources {
 
   public static formatShowMorePullRequests(count: number): string {
     return count === 1 ? "Show 1 more pull request" : `Show ${count} more pull requests`;
+  }
+
+  public static formatFailedCount(count: number): string {
+    return `${count} failed`;
+  }
+
+  public static formatWorkGroupKey(scope: string, id: string): string {
+    return `${scope}:${id}`;
   }
 
   public static formatCheckFailed(name: string): string {

@@ -7,19 +7,20 @@
  */
 
 import { signal, type WritableSignal } from "@angular/core";
-import type { TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import type { FollowedPullRequest } from "./followed-pull-request";
+import type { PullRequestRecord } from "./pull-request-record";
+import type { SourceFailure } from "./source-failure";
 
-export class TeammateRecordEntry {
-  public readonly teammateId: string;
-  public readonly record: WritableSignal<TeammatePullRequestList | null> = signal(null);
-  public readonly failure: WritableSignal<string | null> = signal(null);
+export class PullRequestRecordEntry {
+  public readonly id: string;
+  public readonly record: WritableSignal<PullRequestRecord | null> = signal(null);
+  public readonly failure: WritableSignal<SourceFailure | null> = signal(null);
   public readonly followed: WritableSignal<readonly FollowedPullRequest[]> = signal([]);
   public holders: number = 0;
   public reading: number = 0;
 
-  public constructor(teammateId: string) {
-    this.teammateId = teammateId;
+  public constructor(id: string) {
+    this.id = id;
   }
 }

@@ -23,12 +23,13 @@ import type { PullRequestIconGroup } from "../../models/pull-request-icon-group"
 import { PullRequestSection } from "../../models/pull-request-section";
 import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
+import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
 
 @Component({
   selector: "nol-teamrun-teammate-pull-requests",
   templateUrl: "./teammate-pull-requests.component.html",
   styleUrl: "./teammate-pull-requests.component.css",
-  imports: [IconButtonComponent, PopoverDirective, PopoverTriggerDirective, TooltipDirective]
+  imports: [IconButtonComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
 })
 export class TeammatePullRequestsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -69,22 +70,6 @@ export class TeammatePullRequestsComponent {
       untracked(() => this.read.set(this.lists.follow(teammateId)));
       onCleanup(() => this.lists.unfollow(teammateId));
     });
-  }
-
-  protected lookOf(item: ChatPullRequest): PullRequestIconGroup {
-    return PullRequestLooks.groupOf(item.item.state, 1);
-  }
-
-  protected hasPassed(item: ChatPullRequest): boolean {
-    return item.checksState === CheckState.Succeeded || item.checksState === CheckState.Neutral;
-  }
-
-  protected reviewOf(item: ChatPullRequest): string {
-    return item.item.state === ReferenceState.Draft ? Resources.teammateDraftPullRequest : Resources.teammateReviewLabels[item.reviewDecision];
-  }
-
-  protected openPage(url: string): void {
-    void this.context.openLinkAsync(url);
   }
 
   protected showChanges(trigger: PopoverTriggerDirective): void {
