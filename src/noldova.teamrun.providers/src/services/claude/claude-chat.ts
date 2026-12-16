@@ -87,6 +87,7 @@ export class ClaudeChat {
   private deniesUnowned: boolean = false;
   private admitted: boolean = false;
   private toolGate: PromiseWithResolvers<void> = Promise.withResolvers();
+  private renewing: WakeTurn | null = null;
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
@@ -394,7 +395,7 @@ export class ClaudeChat {
       for (;;) {
         if (this.closed || signal.aborted)
           return false;
-        if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
+        if (Object.isNull(this.renewing) && (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking)))
           return true;
         if (this.deniesUnowned || !await Promise.race([this.toolGate.promise.then(() => true), limit]))
           return false;
@@ -603,6 +604,7 @@ export class ClaudeChat {
     this.waking = false;
     this.deniesUnowned = false;
     this.admitted = false;
+    this.renewing = null;
     this.changeToolGate();
     this.rateLimit = null;
     const pending = this.pending;
@@ -897,10 +899,7 @@ export class ClaudeChat {
     if (!await this.refreshedAsync(turn))
       return false;
     if (!Object.isNull(this.token))
-      await wake.onToolsAsync(async t => {
-        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
-          await this.refuseAsync(wake);
-      });
+      await this.renewForWakeAsync(wake);
     await turn.deliverNotesAsync();
     const kept = wake.planFirst ? planning || await this.planWake(turn, wake) : await this.switchWake(turn, wake, asked);
     if (!kept)
@@ -913,6 +912,27 @@ export class ClaudeChat {
       return false;
     this.admit();
     return true;
+  }
+
+  private async renewForWakeAsync(wake: WakeTurn): Promise<void> {
+    this.renewing = wake;
+    wake.onFollowed(() => this.settleRenewal(wake));
+    await wake.onToolsAsync(async t => {
+      try {
+        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
+          await this.refuseAsync(wake);
+      }
+      finally {
+        this.settleRenewal(wake);
+      }
+    });
+  }
+
+  private settleRenewal(wake: WakeTurn): void {
+    if (this.renewing !== wake)
+      return;
+    this.renewing = null;
+    this.changeToolGate();
   }
 
   private isOpenWake(turn: ClaudeTurn): boolean {
@@ -1114,6 +1134,7 @@ export class ClaudeChat {
       return;
     this.waker = null;
     this.admitted = false;
+    this.renewing = null;
     this.rateLimit = null;
     if (!Object.isNull(failure))
       waker.turn.fail(failure);
@@ -1300,6 +1321,7 @@ export class ClaudeChat {
       return false;
     this.waker = null;
     this.admitted = false;
+    this.renewing = null;
     this.unstarted.stop();
     try {
       await waker.turn.endUnsentAsync(note);

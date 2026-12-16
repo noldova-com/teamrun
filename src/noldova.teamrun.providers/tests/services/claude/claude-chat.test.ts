@@ -20,6 +20,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeCompactionRecording } from "../../fixtures/claude-compaction.recording.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
+import { EmptyMcpToolHost } from "../../fixtures/empty-mcp-tool-host.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
@@ -4862,6 +4863,6 @@ export class ClaudeChatTests {
   }
 
   private static toolsOf(endpoint: RecordingMcpEndpoint | null): TurnTools {
-    return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
+    return new TurnTools(new EmptyMcpToolHost(), [], endpoint);
   }
 }
