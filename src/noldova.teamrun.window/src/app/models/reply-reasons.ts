@@ -7,9 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, FileChangeReader, type FileChangeSummary, type FileEdit, type Message, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ToolCallStatus } from "@noldova/ui.components.angular";
 
+import { Resources } from "../../resources";
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { SegmentKind } from "../enums/segment-kind";
 import { ChatDetails } from "../services/chat-details";
@@ -22,6 +23,7 @@ import { SentMessage } from "./sent-message";
 export class ReplyReasons {
   private static readonly quietStatuses: ReadonlySet<MessageStatus> =
     new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled]);
+  private static readonly changes: FileChangeReader = new FileChangeReader();
   private readonly held: WeakMap<Message, ReplyFacts> = new WeakMap();
 
   public constructor(private readonly store: ChatStoreService, private readonly formatter: FormatterService) {
@@ -57,6 +59,34 @@ export class ReplyReasons {
       || this.formatter.callsOf(reply, segments.flatMap(t => t.entries).filter(t =>
         !Object.isNull(PageCardComponent.stepTitleOf(t.detail.payload, t.detail.text, t.result?.text ?? null, false, false))), null)
         .some(t => t.status !== ToolCallStatus.Failed && t.status !== ToolCallStatus.Denied);
+  }
+
+  public changedFilesOf(reply: Message): readonly (FileEdit | FileChangeSummary)[] {
+    if (!this.changesOwnFiles(reply))
+      return [];
+    return reply.files?.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path)) ?? this.editsOf(reply);
+  }
+
+  public editsOf(reply: Message): readonly FileEdit[] {
+    return ReplyReasons.changes.editedFilesOf(reply);
+  }
+
+  private changesOwnFiles(reply: Message): boolean {
+    if (ReplyReasons.changes.editedFilesOf(reply.withDetails(reply.details.filter(t => this.formatter.isOwnFolderEvidence(t)))).length > 0)
+      return true;
+    const folder = this.store.folderOf(reply.chatId);
+    const paths = reply.files?.filter(t => !t.commandOutput).map(t => t.path) ?? ReplyReasons.changes.editedFilesOf(reply).map(t => t.path);
+    return paths.some(t => ReplyReasons.isInside(folder, t));
+  }
+
+  private static isInside(folder: string | null, path: string): boolean {
+    const slashed = path.replaceAll(Resources.backslash, Resources.slash);
+    if (!Resources.absolutePathPattern.test(slashed))
+      return true;
+    if (Object.isNull(folder))
+      return false;
+    const root = folder.replaceAll(Resources.backslash, Resources.slash).replace(Resources.lastSlashPattern, String.empty);
+    return slashed.toLowerCase().startsWith(`${root}${Resources.slash}`.toLowerCase());
   }
 
   private static isPersons(steer: Message): boolean {

@@ -1,0 +1,266 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { NgTemplateOutlet } from "@angular/common";
+import {
+  afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
+} from "@angular/core";
+import "@noldova/context.core";
+import type { Message } from "@noldova/teamrun.protocol";
+import {
+  IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus, ToolCallViews,
+  TooltipDirective
+} from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
+
+import { Resources } from "../../../resources";
+import { WorkEntryKind } from "../../enums/work-entry-kind";
+import { ChatLinks } from "../../models/chat-links";
+import type { IRowReveal } from "../../interfaces/i-row-reveal";
+import { ReplyExpansion } from "../../models/reply-expansion";
+import { ScrollReveal } from "../../models/scroll-reveal";
+import type { WorkEntry } from "../../models/work-entry";
+import type { WorkLines } from "../../models/work-lines";
+import type { WorkRun } from "../../models/work-run";
+import { ChatLinkReferences } from "../../services/chat-link-references";
+import { ChatStoreService } from "../../services/chat-store.service";
+import { ClippedContentService } from "../../services/clipped-content.service";
+import { ClockService } from "../../services/clock.service";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
+import { TimeFormatService } from "../../services/time-format.service";
+import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { CutNamesDirective } from "../cut-names.directive";
+import { EditedFilesComponent } from "../edited-files/edited-files.component";
+import { LineWorkComponent } from "../line-work/line-work.component";
+
+@Component({
+  selector: "nol-teamrun-work-line",
+  imports: [ActivityBlockComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, ToolCallComponent, TooltipDirective],
+  providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
+  templateUrl: "./work-line.component.html",
+  styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./work-line.component.css"],
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+})
+export class WorkLineComponent {
+  protected readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
+  private readonly clock: ClockService = inject(ClockService);
+  private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly expansions: Map<string, ReplyExpansion> = new Map();
+  private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
+  private readonly outputs: Map<string, ToolCall> = new Map();
+
+  public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
+  public readonly lines: InputSignal<WorkLines> = input.required<WorkLines>();
+  public readonly labelId: InputSignal<string | null> = input<string | null>(null);
+  public readonly flashedEntry: InputSignal<string | null> = input<string | null>(null);
+  public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
+  public readonly flashReady: OutputEmitterRef<void> = output<void>();
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
+  protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
+  protected readonly flashDelay: Signal<number | null> = computed(() => {
+    const start = this.flashStart();
+    return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
+  });
+  protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run()));
+  protected readonly waiting: Signal<number> = computed(() => this.lines().waitingIn(this.run()));
+  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
+    ...this.lines().isWaitingOpen() ? this.run().waiting.map(t => t.entry) : []]);
+  protected readonly count: Signal<string> = computed(() => {
+    const { received, sent, commands, entries, worked } = this.run();
+    if (received > 0)
+      return Resources.formatGroupedCount(received);
+    if (!Object.isNull(worked))
+      return Resources.formatWorkedFor(Resources.formatDuration(worked));
+    if (sent > 0)
+      return Resources.formatWorkSent(sent);
+    return commands > 0 ? Resources.formatWorkCommands(commands) : entries[0]?.lead ?? String.empty;
+  });
+  protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.run().worked) ? this.run().sent : 0));
+  protected readonly worked: Signal<string> = computed(() => {
+    const { received, worked } = this.run();
+    return received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
+  });
+  protected readonly time: Signal<string> = computed(() => {
+    const { entries, first, follower } = this.run();
+    const last = entries.at(-1)?.time ?? first.createdAt;
+    const end = Object.isNull(follower) || Date.parse(follower.createdAt) < Date.parse(last) ? last : follower.createdAt;
+    return Resources.formatGroupedTimes(this.times.timeRange(entries[0]?.time ?? first.createdAt, end));
+  });
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
+  protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
+  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting()}`);
+  private readonly cut: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+
+  public constructor() {
+    const clipped = inject(ClippedContentService);
+    const unread = computed(() => this.lines().unreadAround(this.run()));
+    effect(onCleanup => {
+      if (unread() === String.empty)
+        return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
+      untracked(() => void this.lines().readAroundAsync(this.run(), left.signal).catch(() => undefined));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      clipped.release(this);
+    });
+    afterRenderEffect(() => {
+      this.shown();
+      const list = this.list()?.nativeElement;
+      if (!Object.isUndefined(list))
+        untracked(() => this.measure(list));
+    });
+    effect(onCleanup => {
+      const list = this.list()?.nativeElement;
+      if (Object.isUndefined(list))
+        return;
+      const sizes = new ResizeObserver(() => this.measure(list));
+      sizes.observe(list);
+      onCleanup(() => sizes.disconnect());
+    });
+    effect(onCleanup => {
+      if (Object.isNull(this.flashedEntry()) || !this.isOpen() || !Object.isNull(this.flashStart()))
+        return;
+      const render = untracked(() => afterNextRender(() => this.revealFlashed(), { injector: this.injector }));
+      onCleanup(() => render.destroy());
+    });
+  }
+
+  private revealFlashed(): void {
+    const entry = this.host.querySelector(Resources.flashedEntrySelector);
+    const row = entry?.querySelector(Resources.workRowSelector) ?? null;
+    if (Object.isNull(entry) || Object.isNull(row))
+      return;
+    const top = entry.getBoundingClientRect().top - this.host.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(row).scrollMarginBlockStart);
+    this.rowReveal?.revealAt(this.run().first.sequence, Math.max(0, top));
+    this.flashReady.emit();
+  }
+
+  protected toggle(): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    const isPinned = this.isOpen() && !Object.isNull(viewport) && this.host.getBoundingClientRect().top < viewport.getBoundingClientRect().top;
+    const end = this.host.getBoundingClientRect().bottom;
+    const pinnedAt = this.host.querySelector(Resources.workHeadSelector)?.getBoundingClientRect().top ?? 0;
+    this.lines().toggle(this.run());
+    if (isPinned)
+      afterNextRender({
+        write: () => {
+          const closed = new ResizeObserver(() => {
+            closed.disconnect();
+            this.keepPlace(viewport, end, pinnedAt);
+          });
+          closed.observe(this.host);
+        }
+      }, { injector: this.injector });
+  }
+
+  private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {
+    const line = this.host.getBoundingClientRect();
+    const top = end < viewport.getBoundingClientRect().bottom ? Math.max(pinnedAt, end - line.height) : pinnedAt;
+    viewport.scrollTop += line.top - top;
+  }
+
+  protected toggleEntry(entry: WorkEntry): void {
+    this.lines().toggleEntry(entry);
+  }
+
+  protected isEntryOpen(entry: WorkEntry): boolean {
+    return entry.isOpenable && this.lines().isEntryOpen(entry);
+  }
+
+  protected needsOpening(entry: WorkEntry): boolean {
+    return entry.isOpenable && (!entry.isWhole || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
+  }
+
+  protected queuedOf(entry: WorkEntry): Message | null {
+    return this.run().waiting.find(t => t.entry.key === entry.key)?.reply ?? null;
+  }
+
+  protected describe(entry: WorkEntry): string {
+    return `${entry.lead}, ${this.timeOf(entry)}`;
+  }
+
+  protected removeFromQueue(reply: Message): void {
+    if (this.run().waiting.some(t => t.reply.id === reply.id))
+      void this.store.cancel(reply.id);
+  }
+
+  protected isCommand(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Command;
+  }
+
+  protected isNotice(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Notice;
+  }
+
+  protected isNote(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Note || this.isNotice(entry);
+  }
+
+  protected timeOf(entry: WorkEntry): string {
+    return this.times.time(entry.time);
+  }
+
+  protected fullTimeOf(entry: WorkEntry): string {
+    return this.times.dateTime(entry.time);
+  }
+
+  protected expansionOf(entry: WorkEntry): ReplyExpansion {
+    const known = this.expansions.get(entry.key);
+    if (!Object.isUndefined(known))
+      return known;
+    const expansion = new ReplyExpansion(entry.steps.length === 1 ? entry.steps.map(t => t.detail.sequence) : []);
+    this.expansions.set(entry.key, expansion);
+    return expansion;
+  }
+
+  protected outputOf(entry: WorkEntry, output: string): ToolCall {
+    const known = this.outputs.get(entry.key);
+    if (known?.output === output)
+      return known;
+    const call = new ToolCall(entry.key, entry.lead, ToolCallKind.RunCommand, entry.isRunning ? ToolCallStatus.Running : ToolCallStatus.Succeeded, { output });
+    this.outputs.set(entry.key, call);
+    return call;
+  }
+
+  protected viewsOf(entry: WorkEntry, call: ToolCall): ToolCallViews {
+    return this.views().get(entry.key) ?? ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
+  }
+
+  protected remember(entry: WorkEntry, views: ToolCallViews): void {
+    this.views.update(t => new Map(t).set(entry.key, views));
+  }
+
+  private measure(list: HTMLElement): void {
+    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["entry"] ?? String.empty)));
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text.replace(Resources.workAddressPattern, String.empty), t => this.store.conversation(t)?.title ?? null);
+  }
+
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture, this.folder());
+  }
+
+  protected openFile(target: string, entry: WorkEntry): void {
+    this.links.openFile(target, entry.message, this.folder());
+  }
+}

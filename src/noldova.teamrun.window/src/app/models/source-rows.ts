@@ -8,7 +8,7 @@
 
 import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
-import { DetailKind, type Message, MessageAuthor, MessageStatus, PlainReplyReader } from "@noldova/teamrun.protocol";
+import { type BackgroundTask, DetailKind, type Message, MessageAuthor, MessageStatus, PlainReplyReader } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ChatDetails } from "../services/chat-details";
@@ -28,11 +28,13 @@ import { SourcePlace } from "./source-place";
 import { SourceRow } from "./source-row";
 import type { SourceRun } from "./source-run";
 import type { WakeReceived } from "./wake-received";
+import { WorkLines } from "./work-lines";
 
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
   private readonly sending: SendingReplies;
   private readonly reasons: ReplyReasons;
+  public readonly work: WorkLines;
   private readonly reader: PlainReplyReader = new PlainReplyReader();
   private readonly openRuns: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.arrangement().runs.filter(t => this.opens(t)).map(t => t.id)));
@@ -68,7 +70,7 @@ export class SourceRows {
       message = this.source.heldAt(--sequence);
     return message?.id;
   });
-  public readonly shape: Signal<string> = computed(() => this.arrangement().shape);
+  public readonly shape: Signal<string> = computed(() => `${this.arrangement().shape}${Resources.lineSeparator}${this.work.shape()}`);
   public readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => {
     const labels = new Map<string, SourceLabel>();
     for (const { received } of this.arrangement().members)
@@ -83,17 +85,19 @@ export class SourceRows {
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null,
-    private readonly hasTask: (message: Message) => boolean) {
+    private readonly hasTask: (message: Message) => boolean, runningOf: (chatId: string) => readonly BackgroundTask[] = () => [],
+    hasTimeRow: (message: Message) => boolean = () => false) {
     this.sending = new SendingReplies(formatter);
     this.reasons = new ReplyReasons(store, formatter);
+    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, hasTimeRow);
   }
 
-  public runOf(message: Message): SourceRun | null {
-    return ChatDetails.groupsOtherChats() ? this.arrangement().runOf(message.id) : null;
+  public runOf(_: Message): SourceRun | null {
+    return null;
   }
 
-  public lineOf(message: Message): SourceRun | null {
-    return ChatDetails.groupsOtherChats() ? this.arrangement().lineOf(message.id) : null;
+  public lineOf(_: Message): SourceRun | null {
+    return null;
   }
 
   public workingIn(line: SourceRun): readonly Message[] {
@@ -227,7 +231,13 @@ export class SourceRows {
     return this.isEmptyWake(message) ? FormatterService.wakeReceivedOf(message) : null;
   }
 
+  public isWork(message: Message): boolean {
+    return !Object.isNull(this.work.runOf(message));
+  }
+
   public hides(message: Message): boolean {
+    if (this.isWork(message))
+      return this.work.hides(message);
     const run = this.runOf(message);
     if (!Object.isNull(run))
       return run.id !== message.id && this.isFoldedAway(run, message);
@@ -244,12 +254,19 @@ export class SourceRows {
   }
 
   public isFolded(message: Message): boolean {
+    const work = this.work.runOf(message);
+    if (!Object.isNull(work))
+      return !this.work.isOpen(work);
     const run = this.runOf(message);
     return Object.isNull(run) ? this.hides(message) || this.isEmptyReply(message) && !this.isReplyOpen(message)
       : !this.isOpen(run) && !run.isAnsweredLine(message.id, 0);
   }
 
   public show(message: Message): void {
+    if (this.isWork(message)) {
+      this.work.show(message);
+      return;
+    }
     const source = this.arrangement().answeredBy(message.id);
     const line = Object.isNull(source) ? message : source;
     const run = this.runOf(line);

@@ -29,6 +29,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private landedEnd: number = 0;
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
+  private laterRead: Promise<void> | null = null;
 
   public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
     kept: (messages: readonly Message[]) => void = () => undefined) {
@@ -218,5 +219,35 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   private static distance(sequence: number, start: number, end: number): number {
     return Math.max(0, start - sequence, sequence - end + 1);
+  }
+
+  public async readLaterAsync(after: number, end: number, left: AbortSignal): Promise<void> {
+    while (!Object.isNull(this.laterRead))
+      await this.laterRead;
+    const last = Math.min(end, this.length());
+    if (left.aborted || after >= last || !Object.isNull(this.heldAt(after)))
+      return;
+    let stop = after + 1;
+    while (stop < last && Object.isNull(this.heldAt(stop)))
+      stop++;
+    const read = this.readPageAfterAsync(after, stop, left);
+    this.laterRead = read;
+    try {
+      await read;
+    }
+    finally {
+      this.laterRead = null;
+    }
+  }
+
+  private async readPageAfterAsync(start: number, end: number, left: AbortSignal): Promise<void> {
+    const messages = await this.reader(start, end, left, false);
+    const read = messages.filter(t => t.sequence >= start && t.sequence < end);
+    const first = read[0]?.sequence;
+    if (Object.isUndefined(first))
+      return;
+    this.holdRead(read, first, first + read.length);
+    this.forget(first, first + read.length);
+    this.tellKept(read);
   }
 }

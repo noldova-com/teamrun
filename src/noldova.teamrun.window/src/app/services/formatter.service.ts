@@ -1215,4 +1215,39 @@ export class FormatterService {
   private static isMessageStatus(value: JsonValue | undefined): value is MessageStatus {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
   }
+
+  public endedTaskOf(message: Message): string | null {
+    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  }
+
+  public isFolderNotice(detail: MessageDetail): boolean {
+    return this.isWorkingTreeEvidence(detail) && (detail.kind === DetailKind.FileChange && !this.isOwnFolderEvidence(detail)
+      || !Object.isUndefined(FormatterService.payloadOf(detail)?.[Resources.foldersField]));
+  }
+
+  public isLineNote(detail: MessageDetail): boolean {
+    return this.isWrittenNote(detail) && !this.isSustainNote(detail) || this.isWorkingTreeEvidence(detail) && !this.isOwnFolderEvidence(detail)
+      && FormatterService.payloadOf(detail)?.[ProtocolResources.repeatedNoteField] !== true;
+  }
+
+  public static hasBody(call: ToolCall): boolean {
+    const isErrorTitled = Resources.formatStepEnding(call.status, call.error).length > 0;
+    return !Object.isNull(call.error) && !isErrorTitled || !Object.isNull(call.input) || !String.isNullOrWhitespace(call.output) || call.children.length > 0 || call.hasOutputControl
+      || Object.isNull(call.output) && call.outputState !== ToolCallOutputState.None;
+  }
+
+  public isOwnFolderEvidence(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.FileChange && this.isWorkingTreeEvidence(detail)
+      && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
+  }
+
+  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+    const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
+    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
+      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
+
+    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
+  }
 }

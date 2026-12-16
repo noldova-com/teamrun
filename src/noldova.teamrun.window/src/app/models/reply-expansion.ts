@@ -25,8 +25,8 @@ export class ReplyExpansion {
   public readonly planFinished: WritableSignal<boolean | null>;
   public readonly handovers: WritableSignal<ReadonlySet<number>>;
 
-  public constructor() {
-    this.activity = signal(new Set());
+  public constructor(opened: readonly number[] = []) {
+    this.activity = signal(new Set(opened));
     this.activityClosed = signal(new Set());
     this.activityBodies = signal(new Set());
     this.activityChildren = signal(new Map());

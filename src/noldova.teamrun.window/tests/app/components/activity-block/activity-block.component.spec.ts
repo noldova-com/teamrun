@@ -437,7 +437,7 @@ describe("ActivityBlockComponent", () => {
         await new Promise(resolve => requestAnimationFrame(resolve));
     };
     const ask = (revealed: (readonly [number, string | null])[]): ComponentFixture<ActivityBlockComponent> => {
-      const rows: IRowReveal = { revealPart: (index, part) => revealed.push([index, part.getAttribute("data-step")]), holdPart: () => undefined };
+      const rows: IRowReveal = { revealAt: () => undefined, revealPart: (index, part) => revealed.push([index, part.getAttribute("data-step")]), holdPart: () => undefined };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       const fixture = render(new ReplyExpansion());
       fixture.componentRef.setInput("revealStep", 1);

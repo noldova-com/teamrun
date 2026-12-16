@@ -1227,7 +1227,7 @@ describe("HistoryMessageComponent", () => {
 
     it("holds nothing in the chat list as the line appears on a reply wholly above the view, where the list keeps the rows in view itself", async () => {
       const held: Element[] = [];
-      const rows: IRowReveal = { revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+      const rows: IRowReveal = { revealAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       render(running());
       const view = document.body.appendChild(document.createElement("div"));
@@ -1249,7 +1249,7 @@ describe("HistoryMessageComponent", () => {
     it("holds the part a reader is on under a finished reply's Worked for line in the chat list as the reply works again while they read inside it, with only a reply's last text shown",
       async () => {
         const held: Element[] = [];
-        const rows: IRowReveal = { revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+        const rows: IRowReveal = { revealAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
         TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const text = detail(2, DetailKind.Text, Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n"));

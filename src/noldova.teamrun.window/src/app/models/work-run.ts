@@ -1,0 +1,42 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
+
+import { WorkEntryKind } from "../enums/work-entry-kind";
+import type { WaitingEntry } from "./waiting-entry";
+import type { WorkEntry } from "./work-entry";
+
+export class WorkRun {
+  public readonly id: string;
+  public readonly replies: readonly Message[];
+  public readonly names: readonly string[];
+  public readonly received: number;
+  public readonly sent: number;
+  public readonly commands: number;
+
+  public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly entries: readonly WorkEntry[],
+    public readonly waiting: readonly WaitingEntry[] = [], public readonly worked: number | null = null, public readonly follower: Message | null = null) {
+    this.id = first.id;
+    this.replies = messages.filter(t => t.author === MessageAuthor.Provider);
+    const received = entries.filter(t => t.kind === WorkEntryKind.From);
+    this.names = [...new Set(received.flatMap(t => t.names))];
+    this.received = received.length;
+    this.sent = entries.filter(t => t.kind === WorkEntryKind.To).length;
+    this.commands = entries.filter(t => t.kind === WorkEntryKind.Command).length;
+  }
+
+  public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {
+    const own = ids.map(id => this.entries.filter(t => t.message.id === id)).find(t => t.length > 0) ?? [];
+    const isFollowers = own.some(t => t.message.id === this.follower?.id);
+    const sought = text?.trim().toLowerCase() ?? String.empty;
+    return own.find(t => !Object.isNull(step) && t.steps.some(u => u.detail.sequence === step))
+      ?? own.find(t => sought.length > 0 && t.text?.toLowerCase().includes(sought) === true)
+      ?? (isFollowers ? null : own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null);
+  }
+}

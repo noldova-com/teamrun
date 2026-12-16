@@ -35,6 +35,7 @@ import { SourceRows } from "../../models/source-rows";
 import { WaitingNote } from "../../models/waiting-note";
 import { WakeReceived } from "../../models/wake-received";
 import { WakeReply } from "../../models/wake-reply";
+import type { WorkRun } from "../../models/work-run";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
@@ -55,12 +56,13 @@ import { SourceGroupLineComponent } from "../source-group-line/source-group-line
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
+import { WorkLineComponent } from "../work-line/work-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
-    WaitingLineComponent, WakeLineComponent],
+    WaitingLineComponent, WakeLineComponent, WorkLineComponent],
   providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   host: { "class": "nol-type-scope" },
@@ -91,6 +93,19 @@ export class HistoryComponent implements IRowReveal {
   protected readonly position: WritableSignal<VirtualListPosition | null> = signal(null);
   protected readonly flashId: WritableSignal<string | null> = signal(null);
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
+  protected readonly flashedEntryOf: (run: WorkRun) => string | null = (run: WorkRun): string | null =>
+    run.entryHolding([this.flashId(), this.flashRowId()], this.flashStep(), this.flashText())?.key ?? null;
+  protected readonly flashedLine: Signal<WorkRun | null> = computed(() => {
+    const id = this.flashRowId();
+    const source = this.source();
+    const rows = this.rows();
+    if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows))
+      return null;
+    source.revision();
+    const message = source.find(id);
+    const line = Object.isNull(message) ? null : rows.work.lineWith(message);
+    return Object.isNull(line) || Object.isNull(this.flashedEntryOf(line)) ? null : line;
+  });
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
   protected readonly flashText: WritableSignal<string | null> = signal(null);
@@ -179,9 +194,19 @@ export class HistoryComponent implements IRowReveal {
       if (!Object.isNull(message) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
-          this.list()?.reveal(message.sequence, VirtualListAlign.Start);
+          this.list()?.reveal(rows.work.runOf(message)?.first.sequence ?? message.sequence, VirtualListAlign.Start);
+        });
+      const line = this.flashedLine();
+      if (!Object.isNull(line) && !rows.work.isOpen(line))
+        untracked(() => {
+          rows.work.toggle(line);
+          this.list()?.reveal(line.first.sequence, VirtualListAlign.Start);
         });
     });
+  }
+
+  public revealAt(index: number, top: number): void {
+    this.list()?.reveal(index, VirtualListAlign.Start, top);
   }
 
   public revealPart(index: number, part: Element): void {
@@ -241,7 +266,8 @@ export class HistoryComponent implements IRowReveal {
   private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
     const shown = this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
     const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
-    list.reveal(row?.sequence ?? focus.sequence, VirtualListAlign.Start);
+    const run = Object.isNull(row) ? null : this.rows()?.work.runOf(row) ?? null;
+    list.reveal(run?.first.sequence ?? row?.sequence ?? focus.sequence, VirtualListAlign.Start);
     this.endFlash();
     this.isAtReveal = true;
     this.flashId.set(focus.messageId);
@@ -299,16 +325,16 @@ export class HistoryComponent implements IRowReveal {
   private start(source: ConversationHistorySource): void {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
-      t => this.tasks.runningCountOf(t.chatId, t.id) > 0);
+      t => this.tasks.runningCountOf(t.chatId, t.id) > 0, t => this.tasks.runningOf(t));
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isEmptyWake(t)
+    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t) || rows.isEmptyWake(t)
       || !Object.isNull(this.replyBefore(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t), t => rows.isQuietWake(t));
+      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t), t => !rows.isWork(t) && rows.isQuietWake(t));
     this.groups.set(groups);
     this.headerGroups.set(new HeaderGroups(rows, groups, new MessageHeaders(this.store, this.formatter, this.tasks), this.formatter, this.isHidden));
     this.source.set(source);

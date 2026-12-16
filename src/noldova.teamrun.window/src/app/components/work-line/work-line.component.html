@@ -1,0 +1,69 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (run().entries.length > 0) {
+  <div class="work-head">
+  <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
+    <span class="work-words">
+      <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
+      <span class="work-time">{{ time() }}</span>
+    </span>
+    <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+  </button>
+  </div>
+}
+@if (working().length > 0) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" />
+}
+@if (shown().length > 0) {
+  <ol class="work-entries" #entries>
+    @for (entry of shown(); track entry.key) {
+      @let queued = queuedOf(entry);
+      @let opens = needsOpening(entry);
+      @let opened = opens && isEntryOpen(entry);
+      <li class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
+        <ng-template #words>
+          <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
+          <span class="work-mark" [class.running]="entry.isRunning" aria-hidden="true"></span>
+          <span class="work-said"><span class="work-text" [attr.data-entry]="entry.key"><span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
+          @if (opens) {<span class="work-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
+        </ng-template>
+        @if (opens) {
+          <button type="button" class="work-row" data-nol-resizes-row [attr.aria-expanded]="opened" (click)="toggleEntry(entry)">
+            <ng-container [ngTemplateOutlet]="words" />
+          </button>
+        } @else {
+          <div class="work-row plain"><ng-container [ngTemplateOutlet]="words" /></div>
+        }
+        @if (queued !== null) {
+          <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
+            [attr.aria-description]="describe(entry)" [attr.aria-disabled]="store.isCancelling(queued.id) ? 'true' : null" (click)="removeFromQueue(queued)"></button>
+        }
+        @if (opened) {
+          <div class="work-body" role="region" [attr.aria-label]="entry.lead">
+            @if (entry.text; as text) {
+              <nol-markdown-view class="work-message" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+                [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+            }
+            @if (entry.output; as output) {
+              @let call = outputOf(entry, output);
+              <nol-tool-call [call]="call" [views]="viewsOf(entry, call)" [titleTooltip]="null" (viewsChange)="remember(entry, $event)" />
+            }
+            @if (entry.files.length > 0) {
+              <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
+            }
+            @if (entry.steps.length > 0) {
+              <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="entry.message" [entries]="entry.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
+                [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+}

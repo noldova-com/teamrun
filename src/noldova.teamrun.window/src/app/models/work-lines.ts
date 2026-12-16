@@ -1,0 +1,426 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
+import "@noldova/context.core";
+import {
+  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
+
+import { Resources } from "../../resources";
+import { WorkEntryKind } from "../enums/work-entry-kind";
+import { ChatDetails } from "../services/chat-details";
+import type { ChatStoreService } from "../services/chat-store.service";
+import { FormatterService } from "../services/formatter.service";
+import type { ConversationHistorySource } from "./conversation-history-source";
+import { FollowerEntries } from "./follower-entries";
+import { FoundRuns } from "./found-runs";
+import { NoteRows } from "./note-rows";
+import type { ReplyReasons } from "./reply-reasons";
+import { SentMessage } from "./sent-message";
+import { WaitingEntry } from "./waiting-entry";
+import { WaitingNote } from "./waiting-note";
+import type { WakeReceived } from "./wake-received";
+import { WorkEntry } from "./work-entry";
+import { WorkRun } from "./work-run";
+
+export class WorkLines {
+  private readonly entriesHeld: WeakMap<Message, readonly WorkEntry[]> = new WeakMap();
+  private readonly openRuns: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
+  private readonly found: Signal<FoundRuns> = computed(() => {
+    this.source.revision();
+    const elsewhere = new Map<string, boolean>();
+    const groups: Message[][] = [];
+    const followed = new Map<Message[], Message>();
+    let group: Message[] = [];
+    let next = -1;
+    for (const message of this.source.held) {
+      if (message.sequence !== next) {
+        groups.push(group);
+        group = [];
+      }
+      next = message.sequence + 1;
+      const isElsewhere = this.isElsewhere(message, elsewhere);
+      elsewhere.set(message.id, isElsewhere);
+      if (this.isTurnHidden(message))
+        continue;
+      if (WorkLines.isNote(message) || isElsewhere && (message.author === MessageAuthor.User || !this.reasons.leaves(message))) {
+        group.push(message);
+        continue;
+      }
+      if (isElsewhere && message.author === MessageAuthor.Provider)
+        followed.set(group, message);
+      groups.push(group);
+      group = [];
+    }
+    groups.push(group);
+    const runs = new Map<string, WorkRun>();
+    const followers = new Map<WorkRun, Message>();
+    for (const messages of groups) {
+      const first = messages[0];
+      if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
+        continue;
+      const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
+      const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending))),
+        pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), this.workedIn(messages));
+      for (const { id } of messages)
+        runs.set(id, run);
+      const follower = followed.get(messages);
+      if (!Object.isUndefined(follower) && WorkLines.endsWithStartOf(run, follower))
+        followers.set(run, follower);
+    }
+    return new FoundRuns(runs, followers);
+  });
+  private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() => this.found().runs);
+  private readonly joined: Signal<ReadonlyMap<string, WorkRun>> = computed(() => {
+    const joined = new Map<string, WorkRun>();
+    this.found().followers.forEach((follower, run) => {
+      if (this.isAway(run) || !this.hasTimeRow(follower))
+        return;
+      const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower)]);
+      const line = new WorkRun(run.first, run.messages, entries, run.waiting, this.workedIn([...run.messages, follower]), follower);
+      joined.set(run.id, line).set(follower.id, line);
+    });
+    return joined;
+  });
+
+  private readonly openWaiting: WritableSignal<boolean> = signal(false);
+  private readonly direct: Signal<Message | null> = computed(() => {
+    this.source.revision();
+    let direct: Message | null = null;
+    for (const message of this.source.held)
+      if (message.author === MessageAuthor.Provider && this.formatter.isActive(message) && !this.formatter.isWaitingForTurn(message) && Object.isNull(this.runOf(message)))
+        direct = message;
+    return direct;
+  });
+  private readonly hasDirectWaiting: Signal<boolean> = computed(() => {
+    this.source.revision();
+    return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
+  });
+  private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
+    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => Math.max(...t.messages.map(u => u.sequence)) + 1)));
+  private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
+    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
+  private readonly waitingCount: Signal<number> = computed(() => [...new Set(this.runs().values())].reduce((sum, t) => sum + t.waiting.length, 0));
+
+  public readonly isWaitingOpen: Signal<boolean> = computed(() => this.openWaiting() && this.waitingCount() > 0);
+  public readonly shape: Signal<string> = computed(() =>
+    [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
+
+  public constructor(private readonly source: ConversationHistorySource, private readonly store: ChatStoreService, private readonly formatter: FormatterService,
+    private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
+    private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
+    private readonly hasTimeRow: (message: Message) => boolean) {
+  }
+
+  public runOf(message: Message): WorkRun | null {
+    return this.runs().get(message.id) ?? null;
+  }
+
+  public unreadAround(run: WorkRun): string {
+    const before = this.unreadBefore(run);
+    const after = this.unreadAfter(run);
+    return Object.isNull(before) && Object.isNull(after) ? String.empty : `${before ?? String.empty}:${after ?? String.empty}`;
+  }
+
+  public async readAroundAsync(run: WorkRun, left: AbortSignal): Promise<void> {
+    const before = this.unreadBefore(run);
+    const after = this.unreadAfter(run);
+    const last = WorkLines.lastOf(run);
+    await Promise.all([
+      Object.isNull(before) ? Promise.resolve() : this.source.readEarlierAsync(Math.max(0, before - Resources.messagePageSize, last - Resources.joinedRepliesReach), before, left),
+      Object.isNull(after) ? Promise.resolve() : this.source.readLaterAsync(after, Math.min(after + Resources.messagePageSize, run.first.sequence + Resources.joinedRepliesReach), left)
+    ]);
+  }
+
+  public lineOf(message: Message): WorkRun | null {
+    const run = this.runOf(message);
+    return Object.isNull(run) ? null : this.joined().get(run.id) ?? run;
+  }
+
+  public lineWith(message: Message): WorkRun | null {
+    const line = this.joined().get(message.id);
+    return line?.follower?.id === message.id ? line : null;
+  }
+
+  public hides(message: Message): boolean {
+    const run = this.runOf(message);
+    return !Object.isNull(run) && (run.id !== message.id || this.isAway(run));
+  }
+
+  public isAfterRun(message: Message): boolean {
+    return this.nextSequences().has(message.sequence);
+  }
+
+  public editsOf(message: Message): readonly FileEdit[] {
+    return this.reasons.editsOf(message);
+  }
+
+  public isBeforeRun(message: Message): boolean {
+    return this.previousSequences().has(message.sequence);
+  }
+
+  public waitingOn(message: Message): number {
+    return this.direct()?.id === message.id ? this.waitingCount() : 0;
+  }
+
+  public waitingIn(run: WorkRun): number {
+    const direct = this.direct();
+    if (!Object.isNull(direct) && direct.id === run.follower?.id)
+      return this.waitingCount();
+    return Object.isNull(direct) && !this.hasDirectWaiting() ? run.waiting.length : 0;
+  }
+
+  public toggleWaiting(): void {
+    this.openWaiting.set(!this.isWaitingOpen());
+  }
+
+  public workingIn(run: WorkRun): readonly Message[] {
+    const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
+    return [...run.replies, ...Object.isNull(run.follower) ? [] : [run.follower]].filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
+  }
+
+  public isOpen(run: WorkRun): boolean {
+    return run.messages.some(t => this.openRuns().has(t.id));
+  }
+
+  public toggle(run: WorkRun): void {
+    this.setOpen(run, !this.isOpen(run));
+  }
+
+  public isEntryOpen(entry: WorkEntry): boolean {
+    return this.openEntries().has(entry.key);
+  }
+
+  public toggleEntry(entry: WorkEntry): void {
+    this.openEntries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
+  }
+
+  public show(message: Message): void {
+    const run = this.runOf(message);
+    if (Object.isNull(run))
+      return;
+    this.setOpen(run, true);
+    const keys = run.entries.filter(t => t.message.id === message.id).map(t => t.key);
+    this.openEntries.update(t => new Set([...t, ...keys]));
+  }
+
+  private setOpen(run: WorkRun, isOpen: boolean): void {
+    const ids = new Set(run.messages.map(t => t.id));
+    this.openRuns.update(t => new Set([...[...t].filter(u => !ids.has(u)), ...isOpen ? [run.id] : []]));
+  }
+
+  private isAway(run: WorkRun): boolean {
+    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run) === 0 && (run.waiting.length === 0 || !this.isWaitingOpen());
+  }
+
+  private workedIn(messages: readonly Message[]): number | null {
+    const ended = messages.filter(t => t.author === MessageAuthor.Provider && !Object.isNull(t.startedAt) && !Object.isNull(t.endedAt));
+    return ended.some(t => this.hasSteps(t)) ? ended.reduce((sum, t) => sum + FormatterService.workedOf(t, 0), 0) : null;
+  }
+
+  private hasSteps(reply: Message): boolean {
+    return !Object.isNull(SentMessage.returnedBy(reply)) || this.formatter.activity(reply).some(t => t.detail.kind !== DetailKind.Reasoning
+      && t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail));
+  }
+
+  private waitingEntry(reply: Message): WorkEntry {
+    const asked = this.source.held.find(t => t.id === reply.inReplyTo);
+    const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
+    const key = `${reply.id}:waiting`;
+    return Object.isUndefined(entry) ? new WorkEntry(key, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty)
+      : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole);
+  }
+
+  private unreadBefore(run: WorkRun): number | null {
+    const first = run.first.sequence;
+    return first > 0 && WorkLines.lastOf(run) - first < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(first - 1)) ? first : null;
+  }
+
+  private unreadAfter(run: WorkRun): number | null {
+    const after = WorkLines.lastOf(run) + 1;
+    return after < this.source.length() && after - run.first.sequence < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(after)) ? after : null;
+  }
+
+  private static lastOf(run: WorkRun): number {
+    return Math.max(...run.messages.map(t => t.sequence));
+  }
+
+  private isElsewhere(message: Message, known: ReadonlyMap<string, boolean>): boolean {
+    if (message.author === MessageAuthor.User)
+      return !Object.isNull(this.receivedOf(message)) || !Object.isNull(FormatterService.wakeReceivedOf(message));
+    if (message.author !== MessageAuthor.Provider || !Object.isNull(FormatterService.usageHandOffOf(message)))
+      return false;
+    if (!Object.isNull(FormatterService.wakeReceivedOf(message)) || message.details.some(t => this.formatter.isWakeNote(t)))
+      return true;
+    return !Object.isNull(message.inReplyTo) && (known.get(message.inReplyTo) ?? message.isChatStarted);
+  }
+
+  private entriesOf(messages: readonly Message[]): readonly WorkEntry[] {
+    const ids = new Set(messages.map(t => t.id));
+    const chatId = messages[0]?.chatId ?? String.empty;
+    const running = this.runningOf(chatId).filter(t => ids.has(t.messageId)).flatMap(t => {
+      const started = messages.find(u => u.id === t.messageId);
+      return Object.isUndefined(started) ? [] : [new WorkEntry(`${t.messageId}:task:${t.id}`, WorkEntryKind.Command, started, t.startedAt,
+        t.description ?? t.command, String.empty, null, t.output, [], [], true)];
+    });
+    return WorkLines.sorted([...messages.flatMap(t => this.entriesIn(t)), ...running]);
+  }
+
+  private entriesOfFollower(reply: Message): readonly WorkEntry[] {
+    const isLastTextOnly = ChatDetails.lastTextOnly();
+    const known = this.followerEntries.get(reply);
+    if (known?.isLastTextOnly === isLastTextOnly)
+      return known.entries;
+    const notes = this.formatter.activity(reply).filter(t => this.formatter.isLineNote(t.detail)).map(t => `${reply.id}:note:${t.detail.sequence}`);
+    const texts = [...this.formatter.foldedTextsIn(reply, this.formatter.segments(reply))].map(t => `${reply.id}:text:${t}`);
+    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`, ...isLastTextOnly ? [`${reply.id}:steps`, ...notes, ...texts] : []]);
+    const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.key));
+    if (!this.formatter.isActive(reply))
+      this.followerEntries.set(reply, new FollowerEntries(isLastTextOnly, entries));
+    return entries;
+  }
+
+  private entriesIn(message: Message): readonly WorkEntry[] {
+    const steers = this.store.steersOf(message.id).flatMap(t => this.fromEntries(t));
+    const known = this.entriesHeld.get(message);
+    if (!Object.isUndefined(known))
+      return [...known, ...steers];
+    const entries = message.author === MessageAuthor.User ? this.fromEntries(message) : message.author === MessageAuthor.Provider ? this.replyEntries(message)
+      : [this.noteEntry(message, NoteRows.noteOf(message)?.text ?? String.empty, message.createdAt, "note")];
+    if (!this.formatter.isActive(message))
+      this.entriesHeld.set(message, entries);
+    return [...entries, ...steers];
+  }
+
+  private fromEntries(message: Message, answers: readonly Message[] = this.source.held.filter(t => t.inReplyTo === message.id && t.author === MessageAuthor.Provider)): readonly WorkEntry[] {
+    const received = this.receivedOf(message);
+    if (Object.isNull(received)) {
+      const wake = FormatterService.wakeReceivedOf(message);
+      return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
+    }
+    return received.replies.map((t, index) => new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt,
+      this.leadFrom(message, t.name, answers), WorkLines.firstWords(t.text ?? Resources.formatWakeReplyHeading(t.name, t.status, t.text)), t.text, null, [], [t.name], false,
+      Object.isNull(t.text) || WorkLines.isWhole(t.text)));
+  }
+
+  private wakeEntries(message: Message, wake: WakeReceived): readonly WorkEntry[] {
+    const { task } = wake;
+    if (!Object.isNull(task)) {
+      const isCommand = task.kind === ProtocolResources.wakeCommandTask;
+      return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Command, message, message.createdAt,
+        task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
+        isCommand ? null : task.text, isCommand ? task.text : null)];
+    }
+    const note = message.details.find(t => t.kind === DetailKind.Note || t.kind === DetailKind.Text)?.text ?? String.empty;
+    return message.author === MessageAuthor.Provider ? [] : [this.noteEntry(message, note, message.createdAt, "wake")];
+  }
+
+  private replyEntries(reply: Message): readonly WorkEntry[] {
+    const entries: WorkEntry[] = [];
+    const wake = FormatterService.wakeReceivedOf(reply);
+    if (!Object.isNull(wake))
+      entries.push(...this.wakeEntries(reply, wake));
+    const ended = this.formatter.endedTaskOf(reply);
+    if (!Object.isNull(ended))
+      entries.push(new WorkEntry(`${reply.id}:ended`, WorkEntryKind.Command, reply, reply.createdAt, ended, String.empty));
+    const activity = this.formatter.activity(reply);
+    const sent = this.formatter.sentOf(reply, activity);
+    for (const message of sent) {
+      const time = activity.find(t => t.detail.sequence === message.sequence)?.detail.createdAt ?? reply.createdAt;
+      entries.push(this.toEntry(reply, message, time));
+    }
+    const sequences = new Set(sent.map(t => t.sequence));
+    const steps = activity.filter(t => t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail) && !sequences.has(t.detail.sequence));
+    const tools = steps.filter(t => t.detail.kind !== DetailKind.Reasoning);
+    const step = steps[0];
+    if (!Object.isUndefined(step)) {
+      const calls = this.formatter.callsOf(reply, tools, this.store.folderOf(reply.chatId));
+      const call = calls.find(t => t.status === ToolCallStatus.Running) ?? calls[0];
+      const isRunning = calls.some(t => t.status === ToolCallStatus.Running);
+      const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
+      const lead = !Object.isUndefined(call) && (steps.length === 1 || isRunning) ? call.title : this.formatter.activitySummary(steps);
+      const ending = isRunning ? String.empty
+        : steps.length > 1 || tools.length === 0 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
+        : Resources.formatStepEnding(call?.status ?? ToolCallStatus.Succeeded, call?.error ?? null);
+      entries.push(new WorkEntry(`${reply.id}:steps`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
+        steps.length === 1 && !Object.isUndefined(call) && !FormatterService.hasBody(call) ? [] : steps, [], isRunning));
+    }
+    const returned = SentMessage.returnedBy(reply);
+    if (!Object.isNull(returned))
+      entries.push(this.toEntry(reply, returned, reply.endedAt ?? reply.createdAt));
+    for (const remark of reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence
+      && !ChatDetails.startsEmptyText(t.text.trim())))
+      entries.push(this.noteEntry(reply, remark.text, remark.createdAt, `text:${remark.sequence}`, WorkEntryKind.Note));
+    for (const note of reply.details.filter(t => this.formatter.isLineNote(t) && !this.formatter.isFolderNotice(t)))
+      entries.push(this.noteEntry(reply, note.text, note.createdAt, `note:${note.sequence}`));
+    const files = this.formatter.isActive(reply) ? [] : this.reasons.changedFilesOf(reply);
+    if (files.length > 0)
+      entries.push(new WorkEntry(`${reply.id}:files`, WorkEntryKind.Command, reply, reply.endedAt ?? reply.createdAt,
+        Resources.formatActivitySummary(this.formatter.fileChangeParts(files.map(t => t.kind))), String.empty, null, null, [], [], false, false, files));
+    return entries;
+  }
+
+  private toEntry(reply: Message, sent: SentMessage, time: string): WorkEntry {
+    const names = sent.recipientsIn(this.store.teammates());
+    const lead = this.hasTeam(reply.chatId) ? Resources.formatNamesTo(this.nameOf(reply), names) : Resources.formatSentNames(names);
+    return new WorkEntry(`${reply.id}:to:${sent.sequence}`, WorkEntryKind.To, reply, time, lead, WorkLines.firstWords(sent.text), sent.text, null, [], names, false,
+      WorkLines.isWhole(sent.text));
+  }
+
+  private noteEntry(message: Message, text: string, time: string, key: string, kind: WorkEntryKind = WorkEntryKind.Notice): WorkEntry {
+    return new WorkEntry(`${message.id}:${key}`, kind, message, time, WorkLines.firstWords(text), String.empty, text, null, [], [], false,
+      WorkLines.isWhole(text));
+  }
+
+  private leadFrom(message: Message, sender: string, answers: readonly Message[]): string {
+    return answers.length === 0 || !this.hasTeam(message.chatId) ? Resources.formatReplyFrom(sender) : Resources.formatNamesTo(sender, [...new Set(answers.map(t => this.nameOf(t)))]);
+  }
+
+  private hasTeam(chatId: string): boolean {
+    return this.store.membersOf(chatId).length > 1;
+  }
+
+  private nameOf(reply: Message): string {
+    return this.formatter.authorLabel(reply, this.store.kinds(), this.store.providers());
+  }
+
+  private static endsWithStartOf(run: WorkRun, follower: Message): boolean {
+    const asked = run.messages.filter(t => t.author === MessageAuthor.User);
+    const answered = new Set(run.replies.map(t => t.inReplyTo));
+    return run.waiting.length === 0 && run.replies.every(t => t.teammateId === follower.teammateId)
+      && (asked.some(t => t.id === follower.inReplyTo) ? asked.at(-1)?.id === follower.inReplyTo : asked.every(t => answered.has(t.id)));
+  }
+
+  private static sorted(entries: readonly WorkEntry[]): readonly WorkEntry[] {
+    return entries.map((entry, index) => ({ entry, index }))
+      .sort((a, b) => Date.parse(a.entry.time) - Date.parse(b.entry.time) || a.index - b.index).map(t => t.entry);
+  }
+
+  private static isOnlyAwaited(message: Message, messages: readonly Message[], pending: readonly Message[]): boolean {
+    return message.author === MessageAuthor.User && pending.some(t => t.inReplyTo === message.id)
+      && messages.every(t => t.inReplyTo !== message.id || pending.includes(t));
+  }
+
+  private static isNote(message: Message): boolean {
+    return message.author === MessageAuthor.TeamRun && !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(WaitingNote.of(message));
+  }
+
+  public static firstWords(text: string): string {
+    return FormatterService.plainTextOf(text.slice(0, Resources.workWordsRead)).replace(Resources.workAddressPattern, String.empty)
+      .replace(Resources.workSpacePattern, " ").trim().slice(0, Resources.workWordsShown);
+  }
+
+  public static isWhole(text: string): boolean {
+    const written = text.replace(Resources.workAddressPattern, String.empty).trim();
+    return written.length <= Resources.workWordsShown && !written.includes(String.fromCharCode(10)) && written === WorkLines.firstWords(text);
+  }
+}
