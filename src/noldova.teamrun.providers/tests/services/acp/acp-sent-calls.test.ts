@@ -40,11 +40,12 @@ export class AcpSentCallsTests {
     calls.note("a", { status: "completed" });
     calls.note("b", { status: "failed" });
     calls.forget("c");
+    const forgotten = ["a", "b", "c"].map(t => JSON.stringify(calls.complete(t, {})));
     const kept = calls.complete("d", request);
     calls.clear();
 
-    Assert.areEqual("{}", ["a", "b", "c"].map(t => JSON.stringify(calls.complete(t, {}))).find(t => t !== "{}") ?? "{}");
+    Assert.areEqual(JSON.stringify(["{}", "{}", "{}"]), JSON.stringify(forgotten));
     Assert.areEqual(JSON.stringify({ toolCallId: "a", title: "d", rawInput: { id: "d" } }), JSON.stringify(kept));
-    Assert.areSame(request, calls.complete("d", request));
+    Assert.isTrue(request === calls.complete("d", request));
   }
 }
