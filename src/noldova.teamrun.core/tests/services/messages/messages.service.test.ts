@@ -352,8 +352,8 @@ export class MessagesServiceTests {
     await using host = await CoreHost.createInMemoryAsync();
     const chat = await host.createChatAsync();
     const threeBytes = String.fromCharCode(0x8a9e);
-    const unit = ProtocolResources.messagePageLength / 64;
-    const messages = new MessagesService(host.context, Resources.shortenedReadLength / 64, Resources.foldedReadLength / 64);
+    const unit = 16_384;
+    const messages = new MessagesService(host.context, 524_288, 2_097_152);
     await host.context.database.connection.runInTransactionAsync(async transaction => {
       for (const [index, length] of [1, 15, 15, 15, 1].entries()) {
         const reply = PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
