@@ -12923,6 +12923,14 @@ export declare class McpEndpoint {
   public adopt(token: string): boolean;
 
   /**
+   * Issues a kept token for this turn in place of one that may have expired, for a provider session that can take a new one. The old one
+   * holds as before until it's revoked.
+   * @param token The kept token the provider session holds.
+   * @returns The new token, or null for a token not kept or revoked, or one of another chat's or member's.
+   */
+  public renew(token: string): string | null;
+
+  /**
    * Revokes a token as its provider session ends.
    * @param token The token.
    */
@@ -13035,6 +13043,15 @@ export declare class SessionTokens {
    * that wasn't open, or a session that isn't open or is another owner's.
    */
   public adopt(token: string, session: string): boolean;
+
+  /**
+   * Issues a kept token for a tool session in place of one of the same owner that may have expired; the old one is left as it is.
+   * @param token The kept token to replace.
+   * @param session The id of the tool session the new one is for.
+   * @returns The new token, or null for a token TeamRun didn't issue, one not kept or revoked, one issued for a session that wasn't open,
+   * or a session that isn't open or is another owner's.
+   */
+  public renew(token: string, session: string): string | null;
 
   /**
    * Finds the tool session a token reaches: the one it was issued for, or the latest still open that adopted it; a token that no longer

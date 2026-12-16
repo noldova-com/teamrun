@@ -31,6 +31,10 @@ export class McpEndpoint {
     return this.tokens.adopt(token, this.session);
   }
 
+  public renew(token: string): string | null {
+    return this.tokens.renew(token, this.session);
+  }
+
   public revoke(token: string): void {
     this.tokens.revoke(token);
   }

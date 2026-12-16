@@ -32,6 +32,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  McpEndpoint,
   MovableCommand,
   PlanReading,
   ProfileSearch,
@@ -8156,6 +8157,13 @@ export declare class Resources {
   public static formatClaudeServerNotSet(name: string, error: string): string;
 
   /**
+   * Formats why Claude Code didn't take TeamRun's server with a new token: it didn't answer in time.
+   * @param timeout How long it was waited for, in milliseconds.
+   * @returns The text.
+   */
+  public static formatClaudeServersTimedOut(timeout: number): string;
+
+  /**
    * Formats the log line for a shared MCP server Claude was still connecting when the turn ended.
    * @param name The server's name.
    * @returns The text.
@@ -10745,6 +10753,23 @@ export declare class ClaudeChat {
    * no endpoint.
    */
   public adopts(tools: TurnTools | null): boolean;
+
+  /**
+   * Gives the chat's query a new token for TeamRun's tools in place of one the tools refuse because it expired, so its background tasks run on. The
+   * servers the query has are sent again with it, and the old token is revoked once Claude Code took the new one.
+   * @param tools The turn's or wake's tools.
+   * @param signal Ends the wait for Claude Code's answer.
+   * @returns Whether the query has the new token. It hasn't when the chat has no token, an earlier wake's tools refused it, it is another member's or was
+   * revoked, or Claude Code refused the servers, didn't answer in time or ended; the chat then keeps its old token, and why Claude Code didn't take the new
+   * one is logged.
+   */
+  public renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Revokes the token the chat holds, as it closes.
+   * @param endpoint The endpoint that issued it.
+   */
+  public revokeToken(endpoint: McpEndpoint): void;
 
   /**
    * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
