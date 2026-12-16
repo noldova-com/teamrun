@@ -169,7 +169,8 @@ A reply with none of these stays in the line too, and the line counts what it se
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
 A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.
-In a narrow chat the names are cut first, then the time is left out, so you can always read what the reply does.
+What the reply does takes up to half of the chat's width.
+In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
