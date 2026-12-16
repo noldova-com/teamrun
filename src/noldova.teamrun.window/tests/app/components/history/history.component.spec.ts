@@ -1001,27 +1001,22 @@ describe("HistoryComponent", () => {
           .toEqual([true, false, true]);
       });
 
-      it("keeps a finished reply as it was, and the paragraph a reader is on where it was in every painted frame, when only a reply's last text is turned on while they are scrolled up, and folds its text once they are back at the end", async () => {
+      it("folds and unfolds a finished reply at once, also while the reader is scrolled up, and keeps the reply's top where it was unless the chat became too short to scroll there, when only a reply's last text is turned on and off", async () => {
         const id = "left-step-ended";
         await steps.workAsync(id);
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
         await steps.appearAsync(id);
         await steps.finishAsync(id);
+        context.changeSetting(Resources.showLastTextOnlySetting, false);
+        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeDefined());
+        const reply = await steps.readAsync(() => feed.slotOf(11) ?? undefined);
 
-        const moved = await steps.paintedAsync(() => inside.onScreen(), async () => {
-          context.changeSetting(Resources.showLastTextOnlySetting, true);
+        for (const isOn of [true, false, true]) {
+          context.changeSetting(Resources.showLastTextOnlySetting, isOn);
+          await Wait.until(() => expect(Object.isUndefined(steps.paragraph("Paragraph 4"))).toBe(isOn));
           await feed.settleAsync();
-        });
-        expect(moved).toEqual([0]);
-        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")])
-          .toEqual([false, 1, null]);
-
-        await steps.backToEndAsync();
-        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeUndefined());
-        await feed.settleAsync();
-        expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
-          Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([0, "false", false]);
-        expect(feed.fromEnd()).toBeLessThanOrEqual(1);
+          expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
+            Math.round(reply.read() - 40) === 0 || feed.fromEnd() <= 1]).toEqual(isOn ? [0, "false", true] : [1, undefined, true]);
+        }
       });
 
       it("keeps a working reply's text shown and the paragraph a reader is on where it was in every painted frame as its next step starts while they are scrolled up, and draws no run for the step still running, only its live step line, once they are back", async () => {
