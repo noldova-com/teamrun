@@ -256,9 +256,17 @@ The line shows above the message box:
 ![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
 
 - Click the line to go to the message it came with.
-- **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
+- **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
+  The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
+  It answers with the settings and permissions last chosen for it in the chat; when there are none, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+  A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
+  If what you wrote ends in code you haven't finished, such as an open code block, they go above it.
+  Press Enter to send it, or type to replace it; nothing is sent by itself, and Undo takes it out again.
+
+  ![A message box with the person's own sentence, the quoted line and the teammate's name under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
+
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 

@@ -9,7 +9,7 @@
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, type TurnStart, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
   SharedMcpServerDefinition, SharedMcpTransport, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
@@ -22,6 +22,31 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
+
+class StageStoppingListener extends RecordingTurnListener {
+  public readonly stop: AbortController = new AbortController();
+  private readonly stage: string;
+
+  public constructor(stage: string) {
+    super();
+    this.stage = stage;
+  }
+
+  public override async onStartedAsync(start: TurnStart): Promise<void> {
+    this.reach("started");
+    await super.onStartedAsync(start);
+  }
+
+  public override async onObservedAsync(observed: ObservedSettings): Promise<void> {
+    this.reach("observed");
+    await super.onObservedAsync(observed);
+  }
+
+  public reach(stage: string): void {
+    if (stage === this.stage)
+      this.stop.abort();
+  }
+}
 
 @TestClass
 export class CodexSubAgentsTests {
@@ -1280,6 +1305,38 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.areEqual(Resources.workspaceWritePolicy, JsonReader.fromValue(policy["sandboxPolicy"] ?? null).toJson()["type"]);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("started")
+  @TestData("observed")
+  @TestData("edits")
+  public async sendsNoTurnForAWakeStoppedInItsLastWaitsAndRunsTheNextTurnOnItsThread(stage: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
+    const listener = new RecordingTurnListener();
+    const reply = new StageStoppingListener(stage);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.codexFullAccessMode, undefined, undefined, () => {
+      reply.reach("edits");
+      return Promise.resolve(CoreResources.noInstructionEdits);
+    });
+    const wake = listener.wakeTurn.follow(reply, reply.stop.signal);
+    try {
+      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "subAgentWakes",
+        new RequestedSettings("codex", null, null, null, Resources.codexFullAccessMode), null), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+      const followed = await adapter.runTurn(new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("codex", null, null),
+        result.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, result.nativeSessionId, null, false]),
+        JSON.stringify([ended.outcome, ended.nativeSessionId, ended.error, ended.isSent]));
+      Assert.areEqual(1, reply.starts.length);
+      Assert.areEqual(0, reply.texts.length);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, result.nativeSessionId, "turn-2"]),
+        JSON.stringify([followed.outcome, followed.nativeSessionId, followed.nativeTurnId]));
     }
     finally { await adapter.shutdown(); }
   }

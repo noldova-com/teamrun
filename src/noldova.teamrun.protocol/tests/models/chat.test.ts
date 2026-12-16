@@ -157,6 +157,27 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheDefaultTeammatesSettingsWhileAnotherAnswersThroughEveryCopyAndJsonUntilTheyAreChosenAgain(): void {
+    const chat = Chat.fromJson(ChatTests.json).withResponder(null);
+    const low = new ChatResponder(null, new RequestedSettings("claude", null, null, null, "plan"), "prv-1");
+    const high = new ChatResponder(null, new RequestedSettings("claude", null, null, null, "bypass"), "prv-1");
+    const modeOf = (t: Chat): string | null => t.defaultSettings?.requested?.mode ?? null;
+    const kept = chat.withResponder(high).withResponder(low).withResponder(new ChatResponder("bob")).withPlanFirst(true);
+    const copies = [kept, Chat.fromJson(kept.toJson()), kept.withResponder(new ChatResponder("eve")), kept.withResponder(null), kept.withTitle("Renamed", "t5"),
+      kept.withFolder("E:/site"), kept.withAttachedFolder("E:/site", "t5"), kept.withExtraFolders(["E:/api"], "t5"), kept.withSessionReset(true, "t5"),
+      kept.withForkedSession(null, "t5"), kept.asEdited(), kept.withChosenTitle("Chosen", "t5"), kept.withPlanApproved("bob"),
+      kept.withPlanApproved(null).withPlanReopened(null), kept.withPlanFirst(false), kept.withProjectId("prj-2", "t5"), kept.withoutOrganizationChat(),
+      kept.withPlace(null, "t5"), kept.withGitHubAccountAnswer("work-account", true, "t5")];
+    const chosen = kept.withResponder(high);
+
+    Assert.isNull(chat.withResponder(new ChatResponder("bob")).defaultSettings);
+    Assert.areEqual(copies.map(() => "plan").join(","), copies.map(modeOf).join(","));
+    Assert.areEqual("bypass", modeOf(chosen));
+    Assert.isFalse(Object.hasOwn(chosen.toJson(), "defaultResponder"));
+    Assert.areEqual("$.defaultResponder", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, defaultResponder: "x" }), JsonException).path);
+  }
+
+  @TestMethod
   public movesToAnotherProject(): void {
     const chat = Chat.fromJson(ChatTests.json);
 
