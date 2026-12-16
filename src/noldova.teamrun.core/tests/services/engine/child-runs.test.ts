@@ -34,6 +34,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import {
+  HiddenRequest,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -1752,7 +1753,8 @@ export class ChildRunsTests {
       const listener = other.lastListener;
       Assert.isNotNull(listener);
       await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
-        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow]));
+        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow],
+        false, new HiddenRequest("Run hidden", { command: null })));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -1762,6 +1764,9 @@ export class ChildRunsTests {
       await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
     await host.engine.waitForIdle();
 
+    const ended = await host.approvals.findAsync(pending[0]?.id ?? String.empty);
+    Assert.areEqual(JSON.stringify(["Run hidden", null, "Check the tests", "Dana"]), JSON.stringify([ended?.summary,
+      ...["command", "subAgent", "subAgentTeammate"].map(t => JsonReader.fromValue(ended?.payload).toJson()[t])]));
     const row = started[0];
     const child = other.requests[0];
     Assert.isDefined(row);
@@ -3177,7 +3182,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       for (const payload of payloads)
         await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run ls", payload,
-          [ChildRunsTests.allow, ChildRunsTests.deny]));
+          [ChildRunsTests.allow, ChildRunsTests.deny], true));
     };
     const asked: JsonValue[] = [];
 
@@ -3185,6 +3190,7 @@ export class ChildRunsTests {
     for (let count = 1; count <= payloads.length; count++) {
       await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
       for (const approval of await host.approvals.listPendingAsync(reply.id)) {
+        Assert.isFalse(approval.isSummaryWhole);
         asked.push(approval.payload);
         await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
       }
@@ -3669,7 +3675,8 @@ export class ChildRunsTests {
         renameSync(link, join(host.directory.path, "unlinked"));
         symlinkSync(second, link, "junction");
       }));
-      await tryAsync(token, answerAsync(Resources.allowOnceOptionId, () => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
+      await tryAsync(token, host.until("the command's card", () => host.commandCards.length > refusals.length)
+        .then(() => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
       await ChildRunsTests.respondInAsync(host, chat.id, "ask");
       await tryAsync(token, ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops));
     };
@@ -3682,7 +3689,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
-      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
     ]), JSON.stringify(refusals));
     Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);

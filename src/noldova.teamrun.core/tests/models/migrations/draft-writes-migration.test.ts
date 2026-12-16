@@ -20,7 +20,7 @@ export class DraftWritesMigrationTests {
   @TestMethod
   public async addsOnlyATableKeyedByAnExistingChatAndItsWindow(): Promise<void> {
     const migration = new DraftWritesMigration();
-    Assert.areEqual("20261215090000_DraftWrites", migration.id);
+    Assert.areEqual("20261216020000_DraftWrites", migration.id);
     const builder = new MigrationBuilder();
     migration.apply(builder);
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));

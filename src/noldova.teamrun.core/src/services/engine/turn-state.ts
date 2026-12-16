@@ -22,10 +22,13 @@ export class TurnState {
   public readonly sessions: TurnToolSession[] = [];
   public closing: boolean = false;
 
-  public join(group: ReplyWork[], items: readonly ReplyWork[]): void {
-    group.push(...items);
-    const wake = this.groupJoins.get(group);
-    if (!Object.isUndefined(wake))
-      wake();
+  public join(group: ReplyWork[], items: readonly ReplyWork[], before: ReplyWork | null = null): void {
+    group.splice(Object.isNull(before) ? group.length : group.indexOf(before), 0, ...items);
+    this.lookAgain(group);
+  }
+
+  public lookAgain(group: ReplyWork[] | null): void {
+    if (!Object.isNull(group))
+      this.groupJoins.get(group)?.();
   }
 }

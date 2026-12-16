@@ -17,6 +17,7 @@ import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import type { CommandExit } from "./models/command-exit.js";
+import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
@@ -105,7 +106,7 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
-  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskReasonLabel: string = ProtocolResources.askedReasonLabel;
   public static readonly unrestrictedAskOutsideSession: string =
     "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
   public static readonly unrestrictedAskForChat: string =
@@ -220,7 +221,7 @@ export class Resources {
     "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES (?, NULL, 1, ?) "
     + "ON CONFLICT (chatId) DO UPDATE SET json = json_set(drafts.json, '$.revision', drafts.revision + 1), revision = drafts.revision + 1";
   public static readonly deleteDraft: string = "DELETE FROM drafts WHERE chatId = ?";
-  public static readonly draftWritesMigrationId: string = "20261215090000_DraftWrites";
+  public static readonly draftWritesMigrationId: string = "20261216020000_DraftWrites";
   public static readonly draftWritesTable: string = "draftWrites";
   public static readonly selectDraftWrite: string = "SELECT json FROM draftWrites WHERE chatId = ? AND windowKey = ?";
   public static readonly upsertDraftWrite: string =
@@ -287,9 +288,166 @@ export class Resources {
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
   public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
   public static readonly createdPullRequestsTable: string = "createdPullRequests";
-  public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
+  public static readonly insertCreatedPullRequest: string = "INSERT INTO createdPullRequests (chatId, url, json, createdAt, isMatched) VALUES (?, ?, ?, ?, ?) "
+    + "ON CONFLICT(chatId, url) DO UPDATE SET json = excluded.json, createdAt = excluded.createdAt, isMatched = 0 "
+    + "WHERE createdPullRequests.isMatched = 1 AND excluded.isMatched = 0";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
+  public static readonly branchPushesTable: string = "branchPushes";
+  public static readonly teammatePullRequestsTable: string = "teammatePullRequests";
+  public static readonly earlierPushesTable: string = "earlierPushes";
+  public static readonly owedPushesTable: string = "owedPushes";
+  public static readonly createBranchPushes: readonly string[] = ["CREATE INDEX IX_branchPushes_host_path_branch ON branchPushes (host, path, branch)",
+    "ALTER TABLE createdPullRequests ADD COLUMN isMatched INTEGER NOT NULL DEFAULT 0",
+    "CREATE TABLE pullRequestPushes (url TEXT NOT NULL, pushId TEXT NOT NULL REFERENCES branchPushes (id) ON DELETE CASCADE, PRIMARY KEY (url, pushId))",
+    "CREATE INDEX IX_pullRequestPushes_pushId ON pullRequestPushes (pushId)",
+    "INSERT INTO earlierPushes (position) VALUES ('')"];
+  public static readonly insertBranchPush: string =
+    "INSERT OR IGNORE INTO branchPushes (id, chatId, teammateId, host, path, branch, commitId, gitFolder, folder, pushedAt, isHome, isShared) "
+    + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?) "
+    + "AND (? IS NULL OR EXISTS (SELECT 1 FROM teammates WHERE id = ?))";
+  public static readonly selectSamePushes: string =
+    "SELECT id, chatId, teammateId, isHome FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
+  public static readonly sharePushes: string =
+    "UPDATE branchPushes SET isShared = 1 WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ?";
+  public static readonly deleteOtherPushes: string =
+    "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
+  public static readonly selectPushedRepositories: string =
+    "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+  public static readonly selectBranchPushers: string =
+    "SELECT id, branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
+  public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
+  public static readonly selectLostChatPullRequests: string =
+    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
+    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
+  public static readonly selectUntiedPush: string =
+    "SELECT id FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND isShared = 0 "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m WHERE m.url = ? AND m.pushId = branchPushes.id) LIMIT 1";
+  public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
+  public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
+  public static readonly deleteLostTeammatePullRequests: string =
+    "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
+    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    + "WHERE m.url = teammatePullRequests.url AND p.teammateId = teammatePullRequests.teammateId AND p.isShared = 0)";
+  public static readonly insertTeammatePullRequest: string =
+    "INSERT INTO teammatePullRequests (teammateId, url, json, createdAt, isMatched) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "
+    + "ON CONFLICT(teammateId, url) DO UPDATE SET isMatched = 0 WHERE teammatePullRequests.isMatched = 1 AND excluded.isMatched = 0";
+  public static readonly selectTeammatePullRequests: string = "SELECT json FROM teammatePullRequests WHERE teammateId = ? ORDER BY createdAt DESC, rowid DESC";
+  public static readonly releaseChatPushes: string = "UPDATE branchPushes SET chatId = NULL WHERE chatId = ? AND teammateId IS NOT NULL";
+  public static readonly deleteChatPushes: string = "DELETE FROM branchPushes WHERE chatId = ?";
+  public static readonly deleteTeammatePushes: string = "DELETE FROM branchPushes WHERE teammateId = ?";
+  public static readonly deleteTeammatePullRequests: string = "DELETE FROM teammatePullRequests WHERE teammateId = ?";
+  public static readonly selectChatWorkFolders: string =
+    "SELECT COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder, json_object('extraFolders', json(COALESCE(json_extract(c.json, '$.extraFolders'), '[]'))) AS json "
+    + "FROM chats c LEFT JOIN projects p ON p.id = c.projectId WHERE c.id = ?";
+  public static readonly selectEarlierPushes: string = "SELECT position FROM earlierPushes";
+  public static readonly selectEarlierReplies: string =
+    "SELECT id, instr(json, 'push') > 0 OR instr(json, ' -> ') > 0 AS mayPush FROM messages WHERE id > ? ORDER BY id LIMIT ?";
+  public static readonly advanceEarlierPushes: string = "UPDATE earlierPushes SET position = ?";
+  public static readonly forgetEarlierPushes: string = "DELETE FROM earlierPushes";
+  public static readonly earlierRepliesStep: number = 5;
+  public static readonly pushRemotesWait: number = 10_000;
+  public static readonly owedPushesWait: number = 1_800_000;
+  public static readonly unreadPushLogLimit: number = 86_400_000;
+  public static readonly owePushes: string = "INSERT OR IGNORE INTO owedPushes (messageId) VALUES (?)";
+  public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
+  public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
+  public static readonly unmatchedBranchLimit: number = 20;
+  public static readonly hostColumn: string = "host";
+  public static readonly branchColumn: string = "branch";
+  public static readonly isHomeColumn: string = "isHome";
+  public static readonly commitIdColumn: string = "commitId";
+  public static readonly isSharedColumn: string = "isShared";
+  public static readonly isMatchedColumn: string = "isMatched";
+  public static readonly messageIdColumn: string = "messageId";
+  public static readonly mayPushColumn: string = "mayPush";
+  public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
+  public static readonly remoteLogsPath: string = "logs/refs/remotes";
+  public static readonly remoteRefsPath: string = "refs/remotes";
+  public static readonly gitCommonFolderFileName: string = "commondir";
+  public static readonly gitLinkPattern: RegExp = /^gitdir: (.+)$/mu;
+  public static readonly gitMetadataLimit: number = 16_384;
+  public static readonly usualBranchNames: readonly string[] = ["main", "master"];
+  public static readonly headLogPath: string = "logs/HEAD";
+  public static readonly clonedLogPattern: RegExp = /^[^\n]*\tclone: /u;
+  public static readonly firstLogPattern: RegExp = /^0+ [^\n]*> (\d+) [+-]\d{4}\t([^\r\n]*)/u;
+  public static readonly pushLogReason: string = "update by push";
+  public static readonly pushLogPattern: RegExp = /^[0-9a-f]+ ([0-9a-f]+) .*> (\d+) [+-]\d{4}\tupdate by push\s*$/u;
+  public static readonly quoteMarks: readonly string[] = ["\"", "'"];
+  public static readonly escapableMarks: readonly string[] = ["\"", "'", " "];
+  public static readonly commandEnds: readonly string[] = ["\n", ";", "|", "&", ")"];
+  public static readonly groupStart: string = "(";
+  public static readonly groupEnd: string = ")";
+  public static readonly blockStart: string = "{";
+  public static readonly blockEnd: string = "}";
+  public static readonly commentMark: string = "#";
+  public static readonly substitutionMark: string = "`";
+  public static readonly variableMark: string = "$";
+  public static readonly backgroundMark: string = "&";
+  public static readonly inputMark: string = "<";
+  public static readonly outputMark: string = ">";
+  public static readonly hereStringMark: string = "@";
+  public static readonly optionValueMark: string = "=";
+  public static readonly commandDepthLimit: number = 32;
+  public static readonly lineBreakPattern: RegExp = /^[\r\n]$/u;
+  public static readonly spacePattern: RegExp = /^[ \t]$/u;
+  public static readonly heredocWordPattern: RegExp = /^[^\s;|&()<>`]$/u;
+  public static readonly leadingTabsPattern: RegExp = /^\t+/u;
+  public static readonly redirectMarks: readonly string[] = ["<", ">"];
+  public static readonly descriptorPattern: RegExp = /^\d+$/u;
+  public static readonly programSuffixPattern: RegExp = /\.exe$/u;
+  public static readonly assignmentPattern: RegExp = /^[a-z_][a-z0-9_]*\+?=/iu;
+  public static readonly commandLeads: readonly string[] = ["{", "do", "then", "else", "elif", "elseif", "if", "while", "until", "!"];
+  public static readonly commandLaunchers: readonly CommandLauncher[] = [
+    new CommandLauncher("builtin"),
+    new CommandLauncher("caffeinate", ["-d", "-i", "-m", "-s", "-u"], ["-t", "-w"]),
+    new CommandLauncher("command", ["-p", "--"]),
+    new CommandLauncher("env", ["-", "-i", "--ignore-environment", "--"], ["-u", "--unset", "-C", "--chdir"]),
+    new CommandLauncher("exec", ["-c", "-l"], ["-a"]),
+    new CommandLauncher("nice", [], ["-n", "--adjustment"]),
+    new CommandLauncher("nohup", ["--"]),
+    new CommandLauncher("stdbuf", [], ["-i", "-o", "-e", "--input", "--output", "--error"]),
+    new CommandLauncher("sudo", ["-A", "-E", "-H", "-n", "-S", "--non-interactive", "--preserve-env", "--"],
+      ["-g", "--group", "-p", "--prompt", "-u", "--user"]),
+    new CommandLauncher("time", ["-p"]),
+    new CommandLauncher("timeout", ["--foreground", "--preserve-status", "-v", "--verbose"], ["-k", "--kill-after", "-s", "--signal"], 1)
+  ];
+  public static readonly shellPrograms: readonly string[] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"];
+  public static readonly wordShellPrograms: readonly string[] = ["pwsh", "powershell", "cmd"];
+  public static readonly evaluateCommand: string = "eval";
+  public static readonly nestedCommandPattern: RegExp = /^(?:-[a-z]*c|-command|\/c)$/u;
+  public static readonly shellOptionPattern: RegExp = /^(?:-.*|\/[a-z])$/iu;
+  public static readonly shellValueOptionPattern: RegExp =
+    /^(?:-[abefhkmnptuvx]*o|-ep|-ex|-executionpolicy|-inputformat|-outputformat|-wd|-workingdirectory|--init-file|--rcfile)$/u;
+  public static readonly folderCommands: readonly string[] = ["cd", "pushd", "Set-Location"];
+  public static readonly gitLauncher: CommandLauncher = new CommandLauncher("git", ["-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects",
+    "--no-optional-locks", "--no-lazy-fetch", "--no-advice", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs"],
+  ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source", "--exec-path", "--super-prefix"]);
+  public static readonly gitPushCommand: string = "push";
+  public static readonly gitPushTrialOptions: readonly string[] = ["-n", "--dry-run", "-d", "--delete", "-h", "--help"];
+  public static readonly pushToolPattern: RegExp = /(?:^|_)git_push$/u;
+  public static readonly notPushedPattern: RegExp = /^(?: ! \[|error: failed to push some refs|Everything up-to-date)/mu;
+  public static readonly noOutputPattern: RegExp = /^(?:\([^()\n]*completed with no output\))?$/u;
+  public static readonly pushValueOptions: readonly string[] = ["-o", "--push-option", "--repo", "--receive-pack", "--exec"];
+  public static readonly unknownBranchPattern: RegExp = /[$`*]/u;
+  public static readonly pushedRefPrefixPattern: RegExp = /^(?:\+|refs\/heads\/)+/u;
+  public static readonly fetchSourcePattern: RegExp = /^From \S/u;
+  public static readonly pushTargetPattern: RegExp = /^To \S/u;
+  public static readonly blankPattern: RegExp = /\s/u;
+  public static readonly blanksPattern: RegExp = /\s+/u;
+  public static readonly pushMarks: readonly string[] = ["+", "*"];
+  public static readonly newBranchWords: readonly string[] = ["[new", "branch]"];
+  public static readonly commitRangePattern: RegExp = /^[0-9a-f]{4,}\.{2,3}([0-9a-f]{4,})$/u;
+  public static readonly pushArrow: string = "->";
+  public static readonly optionMark: string = "-";
+  public static readonly referenceSeparator: string = ":";
+  public static readonly backslash: string = "\\";
+  public static readonly pathSeparator: string = "/";
+  public static readonly exitCodeField: string = "exitCode";
+  public static readonly terminalRunTool: string = "terminal_run";
+  public static readonly runningStepStatuses: readonly string[] = ["pending", "in_progress", "inProgress"];
   public static readonly personFlagsMigrationId: string = "20261214210000_PersonFlags";
   public static readonly personFlagsTable: string = "personFlags";
   public static readonly insertPersonFlag: string = "INSERT INTO personFlags (id, chatId, messageId, json) VALUES (?, ?, ?, ?)";
@@ -841,7 +999,7 @@ export class Resources {
   public static readonly idParameterName: string = "id";
   public static readonly appParameterName: string = "app";
   public static readonly nameParameterName: string = "name";
-  public static readonly maskedSecret: string = "••••••••";
+  public static readonly maskedSecret: string = ProtocolResources.maskedText;
   public static readonly browserTypeTool: string = "browser_type";
   public static readonly browserElementField: string = "element";
   public static readonly browserIsSecretField: string = "isSecret";
@@ -981,6 +1139,7 @@ export class Resources {
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatWakes: string = "SELECT id, json FROM chatWakes WHERE state = ? ORDER BY id";
+  public static readonly selectReadyChatWakes: string = "SELECT id, json FROM chatWakes WHERE state = ? ORDER BY updatedAt, id";
   public static readonly deleteChatWakes: string = "DELETE FROM chatWakes WHERE chatId = ?";
   public static readonly waitingMessagesMigrationId: string = "20261103000000_WaitingMessages";
   public static readonly waitingMessagesTable: string = "waitingMessages";
@@ -1382,8 +1541,11 @@ export class Resources {
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
-    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
+    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
     + "ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectRepliesEndedAfter: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ? ORDER BY sequence`;
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
@@ -1395,7 +1557,7 @@ export class Resources {
   public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
-  public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
+  public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -1450,6 +1612,8 @@ export class Resources {
     "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
     `SELECT id, json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
+    + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
+  public static readonly selectApprovalsByReply: string = "SELECT id, json FROM approvals WHERE messageId = ? AND chatId = ? "
     + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
   public static readonly selectPendingApprovalsByMessage: string = `SELECT id, json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -1507,7 +1671,7 @@ export class Resources {
   public static readonly foldersField: string = "folders";
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
-  public static readonly wakeSource: string = "wake";
+  public static readonly wakeSource: string = ProtocolResources.wakeSource;
   public static readonly wentAheadSource: string = ProtocolResources.wentAheadSource;
   public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
@@ -1531,6 +1695,8 @@ export class Resources {
   public static readonly hopField: string = "hop";
   public static readonly turnsField: string = "turns";
   public static readonly continuedField: string = "continued";
+  public static readonly placeField: string = "place";
+  public static readonly rankField: string = "rank";
   public static readonly fromField: string = "from";
   public static readonly toField: string = "to";
   public static readonly viewField: string = "view";
@@ -1914,6 +2080,10 @@ export class Resources {
     return `UPDATE ${table} SET ${column} = json_remove(${column}, '${path}') WHERE ${conditions.join(" AND ")}`;
   }
 
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string {
+    return `The approval "${approvalId}" has no text at ${path}.`;
+  }
+
   public static formatApprovalNotFound(approvalId: string): string {
     return `The approval "${approvalId}" does not exist.`;
   }
@@ -2282,6 +2452,22 @@ export class Resources {
 
   public static formatFailureReason(error: unknown): string {
     return error instanceof Error ? Resources.errorCodeOf(error) ?? error.name : Resources.typeNameOf(error);
+  }
+
+  public static formatRemoteHead(remote: string): string {
+    return `ref: ${Resources.remoteRefsPath}/${remote}/`;
+  }
+
+  public static formatPushLogUnread(folder: string): string {
+    return `The push log of ${folder} couldn't be read, so its pushes may be missing from a teammate's pull requests.`;
+  }
+
+  public static formatPushesNotRecorded(messageId: string, reason: string): string {
+    return `The pushes of the reply ${messageId} weren't recorded: ${reason}.`;
+  }
+
+  public static formatEarlierPushesNotRead(reason: string): string {
+    return `Reading the pushes of earlier replies stopped and goes on at the next start: ${reason}`;
   }
 
   public static formatDatabaseFailure(error: unknown): string {

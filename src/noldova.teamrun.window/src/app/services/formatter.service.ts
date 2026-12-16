@@ -44,6 +44,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 export class FormatterService {
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
+  private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
   private readonly stepsHeld: WeakMap<ReplySegment, readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
@@ -110,8 +111,9 @@ export class FormatterService {
 
   public stoppableOf(members: readonly Message[]): readonly Message[] {
     const active = members.filter(t => this.isActive(t));
-    const running = active.filter(t => !this.isWaitingForTurn(t));
-    return running.length > 0 ? running : active.length > 0 ? active : members.filter(t => this.canStop(t));
+    const running = active.filter(t => t.status === MessageStatus.Running);
+    const started = running.length > 0 ? running : active.filter(t => !this.isWaitingForTurn(t));
+    return started.length > 0 ? started : active.length > 0 ? active : members.filter(t => this.canStop(t));
   }
 
   public waitsOn(message: Message, askers: ReadonlySet<string | null> | null): boolean {
@@ -435,7 +437,10 @@ export class FormatterService {
   }
 
   public activity(message: Message): readonly ActivityEntry[] {
-    return this.segments(message).flatMap(t => t.entries);
+    const segments = this.segments(message);
+    const held = this.activityHeld.get(segments) ?? segments.flatMap(t => t.entries);
+    this.activityHeld.set(segments, held);
+    return held;
   }
 
   public activitySummary(entries: readonly ActivityEntry[], files: readonly FileChangeSummary[] | null = null): string {

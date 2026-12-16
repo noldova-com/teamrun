@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ReplyWork } from "@noldova/teamrun.core";
-import { ErrorCode, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { ErrorCode, Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 @TestClass
@@ -30,6 +30,19 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
+  public holdsTheRunningReplyOnceItsTurnBegins(): void {
+    const message = new Message("m", "c", 1, MessageAuthor.Provider, "t", MessageStatus.Pending, [],
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", null, null);
+    const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, null, trigger, 0);
+
+    work.beginTurn("t2");
+
+    Assert.areEqual(`m ${MessageStatus.Running} t2`, `${work.message.id} ${work.message.status} ${work.message.startedAt}`);
+    work.run.close();
+  }
+
+  @TestMethod
   public joinsHandOffsInOrderAndKeepsTheLongestChainAndTheMostTurns(): void {
     const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
@@ -47,6 +60,18 @@ export class ReplyWorkTests {
     Assert.areEqual("1 7", `${woken.hop} ${woken.turns}`);
     work.run.close();
     woken.run.close();
+  }
+
+  @TestMethod
+  public standsAtItsMessagesNumberUntilItMovesToAnotherPlace(): void {
+    const message = new Message("m", "c", 5, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const trigger = new Message("t", "c", 4, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, null, trigger, 0);
+    const before = work.place;
+    work.moveToPlace(2);
+    work.run.close();
+
+    Assert.areEqual("5,2", `${before},${work.place}`);
   }
 
   @TestMethod

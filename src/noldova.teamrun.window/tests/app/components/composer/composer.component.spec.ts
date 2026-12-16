@@ -2932,6 +2932,19 @@ describe("ComposerComponent", () => {
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
   });
 
+  it("sends nothing for an Enter held down since before the message box had the focus", async () => {
+    context.answer(MethodName.MessageSend, answered);
+    await prepare();
+    await render();
+    await type("Thanks");
+    await key("Enter", { repeat: true });
+    const held = [sent().length, box().value];
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect(held).toEqual([0, "Thanks"]);
+  });
+
   it("keeps its text and mentions while a send runs, with Backspace by a mention and Enter or Tab on the list changing nothing", async () => {
     new TeammateFixture(context);
     const answer = new DeferredResponse();
@@ -3364,7 +3377,7 @@ describe("ComposerComponent", () => {
 
     await pick([imageFile("image.png")]);
     await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
-    await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
     expect(sendButton()?.disabled).toBe(true);
     expect(note()).toBeUndefined();
     for (const written of ["@Bob please look", "@Offline please look", "@Alice please look"]) {
@@ -3612,7 +3625,7 @@ describe("ComposerComponent", () => {
     await render();
 
     await pick([new File(["fixture"], "broken.png", { type: "image/png" })]);
-    await Wait.until(() => expect(failed).toHaveBeenCalledOnce());
+    await Wait.changed(() => expect(failed).toHaveBeenCalledOnce());
     await fixture.whenStable();
     expect([rows().length, previews().length, alert()]).toEqual([1, 0, undefined]);
     expect(rows()[0]?.textContent).toContain("broken.png");
@@ -3641,7 +3654,7 @@ describe("ComposerComponent", () => {
 
   it("waits for the providers, sends to its conversation on Enter while idle, and stays open for the next message while its reply runs", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+      .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
     const kinds = new DeferredResponse();
     context.answer(MethodName.ProviderKindList, () => kinds.promise);
     configure();
@@ -3672,15 +3685,15 @@ describe("ComposerComponent", () => {
     expect(rows()).toHaveLength(1);
     await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")));
     await Wait.until(() => expect(sendButton()).not.toBeNull());
-    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
   });
 
-  it("disables Stop while its cancel runs, and takes a cancel refused because the reply already ended as done", async () => {
+  it("disables Stop while its cancel runs, and takes an answer without the reply, which ended before the Stop arrived, as done", async () => {
     const cancel = new DeferredResponse();
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .answer(MethodName.ChatCancel, async () => {
+      .answer(MethodName.RunningRepliesStop, async () => {
         await cancel.promise;
-        throw new CodedError("The reply is not open.", ErrorCode.Conflict);
+        return [];
       });
     await prepare();
     await render();
@@ -3692,7 +3705,7 @@ describe("ComposerComponent", () => {
     await click(stop());
     expect(stop().disabled).toBe(true);
     await click(stop());
-    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     cancel.resolve(null);
     await Wait.until(() => expect(stop().disabled).toBe(false));
     expect(context.noticeText()).toBeNull();
@@ -3704,7 +3717,7 @@ describe("ComposerComponent", () => {
 
   it("says why a cancel failed and offers Stop again", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .fail(MethodName.ChatCancel, "Disconnected");
+      .fail(MethodName.RunningRepliesStop, "Disconnected");
     await prepare();
     await render();
     await type("ship it");
@@ -3717,6 +3730,29 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(context.noticeText()).toBe("Disconnected"));
     expect(stop().disabled).toBe(false);
     expect(box().readOnly).toBe(false);
+  });
+
+  it.each([
+    { name: "its turn", status: MessageStatus.Pending },
+    { name: "an answer", status: MessageStatus.AwaitingApproval }
+  ])("offers no Stop and leaves Escape alone while its only open reply waits for $name, and offers Stop once it runs", async waiting => {
+    const open = SampleData.withStatus(SampleData.reply, waiting.status);
+    context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [open]).toJson())
+      .answer(MethodName.RunningRepliesStop, () => []);
+    await prepare();
+    await render();
+    await type("ship it");
+    await send();
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-deliver")).not.toBeNull());
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+    box().dispatchEvent(escape);
+    const whileWaiting = [root().querySelector(".nol-teamrun-composer-stop"), escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)];
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
+
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
+    expect(whileWaiting).toEqual([null, false, 0]);
   });
 
   describe("while its reply runs", () => {
@@ -3755,7 +3791,7 @@ describe("ComposerComponent", () => {
           return new WaitingMessage(`w${context.count(MethodName.WaitingMessageAdd)}`, params.delivery, params.message, SampleData.timestamp).toJson();
         })
         .answer(MethodName.WaitingMessageEdit, () => null)
-        .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
       await prepare();
       await render();
       await type("ship it");
@@ -3860,9 +3896,9 @@ describe("ComposerComponent", () => {
       await key("ArrowUp");
       await click(present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-cancel-edit")));
       expect([editingNote(), box().value]).toEqual([undefined, ""]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       await escape();
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
@@ -3957,7 +3993,7 @@ describe("ComposerComponent", () => {
       const composing = [editingNote(), box().value];
       await escape();
 
-      expect([composing, [editingNote(), box().value], context.count(MethodName.ChatCancel)])
+      expect([composing, [editingNote(), box().value], context.count(MethodName.RunningRepliesStop)])
         .toEqual([[Resources.editingWaitingNote, "first"], [undefined, ""], 0]);
     });
 
@@ -3981,7 +4017,7 @@ describe("ComposerComponent", () => {
 
       await click(stop);
 
-      expect([context.count(MethodName.ChatCancel), document.activeElement === box()]).toEqual([1, true]);
+      expect([context.count(MethodName.RunningRepliesStop), document.activeElement === box()]).toEqual([1, true]);
     });
 
     it("leaves the reply running on an Escape with no element as its target", async () => {
@@ -3992,7 +4028,7 @@ describe("ComposerComponent", () => {
       fixture.componentInstance.stopOnEscape(escape);
       await fixture.whenStable();
 
-      expect([escape.defaultPrevented, context.count(MethodName.ChatCancel)]).toEqual([false, 0]);
+      expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
     });
 
     it("refuses a file pasted during an edit with a note, keeps Add files off, and saves the edit with the message's own files", async () => {
@@ -4351,7 +4387,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(saves()).toHaveLength(1));
 
       expect([unchanged, saves()]).toEqual([[], ["And run the linter after that, then the tests"]]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
     });
 
     it("cancels an edit without stopping the reply on Escape from the editing note's Cancel or the split button, once its tooltip is closed, and stops the reply from them otherwise",
@@ -4363,7 +4399,7 @@ describe("ComposerComponent", () => {
           target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
           await fixture.whenStable();
         };
-        const state = (): unknown[] => [editingNote(), box().value, context.count(MethodName.ChatCancel)];
+        const state = (): unknown[] => [editingNote(), box().value, context.count(MethodName.RunningRepliesStop)];
 
         await key("ArrowUp");
         const cancel = present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-cancel-edit"));
@@ -4382,7 +4418,7 @@ describe("ComposerComponent", () => {
         expect(fromCancel).toEqual([undefined, "", 0]);
         expect(underTooltip).toEqual([Resources.editingWaitingNote, "first", 0]);
         expect(fromMain).toEqual([undefined, "", 0]);
-        expect(context.count(MethodName.ChatCancel)).toBe(1);
+        expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       });
 
     it("offers Edit on a waiting message only while the field is empty, and puts the picked one in the field", async () => {
@@ -5195,7 +5231,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png"), new File(["a"], "notes.txt")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect([frames().length, Required.of(frames()[0]).tabIndex, Required.of(frames()[0]).getAttribute("aria-label")]).toEqual([1, 0, "shot.png"]);
     await openImageMenu(Required.of(frames()[0]));
@@ -5220,7 +5256,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect(Required.of(frames()[0]).tabIndex).toBe(0);
     await openImageMenu(Required.of(frames()[0]));
@@ -5231,7 +5267,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("first.png"), new File(["a"], "notes.txt"), imageFile("second.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
     const shownName = (): string | undefined => viewer()?.querySelector(".nol-teamrun-image-viewer-name")?.textContent?.trim();
 
@@ -5252,7 +5288,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     await click(Required.of(frames()[0]));
@@ -5273,7 +5309,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     const frame = Required.of(frames()[0]);
@@ -5297,7 +5333,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png"), imageFile("shot.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = ImageViewerService.of(context);
 
     for (const frame of frames()) {
@@ -5316,7 +5352,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const run = async (label: string): Promise<void> => {
       await openImageMenu(Required.of(frames()[0]));
       await click(item(label));
@@ -5357,7 +5393,7 @@ describe("ComposerComponent", () => {
     const answers: ((value: boolean) => void)[] = [];
     const written = nextWrite(() => new Promise<boolean>(resolve => answers.push(resolve)));
     await pick([imageFile("first.png"), imageFile("second.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
 
     await openImageMenu(Required.of(frames()[0]));
     await click(item("Copy Image"));
@@ -5897,7 +5933,7 @@ describe("ComposerComponent", () => {
       await render();
 
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
 
       expect(await Promise.all(previews().map(t => decode(t.src)))).toEqual([[3, 2], [3, 2]]);
     });
@@ -7422,9 +7458,9 @@ describe("ComposerComponent", () => {
     it("names Stop Stopping… in its label and tooltip while its cancel runs, without changing its size or moving the composer", async () => {
       const cancel = new DeferredResponse();
       context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-        .answer(MethodName.ChatCancel, async () => {
+        .answer(MethodName.RunningRepliesStop, async () => {
           await cancel.promise;
-          return null;
+          return [];
         });
       await show();
       await type("ship it");
@@ -7659,7 +7695,7 @@ describe("ComposerComponent", () => {
       await show();
       root().dir = direction;
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const frame = box(card());
       const text = box(field());
       const style = getComputedStyle(field());
@@ -8457,7 +8493,7 @@ describe("ComposerComponent", () => {
     it("shows an attached image as a 7rem card, whose remove button shows in its corner on focus, a white × on the overlay's round fill that reads on any image", async () => {
       await show();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const image = part(".nol-teamrun-composer-image");
       const remove = part(".nol-teamrun-composer-remove", image);
       const preview = box(part(".nol-teamrun-composer-preview"));
@@ -8541,7 +8577,7 @@ describe("ComposerComponent", () => {
     it("rings an attached image inside its card when it takes focus, and opens its menu from the keyboard", async () => {
       await show();
       await pick([imageFile("shot.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const preview = Required.of(frames()[0]);
       const remove = part(".nol-teamrun-composer-remove");
 
@@ -8577,7 +8613,7 @@ describe("ComposerComponent", () => {
 
       await click(part(".nol-teamrun-composer-remove"));
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
 
       AppearanceFixture.expectPixels(Required.of(before[0]).width, AppearanceFixture.toPixels(7));
       AppearanceFixture.expectPixels(Required.of(before[0]).height, AppearanceFixture.toPixels(7));
@@ -8795,7 +8831,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectVisibleForcedAsync(root());
     });
 
@@ -8804,7 +8840,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable());
     });
 
@@ -8870,7 +8906,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(await AccessibilityFixture.expectKeyboardAsync(root())).toBeGreaterThan(0);
     });
 
@@ -8879,7 +8915,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(AccessibilityFixture.expectNamed(root())).toBeGreaterThan(0);
     });
   });

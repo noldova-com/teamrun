@@ -117,7 +117,7 @@ LICENSE file in the root directory of this source tree.
   @for (note of noteLines(); track note.id) {
     <ng-template [nolMessageSlot]="resources.formatNoteSlot(note.id)" [nolMessageSlotLine]="true">
       @if (waitingOf(note); as waiting) {
-        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" />
+        <nol-teamrun-waiting-line class="reply-note-line" [note]="waiting" [historyChatId]="message().chatId" />
       } @else if (noteOf(note); as detail) {
         <nol-teamrun-usage-hand-off-line class="reply-note-line" [note]="detail" />
       }
@@ -302,15 +302,15 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="state().expansion" [foldable]="true" />
+      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
     @if (areSlotsShown()) {
       <p class="clipped-note nol-teamrun-note-line" role="status">
-        <span class="nol-teamrun-note-line-text">{{ clippedStateOf(clippedChanges()) === failed ? resources.clippedDiffsNote : resources.loadingRestLabel }}</span>
-        @if (clippedStateOf(clippedChanges()) === failed) {
-          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClipped(clippedChanges())">{{ resources.retryLabel }}</button>
+        <span class="nol-teamrun-note-line-text">{{ clippedChangesState() === failed ? resources.clippedDiffsNote : resources.loadingRestLabel }}</span>
+        @if (clippedChangesState() === failed) {
+          <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryChanges()">{{ resources.retryLabel }}</button>
         }
       </p>
     }

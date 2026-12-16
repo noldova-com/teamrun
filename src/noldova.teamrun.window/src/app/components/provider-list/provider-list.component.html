@@ -70,7 +70,7 @@ LICENSE file in the root directory of this source tree.
             </span>
             <span class="nol-teamrun-limits-cell">
               @for (meter of asked ? [] : row.limits; track meter.label) {
-                <span class="nol-teamrun-limit" [nolTooltip]="meter.description">
+                <span class="nol-teamrun-limit" [nolTooltip]="meter.description" [nolTooltipDisabled]="!meter.description">
                   <span class="nol-teamrun-limit-label">{{ meter.label }}</span>
                   @if (meter.percent !== null) {
                     <span class="nol-teamrun-meter" [class.nol-teamrun-meter-warning]="meter.level === levels.Warning"

@@ -11,19 +11,21 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, DetailKind, ObservedSettings, PlanStepStatus,
-  type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  HiddenRequest, type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { UnsupportedServerRequestException } from "../../exceptions/unsupported-server-request.exception.js";
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
 import type { IServerRequestHandler } from "../../interfaces/i-server-request-handler.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { PlanDetails } from "../plan-details.js";
 import { SummaryText } from "../summary-text.js";
+import { TypedCallReader } from "../typed-call.reader.js";
 import { UsageValues } from "../usage-values.js";
-import type { CodexItemReader } from "./codex-item.reader.js";
+import { CodexItemReader } from "./codex-item.reader.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
@@ -32,6 +34,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
   private readonly toolNames: Map<string, string> = new Map();
+  private readonly fileChanges: Map<string, readonly JsonObject[]> = new Map();
   private readonly itemReader: CodexItemReader;
   private readonly stream: DeltaStream;
   private readonly completion: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -180,6 +183,15 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     }
   }
 
+  public keepFileChange(item: JsonReader): void {
+    if (item.readNonBlankString(Resources.typeField) === Resources.fileChangeItemType && item.hasField(Resources.changesField))
+      this.fileChanges.set(item.readNonBlankString(Resources.idField), CodexItemReader.changesOf(item));
+  }
+
+  public dropFileChange(item: JsonReader): void {
+    this.fileChanges.delete(item.readNonBlankString(Resources.idField));
+  }
+
   public hasDeclined(itemId: string): boolean {
     return this.declined.has(itemId);
   }
@@ -210,6 +222,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       this.toolCalls.set(item.readNonBlankString(Resources.idField), item.readString(Resources.serverField));
       this.toolNames.set(item.readNonBlankString(Resources.idField), item.readString(Resources.toolField));
     }
+    this.keepFileChange(item);
     if (type === Resources.reasoningItemType)
       this.listener.onThinking();
     else if (type === Resources.contextCompactionItemType)
@@ -221,6 +234,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private async handleCompletedItemAsync(item: JsonReader): Promise<void> {
     this.toolCalls.delete(item.readNonBlankString(Resources.idField));
     this.toolNames.delete(item.readNonBlankString(Resources.idField));
+    this.dropFileChange(item);
     await this.reportAsync(this.itemReader.readCompleted(item, this.declined.has(item.readNonBlankString(Resources.idField))));
     const posted = await this.readPostedQuestionsAsync(item);
     if (posted.length > 0)
@@ -383,15 +397,22 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const toolParams = UsageValues.objectOf(approval[Resources.codexToolParamsField]);
     const tool = Object.isNull(call) ? undefined : this.toolNames.get(call);
     const isSecret = server === ProtocolResources.mcpServerName && (Object.isUndefined(tool) || SummaryText.isSecretTool(tool));
-    const values = Object.isNull(toolParams) ? String.empty : SummaryText.ofValues(JsonReader.fromValue(toolParams), isSecret);
+    const title = approval[Resources.codexToolTitleField] ?? null;
+    const summary = Object.isNull(toolParams) ? new RequestSummary(message, false)
+      : RequestSummary.ofInputs(message, JsonReader.fromValue(toolParams), isSecret);
+    const namesTool = !Object.isUndefined(tool) && message.includes(server) && message.includes(JSON.stringify(tool))
+      && (Object.isNull(title) || (Object.isString(title) && message.includes(title)));
     const decision = await this.listener.onApprovalRequested(new ApprovalAsk(
       this.nextRequestId(call ?? server),
       ApprovalKind.Tool,
       Resources.codexElicitationKind,
-      SummaryText.cut(values.length === 0 ? message : Resources.formatToolWithKeys(message, values)),
-      { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
+      summary.text,
+      { server, message, tool: title, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
-      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once)), signal);
+      CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once),
+      summary.isWhole && namesTool && Object.isNull(subAgent),
+      server === ProtocolResources.mcpServerName
+        ? CodexTurn.hiddenOf(CodexTurn.typedToolOf(tool, message), approval[Resources.codexToolParamsField] ?? null, subAgent) : null), signal);
     if (decision !== Resources.declineDecision)
       return { [Resources.acpActionField]: Resources.acpAcceptAction, [Resources.contentField]: {},
         [Resources.acpMetaField]: decision === Resources.acceptForSessionDecision ? { [Resources.codexPersistField]: Resources.codexPersistSession } : null };
@@ -399,6 +420,25 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     if (!Object.isNull(asker))
       this.declined.add(asker);
     return { [Resources.acpActionField]: Resources.acpDeclineAction };
+  }
+
+  private static typedToolOf(running: string | undefined, message: string): string | undefined {
+    const named = TypedCallReader.quotedNameIn(message);
+    if (!Object.isNull(named) || Object.isUndefined(running))
+      return named ?? undefined;
+    return message.includes(JSON.stringify(running)) || !Object.isNull(TypedCallReader.nameIn(running)) ? running : undefined;
+  }
+
+  private static hiddenOf(tool: string | undefined, input: JsonValue, subAgent: string | null): HiddenRequest | null {
+    const typed = TypedCallReader.read(input, tool ?? TypedCallReader.nameFitting(input));
+    const value = TypedCallReader.parsed(input);
+    const mayType = Object.isUndefined(tool) && !Object.isNull(value)
+      && (!TypedCallReader.isJsonObject(value) || Resources.typedCallFields.some(t => Object.hasOwn(value, t)));
+    if (!typed.isTyped && !mayType)
+      return null;
+    const name = typed.name ?? Resources.unnamedTypedCall;
+    return new HiddenRequest(name, { server: ProtocolResources.mcpServerName, message: name, tool: typed.name,
+      arguments: typed.isTyped ? typed.endedInput : Resources.unreadTypedInput, ...CodexTurn.askerOf(subAgent) });
   }
 
   private runningCall(server: string): string | null {
@@ -413,32 +453,45 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     return decision;
   }
 
+  private static otherFieldsOf(params: JsonReader, named: readonly string[]): JsonObject {
+    const others = Object.entries(params.toJson()).filter(([key, value]) => !Object.isNull(value) && !named.includes(key));
+    return others.length === 0 ? {} : { [Resources.codexOtherFieldsField]: Object.fromEntries(others) };
+  }
+
   private createCommandAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {
     const command = params.hasField(Resources.commandField) ? params.readNullableString(Resources.commandField) : null;
     const cwd = params.hasField(Resources.cwdField) ? params.readValue(Resources.cwdField) : null;
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
-    const summary = SummaryText.cut(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`);
+    const isAlone = Object.entries(params.toJson()).every(([key, value]) => Object.isNull(value) || key === Resources.cwdField
+      || Resources.codexCommandRequestFields.includes(key));
+    const summary = new RequestSummary(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`,
+      !Object.isNull(command) && isAlone && Object.isNull(subAgent));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
       ApprovalKind.Command,
       Resources.codexCommandKind,
-      summary,
-      { command, cwd, reason, ...CodexTurn.askerOf(subAgent) },
-      CodexTurn.decisions());
+      summary.text,
+      { command, cwd, reason, ...CodexTurn.otherFieldsOf(params, [...Resources.codexCommandRequestFields, Resources.cwdField, Resources.reasonField]),
+        ...CodexTurn.askerOf(subAgent) },
+      CodexTurn.decisions(),
+      summary.isWhole);
   }
 
   private createFileChangeAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
     const grantRoot = params.hasField(Resources.grantRootField) ? params.readNullableString(Resources.grantRootField) : null;
     const summary = SummaryText.cut(Resources.formatFileChangeApproval(reason, grantRoot));
+    const changes = this.fileChanges.get(params.readString(Resources.itemIdField));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
       ApprovalKind.FileChange,
       Resources.codexFileChangeKind,
       summary,
-      { reason, grantRoot, ...CodexTurn.askerOf(subAgent) },
+      { reason, grantRoot, ...(Object.isUndefined(changes) ? {} : { [Resources.changesField]: changes }),
+        ...CodexTurn.otherFieldsOf(params, [...Resources.codexRequestFields, Resources.reasonField, Resources.grantRootField]),
+        ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions());
   }
 

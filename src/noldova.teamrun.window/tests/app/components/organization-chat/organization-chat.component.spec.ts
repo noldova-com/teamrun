@@ -37,6 +37,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -165,6 +166,24 @@ describe("OrganizationChatComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
     expect([opened, sent()[0]?.chatId, sent()[0]?.responderTeammateId, sent()[0]?.text]).toEqual([[], "org-alice", "alice", "Ready?"]);
+  });
+
+  it.each(["22rem", "90rem"])("stands a note's dot and text in line with a running reply's above its message box, %s wide", async width => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    kept = [chatOf("alice")];
+    running = [new Message("org-alice-r", "org-alice", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null, [], "alice", "Alice")];
+    pages = new Map([["org-alice", running]]);
+    await create(OrganizationTarget.teammate("alice"), () => SampleFlags.listIn(context, SampleFlags.of("f1", "Which logo?", "alice", "org-alice")));
+    element().style.width = width;
+    const edges = (selector: string): DOMRect => Required.of(element().querySelector(selector)).getBoundingClientRect();
+    const middle = (selector: string): number => edges(selector).left + edges(selector).width / 2;
+    await Wait.until(() => expect(texts("nol-teamrun-person-flags .line")).toEqual(["Which logo?"]));
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message .activity-line .dot")).toHaveLength(1));
+
+    await Wait.until(() => AppearanceFixture.expectPixels(middle("nol-teamrun-person-flags .dot"), middle("nol-teamrun-history-message .activity-line .dot")));
+    AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .line").left, edges("nol-teamrun-history-message .activity-label").left);
   });
 
   it.each([false, true])("keeps the teammate Core makes a new Organization chat's responder, saving no other, the window still reading its chats: %s", async late => {

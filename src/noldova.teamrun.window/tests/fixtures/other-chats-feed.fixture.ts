@@ -7,11 +7,11 @@
  */
 import { effect, Injector, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailKind, EventName, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageSender, MessageStatus, MethodName,
-  Teammate
+  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
+  MessageSender, MessageStatus, MethodName, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -80,12 +80,12 @@ export class OtherChatsFeed {
       new MessageSender("c2", name.toLowerCase(), name));
   }
 
-  public woken(names: readonly string[], minute: number, notes: readonly string[] = []): this {
+  public woken(names: readonly string[], minute: number, notes: readonly string[] = [], facts: JsonObject = {}): this {
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.", {
       source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: "q0", wakeChatId: "c2",
-      wakeReplies: names.map(t => ({ name: t, status: MessageStatus.Completed, text: `${t} answers.` }))
+      wakeReplies: names.map(t => ({ name: t, status: MessageStatus.Completed, text: `${t} answers.` })), ...facts
     }, OtherChatsFeed.at(minute)), ...notes.map((t, index) => SampleData.detail(index + 1, DetailKind.Note, t))], minute, null,
-    new MessageSender("c2", "t1", Required.of(names[0])));
+    new MessageSender("c2", names.length === 0 ? null : "t1", names[0] ?? "TeamRun"));
   }
 
   public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
@@ -99,6 +99,17 @@ export class OtherChatsFeed {
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
     return this.add(MessageAuthor.Provider, details, minute, "Lead", null, status);
+  }
+
+  public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {
+    this.replyWith(details, minute);
+    this.messages.push(...this.messages.splice(-1).map(t => t.withFiles(files)));
+    return this;
+  }
+
+  public leaveOutSteps(): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details, true).withFiles(t.files)));
+    return this;
   }
 
   public own(text: string, minute: number): this {
@@ -138,11 +149,12 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.Provider, [...before, ...this.thoughtThen(before.length, text, minute)], minute, "Lead", null);
   }
 
-  public noted(source: string, text: string, minute: number): this {
+  public noted(source: string, text: string, minute: number,
+    facts: JsonObject = { teammateName: "Lead", summary: "What was said.", chatId: "c2" }): this {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said.", chatId: "c2" }, at)], null, at, null, at));
+      [new MessageDetail(0, DetailKind.Note, text, { source, ...facts }, at)], null, at, null, at));
     return this;
   }
 
@@ -248,6 +260,24 @@ export class OtherChatsFeed {
     return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
   }
 
+  public async playShortenedAsync(moment: ReplyMoment, files: readonly FileChangeSummary[]): Promise<void> {
+    const isNew = moment.sequence === this.messages.length;
+    this.put(moment.sequence, moment.origin, moment.details, moment.status, 9);
+    const shortened = this.messageAt(moment.sequence).withFiles(files);
+    this.messages[moment.sequence] = shortened;
+    this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, shortened.toJson());
+    await this.view.settleAsync();
+  }
+
+  public async appendAsync(sequence: number, detail: MessageDetail): Promise<void> {
+    const { details } = this.messageAt(sequence);
+    const others = details.filter(t => t.sequence !== detail.sequence);
+    this.messages[sequence] = this.messageAt(sequence).withDetails([...others, detail]);
+    this.context.emit(others.length === details.length ? EventName.DetailAppended : EventName.DetailUpdated,
+      new DetailEventPayload(`m${sequence}`, detail).toJson());
+    await this.view.settleAsync();
+  }
+
   public async finishAsync(messageId: string, text: string): Promise<void> {
     const index = this.messages.findIndex(t => t.id === messageId);
     const { sequence, inReplyTo, createdAt } = this.messageAt(index);
@@ -304,6 +334,10 @@ export class OtherChatsFeed {
 
   public shownTexts(selector: string): readonly string[] {
     return this.all(selector).map(t => t.textContent.trim());
+  }
+
+  public missingTexts(): readonly string[] {
+    return this.all("*").filter(t => t.matches(".nol-message-empty") || t.children.length === 0 && t.textContent.includes("No text")).map(t => t.outerHTML);
   }
 
   public unlabelled(): string[] {

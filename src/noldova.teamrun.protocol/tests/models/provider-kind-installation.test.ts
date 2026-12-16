@@ -61,8 +61,8 @@ export class ProviderKindInstallationTests {
 
   @TestMethod
   public carriesTheNoticeAboutHowTeamRunRunsTheKind(): void {
-    const json = { kind: "codex", state: "Installed", reason: null, received: 0, total: 0, version: "0.171.0", update: null, cancellable: true, missingTool: null,
-      foundPath: null, notice: "TeamRun's Codex chats show in the Codex app's recent chats." };
+    const json = { kind: "antigravity", state: "Installed", reason: null, received: 0, total: 0, version: "1.5.28", update: null, cancellable: true,
+      missingTool: null, foundPath: null, notice: "TeamRun couldn't check for updates." };
     const value = ProviderKindInstallation.fromJson(json);
 
     Assert.areEqual(json.notice, value.notice);

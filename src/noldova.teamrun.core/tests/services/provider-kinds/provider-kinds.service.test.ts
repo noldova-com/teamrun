@@ -489,7 +489,7 @@ export class ProviderKindsServiceTests {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
     installation.isInstalled = true;
-    installation.versions = new ProviderKindVersions("0.171.0", "0.171.0", "Codex chats show in the Codex app.");
+    installation.versions = new ProviderKindVersions("0.171.0", "0.171.0", "The update check failed.");
     const checks = new FakeToolUpdateChecks(false);
     const kinds = new ProviderKindsService(host.registry, host.providers, host.events, checks);
     const notices = async (): Promise<string> => {
@@ -506,7 +506,7 @@ export class ProviderKindsServiceTests {
     installation.isInstalled = false;
     const removed = await notices();
 
-    Assert.areEqual("Installed Codex chats show in the Codex app.|Installed Codex chats show in the Codex app.|NotInstalled null", [unchecked, checked, removed].join("|"));
+    Assert.areEqual("Installed The update check failed.|Installed The update check failed.|NotInstalled null", [unchecked, checked, removed].join("|"));
     Assert.areEqual("false,false,true,true", installation.checks.slice(0, 4).join(","));
   }
 

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   Approval,
@@ -18,6 +18,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  ContentClip,
+  HiddenRequest,
   QuestionAnswer,
   QuestionOption
 } from "@noldova/teamrun.protocol";
@@ -61,6 +63,58 @@ export class ApprovalTests {
     options.push(ApprovalTests.acceptForSession);
 
     Assert.areEqual(2, approval.options.length);
+  }
+
+  @TestMethod
+  public replacesItsSummaryAndPayloadWithTheHiddenVersionHoweverItEnds(): void {
+    const hidden = new HiddenRequest("terminal_write", { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } });
+    const pending = Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+      { tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } }, [ApprovalTests.decline,
+        new ApprovalOption("accept", "Allow once: Type hunter2", ApprovalOutcome.Approved, ApprovalScope.Once, "Allow once")],
+      ApprovalStatus.Pending, null, "t", null, [], null, true, [], [], hidden).toJson());
+
+    const recorded = pending.withoutTypedText();
+    const ended = [pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
+
+    Assert.isTrue(JSON.stringify(pending.payload).includes("hunter2"));
+    Assert.areEqual("Sends hunter2", pending.summary);
+    Assert.isTrue(pending.isSummaryWhole);
+    Assert.areEqual("Approved,Denied,Cancelled", ended.map(t => t.status).join(","));
+    Assert.areEqual(ApprovalStatus.Pending, recorded.status);
+    for (const approval of [recorded, ...ended]) {
+      Assert.areEqual(JSON.stringify([hidden.summary, hidden.payload]), JSON.stringify([approval.summary, approval.payload]));
+      Assert.isNull(approval.hidden);
+      Assert.isFalse(approval.isSummaryWhole);
+      Assert.areEqual("Allow once", approval.options.at(-1)?.label);
+      Assert.isFalse(JSON.stringify(approval.toJson()).includes("hunter2"));
+    }
+  }
+
+  @TestMethod
+  public dropsTheClipsAndCutsOfAHiddenValueAndKeepsThoseOfAnyOtherRequest(): void {
+    const clips = [new ContentClip('$."payload"."input"."keys"', 5_000)];
+    const cuts = [new ContentClip('$."payload"."input"."rows"', 900)];
+    const of = (hidden: HiddenRequest | null): Approval => Approval.fromJson(new Approval("apr", "turn", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+      { input: { keys: "hunter2", rows: [1] } }, ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, false, clips, cuts, hidden).toJson());
+    const copiesOf = (pending: Approval): readonly Approval[] =>
+      [pending.withoutTypedText(), pending.withDecision("accept", "t2"), pending.withDecision("decline", "t2"), pending.withCancellation("t2")];
+
+    const typing = of(new HiddenRequest("terminal_write", { input: { keys: "••••••••" } }));
+
+    Assert.areEqual("1,1", [typing.clips.length, typing.cuts.length].join());
+    Assert.areEqual("0:0,0:0,0:0,0:0", copiesOf(typing).map(t => `${String(t.clips.length)}:${String(t.cuts.length)}`).join());
+    Assert.areEqual("1:1,1:1,1:1,1:1", copiesOf(of(null)).map(t => `${String(t.clips.length)}:${String(t.cuts.length)}`).join());
+  }
+
+  @TestMethod
+  public keepsItsSummaryAndPayloadWithoutAHiddenVersionAndHoldsOneOnlyWhilePending(): void {
+    const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
+
+    Assert.areEqual(pending, pending.withoutTypedText());
+    Assert.areEqual(JSON.stringify([pending.summary, pending.payload]),
+      JSON.stringify([pending.withCancellation("t2").summary, pending.withCancellation("t2").payload]));
+    Assert.areEqual("hidden", Assert.throws(() => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", null, ApprovalTests.options,
+      ApprovalStatus.Cancelled, null, "t", "t2", [], null, false, [], [], new HiddenRequest("Run", null)), ArgumentException).parameterName);
   }
 
   @TestMethod
@@ -206,5 +260,37 @@ export class ApprovalTests {
     Assert.areEqual(ApprovalStatus.Cancelled, cancelled.status);
     Assert.isNull(cancelled.decision);
     Assert.areEqual("decision", Assert.throws(() => pending.withDecision("mystery", "t2"), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public recordsAWholeSummaryOnlyWhenToldAndNothingWasLeftOut(): void {
+    const of = (isWhole: boolean, payload: JsonValue = null): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Bash", "Run", payload,
+      ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, isWhole);
+    let deep: JsonValue = {};
+    for (let level = 0; level < 60; level++)
+      deep = { a: deep };
+    const whole = of(true);
+    const kept = [whole, Approval.fromJson(whole.toJson()), whole.withDecision("accept", "t2"), whole.withCancellation("t2")];
+
+    Assert.isTrue(kept.every(t => t.isSummaryWhole));
+    Assert.isFalse([of(false), of(true, deep), Approval.fromJson(ApprovalTests.json)].some(t => t.isSummaryWhole));
+    Assert.isFalse("summaryWhole" in of(false).toJson());
+    Assert.areEqual("$.summaryWhole", Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, summaryWhole: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsWhatWasCutOnTheWayToAWindowThroughJsonAndADecisionAndIsThenNeverWhole(): void {
+    const of = (clips: readonly ContentClip[], cuts: readonly ContentClip[]): Approval => new Approval("apr", "turn", ApprovalKind.Tool, "Write",
+      "Write notes.md", { input: { text: "abc", rows: [1] } }, ApprovalTests.options, ApprovalStatus.Pending, null, "t", null, [], null, true, clips, cuts);
+    const clip = new ContentClip('$."payload"."input"."text"', 5_000);
+    const cut = new ContentClip('$."payload"."input"."rows"', 900);
+    const partial = of([clip], [cut]);
+    const copies = [partial, Approval.fromJson(partial.toJson()), partial.withDecision("accept", "t2"), partial.withCancellation("t2")];
+
+    Assert.isTrue(copies.every(t => t.isPartial && !t.isSummaryWhole));
+    Assert.areEqual(JSON.stringify(copies.map(() => [[clip.toJson()], [cut.toJson()]])),
+      JSON.stringify(copies.map(t => [t.clips.map(u => u.toJson()), t.cuts.map(u => u.toJson())])));
+    Assert.isTrue(of([clip], []).isPartial && of([], [cut]).isPartial);
+    Assert.isFalse(of([], []).isPartial || ["clips", "cuts"].some(t => t in of([], []).toJson()));
   }
 }

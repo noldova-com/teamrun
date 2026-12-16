@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { MethodName, type PersonFlag, PersonFlagIdParams } from "@noldova/teamrun.protocol";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { PersonFlagsComponent } from "../../../../src/app/components/person-flags/person-flags.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -134,6 +135,64 @@ describe("PersonFlagsComponent", () => {
     await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.title, t.text]))
       .toEqual([[Resources.chatActionTitles[ChatAction.EndFlag], Resources.flagNotEnded]]));
     expect(lines()).toEqual([branch.line]);
+  });
+
+  it.each([".more", ".answer"])("puts the buttons under a text that doesn't fit beside them, the first label flush with it: %s", async first => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await render(...first === ".more" ? [branch, price] : [price]);
+    const box = (selector: string): DOMRect => Required.of(element().querySelector(selector)).getBoundingClientRect();
+    const middle = (selector: string): number => box(selector).top + box(selector).height / 2;
+
+    element().style.width = "60rem";
+    AppearanceFixture.expectPixels(middle(".actions"), middle(".line"));
+    AppearanceFixture.expectPixels(middle(".dot"), middle(".line"));
+    const width = box(first).width;
+    const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".row"))).columnGap);
+    const needed = box(".line").right - box(".flags").left + gap + box(".actions").width;
+
+    element().style.width = `${needed + 1}px`;
+    AppearanceFixture.expectPixels(middle(".actions"), middle(".line"));
+
+    element().style.width = `${needed - 1}px`;
+    expect(box(".actions").top).toBeGreaterThanOrEqual(box(".line").bottom - 1);
+    const label = document.createRange();
+    label.selectNodeContents(Required.of(element().querySelector(`${first} .label`)));
+    const text = label.getBoundingClientRect();
+    AppearanceFixture.expectPixels(text.left, box(".line").left);
+    AppearanceFixture.expectPixels(box(first).width, width);
+    AppearanceFixture.expectPixels(box(first).width, Math.max(box(".done").width, text.width + 2 * (text.left - box(first).left)));
+    AppearanceFixture.expectPixels(middle(".dot"), middle(".line"));
+  });
+
+  it("puts the buttons on more lines within the note when they don't fit on one, folded and open", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await render(branch, price);
+    element().style.width = "60rem";
+    const widthOf = (selector: string): number => Required.of(element().querySelector(selector)).getBoundingClientRect().width;
+    const buttons = (): DOMRect[] => [...Required.of(rows().at(-1)).querySelectorAll(".actions button")].map(t => t.getBoundingClientRect());
+    const edge = (): number => Required.of(element().querySelector(".flags")).getBoundingClientRect().right;
+    const outside = (): number => buttons().filter(t => t.right > edge() + 1).length;
+    const isOnOneLine = (): boolean => new Set(buttons().map(t => Math.round(t.top))).size === 1;
+
+    const margin = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".actions"))).marginInlineStart);
+    element().style.width = `${widthOf(".flags") - widthOf(".note") + widthOf(".actions") + margin - 4}px`;
+    const folded = [outside(), isOnOneLine()];
+    await click(more());
+
+    expect([folded, [outside(), isOnOneLine()]]).toEqual([[0, false], [0, false]]);
+  });
+
+  it("keeps the buttons beside a short line in the same narrow chat", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await render(SampleFlags.of("f6", "Logo?"));
+    element().style.width = "18rem";
+    const line = Required.of(element().querySelector(".line")).getBoundingClientRect();
+    const actions = Required.of(element().querySelector(".actions")).getBoundingClientRect();
+
+    AppearanceFixture.expectPixels(actions.top + actions.height / 2, line.top + line.height / 2);
   });
 
   it("cuts a long line short and keeps the buttons whole in a narrow chat", async () => {

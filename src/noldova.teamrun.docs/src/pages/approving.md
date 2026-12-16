@@ -107,6 +107,8 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
+![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+
 ## Plans and Plan first
 
 ### The plan
@@ -283,18 +285,38 @@ If you allow it, the tool gets all of it, so deny it when you want to know first
 ![A Use a tool card that says part of the request is nested too deeply to show, above the request's first lines and Show all lines](/screenshots/approving-deep-request.png)
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
-For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
-**Show all N lines** expands that preview.
-A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
+A provider's card shows every input the tool gets, each with its name, such as the text to type into a terminal or the contents of a file to write.
+It also shows the folder a command runs in, Claude's description of its command, the provider's reason, and the files Codex or an ACP agent is about to change with their diffs, whenever the provider gives them.
+An ACP agent's diff is left out only when one edit in its inputs already shows the same file, old text and new text.
+Inputs TeamRun knows have plain names, such as **Time limit** for Claude Code's `timeout`, **Old text** and **New text**; any other input keeps the name the tool gives it.
+When Claude Code asks to use one of TeamRun's tools, the card says what the tool does, such as **Send keys to a terminal**, and its **Kind** line gives the tool's name.
+A value of several lines has its name on a line of its own, and each of its lines starts with a bar, `│`.
+In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
+When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
+It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
+When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
+An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
+On a Stage or Unstage card, each file gets the same bar when a name after the first starts with a space, which could look like the rest of the name above it; one file alone never gets it.
 A secret keeps its label and shows as hidden.
 
-A command cut short in a step's summary, ending in `…`, shows whole on the card, with its folder and variables for a terminal command.
-A tool's input shows in the card's summary as up to 4 `key: value` pairs, separated by commas, the summary cut at 500 characters, each value cut at 200 characters with `…`, and a last `…` when the tool has more; typing into a page or a terminal shows only the keys' names.
+A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
 A secret a tool call carries, such as text typed into a page's password field, is stored masked as `••••••••`, and so are the keys a teammate types into a terminal that waits for a password.
-When the teammate runs on Pi, a model server, or an ACP agent that names the tool it calls or sends the terminal's own fields, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
-When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal gave one TeamRun knows.
+When the teammate runs on Pi, a model server or an ACP agent, all keys it types into a terminal are stored masked, even a plain `y`, since its steps don't say whether the terminal waits for a password.
+Text a teammate types on the computer is stored masked too, on its own or among several steps at once, except in the ACP agents' calls described next.
+An ACP agent may not name the tool it calls, so TeamRun recognizes its own typing calls by what they send, and hides any call that has the fields one of its typing tools needs until it knows whose call it is.
+When another server's call with those fields fails, it stays hidden too.
+A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
+After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
+When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
+When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
+A card that asks to send keys to a terminal or to type into an app shows that text in full while it waits for you; once the request has ended, whichever way, TeamRun keeps it masked, and for a call it can't read it keeps only a note that the input is hidden.
+On a card for an ACP agent's call that types, the choices are named **Allow once** and **Deny** in TeamRun's words, since the agent's names for them could repeat the text; when the agent offers two of a kind, its own words follow only while the card waits.
+A card for an ACP agent's call that TeamRun can't recognize, as described above, keeps its text after it has ended too.
+Requests that ended before you updated stay as they were stored.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -320,6 +342,13 @@ A `teamrun send` with no teammate's sender token counts as read-only here: see [
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
+If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
+It closes as denied, or as cancelled when the new mode stops the reply first.
+That happens when you turn a teammate's mode down, turn **Plan first** on, or make the chat's own mode read-only.
+In a chat whose own mode turns read-only, the requests of TeamRun's tools that change something close, such as adding a folder to another chat, a click in the Browser or typing in a terminal; a request the provider itself asks keeps waiting, since the running reply keeps the provider's mode it started in.
+The card that asks before a teammate's message starts a reply there in a mode that allows more closes too, and that reply doesn't start.
+When the new mode stops the reply as well, its note says why.
+
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which waits for you.
 Starting a background command and using a terminal it opened itself don't ask there; see [Unrestricted modes](permissions.md#unrestricted-modes).
 Computer use's access to the screen or an app also always comes from you.
@@ -330,7 +359,7 @@ No command answers one.
 ### An added ACP agent's command
 
 An added ACP agent that runs a command in TeamRun's terminal asks on its own **Run a command** card, with **Run once** and **Don't run**.
-The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `FORK_PIDS=/tmp/fork.pid`.
+The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `Variable: FORK_PIDS=/tmp/fork.pid`.
 
 ![A Run a command card for an added ACP agent's command, with its folder, the variable it sets, Run once and Don't run](/screenshots/approving-terminal-card.png)
 
@@ -344,6 +373,12 @@ A Browser step says how it was decided, such as `you allowed it`, `allowed earli
 Opening a page on a site the project already allows is low risk and goes ahead without asking.
 Before the first card, one line lists the Browser steps that went ahead without asking.
 
+When you deny a Browser step and the teammate makes the same call again, the two steps stay apart.
+The step you denied says `you denied it` and shows no page, button name or screenshot, since nothing ran.
+The page, the button's name and the screenshot show on the step that ran.
+
+![Two Browser steps of one reply: the click that was denied, and the same click tried again, allowed, with its button's name and its page](/screenshots/approving-browser-denied.png)
+
 ## Questions
 
 A teammate can stop to ask you questions.
@@ -356,6 +391,7 @@ If they do, the waiting reply says “Later replies went ahead while this one wa
 The teammate that asked still waits before starting its own next reply.
 For a question in an Organization chat, TeamRun also tells the teammate's manager which chat is waiting.
 This notice goes to the manager's Organization chat only if it already exists and the question is in a different chat.
+You can also answer the question from that notice; see [When a teammate waits for you](organization-messages.md#when-a-teammate-waits-for-you).
 
 Once answered, the card folds to each question with its answer.
 A secret answer shows as hidden and is never stored.
@@ -368,6 +404,19 @@ Which providers ask this way:
 - **Cursor** sends no questions today.
 
 A sub-agent's question or request names it on its card.
+
+## From the tray
+
+The tray's menu, in the Windows notification area, the macOS menu bar or the Linux tray, shows what waits for you even while TeamRun's window is minimized or closed.
+Turn the icon on or off in **Settings › Notifications**, with **Show TeamRun in the notification area** on Windows, **Show TeamRun in the menu bar** on macOS or **Show TeamRun in the tray** on Linux.
+
+- Each reply that waits for your answer, such as a permission request or a question, comes first, the oldest at the top, as *Builder* **waits for you in** *Trail notes*.
+  Choose it to open that chat, in front, ready for your answer.
+  At most five show; **and** *3* **more waiting** below them opens TeamRun.
+- One greyed row counts the work that runs, such as **24 commands, 2 replies and 1 sub-agent running**.
+  A reply that waits for you isn't counted, and when nothing runs the row isn't there.
+
+On Windows 11 a new tray icon starts behind the **^** button on the taskbar; drag it onto the taskbar to keep it in sight.
 
 ## When work comes back
 

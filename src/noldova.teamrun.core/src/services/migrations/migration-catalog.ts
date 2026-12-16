@@ -35,6 +35,7 @@ import { MessageTextMigration } from "../../models/migrations/message-text-migra
 import { WaitingMessagesMigration } from "../../models/migrations/waiting-messages-migration.js";
 import { HandoverSummariesMigration } from "../../models/migrations/handover-summaries-migration.js";
 import { HandoverSummaryKindsMigration } from "../../models/migrations/handover-summary-kinds-migration.js";
+import { BranchPushesMigration } from "../../models/migrations/branch-pushes-migration.js";
 import { CheckpointFoldersMigration } from "../../models/migrations/checkpoint-folders-migration.js";
 import { DepartmentsMigration } from "../../models/migrations/departments-migration.js";
 import { NodeTypeColorsMigration } from "../../models/migrations/node-type-colors-migration.js";
@@ -77,5 +78,5 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new PersonFlagsMigration(), new DraftWritesMigration()];
+    new PersonFlagsMigration(), new BranchPushesMigration(), new DraftWritesMigration()];
 }

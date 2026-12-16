@@ -192,7 +192,7 @@ A message you send then goes one of three ways:
 | Way | What it does | Key |
 |---|---|---|
 | **Steer** | Goes into the running reply, once the reply can take it. | Enter, by default |
-| **Queue** | Waits, and goes as the next turn once the replies end. | Alt+Enter |
+| **Queue** | Waits, and goes as the next turn once the running reply ends. | Alt+Enter |
 | **Stop and send** | Stops the running replies and goes first. | Ctrl+Enter, Cmd+Enter on macOS |
 
 Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
@@ -207,6 +207,13 @@ On other providers, a steered message waits as a queued one, and the list says w
 ### Waiting messages
 
 Messages waiting their turn show above the box, under **Waiting** with their count.
+
+Your messages go first: each is answered right after the running reply, in the order you wrote them.
+Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
+A steered message that can't go into the running reply gets the same place.
+A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
+While a reply waits for your answer, your message to another teammate goes ahead.
+
 Each one's menu has:
 
 - **Edit:** change its text.
@@ -268,9 +275,13 @@ A teammate has at most five open flags, and can take one back once it no longer 
 
 ## Stop
 
-**Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
+**Stop**, beside Send while a reply runs, stops the chat's replies that ran when you chose it; it reads **Stopping…** until they've stopped.
+Replies that wait for their turn keep their place, and the next one starts.
+When a reply ends just as you choose Stop, the one that starts after it runs on.
+A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
 When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
 With **Show only a reply's last text** on, that line stands under every text they wrote before.
@@ -284,6 +295,10 @@ When an earlier reply ends after the newest one, the line doesn't move: it stays
 If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun closes that Claude Code, which also ends the background tasks it was running.
 It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
 Your next message starts Claude Code again and goes on with the same conversation.
+
+When you choose Stop before Claude Code got your message, the message isn't sent to it.
+It stays in the chat, and its reply says **Cancelled**, so you can send it again.
+Claude Code sees it only as part of the chat so far, when you send your next message.
 
 ## A reply's footer
 
@@ -305,6 +320,16 @@ With more than about 950 messages from the first of them to the last, **Copy** a
 While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
+
+The files these replies edited are in one card under the last of them.
+
+![Three replies from Builder under one name, and one folded card under the last that says two files were edited](/screenshots/messages-joined-files-folded.png)
+
+A file that several of them edited is listed once, with the lines they added and removed added up: a line added by one reply and removed by the next counts as both.
+Open the file to see each reply's change to it, in order, with a line between them.
+What you opened in the card stays open when another reply joins.
+
+![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)
 
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
 

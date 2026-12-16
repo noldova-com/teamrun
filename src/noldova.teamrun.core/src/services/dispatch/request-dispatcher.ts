@@ -70,6 +70,7 @@ import {
   MessageAttachment,
   ApprovalDecideParams,
   ApprovalListParams,
+  ApprovalContentReadParams,
   ApprovalPendingParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -99,6 +100,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   CommandMoveParams,
   MessageListParams,
   MessagePageParams,
@@ -109,6 +111,7 @@ import {
   PersonFlagIdParams,
   PersonFlagList,
   PersonFlagRemoveParams,
+  PullRequestsMatchParams,
   type Project,
   ProjectIdParams,
   ProjectOpenParams,
@@ -137,6 +140,7 @@ import {
 
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
+import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
 import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -203,6 +207,7 @@ export class RequestDispatcher {
   private readonly apiKeys: IApiKeysService | null;
   private readonly instructions: IInstructionsService | null;
   private readonly personFlags: IPersonFlagsService | null;
+  private readonly branchPushes: IBranchPushesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -227,11 +232,13 @@ export class RequestDispatcher {
     log: ILog | null = null,
     apiKeys: IApiKeysService | null = null,
     instructions: IInstructionsService | null = null,
-    personFlags: IPersonFlagsService | null = null) {
+    personFlags: IPersonFlagsService | null = null,
+    branchPushes: IBranchPushesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
     this.personFlags = personFlags;
+    this.branchPushes = branchPushes;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -641,6 +648,10 @@ export class RequestDispatcher {
       }
       case MethodName.CreatedPullRequestList:
         return (await this.chats.listPullRequestsAsync()).toJson();
+      case MethodName.PushedRepositoryList:
+        return (await RequestDispatcher.require(this.branchPushes, method).listRepositoriesAsync()).toJson();
+      case MethodName.PullRequestsMatch:
+        return (await RequestDispatcher.require(this.branchPushes, method).matchAsync(PullRequestsMatchParams.fromJson(payload))).toJson();
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
@@ -685,6 +696,8 @@ export class RequestDispatcher {
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
         return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.RunningRepliesStop:
+        return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageList: {
@@ -700,10 +713,12 @@ export class RequestDispatcher {
         return (await this.engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(payload))).toJson();
       case MethodName.ApprovalList: {
         const params = ApprovalListParams.fromJson(payload);
-        return (await this.approvals.listAsync(new ChatIdParams(params.chatId), params.afterId)).map(t => t.toJson());
+        return (await this.approvals.listAsync(new ChatIdParams(params.chatId), params.afterId, params.messageId)).map(t => t.toJson());
       }
       case MethodName.ApprovalListPending:
         return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
+      case MethodName.ApprovalContentRead:
+        return (await this.approvals.readContentAsync(ApprovalContentReadParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ApprovalDecide:
         return (await this.engine.decideAsync(ApprovalDecideParams.fromJson(payload))).toJson();
       case MethodName.PlanUsageList:

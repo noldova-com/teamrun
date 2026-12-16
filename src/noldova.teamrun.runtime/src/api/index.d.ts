@@ -11,7 +11,7 @@ import type { Server } from "node:http";
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
@@ -53,6 +53,7 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IApprovalsService,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -63,6 +64,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IPreparedCommand,
+  IMessagesService,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
@@ -83,9 +85,12 @@ import type {
   ProviderKindRegistry,
   RememberedAppGrant,
   RequestDispatcher,
+  RunningReply,
   SharedMcpAccess,
   TeammateCommand,
-  ToolCallRecord
+  ToolCallRecord,
+  IPushRemotes,
+  PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
@@ -103,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ServedCall,
   SharedMcpAccount,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
@@ -488,6 +494,18 @@ export interface IReplyRuns {
   readonly activeRunCount: number;
 
   /**
+   * The replies running now, without the queued ones.
+   */
+  readonly runningReplies: readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, or other work that outlives a reply may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
    * Waits until no reply runs.
    */
   waitForIdle(): Promise<void>;
@@ -588,6 +606,12 @@ export declare class Resources {
   public static formatSharedMcpRefreshFailed(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
+  /** The log line for waiting answers that couldn't be read, with why. */
+  public static formatWaitingAnswersUnread(reason: string): string;
+  /** The running work of a teammate's reply, such as "Alice is replying.". */
+  public static formatReplyWork(teammate: string): string;
+  /** The tray menu's row for a reply that waits for the person, such as "Alice waits for you in Release plan". */
+  public static formatWaitingAnswer(teammate: string, chat: string): string;
   /** The log line for lasting work whose stop failed, with its description and why. */
   public static formatLastingWorkNotStopped(description: string, reason: string): string;
   /** The setting that turns outside sessions on, `teamrun.outsideSessions`. */
@@ -686,6 +710,8 @@ export declare class Resources {
   public static readonly repositoryField: string;
   /** Name of the reference's number field: `number`. */
   public static readonly numberField: string;
+  /** How long reading the address of a pushed clone's remote may take: 30 seconds. */
+  public static readonly pushRemoteTimeout: number;
   /** Why an opened pull request's answer can't be read: it has no text. */
   public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
@@ -1594,6 +1620,14 @@ export declare class Resources {
   public static readonly replyAwake: string;
   /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
   public static readonly lastingWorkEvents: ReadonlySet<string>;
+  /** The events after which what waits for the person's answer is read again: an approval's start or change, and a deleted chat. */
+  public static readonly waitingAnswerEvents: ReadonlySet<string>;
+  /** How the tray's menu counts the commands that run in the background. */
+  public static readonly commandKind: WorkKind;
+  /** How the tray's menu counts sub-agents. */
+  public static readonly subAgentKind: WorkKind;
+  /** How the tray's menu counts replies. */
+  public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
@@ -2839,6 +2873,14 @@ export declare class InProcessCliContext implements ICliPartContext {
   public requestAsync(method: string, payload: JsonValue, signal: AbortSignal): Promise<JsonValue>;
 }
 
+/** Reads the address of a pushed clone's remote through the Git module. */
+export declare class PushRemotes implements IPushRemotes {
+  /** @param find Finds the Git module's repositories, or gives `null` while the module isn't running. */
+  public constructor(find: () => IGitRepositories | null);
+  public get isReady(): boolean;
+  public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}
+
 /**
  * Where `CreatedPullRequests` keeps a pull request a teammate opened; Core's chats are one.
  */
@@ -2846,13 +2888,14 @@ export interface ICreatedPullRequestStore {
   /**
    * Keeps the pull request once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate that opened it, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when it was already kept.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 }
 
 /**
- * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat whose session called it, and
+ * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat and teammate whose session called it, and
  * tells the windows about each new one with `PullRequestCreated`.
  */
 export declare class CreatedPullRequests {
@@ -2870,9 +2913,10 @@ export declare class CreatedPullRequests {
    * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
    * the log and never fail the call; one the chat already kept sends no event.
    * @param chatId The chat whose session called the tool.
+   * @param teammateId The teammate whose session called it, or `null` for the default teammate.
    * @param result The tool's answer.
    */
-  public keepAsync(chatId: string, result: ToolResult): Promise<void>;
+  public keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void>;
 }
 
 /**
@@ -3208,13 +3252,14 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -3733,27 +3778,6 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
 }
 
 /**
- * A served tool call in flight: its tool and input.
- */
-export declare class ServedCall {
-  /**
-   * The tool's name.
-   */
-  public readonly tool: string;
-  /**
-   * The call's input.
-   */
-  public readonly input: JsonObject;
-
-  /**
-   * Initializes the call.
-   * @param tool The tool's name.
-   * @param input The call's input.
-   */
-  public constructor(tool: string, input: JsonObject);
-}
-
-/**
  * A shared MCP server's saved sign-in, as kept in the module's secrets: where the sign-in returns, the server's metadata and scope, the
  * registered client, its tokens and when the access token expires.
  */
@@ -4027,13 +4051,52 @@ export declare class ReplyWork implements IEventListener, Disposable {
   public constructor(context: IRuntimePartContext, engine: IReplyRuns);
 
   /**
-   * Begins the work when a reply runs, and ends it when none does. Once begun, the work also ends when the engine's
-   * replies have all ended, completed, failed or stopped, without waiting for another event.
+   * Begins a piece of work for each reply that runs, or one that isn't counted while replies are only queued or finishing, and ends
+   * each when its reply does. Once begun, the work also ends when the engine's replies have all ended, completed, failed or stopped,
+   * without waiting for another event.
    */
   public onEvent(): void;
 
   /**
+   * Leaves the replies that wait for the person out of the count of running work, and keeps their work so a quit still asks.
+   * @param messageIds The message ids of the replies that wait.
+   */
+  public setWaiting(messageIds: ReadonlySet<string>): void;
+
+  /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Lists in Noldova Desktop's tray menu each reply that waits for the person's answer, and leaves it out of the count of running work.
+ */
+export declare class WaitingAnswers implements IEventListener, Disposable {
+  /**
+   * Initializes the list.
+   * @param context The part's context, which lists what waits and logs.
+   * @param approvals The approvals, which say which replies wait.
+   * @param messages The messages, which say whose reply waits and in which chat.
+   * @param chats The chats, which give the chat's title.
+   * @param replies The work of the running replies, which leaves the waiting ones out of its count.
+   */
+  public constructor(context: IRuntimePartContext, approvals: IApprovalsService, messages: IMessagesService, chats: IChatsService, replies: ReplyWork);
+
+  /**
+   * Reads what waits again after one of `Resources.waitingAnswerEvents`.
+   * @param event The event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Reads what waits again, once more after a read under way. A read that fails is logged, and the list stays as it was.
+   * @returns A promise that settles once no read is left to do.
+   */
+  public refresh(): Promise<void>;
+
+  /**
+   * Empties the list and reads nothing more.
    */
   public [Symbol.dispose](): void;
 }
@@ -4130,9 +4193,10 @@ export declare class RuntimePart implements IRuntimePart {
    * @param endpoints Makes, as the part activates, TeamRun's MCP endpoint with the part's log; by default one on its own HTTP server.
    * When it can't listen, the part writes a line to its log and goes on without it, and every teammate's turn fails,
    * saying so.
+   * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer);
 
   /**
    * Returns the command or method handler registered under the name.

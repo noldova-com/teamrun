@@ -117,7 +117,7 @@ With Claude's own MCP servers switched on, a chat also passes those servers' ent
 A read-only run, in a read-only mode, planning first, or an Explorer, starts with no team MCP servers and with the provider's own servers switched off where it can, and gets only the TeamRun tools their modules declare as reads; where the provider's own servers can't be switched off for a run, its own Plan or read-only mode is trusted with them, and fx, Muse Code and added ACP agents, which have neither, never run read-only.
 Noldova Desktop starts every program TeamRun runs for a provider, and the Modules page lists it under TeamRun's running programs for as long as it runs.
 TeamRun looks for newer versions of the tools it installs only as Noldova Desktop's Check for updates setting allows, and whenever the person chooses Check for updates or Check every provider again in the Providers tab: Claude Code's at `downloads.claude.ai`, Codex's at `releases.openai.com` and `api.github.com`, GitHub Copilot's at `api.github.com`, those three's, OpenCode's and Pi's when installed with npm at `registry.npmjs.org`, Antigravity's at Google's Antigravity CLI update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app`, and an ACP agent's from the ACP registry at `cdn.agentclientprotocol.com`; nothing of the person's is sent.
-At those times, and when the person installs or updates Codex in TeamRun, TeamRun also downloads the app server Codex publishes for the installed Codex's version, from its GitHub release at `api.github.com` and `github.com`, which hands the file to GitHub's release asset host, unless that Codex's own `codex app-server` already takes `--session-source`: with it, TeamRun's Codex chats stay out of the Codex app's recent chats, and until it's in place the Codex row in the Providers tab says they show there.
+At those times, and when the person installs or updates Codex in TeamRun, TeamRun also downloads the app server Codex publishes for the installed Codex's version, from its GitHub release at `api.github.com` and `github.com`, which hands the file to GitHub's release asset host, unless that Codex's own `codex app-server` already takes `--session-source`: with it, TeamRun's Codex chats stay out of the Codex app's recent chats.
 With Only at start it looks once, at the first listing after TeamRun starts, and with Only when I ask only when asked; until Noldova Desktop says this device's choice, it counts the choice as the default, Automatic, so with either of the others it may still look at start-up before the choice arrives, until [noldova-com/desktop#96](https://github.com/noldova-com/desktop/issues/96) is fixed and pinned.
 Cursor's and Grok's versions are pinned in TeamRun, so reading them sends nothing; installing or updating a tool, and opening the ACP agents dialog, reads its source when the person does it.
 Codex's app-server stays running for each profile between turns until TeamRun stops; Claude Code, GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi and Muse Code run only while a turn, a model listing, a sign-in or a sign-in check needs them, so they show only then; an Antigravity model listing starts nothing.
@@ -744,7 +744,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/outside-connection-view/outside-connection-view.component.spec.ts` | 86-167 ms in 3 runs on Linux x64 beside the other slow files; 66 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests click through the browser's real pointer. |
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
 
-These component tests take over 1 second:
+These Window tests take over 1 second:
 
 | Test | Time on Linux x64 | Why it takes longer |
 |---|---|---|
@@ -757,6 +757,7 @@ These component tests take over 1 second:
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
+| `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
 ### Fixed pauses
 
@@ -783,6 +784,9 @@ The check treats these as fixed pauses, outside strings:
 The Window specs wait for a condition with `Wait.until`, from `src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts`, which checks it every millisecond.
 One test waits its whole second on purpose: the history spec's "waits out a chat's late measurements frame by frame…" expects a `Wait.until` to give up while the list's measurements are held, to show that the earlier one-second wait for the last rows fails when they come late; nothing else changes the rows while they are held, so load doesn't change its outcome.
 The check doesn't count that wait as a fixed pause, so the table above doesn't list the file.
+`Wait.changed`, from the same fixture, checks again on each change in the document instead, and fails with the check's own error after 10 seconds; the composer spec waits with it for a picked image, whose `FileReader` the browser doesn't order against timers.
+Its test in `wait.fixture.spec.ts`, beside the fixture, keeps the page busy for two seconds while a file is read, to show that a page held for longer than the second `Wait.until` gives doesn't fail the wait (#1603); a loop holds the page, which the check doesn't count as a fixed pause either.
+That spec also replaces the page's timers with Vitest's, in its tests of `Wait.changed`'s and `Wait.settled`'s limits and of the timers they leave, so none waits a limit out, and puts the real ones back after each test.
 The check refuses `vi.waitFor` in any file under `src/noldova.teamrun.window/tests` but that fixture, naming its file and line, since `vi.waitFor` checks every 50 ms and so costs a whole 50 ms each time its first check fails.
 It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and also `["waitFor"]`.
 It fails when that fixture is missing or no test file is under that folder, since the rule would then check nothing.
@@ -808,6 +812,7 @@ These parameters take the operation that sets a timing no product boundary contr
 | Parameter | Why no product boundary controls it |
 |---|---|
 | `ProcessTree`'s `contextTree`, in `src/noldova.teamrun.providers/src/services/process/process-tree.ts` | Whether context's process lister is ready in time, and whether a tree outlasts the end's limit, depend on how fast the machine starts and lists processes. context offers no way to make a read or an end fail, so `process-tree.test.ts` passes one whose read and ends throw, to show that each failure is logged and the kill falls back. |
+| `RuntimePart`'s `databaseTimer`, in `src/noldova.teamrun.runtime/src/services/runtime-part.ts` | The module's database shows what the clean-up and the search index have done, but can't shorten the pauses `StepPace` makes between their steps. `runtime-part.test.ts` passes a timer without pauses; the app keeps Node's timer. |
 
 ### Global mocks
 

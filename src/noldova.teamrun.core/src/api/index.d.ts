@@ -29,9 +29,11 @@ import type {
   ApiKeyRenameParams,
   ApiKeyVendor,
   Approval,
+  ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
+  HiddenRequest,
   ApprovalQuestion,
   AttachedFolderState,
   AttachmentContent,
@@ -69,6 +71,11 @@ import type {
   ChatSearchResult,
   CreatedPullRequest,
   CreatedPullRequestList,
+  PullRequestsMatch,
+  PullRequestsMatchParams,
+  PushedRepository,
+  PushedRepositoryList,
+  TeammatePullRequest,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -90,6 +97,7 @@ import type {
   MessageAttachment,
   MessageDetail,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   MessagePage,
   MessagePageParams,
@@ -1406,7 +1414,8 @@ export interface IPermissionAsker {
    * @param ask The request; its payload is a `PermissionPayload`.
    * @param signal Aborts when the answer is no longer wanted.
    * @returns `AllowedOnce` when the person allowed it once, or the turn's mode allowed it; `AllowedAlways` or `TakenOver` when the person chose
-   * that option; `Denied` otherwise, and at once, with a log line, when the session is no running turn's.
+   * that option; `Denied` otherwise, also when the turn's tools read only by the time the person answers and the call isn't a read, and at once, with a log line,
+   * when the session is no running turn's.
    */
   askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 }
@@ -1689,9 +1698,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Keeps a pull request a teammate opened in a chat through the GitHub module's tool, once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate whose tool call opened it, which keeps it too, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when the chat already kept it.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 
   /**
    * Lists every chat's kept pull requests, the newest first.
@@ -1961,7 +1971,7 @@ export interface IMessagesService {
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
 
   /**
-   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
    * @param chatId The conversation's id.
    * @param beforeSequence The sequence the messages come before.
    * @param endedAfter The ISO time the messages ended after.
@@ -1969,6 +1979,17 @@ export interface IMessagesService {
    * @returns The messages, oldest first.
    */
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Lists a teammate's replies in a conversation before a sequence that ended after a time, all of them, in sequence order.
+   * @param chatId The conversation's id.
+   * @param teammateId The teammate's id, or null for the default teammate.
+   * @param beforeSequence The sequence the replies come before.
+   * @param endedAfter The ISO time the replies ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The replies, oldest first.
+   */
+  listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -2381,13 +2402,15 @@ export interface IApprovalsService {
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
 
   /**
-   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given.
+   * Lists a conversation's pending approvals and its `Question` approvals of any status in the order they were stored, after an approval when one is given;
+   * with a reply, every approval of that reply in the conversation, of any status, instead.
    * @param params The conversation id.
    * @param afterId The last approval a reader got, after which the approvals stored later are listed; `null`, left out or an approval
    * since deleted to list from the first.
+   * @param messageId The reply whose every approval is listed; `null` or left out to list the pending approvals and questions.
    * @returns The approvals.
    */
-  listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Finds an approval by id.
@@ -2396,6 +2419,14 @@ export interface IApprovalsService {
    * @returns The approval, or `null` when it does not exist.
    */
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
+
+  /**
+   * Reads ranges of strings in an approval, such as inputs a window got cut short, and loads the approval once for all of them.
+   * @param params The approval, the strings' paths in it and where to read the first from.
+   * @returns A range for each path in turn, as many as fit in `Resources.contentRangeLength` characters together.
+   * @throws ServiceException with `NotFound` when the approval doesn't exist or holds no text at a path it gets to.
+   */
+  readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
 
   /**
    * Lists a message's pending approvals, oldest first.
@@ -2577,7 +2608,9 @@ export interface IProvidersService {
    * no provider's service, never its full `checkSignIn`; a kind without one lists its folders with `AuthStatus.Unknown`, and one whose
    * check fails is listed with `AuthStatus.Error`. A call for the
    * same kinds while one runs gets that one's result; each call leaves out the folders a provider took while the search ran.
-   * @param params The kinds to look for, or `null` for every registered kind.
+   * `checksSignIns` is `true` by default. When it is `false`, the search starts nothing and waits for no environment: it lists the
+   * same folders at once, each with `AuthStatus.Unknown` and by its kind's last descriptor.
+   * @param params The kinds to look for, or `null` for every registered kind, and whether to check each folder's sign-in.
    * @returns The folders found, in the kinds' order, each kind's usual folder first and the rest by label.
    * @throws ServiceException with `NotFound` when a kind isn't registered.
    */
@@ -2900,6 +2933,14 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
 
   /**
+   * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
+   * here, so one that ended or waits for its turn is left as it is, and the next waiting reply starts as usual.
+   * @param params The replies, such as those that ran when a person chose Stop.
+   * @returns The replies it stopped, and those already stopping, which it only waits for, once each has ended; empty when none ran.
+   */
+  stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
+
+  /**
    * Adds a person's message to the chat's waiting messages and publishes `WaitingMessagesChanged`. Stop and send stops the chat's
    * running replies; otherwise, when the chat has no running reply, the waiting messages go at once. They go one at a time, through
    * `sendAsync`, once the chat has no running reply, after any answers to its questions: Stop and send ones first, then the others in the
@@ -2966,8 +3007,9 @@ export interface IChatEngine {
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
    * for each provider kind of the chat, which TeamRun's tools follow in a turn of the chat's own settings and its wakes: a
    * later choice of a teammate or of another kind leaves it, and the tools take the stricter of it and the turn's starting mode.
+   * Then withdraws each waiting card of the chat's running replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
-   * @returns The conversation with its chosen responder.
+   * @returns The conversation with its chosen responder, once its refused cards are withdrawn.
    * @throws ServiceException as `IChatsService.setResponderAsync` does.
    */
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
@@ -3018,8 +3060,10 @@ export interface IChatEngine {
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
+   * Last, once each session confirmed its plan mode or was stopped, withdraws each waiting card of the chat's running replies that Plan first
+   * refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param chatId The chat whose Plan first was turned on.
-   * @returns When every such provider has been told.
+   * @returns When every refused card is withdrawn and every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
 
@@ -3033,10 +3077,10 @@ export interface IChatEngine {
 
   /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
-   * its stop note.
+   * its stop note; then withdraws each waiting card of the teammate's replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param teammateId The teammate whose mode or provider changed.
    * @param chatId The chat whose member mode changed, or `null` for every chat.
-   * @returns When every such reply is checked.
+   * @returns When every such reply is checked and every refused card withdrawn.
    */
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
@@ -3320,13 +3364,14 @@ export interface ITurnToolSessions {
    * Opens a session.
    * @param scope What the session acts for: `<chat id>/<teammate id>`, or `<chat id>/default` for the default teammate.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
    * @returns The open session.
    */
-  open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -3537,7 +3582,7 @@ export declare class Resources {
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
   public static readonly mcpTokenRefused: string;
-  /** How long a provider session's MCP token lasts at most from its issue, in milliseconds: 12 hours. */
+  /** How long a provider session's kept MCP token lasts while no turn or wake uses it, in milliseconds: 12 hours. */
   public static readonly sessionTokenLifetime: number;
   /** The refusal of a tool call for a member with no running turn. */
   public static readonly mcpNoRunningTurn: string;
@@ -4057,12 +4102,240 @@ export declare class Resources {
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
   public static readonly createdPullRequestsTable: string;
-  /** Keeps a created pull request once per chat and page, leaving a kept one as it is. */
+  /** Keeps a created pull request once per chat and page. A kept one stays as it is, but one a teammate's tool opened replaces one found by its branch. */
   public static readonly insertCreatedPullRequest: string;
   /** Reads every chat's created pull requests, the newest first. */
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
+  public static readonly branchPushesMigrationId: string;
+  /** The table of the pushes teammates made: one row per push, teammate and chat. */
+  public static readonly branchPushesTable: string;
+  /** The table of the teammates' pull requests: one row per teammate and page, with its `TeammatePullRequest` JSON. */
+  public static readonly teammatePullRequestsTable: string;
+  /** The table that holds the id of the last reply read for earlier pushes, with no row once they are all read. */
+  public static readonly earlierPushesTable: string;
+  /** The table of the replies whose pushes are still to be recorded: `owedPushes`. */
+  public static readonly owedPushesTable: string;
+  /** Indexes the pushes by repository and branch, marks the created pull requests found by their branch, adds `pullRequestPushes` with the pushes that gave each pull request, and starts the reading of earlier pushes. */
+  public static readonly createBranchPushes: readonly string[];
+  /** Keeps a push once, unless its chat or its teammate is gone. */
+  public static readonly insertBranchPush: string;
+  /** Reads the rows of one push. */
+  public static readonly selectSamePushes: string;
+  /** Marks the rows of one push that commands of more than one teammate match equally. */
+  public static readonly sharePushes: string;
+  /** Forgets the rows of one push whose chat has another main folder. */
+  public static readonly deleteOtherPushes: string;
+  /** Reads the pushed repositories, the one with the latest push first. */
+  public static readonly selectPushedRepositories: string;
+  /** Reads each push of a repository with its branch, who made it and its commit. */
+  public static readonly selectBranchPushers: string;
+  /** Reads the pushed branches of a repository. */
+  public static readonly selectPushedBranches: string;
+  /** Finds a push to a branch that isn't kept as having given the pull request with the given page. */
+  public static readonly selectUntiedPush: string;
+  /** Keeps that a push gave a pull request, by the pull request's page, until the push is forgotten. */
+  public static readonly insertPullRequestPush: string;
+  /** Reads a chat's pull requests found on one branch that none of its pushes gives any more. */
+  public static readonly selectLostChatPullRequests: string;
+  /** Forgets one created pull request of a chat. */
+  public static readonly deleteCreatedPullRequest: string;
+  /** Forgets a teammate's pull requests found on one branch that none of its pushes gives any more. */
+  public static readonly deleteLostTeammatePullRequests: string;
+  /** Keeps a teammate's pull request once, unless the teammate is gone. One its tool opened stays its own when it was found by its branch before. */
+  public static readonly insertTeammatePullRequest: string;
+  /** Reads a teammate's pull requests, the newest first. */
+  public static readonly selectTeammatePullRequests: string;
+  /** Lets a deleted chat go from the pushes of named teammates. */
+  public static readonly releaseChatPushes: string;
+  /** Forgets a deleted chat's other pushes. */
+  public static readonly deleteChatPushes: string;
+  /** Forgets a deleted teammate's pushes. */
+  public static readonly deleteTeammatePushes: string;
+  /** Forgets a deleted teammate's pull requests. */
+  public static readonly deleteTeammatePullRequests: string;
+  /** Reads a chat's folder, or its project's, and its extra folders. */
+  public static readonly selectChatWorkFolders: string;
+  /** Reads where the reading of earlier pushes stands. */
+  public static readonly selectEarlierPushes: string;
+  /** Reads the next messages by id, with whether each may hold a push. */
+  public static readonly selectEarlierReplies: string;
+  /** Saves where the reading of earlier pushes stands. */
+  public static readonly advanceEarlierPushes: string;
+  /** Ends the reading of earlier pushes. */
+  public static readonly forgetEarlierPushes: string;
+  /** How many messages one step of the reading of earlier pushes takes: 5. */
+  public static readonly earlierRepliesStep: number;
+  /** How long the reading of pushes waits for the Git module before it looks again: 10 seconds. */
+  public static readonly pushRemotesWait: number;
+  /** How long the replies whose pushes are still owed wait for the next try: 30 minutes. */
+  public static readonly owedPushesWait: number;
+  /** How long after its start a reply stays owed only because the push log of a clone can't be read: one day. */
+  public static readonly unreadPushLogLimit: number;
+  /** Notes that a reply's pushes are still to be recorded. */
+  public static readonly owePushes: string;
+  /** Notes that a reply's pushes are recorded. */
+  public static readonly settlePushes: string;
+  /** Reads the replies whose pushes are still to be recorded. */
+  public static readonly selectOwedPushes: string;
+  /** The most unmatched branches a match names: 20. */
+  public static readonly unmatchedBranchLimit: number;
+  /** The host column: `host`. */
+  public static readonly hostColumn: string;
+  /** The branch column: `branch`. */
+  public static readonly branchColumn: string;
+  /** The column saying a push came from its chat's main folder: `isHome`. */
+  public static readonly isHomeColumn: string;
+  /** Column: `commitId`. */
+  public static readonly commitIdColumn: string;
+  /** The column saying commands of more than one teammate match a push equally: `isShared`. */
+  public static readonly isSharedColumn: string;
+  /** The column saying a pull request was found by its pushed branch: `isMatched`. */
+  public static readonly isMatchedColumn: string;
+  /** The column of a message another table names: `messageId`. */
+  public static readonly messageIdColumn: string;
+  /** The column saying a message may hold a push: `mayPush`. */
+  public static readonly mayPushColumn: string;
+  /** The error codes of a path that isn't there. */
+  public static readonly missingPathCodes: readonly string[];
+  /** Where a Git folder logs its remote branches. */
+  public static readonly remoteLogsPath: string;
+  /** Where a Git folder keeps its remote branches. */
+  public static readonly remoteRefsPath: string;
+  /** The file of a worktree's Git folder naming the shared one: `commondir`. */
+  public static readonly gitCommonFolderFileName: string;
+  /** Matches the `.git` file of a worktree and captures its Git folder. */
+  public static readonly gitLinkPattern: RegExp;
+  /** The most bytes read of a small Git file: 16 KB. */
+  public static readonly gitMetadataLimit: number;
+  /** The usual names of a default branch: `main` and `master`. */
+  public static readonly usualBranchNames: readonly string[];
+  /** Where a Git folder logs its own HEAD. */
+  public static readonly headLogPath: string;
+  /** Matches the log of a HEAD that began with a clone. */
+  public static readonly clonedLogPattern: RegExp;
+  /** Matches the first line of the log of a remote branch that is whole, and captures its time in seconds and its reason. */
+  public static readonly firstLogPattern: RegExp;
+  /** The reason Git logs for a push: `update by push`. */
+  public static readonly pushLogReason: string;
+  /** Matches a push in a remote branch's log and captures its commit and its time in seconds. */
+  public static readonly pushLogPattern: RegExp;
+  /** The quotes of a command. */
+  public static readonly quoteMarks: readonly string[];
+  /** What a backslash in a command stands before to mean the character itself. */
+  public static readonly escapableMarks: readonly string[];
+  /** What ends one command of several. */
+  public static readonly commandEnds: readonly string[];
+  /** What redirects a command. */
+  public static readonly redirectMarks: readonly string[];
+  /** Matches the number of a redirected stream. */
+  public static readonly descriptorPattern: RegExp;
+  /** What starts a group of commands: `(`. */
+  public static readonly groupStart: string;
+  /** What ends a group of commands: `)`. */
+  public static readonly groupEnd: string;
+  /** What starts a block: `{`. */
+  public static readonly blockStart: string;
+  /** What ends a block: `}`. */
+  public static readonly blockEnd: string;
+  /** What starts a comment: `#`. */
+  public static readonly commentMark: string;
+  /** What a command inside another one stands between: a backtick. */
+  public static readonly substitutionMark: string;
+  /** What starts a variable: `$`. `CommandText` puts it where only the shell knows the text. */
+  public static readonly variableMark: string;
+  /** What leaves a command running: `&`. */
+  public static readonly backgroundMark: string;
+  /** What redirects an input: `<`. */
+  public static readonly inputMark: string;
+  /** What redirects an output: `>`. */
+  public static readonly outputMark: string;
+  /** What starts and ends PowerShell's text of several lines, with a quote: `@`. */
+  public static readonly hereStringMark: string;
+  /** What stands between an option and its value: `=`. */
+  public static readonly optionValueMark: string;
+  /** The most commands inside one another that are read: 32. */
+  public static readonly commandDepthLimit: number;
+  /** Matches a character that ends a line. */
+  public static readonly lineBreakPattern: RegExp;
+  /** Matches a space or a tab. */
+  public static readonly spacePattern: RegExp;
+  /** Matches a character of the word that ends a shell's here-document. */
+  public static readonly heredocWordPattern: RegExp;
+  /** Matches the tabs at the start of a line. */
+  public static readonly leadingTabsPattern: RegExp;
+  /** Matches the end of a program's name on Windows: `.exe`. */
+  public static readonly programSuffixPattern: RegExp;
+  /** Matches a word that sets a variable for a command. */
+  public static readonly assignmentPattern: RegExp;
+  /** The words a shell allows before a command. */
+  public static readonly commandLeads: readonly string[];
+  /** The programs that run the command after them, with the options they may have before it. */
+  public static readonly commandLaunchers: readonly CommandLauncher[];
+  /** The shells. */
+  public static readonly shellPrograms: readonly string[];
+  /** The shells that take a command as several words too. */
+  public static readonly wordShellPrograms: readonly string[];
+  /** The shell command that runs its words: `eval`. */
+  public static readonly evaluateCommand: string;
+  /** Matches a shell's option before a command, in lower case. */
+  public static readonly nestedCommandPattern: RegExp;
+  /** Matches a shell's option. */
+  public static readonly shellOptionPattern: RegExp;
+  /** Matches a shell's option that takes the next word as its value, in lower case. */
+  public static readonly shellValueOptionPattern: RegExp;
+  /** The commands that enter a folder. */
+  public static readonly folderCommands: readonly string[];
+  /** Git's name and the options it may have before its command. */
+  public static readonly gitLauncher: CommandLauncher;
+  /** Git's command that pushes: `push`. */
+  public static readonly gitPushCommand: string;
+  /** The options with which `git push` pushes no branch. */
+  public static readonly gitPushTrialOptions: readonly string[];
+  /** Matches the name of the tool that pushes a branch. */
+  public static readonly pushToolPattern: RegExp;
+  /** Matches the output of a command whose push Git refused or found nothing to push for. */
+  public static readonly notPushedPattern: RegExp;
+  /** Matches the output of a command that printed nothing, also as Claude Code says it. */
+  public static readonly noOutputPattern: RegExp;
+  /** The options of `git push` that take the next word as their value. */
+  public static readonly pushValueOptions: readonly string[];
+  /** Matches a word whose value only the shell knows. */
+  public static readonly unknownBranchPattern: RegExp;
+  /** Matches what may stand before a pushed branch's name. */
+  public static readonly pushedRefPrefixPattern: RegExp;
+  /** Matches the line with which Git starts the branches it fetched. */
+  public static readonly fetchSourcePattern: RegExp;
+  /** Matches the line with which Git starts the branches it pushed. */
+  public static readonly pushTargetPattern: RegExp;
+  /** Matches a blank. */
+  public static readonly blankPattern: RegExp;
+  /** Matches a run of blanks. */
+  public static readonly blanksPattern: RegExp;
+  /** What Git shows before a branch pushed by force or a new one. */
+  public static readonly pushMarks: readonly string[];
+  /** What Git shows instead of the commits of a new branch, word by word. */
+  public static readonly newBranchWords: readonly string[];
+  /** Matches the two commits of a pushed branch and captures the new one. */
+  public static readonly commitRangePattern: RegExp;
+  /** What Git shows between the local branch and the pushed one: `->`. */
+  public static readonly pushArrow: string;
+  /** What an option starts with: `-`. */
+  public static readonly optionMark: string;
+  /** What separates the two sides of a pushed reference: `:`. */
+  public static readonly referenceSeparator: string;
+  /** A backslash. */
+  public static readonly backslash: string;
+  /** The separator of a branch's parts: `/`. */
+  public static readonly pathSeparator: string;
+  /** Name of a command step's exit code field: `exitCode`. */
+  public static readonly exitCodeField: string;
+  /** The tool that runs a command in a terminal: `terminal_run`. */
+  public static readonly terminalRunTool: string;
+  /** The statuses of a step that hasn't ended. */
+  public static readonly runningStepStatuses: readonly string[];
   /** The person flags migration's fixed id: `20261214210000_PersonFlags`. */
   public static readonly personFlagsMigrationId: string;
   /** The table of the open flags for the person: one row per flag, with its `PersonFlag` JSON. */
@@ -4806,7 +5079,7 @@ export declare class Resources {
   public static readonly deleteDraft: string;
   /** Raises the revision of a chat's draft without changing the draft, by chat id and time. */
   public static readonly raiseDraftRevision: string;
-  /** The draft writes migration's fixed id: `20261215090000_DraftWrites`. */
+  /** The draft writes migration's fixed id: `20261216020000_DraftWrites`. */
   public static readonly draftWritesMigrationId: string;
   /** The draft writes table's name: `draftWrites`. */
   public static readonly draftWritesTable: string;
@@ -5700,6 +5973,11 @@ export declare class Resources {
    * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
+  /**
+   * Selects the JSON of a reply's approvals of any status in a chat, stored after an approval,
+   * in stored order: `messageId`, `chatId`, the approval id or an empty string.
+   */
+  public static readonly selectApprovalsByReply: string;
   /**
    * Selects the JSON of a message's pending approvals: `messageId`.
    */
@@ -7570,6 +7848,10 @@ export declare class Resources {
    */
   public static formatRemoveJsonField(table: string, column: string, path: string, filters: Readonly<Record<string, string>>): string;
   /**
+   * Composes the message for a path in an approval that holds no text.
+   */
+  public static formatApprovalContentNotFound(approvalId: string, path: string): string;
+  /**
    * Composes the not-found message for an approval.
    */
   public static formatApprovalNotFound(approvalId: string): string;
@@ -7783,6 +8065,14 @@ export declare class Resources {
    * rolled it back itself on a full disk, is named by the failure it suppressed.
    */
   public static formatDatabaseFailure(error: unknown): string;
+  /** What a remote's `HEAD` file holds before the name of the default branch. */
+  public static formatRemoteHead(remote: string): string;
+  /** Says a clone's push log couldn't be read. */
+  public static formatPushLogUnread(folder: string): string;
+  /** Says a reply's pushes weren't recorded, and why. */
+  public static formatPushesNotRecorded(messageId: string, reason: string): string;
+  /** Says the reading of earlier pushes stopped, and why. */
+  public static formatEarlierPushesNotRead(reason: string): string;
 
   /**
    * Names a provider for a log line by its id's last `loggedIdLength` characters, or `noLoggedProvider` without
@@ -8675,6 +8965,15 @@ export declare class ApprovalAsk {
    * The options the provider offers; a copy.
    */
   public readonly options: readonly ApprovalOption[];
+  /**
+   * Whether the summary holds the whole request, character for character: every input, line break, space and hidden character, and no
+   * reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever the adapter can't tell.
+   */
+  public readonly isSummaryWhole: boolean;
+  /**
+   * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
+   */
+  public readonly hidden: HiddenRequest | null;
 
   /**
    * Initializes the ask.
@@ -8684,6 +8983,8 @@ export declare class ApprovalAsk {
    * @param summary One line for the user; must not be blank.
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
+   * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
+   * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -8692,7 +8993,9 @@ export declare class ApprovalAsk {
     nativeKind: string,
     summary: string,
     payload: JsonValue,
-    options: readonly ApprovalOption[]);
+    options: readonly ApprovalOption[],
+    isSummaryWhole?: boolean,
+    hidden?: HiddenRequest | null);
 }
 
 /**
@@ -8976,6 +9279,19 @@ export declare class TurnTools {
    * @param error The error.
    */
   public markFailed(error: unknown): void;
+
+  /**
+   * Follows the calls the turn's agent makes to TeamRun's tools.
+   * @param follower Called with each call's tool and whole input, before the call is checked, asked about or run.
+   */
+  public followCalls(follower: (name: string, input: JsonObject) => void): void;
+
+  /**
+   * Tells the followers of a call that arrived. The input is kept nowhere.
+   * @param name The tool.
+   * @param input The call's input.
+   */
+  public noteCall(name: string, input: JsonObject): void;
 
   /**
    * Moves a kept token to this turn's endpoint session, as `McpEndpoint.adopt` does.
@@ -9331,6 +9647,12 @@ export declare class TurnRequest {
   public withoutImages(): TurnRequest;
 
   /**
+   * This request for a fresh session, for when the one it names can't be resumed.
+   * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
+   */
+  public withoutSession(): TurnRequest;
+
+  /**
    * This request with other settings.
    * @param requested The settings to ask for.
    * @returns A new request, the same in all else.
@@ -9375,6 +9697,11 @@ export declare class TurnResult {
    * private text.
    */
   public readonly code: number | null;
+  /**
+   * Whether the message was sent to the provider. One that wasn't leaves the teammate's and the chat's native sessions as they were, and the next
+   * message still carries everything the provider missed.
+   */
+  public readonly isSent: boolean;
 
   /**
    * Initializes the result.
@@ -9386,11 +9713,12 @@ export declare class TurnResult {
    * @param action The action a failed turn offers, or `null` (the default).
    * @param limit The usage limit a failed turn reached, or `null` (the default).
    * @param code The provider's numeric error code for a failed turn, or `null` (the default).
+   * @param isSent Whether the message was sent to the provider, `true` by default.
    * @throws ArgumentException when a failed turn has no error or another turn has one, a turn that didn't fail offers an action, reaches a
    * limit or has a code, or a non-null session or turn id is blank.
    */
   public constructor(outcome: TurnOutcome, nativeSessionId: string | null, observed: ObservedSettings, error: string | null, nativeTurnId?: string | null,
-    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null);
+    action?: ReplyAction | null, limit?: UsageLimit | null, code?: number | null, isSent?: boolean);
 }
 
 /**
@@ -10224,6 +10552,27 @@ export declare class TaskStart {
 }
 
 /**
+ * A reply that runs now.
+ */
+export declare class RunningReply {
+  /**
+   * The reply's message id.
+   */
+  public readonly messageId: string;
+  /**
+   * The name of the teammate who replies.
+   */
+  public readonly teammate: string;
+
+  /**
+   * Initializes the running reply.
+   * @param messageId The reply's message id.
+   * @param teammate The name of the teammate who replies.
+   */
+  public constructor(messageId: string, teammate: string);
+}
+
+/**
  * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
  */
 export declare class HeldWake {
@@ -10273,9 +10622,33 @@ export interface ILastingWorkSource {
 }
 
 /**
+ * What a piece of lasting work is, which decides how the app counts it.
+ */
+export declare enum LastingWorkKind {
+  /**
+   * A command running in the background.
+   */
+  Command = "Command",
+
+  /**
+   * A sub-agent.
+   */
+  SubAgent = "SubAgent",
+
+  /**
+   * A wait for other work, which isn't counted.
+   */
+  Wait = "Wait"
+}
+
+/**
  * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
  */
 export declare class LastingWork {
+  /**
+   * What the work is.
+   */
+  public readonly kind: LastingWorkKind;
   /**
    * Its key, unique among the work read together and the same while it runs.
    */
@@ -10291,12 +10664,13 @@ export declare class LastingWork {
 
   /**
    * Initializes the work.
+   * @param kind What the work is.
    * @param key Its key.
    * @param description Its description.
    * @param stop How to stop it, or `null`; `null` by default.
    * @throws ArgumentException when `key` or `description` is blank.
    */
-  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+  public constructor(kind: LastingWorkKind, key: string, description: string, stop?: (() => Promise<void>) | null);
 }
 
 /**
@@ -10389,6 +10763,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The teammates' open flags for the person.
    */
   public readonly personFlags: PersonFlagStore;
+  /**
+   * The pushes teammates made and their pull requests.
+   */
+  public readonly branchPushes: BranchPushStore;
   /**
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
@@ -11034,7 +11412,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 
   /**
    * @inheritdoc
@@ -11251,6 +11629,11 @@ export declare class MessagesService implements IMessagesService {
   public listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * @inheritdoc
+   */
+  public listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
@@ -11432,12 +11815,17 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  public listAsync(params: ChatIdParams, afterId?: string | null, messageId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc
    */
   public findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readContentAsync(params: ApprovalContentReadParams): Promise<readonly ContentRange[]>;
 
   /**
    * @inheritdoc
@@ -12599,10 +12987,11 @@ export declare class MemberTokens {
 
 /**
  * The bearer tokens of provider sessions for TeamRun's MCP endpoint, kept only in memory as their SHA-256 hashes: each names the
- * turn's tool session it was issued for, and lasts until it is revoked, that tool session closes, or `Resources.sessionTokenLifetime`
- * after its issue. A kept token, for a provider session that outlives its turn, outlives its tool session's close too, reaching nothing
- * until a later tool session of the same member adopts it; it keeps every session that adopted it and reaches the latest still open, so a
- * wake that runs beside its turn hands the token back to the turn as it closes.
+ * turn's tool session it was issued for, and lasts until it is revoked or that tool session closes. A kept token, for a provider session
+ * that outlives its turn, outlives its tool session's close too, reaching nothing until a later tool session of the same member adopts
+ * it; it keeps every session that adopted it and reaches the latest still open, so a wake that runs beside its turn hands the token back
+ * to the turn as it closes. It never expires while one of those sessions is open, and expires `Resources.sessionTokenLifetime` after the
+ * last of them closed.
  */
 export declare class SessionTokens {
   /**
@@ -12632,7 +13021,8 @@ export declare class SessionTokens {
   public issue(session: string): string;
 
   /**
-   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or expires.
+   * Issues a kept token for a tool session, as `issue` does: it outlives that session's close, until it's revoked or no session uses it for
+   * `Resources.sessionTokenLifetime`.
    * @param session The tool session's id.
    * @returns The token: `Resources.mcpTokenBytes` random bytes as base64url.
    */
@@ -13294,6 +13684,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get isRefused(): boolean;
 
   /**
+   * Whether the reply's turn still runs: neither the run nor its message has ended.
+   */
+  public get isTurnOpen(): boolean;
+
+  /**
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
@@ -13371,11 +13766,35 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public grantVerdictAsync(path: ModeGatePath, helper?: string | null): Promise<ModeGateVerdict>;
 
   /**
-   * Checks a decision allowing an approval card against the gate: a plan's card by the turn's working mode, any other as a grant.
+   * Checks a decision allowing an approval card against what the reply may do now: a plan's card by the turn's working mode, any other as a grant,
+   * and, while the reply's tools read only, whether the card is one of TeamRun's tools that isn't a read. The GitHub account's card passes, and so does
+   * one asked while the tools already read only, such as a message to another chat.
    * @param approval The card.
-   * @returns The verdict, with no refusal when the run has no gate.
+   * @returns The verdict, read again until no mode changed meanwhile; with no refusal when the run has no gate and its tools don't read only.
    */
   public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
+
+  /**
+   * Sets where the run learns which tools its reply keeps once its tools read only, for {@link decisionVerdictAsync}.
+   * @param readsAsync Gives the names of those tools, or `null` while the tools don't read only.
+   */
+  public followReads(readsAsync: () => Promise<readonly string[] | null>): void;
+
+  /**
+   * Withdraws each card of the reply that still waits and offers an Allow the reply's mode now refuses, so no late answer can grant it: each
+   * card {@link decisionVerdictAsync} refuses. The card is saved as its Deny option, or cancelled when it has none, its update is published, its
+   * waiting call gets that answer, and the reply stops when the refusal stops it. Questions and cards answered by a later message are left alone.
+   * @returns When every refused card is withdrawn.
+   */
+  public withdrawRefusedAsync(): Promise<void>;
+
+  /**
+   * Whether a permission request comes from a call of one of the tools a read-only reply keeps.
+   * @param payload The request's `PermissionPayload`.
+   * @param reads The names of those tools.
+   * @returns `false` also when the request names no tool.
+   */
+  public static readsWith(payload: JsonValue, reads: readonly string[]): boolean;
 
   /**
    * Checks a turn's leaving of its plan mode against the gate, and stops the reply when the gate refuses it.
@@ -13521,20 +13940,22 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * session, Deny, and the module's take-over label if it gives one, denied for the session; and waits for the person's answer from the window.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted, at the request's expiry or withdrawal; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, so {@link decisionVerdictAsync} doesn't refuse the card for that; `false` by default.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `Denied` when they denied it, the signal aborted, or
    * the reply ended.
    */
-  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer>;
   public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 
   /**
    * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
    * @param ask The request.
    * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @param readsOnly Whether the reply's tools read only already when it asks, as for `onPermissionRequested`.
    * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
    * ended, the approval couldn't be saved, or the option is one the map doesn't know.
    */
-  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal, readsOnly?: boolean): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
@@ -13755,8 +14176,13 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public get activeRunCount(): number;
 
   /**
-   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
-   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * The replies running now, without the queued ones and those only finishing.
+   */
+  public get runningReplies(): readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, a chat wake is added or changes state, a wake starts or stops being held for its
+   * folder, or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
    * @param listener The listener.
    * @returns What removes the listener.
    */
@@ -13919,6 +14345,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
@@ -14189,6 +14620,7 @@ export declare class RequestDispatcher {
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
    * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    * @param personFlags The flags for the person; without them the `PersonFlag` methods are unknown.
+   * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -14213,7 +14645,8 @@ export declare class RequestDispatcher {
     log?: ILog | null,
     apiKeys?: IApiKeysService | null,
     instructions?: IInstructionsService | null,
-    personFlags?: IPersonFlagsService | null);
+    personFlags?: IPersonFlagsService | null,
+    branchPushes?: IBranchPushesService | null);
 
   /**
    * Answers one request; never throws.
@@ -16271,6 +16704,346 @@ export declare class PersonFlagStore {
   public promptOfAsync(chatId: string, teammateId: string | null, edits: ReadonlyMap<string, string>, answeredIds?: readonly string[]): Promise<string>;
 }
 
+/**
+ * Creates the `branchPushes` table, with who pushed which commit to which branch, and the `teammatePullRequests` table, and starts the
+ * reading of the pushes of earlier replies.
+ */
+export declare class BranchPushesMigration extends SqlMigration {
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** A repository's address on its host. */
+export declare class PushRemote {
+  /** The host's name, such as `github.com`. */
+  public readonly host: string;
+  /** The repository's path, as `owner/repository`. */
+  public readonly path: string;
+  public constructor(host: string, path: string);
+}
+
+/** Where the pushes of teammates get the address of a clone's remote; the runtime asks the Git module. */
+export interface IPushRemotes {
+  /** Whether addresses can be read yet. */
+  readonly isReady: boolean;
+  /** Reads a remote's address, or `null` when the clone has no such remote or its address names no repository. */
+  readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}
+
+/** A checkout and its shared Git folder, which every worktree of one clone has in common. */
+export declare class GitPlace {
+  /** The checkout's folder. */
+  public readonly folder: string;
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  public constructor(folder: string, gitFolder: string);
+}
+
+/** One push from Git's own log of a remote branch. */
+export declare class PushLogEntry {
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  /** A checkout of the clone. */
+  public readonly folder: string;
+  /** The remote's name, such as `origin`. */
+  public readonly remote: string;
+  /** The pushed branch. */
+  public readonly branch: string;
+  /** The commit the branch got. */
+  public readonly commit: string;
+  /** When Git logged it, in seconds since 1970. */
+  public readonly seconds: number;
+  public constructor(gitFolder: string, folder: string, remote: string, branch: string, commit: string, seconds: number);
+  /** When Git logged it, as an ISO 8601 timestamp. */
+  public get pushedAt(): string;
+}
+
+/** The pushes read from the logs of some clones. */
+export declare class PushLog {
+  /** The pushes. */
+  public readonly entries: readonly PushLogEntry[];
+  /** The checkouts whose log couldn't be read. */
+  public readonly unread: readonly string[];
+  public constructor(entries: readonly PushLogEntry[], unread: readonly string[]);
+}
+
+/** A push a command's output shows. */
+export declare class ShownPush {
+  /** The branch. */
+  public readonly branch: string;
+  /** The start of the commit, or `null` when the output shows none, as for a new branch. */
+  public readonly commit: string | null;
+  public constructor(branch: string, commit: string | null);
+  /** Whether a logged push is the shown one. */
+  public shows(entry: PushLogEntry): boolean;
+}
+
+/** A command or tool call of a reply that names a push or shows one in its output. */
+export declare class PushStep {
+  /** When it started, in milliseconds since 1970. */
+  public readonly startedAt: number;
+  /** When it ended, in milliseconds since 1970, or when its reply ended when its own end isn't known. */
+  public readonly endedAt: number;
+  /** The branches it names: none unless it is known to have ended well. */
+  public readonly branches: readonly string[];
+  /** How many pushes it has that name no branch and may be of any: none unless it is known to have ended well and printed nothing. */
+  public readonly unnamed: number;
+  /** The pushes its output shows. */
+  public readonly shown: readonly ShownPush[];
+  public constructor(startedAt: number, endedAt: number, branches: readonly string[], unnamed: number, shown: readonly ShownPush[]);
+  /**
+   * Gives the logged pushes that are this step's, of those Git logged while it ran: the ones its output shows, and for a branch it names without
+   * showing it, or a push that names none, the ones it must have made. When Git logged more than it made, nothing tells which are its own, so it has none.
+   */
+  public matchesOf(entries: readonly PushLogEntry[]): readonly PushLogEntry[];
+}
+
+/** The pushes a reply's steps name or show, and the folders its commands ran in or entered. */
+export declare class ReplyPushes {
+  /** The steps. */
+  public readonly steps: readonly PushStep[];
+  /** The folders. */
+  public readonly folders: readonly string[];
+  public constructor(steps: readonly PushStep[], folders: readonly string[]);
+  /** When the first step started, in milliseconds since 1970. */
+  public get since(): number;
+}
+
+/** A push as the `branchPushes` table keeps it. */
+export declare class BranchPush {
+  /** What makes it one: its teammate, chat, clone, branch, commit and time. */
+  public readonly id: string;
+  /** The chat whose reply pushed. */
+  public readonly chatId: string;
+  /** The teammate that pushed, or `null` for the chat's default teammate. */
+  public readonly teammateId: string | null;
+  /** The host's name. */
+  public readonly host: string;
+  /** The repository's path. */
+  public readonly path: string;
+  /** The branch. */
+  public readonly branch: string;
+  /** The commit. */
+  public readonly commitId: string;
+  /** The clone's shared Git folder. */
+  public readonly gitFolder: string;
+  /** A checkout of the clone. */
+  public readonly folder: string;
+  /** When it was pushed, as an ISO 8601 timestamp. */
+  public readonly pushedAt: string;
+  /** Whether the clone is the chat's main folder. */
+  public readonly isHome: boolean;
+  public constructor(chatId: string, teammateId: string | null, remote: PushRemote, entry: PushLogEntry, isHome: boolean);
+}
+
+/** What open pull requests gave the teammates and chats that pushed to their branches. */
+export declare class PullRequestClaims {
+  /** The pull requests new to a chat. */
+  public readonly created: readonly CreatedPullRequest[];
+  /** The pages of the pull requests that need all their commits to decide about a push. */
+  public readonly undecided: readonly string[];
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
+}
+
+/** A push a chat has now, and what the chats that had it before lost. */
+export declare class PushClaim {
+  /** The push. */
+  public readonly push: BranchPush;
+  /** The pull requests other chats no longer have, since they had them only for this push. */
+  public readonly released: readonly CreatedPullRequest[];
+  public constructor(push: BranchPush, released: readonly CreatedPullRequest[]);
+}
+
+/**
+ * Walks a shell command's text once and gives the words of each command in it, those that run inside another one before it. Comments and
+ * here-documents are left out. What comes after a quote or a group that never ends isn't read.
+ */
+export declare class CommandText {
+  public constructor(text: string);
+  /** The words of each command, without quotes and redirections. */
+  public get commands(): readonly (readonly string[])[];
+  /** How many characters it read. */
+  public get reads(): number;
+}
+
+/** The words of the commands of a shell's text while `CommandText` reads them. */
+export declare class CommandWords {
+  public constructor();
+  /** The commands that have ended. */
+  public get commands(): readonly (readonly string[])[];
+  /** The word being read. */
+  public get word(): string;
+  /** Whether nothing of the command is read yet. */
+  public get isAtStart(): boolean;
+  /** Adds text to the word. */
+  public add(text: string): void;
+  /** Adds the commands that run inside this one. */
+  public include(commands: readonly (readonly string[])[]): void;
+  /** Ends the word and drops the next one, the target of a redirection. */
+  public redirect(): void;
+  /** Ends the word. */
+  public endWord(): void;
+  /** Ends the command. */
+  public endCommand(): void;
+}
+
+/** A shell's here-document whose text is still to come. */
+export declare class CommandHeredoc {
+  /** The line that ends it. */
+  public readonly end: string;
+  /** Whether that line may start with tabs. */
+  public readonly isIndented: boolean;
+  public constructor(end: string, isIndented: boolean);
+}
+
+/** A program that runs the command after it, such as `sudo`. */
+export declare class CommandLauncher {
+  /** Its name. */
+  public readonly name: string;
+  /** The options without a value it may have before the command. */
+  public readonly flags: readonly string[];
+  /** The options with a value it may have before the command. */
+  public readonly valueOptions: readonly string[];
+  /** How many words it takes itself between its options and the command. */
+  public readonly operands: number;
+  public constructor(name: string, flags?: readonly string[], valueOptions?: readonly string[], operands?: number);
+}
+
+/**
+ * The folders and the pushes of a shell command, with those of a command a shell is given as one text. Git counts only where a command starts: first, after
+ * a separator, or after a launcher whose options it knows. Where it can't tell, it finds nothing.
+ */
+export declare class CommandScan {
+  public constructor(command: string);
+  /** How many characters and words it read. */
+  public get reads(): number;
+  /** The folders it enters or gives to `git -C`. */
+  public get folders(): readonly string[];
+  /** The words after each `git push`, without quotes and redirections. */
+  public get pushes(): readonly (readonly string[])[];
+}
+
+/** Reads the pushes a reply's steps name or show. */
+export declare class PushStepReader {
+  /**
+   * Reads a reply's pushes. A step whose end isn't known while the reply runs is left out.
+   * @param chatFolder The chat's main folder, against which a command's own folder is resolved.
+   */
+  public static pushesOf(reply: Message, chatFolder: string): ReplyPushes;
+  /** The id of the call a step gives the result of, or `null` when it isn't such a step. */
+  public static resultIdOf(detail: MessageDetail): string | null;
+  /** The id of the call a step starts when it names a push, or `null`. */
+  public static startedIdOf(detail: MessageDetail): string | null;
+  /** Whether a step names a push or shows one in its output. */
+  public static showsPush(detail: MessageDetail): boolean;
+  /** The branches a command pushes by name. */
+  public static branchesIn(command: string): readonly string[];
+  /** How many pushes of a command name no branch. */
+  public static unnamedIn(command: string): number;
+  /** The pushes an output shows, without the branches Git fetched. */
+  public static shownIn(output: string): readonly ShownPush[];
+}
+
+/** Finds clones and reads their logs of pushed branches. One reader looks at each folder once. */
+export declare class PushLogReader {
+  public constructor();
+  /** Finds the checkout a folder is in, or `null`. */
+  public placeOfAsync(folder: string): Promise<GitPlace | null>;
+  /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
+  public placesUnderAsync(folder: string): Promise<readonly GitPlace[]>;
+  /**
+   * Reads the pushes of each clone once, without its default branch. When the clone doesn't know the remote's, that is the one of `main` and `master`
+   * it has, or else the one branch first pushed from a repository that wasn't cloned. When that isn't clear, no branch is left out.
+   * @param since The time, in milliseconds since 1970, before which a log last written is left unread.
+   */
+  public readAsync(places: readonly GitPlace[], since: number): Promise<PushLog>;
+}
+
+/** Reads and writes the pushes and the teammates' pull requests. */
+export declare class BranchPushStore {
+  public constructor(context: DatabaseContext);
+  /**
+   * Keeps a push once. When two chats match one push, the chat whose main folder is the clone has it. When that
+   * ties between two teammates, or the default teammates of two chats, neither has it. The chats and the teammates that had it before
+   * lose the pull requests found by its branch, unless another push or a tool call of theirs gives them.
+   * @returns The push and what was lost, or `null` when it isn't new.
+   */
+  public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
+  /** Lists the pushed repositories, the one with the latest push first. */
+  public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
+  /**
+   * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
+   * be used again for other work.
+   * @returns Those new to a chat, and those that need all their commits to decide about a pusher.
+   */
+  public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
+  /** Lists the pushed branches of a repository. */
+  public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
+  /** Gives a teammate a pull request its tool call opened. */
+  public giveCreatedAsync(teammateId: string, created: CreatedPullRequest, transaction: SqlTransaction): Promise<void>;
+  /** Lists a teammate's pull requests, the newest first. */
+  public listOfTeammateAsync(teammateId: string): Promise<readonly TeammatePullRequest[]>;
+  /** Lets a deleted chat go: a named teammate keeps its pushes, and the default teammate's are forgotten. */
+  public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+  /** Forgets a deleted teammate's pushes and pull requests. */
+  public removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/** The repositories teammates pushed to, and the matching of their open pull requests. */
+export interface IBranchPushesService {
+  /** Lists the pushed repositories. */
+  listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  /** Keeps open pull requests for the teammates and chats that pushed their branches. */
+  matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+}
+
+/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat. */
+export declare class BranchPushesService implements IBranchPushesService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+}
+
+/**
+ * Records the branches teammates push. A push is a teammate's when Git's own log shows it in that clone and one of the teammate's commands of
+ * that time names the push or shows it. The log is read only when such a command ends and when its reply does. From the command's start until the
+ * ended reply is recorded, `owedPushes` names the reply, so a quit, a crash or a failure loses nothing.
+ */
+export declare class PushRecorder implements IEventListener {
+  /**
+   * @param remotes Where a remote's address comes from.
+   * @param events Where `BranchPushed` and `PullRequestReleased` go.
+   * @param log Where a log that can't be read and a failure are written.
+   */
+  public constructor(context: DatabaseContext, messages: MessagesService, remotes: IPushRemotes, events: IEventSink, log: ILog);
+  public onEvent(event: Event): void;
+  /** Waits for the replies whose steps have ended to be read. */
+  public whenIdleAsync(): Promise<void>;
+  /**
+   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
+   * a new push.
+   * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
+   */
+  public recordAsync(reply: Message): Promise<boolean>;
+  /** Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log. */
+  public settleAsync(messageId: string): Promise<void>;
+}
+
+/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. */
+export declare class EarlierPushes {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
+  public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** Records the pushes of the replies in `owedPushes`: at the start, when the Git module is ready, and every 30 minutes after that. */
+export declare class OwedPushes {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** Runs until the signal stops it. */
+  public runAsync(signal: AbortSignal): Promise<void>;
+}
+
 /** The teammates' flags for the person: something to decide or look at that can wait. */
 export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
@@ -16959,10 +17732,6 @@ export declare class TeammatesMigration extends SqlMigration {
  */
 export declare class ReplyWork {
   /**
-   * The pending reply whose identity is fixed before any participant runs.
-   */
-  public readonly message: Message;
-  /**
    * The provider captured at send time.
    */
   public readonly provider: Provider | null;
@@ -16990,10 +17759,21 @@ export declare class ReplyWork {
     chain?: string | null, continued?: Message | null, turns?: number);
 
   /**
+   * The reply as it was when its turn began, or the pending one before that; its identity is fixed before any participant runs.
+   */
+  public get message(): Message;
+
+  /**
    * How deep in its chain this reply is: 0 for a reply to the person's message, one more for each mention or send that led to it, the deepest
    * of the hand-offs it joined, and for a wake's turn the depth of the turn that sent and waited.
    */
   public get hop(): number;
+
+  /**
+   * Where this reply stands among the waiting replies to other chats' messages and the ready wakes of its chat: its message's number, or for a
+   * wake's reply the number the chat's next message had when the wake became ready.
+   */
+  public get place(): number;
 
   /**
    * How many turns led to this one along its chain's path, counting itself: 1 for a reply to the person's message, one more for each mention,
@@ -17068,6 +17848,12 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.
+   * @param place The number to stand at.
+   */
+  public moveToPlace(place: number): void;
+
+  /**
    * Adds the teammates a send with this reply's sender token went to.
    * @param teammateIds The teammates the send starts.
    */
@@ -17077,6 +17863,12 @@ export declare class ReplyWork {
    * Marks the reply's turn as started.
    */
   public start(): void;
+
+  /**
+   * Makes `message` the running reply, so whoever reads it shows and stops it as one while its turn is still prepared.
+   * @param startedAt When the turn began.
+   */
+  public beginTurn(startedAt: string): void;
 
   /**
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.
@@ -17499,6 +18291,23 @@ export declare class ParticipantContext {
   public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
 
   /**
+   * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message
+   * whose reply by the teammate hasn't started is left out, since its own turn brings it.
+   * @param reply The reply that ended, the last message the summary covers.
+   * @param triggerId The message that asked for the compaction, left out of the summary, or null.
+   * @param windowTokens The session's window.
+   * @returns The prompt and the reply's sequence number, or null when not even the left-out line fits.
+   */
+  public createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null>;
+
+  /**
+   * Returns the texts of the chat up to a reply since the teammate's last compaction, that compaction's own summary first, to estimate how full its
+   * session is. It leaves out the messages `createCompactionPromptAsync` leaves out.
+   * @param reply The last message to take.
+   */
+  public transcriptSinceCompactionAsync(reply: Message): Promise<string>;
+
+  /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,
    * so a handover asks for the session's summary only then.
    * @param reply The reply the handover is for.
@@ -17511,8 +18320,9 @@ export declare class ParticipantContext {
    * turn that was running or queued when the reset landed doesn't save its session.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
+   * @param before Only dividers before this sequence count; every later one by default.
    */
-  public static isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

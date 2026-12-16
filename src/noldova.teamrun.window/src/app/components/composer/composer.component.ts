@@ -155,6 +155,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
   templateUrl: "./composer.component.html",
   styleUrls: ["../column.css", "./composer.component.css"],
   host: {
+    "class": "nol-type-scope",
     "[class.nol-teamrun-composer-fan-out]": "isFanOut()"
   }
 })
@@ -343,7 +344,7 @@ export class ComposerComponent {
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
-    this.canStop = computed(() => this.fanOut()?.running() ?? !Object.isNull(this.runningReply()));
+    this.canStop = computed(() => this.fanOut()?.running() ?? store.runningRepliesOf(this.conversationId()).length > 0);
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
@@ -781,7 +782,8 @@ export class ComposerComponent {
     if (Object.isUndefined(delivery))
       return;
     event.preventDefault();
-    void this.send(delivery);
+    if (!event.repeat)
+      void this.send(delivery);
   }
 
   protected sendAs(delivery: MessageDelivery | null): Promise<void> {
@@ -896,7 +898,7 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     const fanOut = this.fanOut();
     if (Object.isNull(fanOut))
-      await this.store.stop(this.conversationId());
+      await this.store.stopRunning(this.conversationId());
     else
       await fanOut.stop();
   }

@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ServedCall } from "@noldova/teamrun.runtime";
+import { ServedCall } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ServedCallTests {
@@ -17,5 +18,10 @@ export class ServedCallTests {
     const call = new ServedCall("teamrun_send_message", { chat_id: "c1" });
 
     Assert.areEqual(JSON.stringify(["teamrun_send_message", { chat_id: "c1" }]), JSON.stringify([call.tool, call.input]));
+  }
+
+  @TestMethod
+  public rejectsABlankTool(): void {
+    Assert.areEqual("servedTool", Assert.throws(() => new ServedCall(" ", {}), ArgumentException).parameterName);
   }
 }
