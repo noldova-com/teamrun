@@ -2432,6 +2432,10 @@ export class Resources {
     return `${path} #${number} is open too, but only #${newer}, the newest from its branch, shows here.`;
   }
 
+  public static formatHiddenPullRequest(path: string, number: number, newer: number): string {
+    return `${path} #${number} is open, but can't be shown: its branch has a newer one, #${newer}.`;
+  }
+
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
   }
@@ -2444,9 +2448,11 @@ export class Resources {
     return `${name} failed`;
   }
 
-  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
+  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean,
+    isPartial: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
-      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
+      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : [],
+      ...!isUnread && isPartial ? ["some pull requests may be missing"] : []];
     return `${name}: ${counts.join(", ")}`;
   }
 

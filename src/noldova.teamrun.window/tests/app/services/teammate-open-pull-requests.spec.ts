@@ -208,6 +208,60 @@ describe("TeammateOpenPullRequests", () => {
     await Wait.until(() => expect([list().items.length, list().failures]).toEqual([5, [unread]]));
   });
 
+  it("says a failed read after a teammate had nothing, and nothing again once it is read", async () => {
+    record = new TeammatePullRequestList([], [], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(list().state).toBe(TeammateSourceState.Shown));
+
+    context.answer(MethodName.TeammatePullRequestList, () => {
+      throw PullRequestSamples.failure("closed");
+    });
+    changed();
+    await Wait.until(() => expect([list().state, list().failures]).toEqual([TeammateSourceState.Failed,
+      ["Couldn't read this teammate's pull requests: closed"]]));
+    context.answer(MethodName.TeammatePullRequestList, () => record.toJson());
+    changed();
+    await Wait.until(() => expect([list().state, list().failures]).toEqual([TeammateSourceState.Shown, []]));
+  });
+
+  it("reads a known repository again for a pull request recorded since, after a read already going, and not for an older one", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two")], [app], []);
+    const list = lists.follow("t1");
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(1);
+
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 9, "merged")], [app], []);
+    changed();
+    await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(2));
+    await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(1);
+
+    answers.set("seven", PullRequestSamples.answer(PullRequestSamples.item("app", 7, ReferenceState.Open)));
+    heads.set("noldova-com/app", PullRequestSamples.heads("app", [2, 7]));
+    timer.time += 1_000;
+    const opened = new Date(timer.time).toISOString();
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 7, "seven", opened)], [app], []);
+    changed();
+    await Wait.until(() => expect(names(list)).toEqual(["app 7", "app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(2);
+
+    const late = new DeferredResponse();
+    const older = PullRequestSamples.heads("app", [2, 7]).toJson();
+    context.answerModule(headsMethod, () => late.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    await Wait.until(() => expect(context.requestCount(headsMethod)).toBe(3));
+    context.answerModule(headsMethod, () => PullRequestSamples.heads("app", [2, 7, 8]).toJson());
+    answers.set("eight", PullRequestSamples.answer(PullRequestSamples.item("app", 8, ReferenceState.Open)));
+    timer.time += 1_000;
+    record = new TeammatePullRequestList([...record.pullRequests, PullRequestSamples.recorded("app", 8, "eight", new Date(timer.time).toISOString())],
+      [app], []);
+    changed();
+    await Wait.until(() => expect(context.count(MethodName.TeammatePullRequestList)).toBe(4));
+    late.resolve(older);
+    await Wait.until(() => expect(names(list)).toEqual(["app 8", "app 7", "app 2"]));
+    expect(context.requestCount(headsMethod)).toBe(4);
+  });
+
   it("keeps the newest record when an older read ends later, and stops reading once nobody follows the teammate", async () => {
     const asked = new DeferredResponse();
     context.answer(MethodName.TeammatePullRequestList, () => asked.promise);

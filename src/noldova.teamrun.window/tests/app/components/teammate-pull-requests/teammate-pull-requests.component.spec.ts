@@ -115,8 +115,8 @@ describe("TeammatePullRequestsComponent", () => {
     expect(texts(card, ".heading")).toEqual(["Failing", "Pull requests"]);
     expect(texts(card, ".title")).toEqual(["Change 5", "Change 4", "Change 3", "Change 2", "Change 1"]);
     expect(texts(card, ".place")).toEqual(["app#5", "app#4", "app#3", "app#2", "app#1"]);
-    expect([...card.querySelectorAll(".state")].map(t => [...t.children].map(u => u.textContent.trim()))).toEqual([
-      ["Check 1 failed", "Check 2 failed", "Waiting for review"], ["Checks running", "Waiting for review"], ["Checks passed", "Changes requested"],
+    expect([...card.querySelectorAll(".state")].map(t => texts(t, ".check, .checks-state, .review"))).toEqual([
+      ["Check 1 failed", "Check 2 failed", "Waiting for review"], ["Checks running", "Waiting for review"], ["Changes requested"],
       ["Checks passed", "Approved"], ["Draft"]]);
     expect(card.querySelector(".more")).toBeNull();
     PartReads.one(card, ".title").click();
@@ -132,13 +132,13 @@ describe("TeammatePullRequestsComponent", () => {
     await Wait.until(() => expect(counts()).toEqual(["open 7"]));
     let card = openCard();
 
-    const rows = [...card.querySelectorAll(".row")].map(t => t.getBoundingClientRect());
+    const rows = [...card.querySelectorAll("nol-teamrun-pull-request-row")].map(t => t.getBoundingClientRect());
     expect(rows).toHaveLength(5);
     expect(rows.slice(1).map((t, index) => Math.round(t.top - (rows[index]?.bottom ?? 0)))).toEqual([16, 16, 16, 16]);
     expect(PartReads.text(card, ".more")).toBe("Show 2 more pull requests");
     PartReads.one(card, ".more").click();
     await Wait.until(() => expect(document.activeElement?.textContent).toBe("Change 2"));
-    expect([card.querySelectorAll(".row").length, card.querySelector(".more")]).toEqual([7, null]);
+    expect([card.querySelectorAll("nol-teamrun-pull-request-row").length, card.querySelector(".more")]).toEqual([7, null]);
 
     await userEvent.keyboard("{Escape}");
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
@@ -180,6 +180,20 @@ describe("TeammatePullRequestsComponent", () => {
     expect(context.shownViews).toEqual(["teamrun.chatChanges"]);
   });
 
+  it("opens for a hint alone: says some may be missing, without a number or a warning, and why in the card", async () => {
+    put(1, []);
+    put(2, []);
+    await showAsync();
+    context.answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
+    context.emit(EventName.TeammatePullRequestsChanged, null);
+
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open"], "Builder: some pull requests may be missing"]));
+    expect(page.element.querySelector(".unread")).toBeNull();
+    const card = openCard();
+    expect(texts(card, ".note")).toEqual(["noldova-com/app #1 is open, but can't be shown: its branch has a newer one, #2."]);
+    expect([card.querySelector(".total"), card.querySelector(".title")]).toEqual([null, null]);
+  });
+
   it("opens when the pointer rests on the counts and the keyboard reaches them, cuts a long name and keeps the number", async () => {
     const reference = new HostReference("git-github", "noldova-com", "customer-notifications-and-preferences-service-for-every-region", 1);
     answers.set("b1", PullRequestSamples.answer(new HostItem(reference, ReferenceKind.PullRequest, ReferenceState.Open, "CustomerNotification".repeat(12),
@@ -194,6 +208,8 @@ describe("TeammatePullRequestsComponent", () => {
     expect((repository?.scrollWidth ?? 0) > (repository?.clientWidth ?? 0)).toBe(true);
     expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
     expect(title?.getBoundingClientRect().height).toBe(36);
+    await screen.elementLocator(title as HTMLElement).hover();
+    await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe("CustomerNotification".repeat(12)));
     await userEvent.keyboard("{Escape}");
     await userEvent.tab();
     await Wait.until(() => expect([document.activeElement, document.querySelector(".card") === null]).toEqual([button(), false]));

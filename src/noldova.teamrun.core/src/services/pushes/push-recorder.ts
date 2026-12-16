@@ -95,19 +95,20 @@ export class PushRecorder implements IEventListener {
     const log = await reader.readAsync(places, pushes.since);
     for (const folder of log.unread)
       this.log.write(Resources.formatPushLogUnread(folder));
+    const teammateId = reply.teammateId;
+    if (!Object.isNull(teammateId) && this.context.branchPushes.noteRead(teammateId, places.map(t => t.folder), log.unread))
+      this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     const own = await reader.placeOfAsync(home);
     const matched = new Set(pushes.steps.flatMap(t => t.matchesOf(log.entries)));
     const found = await this.pushesOfAsync(reply, [...matched], own?.gitFolder ?? null);
     if (matched.size > 0 && !this.remotes.isReady)
       return false;
     const claims = await this.saveAsync(found);
-    const teammateId = reply.teammateId;
-    const isNoted = !Object.isNull(teammateId) && this.context.branchPushes.noteRead(teammateId, places.map(t => t.folder), log.unread);
     for (const pullRequest of claims.flatMap(t => t.released))
       this.events.publish(new Event(EventName.PullRequestReleased, pullRequest.toJson()));
     for (const repository of new Map(claims.map(t => [JSON.stringify([t.push.host, t.push.path]), t.push])).values())
       this.events.publish(new Event(EventName.BranchPushed, new PushedRepository(repository.host, repository.path).toJson()));
-    if (isNoted || claims.length > 0)
+    if (claims.length > 0)
       this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     return log.unread.length === 0 || Date.now() - Date.parse(reply.createdAt) > Resources.unreadPushLogLimit;
   }

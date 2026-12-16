@@ -78,6 +78,12 @@ export class PushedPullRequests {
     return this.entryOf(repository);
   }
 
+  public expect(repository: PushedRepository, number: number, recordedAt: number): void {
+    const entry = this.readsOf(repository);
+    if (entry.open?.has(number) !== true && recordedAt >= entry.readAt)
+      this.readNow(entry);
+  }
+
   public async startAsync(): Promise<void> {
     if (!this.context.isDependencyActive(GitHubNames.moduleId))
       return;
@@ -222,6 +228,7 @@ export class PushedPullRequests {
       return;
     }
     entry.isLarge = listed.hasMore;
+    entry.open = new Set([...listed.rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.commitReads = 0;
     const left = await this.sendAsync(entry, listed.rows.flatMap(t => Object.isNull(t.headCommit) ? []
       : [new OpenPullRequest(t.reference, t.headBranch, t.url, t.headCommit)]));

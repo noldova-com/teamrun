@@ -132,6 +132,8 @@ export class TeammateOpenPullRequests {
     entry.record.set(record);
     for (const repository of record.repositories)
       this.pushed.readsOf(repository);
+    for (const pullRequest of record.pullRequests)
+      this.pushed.expect(new PushedRepository(pullRequest.host, pullRequest.path), pullRequest.head.number, Date.parse(pullRequest.createdAt));
     this.followOpen(entry);
   }
 
@@ -158,7 +160,7 @@ export class TeammateOpenPullRequests {
     if (Object.isNull(record))
       return Object.isNull(unread) ? OpenPullRequestList.reading : new OpenPullRequestList(TeammateSourceState.Failed, [], [unread], []);
     if (record.pullRequests.length === 0 && record.repositories.length === 0 && record.unreadFolders.length === 0)
-      return OpenPullRequestList.none;
+      return Object.isNull(unread) ? OpenPullRequestList.none : new OpenPullRequestList(TeammateSourceState.Failed, [], [unread], []);
     const state = this.access.state();
     if (state !== TeammateSourceState.Shown)
       return new OpenPullRequestList(state, [], this.accessFailures(state), []);
@@ -200,7 +202,9 @@ export class TeammateOpenPullRequests {
       if (Object.isNull(item))
         continue;
       if (item.item.reference.number !== head.number)
-        hints.push(Resources.formatOlderPullRequest(branch.path, head.number, item.item.reference.number));
+        hints.push(followed.some(t => t.head.url === item.item.url)
+          ? Resources.formatOlderPullRequest(branch.path, head.number, item.item.reference.number)
+          : Resources.formatHiddenPullRequest(branch.path, head.number, item.item.reference.number));
       else if (item.item.state === ReferenceState.Open || item.item.state === ReferenceState.Draft)
         items.push(item);
     }

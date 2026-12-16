@@ -32,9 +32,9 @@ export class PullRequestSamples {
     return new ChatPullRequest(PullRequestSamples.item("app", number, state), null, ReviewDecision.Waiting, []);
   }
 
-  public static recorded(repository: string, number: number, branch: string): TeammatePullRequest {
+  public static recorded(repository: string, number: number, branch: string, createdAt: string = "1970-01-01T00:00:00.000Z"): TeammatePullRequest {
     return new TeammatePullRequest("t1", "github.com", `noldova-com/${repository}`,
-      new PullRequestHead(number, branch, `https://github.com/noldova-com/${repository}/pull/${number}`), "2026-12-15T08:00:00.000Z");
+      new PullRequestHead(number, branch, `https://github.com/noldova-com/${repository}/pull/${number}`), createdAt);
   }
 
   public static heads(repository: string, numbers: readonly number[], hasMore: boolean = false): HostPullRequestHeads {
