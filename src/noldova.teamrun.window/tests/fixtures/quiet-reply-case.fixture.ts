@@ -49,11 +49,11 @@ export class QuietReplyCase {
     return new MessageDetail(sequence, DetailKind.Note, "Noted.", data, SampleData.timestamp);
   }
 
-  private static thought(sequence: number): MessageDetail {
+  public static thought(sequence: number): MessageDetail {
     return SampleData.detail(sequence, DetailKind.Reasoning, "The guide is in order.");
   }
 
-  private static step(sequence: number): readonly MessageDetail[] {
+  public static step(sequence: number): readonly MessageDetail[] {
     const toolUseId = `b${sequence}`;
     return [
       new MessageDetail(sequence, DetailKind.Command, "> npm run docs",

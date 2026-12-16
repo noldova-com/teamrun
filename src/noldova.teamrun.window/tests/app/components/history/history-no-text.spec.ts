@@ -10,6 +10,7 @@ import { MessageStatus } from "@noldova/teamrun.protocol";
 import { Resources } from "../../../../src/resources";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { QuietReplyCase } from "../../../fixtures/quiet-reply-case.fixture";
+import { StoredNoteCase } from "../../../fixtures/stored-note-case.fixture";
 
 describe("HistoryComponent's replies without a text", () => {
   let feed: OtherChatsFeed;
@@ -59,18 +60,46 @@ describe("HistoryComponent's replies without a text", () => {
     expect(feed.shownTexts("[data-message-id=m1] .nol-message-author")).toEqual(["Lead"]);
   });
 
-  it.each(["wake", "wakeReceived", "resume", "sustain", "handOff", "workingTree", "commandMoved", "sharedMcpServers", "wentAhead", "usageHandOff", "chatWake",
-    "sessionReset", "sessionCompacted", "memberSettings", "later"])("shows no word for a missing text with a stored note from %s, in a reply or on its own line",
-    async source => {
-      feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0).replyWith([QuietReplyCase.note(0, { source })], 1)
-        .noted(source, "Noted.", 2).reply("The guide is merged.", 3);
+  it.each([...StoredNoteCase.inReplies(), ...StoredNoteCase.afterWakes()])("shows no word for a missing text in a closed or opened reply with the note of $name",
+    async ({ addTo, line }) => {
+      addTo(feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0)).own("Thanks.", 9);
 
       await feed.openAsync();
-      const first = feed.missingTexts();
+      const missing = [...feed.missingTexts()];
+      await feed.clickAsync(".activity-toggle");
+      missing.push(...feed.missingTexts());
       feed.set(Resources.showLastTextOnlySetting, false);
       await feed.reopenAsync();
+      missing.push(...feed.missingTexts());
+      await feed.clickAsync(".run-toggle");
 
-      expect([...first, ...feed.missingTexts()]).toEqual([]);
-      expect(feed.view.element().textContent).toContain("The guide is merged.");
+      expect([...missing, ...feed.missingTexts()]).toEqual([]);
+      expect(feed.all(line).length).toBe(1);
+      expect(feed.view.element().textContent).toContain(Resources.formatWorkedFor("1s"));
     });
+
+  it("shows no word for a missing text when an ended background command's reply joins the quiet reply before it, also after a reload", async () => {
+    feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0).replyWith([...QuietReplyCase.step(0), QuietReplyCase.thought(2)], 1)
+      .taskWake(".", 2, "m1", [...QuietReplyCase.step(1), QuietReplyCase.thought(3)]);
+
+    await feed.openAsync();
+    const missing = [...feed.missingTexts()];
+    await feed.clickAsync(".activity-toggle");
+    missing.push(...feed.missingTexts());
+    await feed.reopenAsync();
+
+    expect([...missing, ...feed.missingTexts()]).toEqual([]);
+    expect(feed.shownTexts("nol-teamrun-history-message .nol-message-author")).toEqual(["Lead"]);
+    expect(feed.all(".wake-line").length).toBe(1);
+    expect(feed.view.element().textContent).toContain(Resources.formatWorkedFor("2s"));
+  });
+
+  it.each(StoredNoteCase.onOwnLines())("shows no word for a missing text beside the line of a stored note from $name", async ({ addTo, line }) => {
+    addTo(feed.own("Is the guide merged?", 0)).own("Thanks.", 9);
+
+    await feed.openAsync();
+
+    expect(feed.missingTexts()).toEqual([]);
+    expect(feed.all(line).length).toBe(1);
+  });
 });

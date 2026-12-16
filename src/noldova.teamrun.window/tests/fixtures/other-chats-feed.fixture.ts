@@ -7,7 +7,7 @@
  */
 import { effect, Injector, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
@@ -80,12 +80,12 @@ export class OtherChatsFeed {
       new MessageSender("c2", name.toLowerCase(), name));
   }
 
-  public woken(names: readonly string[], minute: number, notes: readonly string[] = []): this {
+  public woken(names: readonly string[], minute: number, notes: readonly string[] = [], facts: JsonObject = {}): this {
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.", {
       source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: "q0", wakeChatId: "c2",
-      wakeReplies: names.map(t => ({ name: t, status: MessageStatus.Completed, text: `${t} answers.` }))
+      wakeReplies: names.map(t => ({ name: t, status: MessageStatus.Completed, text: `${t} answers.` })), ...facts
     }, OtherChatsFeed.at(minute)), ...notes.map((t, index) => SampleData.detail(index + 1, DetailKind.Note, t))], minute, null,
-    new MessageSender("c2", "t1", Required.of(names[0])));
+    new MessageSender("c2", names.length === 0 ? null : "t1", names[0] ?? "TeamRun"));
   }
 
   public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
@@ -149,11 +149,12 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.Provider, [...before, ...this.thoughtThen(before.length, text, minute)], minute, "Lead", null);
   }
 
-  public noted(source: string, text: string, minute: number): this {
+  public noted(source: string, text: string, minute: number,
+    facts: JsonObject = { teammateName: "Lead", summary: "What was said.", chatId: "c2" }): this {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Note, text, { source, teammateName: "Lead", summary: "What was said.", chatId: "c2" }, at)], null, at, null, at));
+      [new MessageDetail(0, DetailKind.Note, text, { source, ...facts }, at)], null, at, null, at));
     return this;
   }
 
@@ -336,8 +337,7 @@ export class OtherChatsFeed {
   }
 
   public missingTexts(): readonly string[] {
-    return this.all("[data-message-id]").filter(t => !Object.isNull(t.querySelector(".nol-message-empty")) || t.textContent.includes("No text"))
-      .map(t => Required.of(t.dataset["messageId"]));
+    return this.all("*").filter(t => t.matches(".nol-message-empty") || t.children.length === 0 && t.textContent.includes("No text")).map(t => t.outerHTML);
   }
 
   public unlabelled(): string[] {
