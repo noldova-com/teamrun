@@ -107,7 +107,7 @@ export class ReplyRunTests {
     }));
     const stopped: string[] = [];
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     wake.onInterrupt(() => stopped.push("stopped"));
     const saved = await host.messages.findAsync(reply.id);
 
@@ -307,7 +307,7 @@ export class ReplyRunTests {
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm test", null, "c1"));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm run build", null, "c2"));
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     const woken = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(MessageStatus.Failed, woken?.status);

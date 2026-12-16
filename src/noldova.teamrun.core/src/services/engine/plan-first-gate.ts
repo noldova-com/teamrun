@@ -24,9 +24,9 @@ export class PlanFirstGate implements ILaunchGate {
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly log: ILog | null;
-  private epoch: number;
+  private epoch: number | null;
 
-  public constructor(chatId: string, teammateId: string | null, requested: RequestedSettings, epoch: number, registry: ProviderKindRegistry,
+  public constructor(chatId: string, teammateId: string | null, requested: RequestedSettings, epoch: number | null, registry: ProviderKindRegistry,
     restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"], plansFirstAsync: IEngineCallbacks["plansFirstAsync"], log: ILog | null) {
     this.chatId = chatId;
     this.teammateId = teammateId;

@@ -13638,8 +13638,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Runs a turn the provider began on its own as this reply, as `executeAsync` does a turn it asked for: the turn's kept reports first, then the
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
+   * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    */
-  public followAsync(wake: WakeTurn): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
 
   /**
    * The reply's id.

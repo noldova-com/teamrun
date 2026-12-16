@@ -307,7 +307,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  public async followAsync(wake: WakeTurn): Promise<void> {
+  public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -320,6 +320,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         return;
       }
       this.dispatched = true;
+      this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
       const result = await wake.follow(this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -345,7 +346,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
     }
     finally {
-      await this.endAsync();
+      try {
+        await this.closeUnconfirmedAsync(adapter);
+      }
+      finally {
+        await this.endAsync();
+      }
     }
   }
 

@@ -907,6 +907,56 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  @TestData("confirmed")
+  @TestData("refused")
+  @TestData("absent")
+  @TestData("planning")
+  @TestData("off")
+  public async stopsAWakeBeforeItsProviderSendsItWhenPlanFirstTurnedOnAfterItsModeWasReadAndItsProviderDoesntConfirmIt(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    const closed: string[] = [];
+    host.adapter.closeSessions = sessions => {
+      closed.push(...sessions);
+      return Promise.resolve();
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    host.adapter.refusedPlans = answer === "confirmed" ? [] : ["session-1"];
+    if (answer === "absent")
+      delete host.adapter.plansFirst;
+    if (answer === "planning")
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    const turn = await WakeTurnsTests.wakeAsync(WakeTurnsTests.listenerOf(host.adapter), new TurnWake(null, null));
+    const followed = Promise.withResolvers<void>();
+    let interrupted = false;
+    turn.onInterrupt(() => { interrupted = true; });
+    turn.onFollowed(followed.resolve);
+    await followed.promise;
+    if (answer !== "off" && answer !== "planning") {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+    }
+    await turn.onStartedAsync(new TurnStart("session-1", true, null));
+    const stopsBeforeItsTurn = interrupted;
+    turn.end(new TurnResult(stopsBeforeItsTurn ? TurnOutcome.Interrupted : TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null),
+      null, null, null, null, null, !stopsBeforeItsTurn));
+    await host.engine.waitForIdle();
+
+    const reply = (await WakeTurnsTests.messagesAsync(host, await WakeTurnsTests.chatAsync(host, chat.id)))
+      .findLast(t => t.author === MessageAuthor.Provider);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const stopped = answer === "refused" || answer === "absent";
+    Assert.areEqual(JSON.stringify([stopped, stopped ? MessageStatus.Cancelled : MessageStatus.Completed, stopped, stopped ? ["session-1"] : [],
+      stopped ? null : "session-1"]), JSON.stringify([stopsBeforeItsTurn, reply?.status,
+      reply?.details.findLast(t => t.kind === DetailKind.Note)?.text === Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName), closed,
+      member?.nativeSessionId]));
+  }
+
+  @TestMethod
   public async leavesAReplyThePersonStoppedWhileItsStartWasBeingConfirmedItsSessionAndNamesNoOtherReason(): Promise<void> {
     await using host = await CoreHost.createAsync();
     WakeTurnsTests.plans(host.adapter);

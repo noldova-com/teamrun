@@ -4524,19 +4524,68 @@ export class CodexAdapterTests {
   @TestMethod
   public async sendsNoTurnForATurnStoppedWhileItOpensItsThread(): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
+    const adapter = host.createAdapter();
     const listener = new ResumeNoteStoppingListener();
-    const counted = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    const request = (resume: string, token: string): TurnRequest => new TurnRequest(null, host.directory.path, "role-payload",
+      new RequestedSettings("codex", null, null), resume, [], null, null, { TEAMRUN_SENDER_TOKEN: token });
     try {
-      const threadId = (await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal)).nativeSessionId;
-      const result = await adapter.runTurn(host.createRequest("echo", null, threadId), listener, listener.stop.signal);
-      await adapter.runTurn(host.createRequest("interrupts"), counted, new AbortController().signal);
+      const result = await adapter.runTurn(request("gone", "t1"), listener, listener.stop.signal);
+      const followed = await adapter.runTurn(request("thread-1", "t2"), next, new AbortController().signal);
 
-      Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
-      Assert.isNotNull(result.nativeSessionId);
-      Assert.areNotEqual(threadId, result.nativeSessionId);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "thread-1", null, false]),
+        JSON.stringify([result.outcome, result.nativeSessionId, result.error, result.isSent]));
       Assert.areEqual(0, listener.starts.length);
-      Assert.areEqual("0", counted.details.find(t => t.kind === DetailKind.Text)?.text);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "thread-1", "turn-1"]),
+        JSON.stringify([followed.outcome, followed.nativeSessionId, followed.nativeTurnId]));
+      const payload = JsonReader.parse(next.texts.find(t => t.startsWith("{")) ?? String.empty);
+      Assert.areEqual("t2", payload.readObject("thread").readObject("config").readNonBlankString("shell_environment_policy.set.TEAMRUN_SENDER_TOKEN"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async sendsNoTurnForATurnStoppedWhileItResumesAThreadItsTasksHoldAndRunsTheNextOneThere(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "endsTasks" });
+    const first = new RecordingTurnListener();
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+    try {
+      await adapter.runTurn(host.createRequest("background"), first, new AbortController().signal);
+      await Wait.until(() => first.taskStarts.length === 1, "The listener did not see a task start.");
+      const resuming = adapter.runTurn(host.createRequest("echo", null, "thread-1"), listener, stop.signal);
+      await Wait.until(() => first.taskEnds.length === 1, "The listener did not see a task end.");
+      stop.abort();
+      await adapter.listOwnMcpServers(null);
+      const result = await resuming;
+      const followed = await adapter.runTurn(host.createRequest("echo", null, "thread-1"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "thread-1", false]), JSON.stringify([result.outcome, result.nativeSessionId, result.isSent]));
+      Assert.areEqual(0, listener.starts.length);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "thread-1", "turn-2"]),
+        JSON.stringify([followed.outcome, followed.nativeSessionId, followed.nativeTurnId]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("crashing", 2)
+  @TestData("gone", 1)
+  public async sendsNoTurnForATurnStoppedAsItsFreshSessionStartsAfterItsOwnWasLost(threadId: string, servers: number): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
+    const listener = new StartStoppingListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("complete", null, threadId), listener, listener.stop.signal);
+      const followed = await adapter.runTurn(host.createRequest("complete", null, "thread-1"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "thread-1", null, false]),
+        JSON.stringify([result.outcome, result.nativeSessionId, result.error, result.isSent]));
+      Assert.areEqual(1, listener.starts.length);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "thread-1", "turn-1"]),
+        JSON.stringify([followed.outcome, followed.nativeSessionId, followed.nativeTurnId]));
+      Assert.areEqual(servers, host.programs.started.length);
     }
     finally { await adapter.shutdown(); }
   }
