@@ -346,6 +346,9 @@ export class AcpAdapter implements IProviderAdapter {
     let blocked: Set<string> | null = null;
     let keeping: AcpKeptSession | null = null;
     let unreported = false;
+    let prompted = false;
+    let owedChat: string | null = null;
+    let owedHome: string | null = null;
     const approvedTools = request.tools?.approvedTools ?? [];
     const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
@@ -411,7 +414,7 @@ export class AcpAdapter implements IProviderAdapter {
     signal.addEventListener(Resources.abortEvent, cancel, { once: true });
     try {
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, null, observed, null);
+        return AcpAdapter.unsent(null, observed);
       const command = request.compacts ? null : request.command;
       if (!Object.isNull(command) && request.attachments.length > 0) {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandWithFiles(this.descriptor.displayName, AcpCommands.shownOf(command)), null, null));
@@ -486,7 +489,7 @@ export class AcpAdapter implements IProviderAdapter {
         const names = await commands.listOf(session.id, this.timer, Resources.acpCommandsWait, signal) ?? [];
         const kept = session.resumed ? session.id : null;
         if (signal.aborted)
-          return new TurnResult(TurnOutcome.Interrupted, kept, observed, null);
+          return AcpAdapter.unsent(kept, observed);
         if (!names.includes(AcpCommands.nameOf(listedOnly))) {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCommandUnlisted(this.descriptor.displayName, AcpCommands.shownOf(listedOnly), names), null, null));
           return new TurnResult(TurnOutcome.Completed, kept, observed, null);
@@ -527,8 +530,10 @@ export class AcpAdapter implements IProviderAdapter {
         await this.reportMissingToolsAsync(request, listener, initialized, launchEnvironment, missing);
       blocked = new Set<string>();
       await this.reportBlockedServersAsync(request, listener, startedAt, blocked);
-      const text = !resumed || Object.isNull(command) && this.sessionsWithoutChat.delete(sessionId) ? sent.freshPrompt ?? sent.prompt : sent.prompt;
-      const home = !request.isolated && Object.isNull(command) && (!resumed || this.sessionsWithoutHome.delete(sessionId)) ? this.agent.readHomeInstructions?.(launchEnvironment, request.workingDirectory) ?? null : null;
+      owedChat = resumed && Object.isNull(command) && this.sessionsWithoutChat.delete(sessionId) ? sessionId : null;
+      const text = !resumed || !Object.isNull(owedChat) ? sent.freshPrompt ?? sent.prompt : sent.prompt;
+      owedHome = resumed && !request.isolated && Object.isNull(command) && this.sessionsWithoutHome.delete(sessionId) ? sessionId : null;
+      const home = !request.isolated && Object.isNull(command) && (!resumed || !Object.isNull(owedHome)) ? this.agent.readHomeInstructions?.(launchEnvironment, request.workingDirectory) ?? null : null;
       if (!Object.isNull(command) && !resumed) {
         this.sessionsWithoutHome.add(sessionId);
         this.sessionsWithoutChat.add(sessionId);
@@ -542,7 +547,7 @@ export class AcpAdapter implements IProviderAdapter {
         turn.leaveOutNotices(this.agent.titleSessionNotice ?? null);
       const prompt = await this.blocksOf(opening, sent.attachments);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, sessionId, this.unconfirmed(observed, request.requested), null);
+        return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
       const current = client;
       const steered = sessionId;
       const steering = this.agent.steering;
@@ -559,6 +564,7 @@ export class AcpAdapter implements IProviderAdapter {
           return taken;
         });
       step = Resources.turnStepPrompt;
+      prompted = true;
       let result = JsonReader.fromValue(await client.request(Resources.acpSessionPrompt, { sessionId, prompt }, null));
       if (restarts.has(sessionId))
         try {
@@ -605,6 +611,8 @@ export class AcpAdapter implements IProviderAdapter {
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
+      if (!prompted && signal.aborted)
+        return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
       const limited = !signal.aborted && this.isUsageLimit(error);
       if (!Object.isNull(client) && !signal.aborted)
         await (limited ? this.reportPlanUsage(client, request.provider, listener, turn.lastText)
@@ -1493,6 +1501,18 @@ export class AcpAdapter implements IProviderAdapter {
 
   private closeQuietly(client: AcpClient): Promise<void> {
     return this.close(client).catch(() => undefined);
+  }
+
+  private static unsent(sessionId: string | null, observed: ObservedSettings): TurnResult {
+    return new TurnResult(TurnOutcome.Interrupted, sessionId, observed, null, null, null, null, null, false);
+  }
+
+  private unsentOwing(sessionId: string | null, observed: ObservedSettings, owedChat: string | null, owedHome: string | null): TurnResult {
+    if (!Object.isNull(owedChat))
+      this.sessionsWithoutChat.add(owedChat);
+    if (!Object.isNull(owedHome))
+      this.sessionsWithoutHome.add(owedHome);
+    return AcpAdapter.unsent(sessionId, observed);
   }
 
   private wakeResult(reason: string, sessionId: string, observed: ObservedSettings): TurnResult {
