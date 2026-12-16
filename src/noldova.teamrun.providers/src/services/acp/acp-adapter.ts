@@ -611,12 +611,12 @@ export class AcpAdapter implements IProviderAdapter {
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
-      if (!prompted && signal.aborted)
-        return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
       const limited = !signal.aborted && this.isUsageLimit(error);
       if (!Object.isNull(client) && !signal.aborted)
         await (limited ? this.reportPlanUsage(client, request.provider, listener, turn.lastText)
           : this.reportPlanAfterFailure(client, request.provider, listener, error));
+      if (!prompted && signal.aborted)
+        return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
         : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
