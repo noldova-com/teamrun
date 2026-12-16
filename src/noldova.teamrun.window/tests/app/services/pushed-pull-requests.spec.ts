@@ -249,6 +249,26 @@ describe("PushedPullRequests", () => {
     expect([context.requestCount(branch), context.requestCount("teamrun.pushedRepositoryList")]).toEqual([1, 3]);
   });
 
+  it("reads no more pages and sends nothing for a repository forgotten while its first page is read", async () => {
+    repositories = [app, site];
+    const page = new DeferredResponse();
+    context.answerModule(heads, (parameters: JsonValue) => PullRequestHeadsQuery.fromJson(parameters).path === app.path ? page.promise
+      : new HostPullRequestHeads([headOf(1, "one")], false).toJson());
+    const readSiteAsync = async (count: number): Promise<void> => {
+      context.emit(EventName.BranchPushed, site.toJson());
+      await Wait.until(() => expect(sent.filter(t => t.path === site.path).length).toBe(count));
+    };
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(1));
+    repositories = [site];
+    context.emit(EventName.StateInvalidated, null);
+    await readSiteAsync(2);
+    page.resolve(fullList().toJson());
+    await readSiteAsync(3);
+
+    expect([context.requestCount(heads), sent.filter(t => t.path === app.path).length]).toEqual([4, 0]);
+  });
+
   it("keeps an open pull request it found by its branch while later reads ask about other branches, and lets it go once it is closed", async () => {
     endless();
     let left: readonly string[] = ["late"];

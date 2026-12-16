@@ -227,6 +227,8 @@ export class PushedPullRequests {
     do {
       listed = HostPullRequestHeads.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestHeadsMethod,
         new PullRequestHeadsQuery(host, path, ++page).toJson()));
+      if (entry.isForgotten)
+        return;
       if (!listed.isSignedIn) {
         entry.failure = Resources.formatRepositorySignedOut(path);
         return;
