@@ -2424,18 +2424,6 @@ export class Resources {
     return `Couldn't read what was pushed from ${folder}, so some pull requests may be missing.`;
   }
 
-  public static formatLargeRepository(path: string): string {
-    return `${path} has over 100 open pull requests, so older ones may be missing.`;
-  }
-
-  public static formatOlderPullRequest(path: string, number: number, newer: number): string {
-    return `${path} #${number} is open too, but only #${newer}, the newest from its branch, shows here.`;
-  }
-
-  public static formatHiddenPullRequest(path: string, number: number, newer: number): string {
-    return `${path} #${number} is open, but can't be shown: its branch has a newer one, #${newer}.`;
-  }
-
   public static formatPullRequests(count: number): string {
     return Resources.formatCount(count, "pull request", "pull requests");
   }
@@ -2448,11 +2436,9 @@ export class Resources {
     return `${name} failed`;
   }
 
-  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean,
-    isPartial: boolean): string {
+  public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
-      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : [],
-      ...!isUnread && isPartial ? ["some pull requests may be missing"] : []];
+      ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
     return `${name}: ${counts.join(", ")}`;
   }
 

@@ -9,15 +9,16 @@
 import "@noldova/context.core";
 import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, type ReviewDecision } from "@noldova/git.hosting.protocol";
 
+import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
 
 export class ChatPullRequest {
   public readonly item: HostItem;
   public readonly checksState: CheckState | null;
-  public readonly reviewDecision: ReviewDecision;
+  public readonly reviewDecision: ReviewDecision | null;
   public readonly failedChecks: readonly HostCheck[];
 
-  public constructor(item: HostItem, checksState: CheckState | null, reviewDecision: ReviewDecision, failedChecks: readonly HostCheck[]) {
+  public constructor(item: HostItem, checksState: CheckState | null, reviewDecision: ReviewDecision | null, failedChecks: readonly HostCheck[]) {
     this.item = item;
     this.checksState = checksState;
     this.reviewDecision = reviewDecision;
@@ -30,6 +31,14 @@ export class ChatPullRequest {
 
   public get isChecking(): boolean {
     return this.checksState === CheckState.Queued || this.checksState === CheckState.Running;
+  }
+
+  public get reviewLabel(): string | null {
+    return Object.isNull(this.reviewDecision) ? null : Resources.teammateReviewLabels[this.reviewDecision];
+  }
+
+  public static ofItem(item: HostItem): ChatPullRequest {
+    return new ChatPullRequest(item, null, null, []);
   }
 
   public static of(answer: BranchPullRequest): ChatPullRequest | null {

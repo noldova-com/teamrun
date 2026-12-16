@@ -38,9 +38,9 @@ export class PullRequestRowComponent {
   protected readonly look: Signal<PullRequestIconGroup> = computed(() => PullRequestLooks.groupOf(this.item().item.state, 1));
   protected readonly isTitleCut: WritableSignal<boolean> = signal(false);
   protected readonly hasPassed: Signal<boolean> = computed(() => this.item().checksState === CheckState.Succeeded);
-  protected readonly review: Signal<string> = computed(() => {
+  protected readonly review: Signal<string | null> = computed(() => {
     const item = this.item();
-    return item.item.state === ReferenceState.Draft ? Resources.teammateDraftPullRequest : Resources.teammateReviewLabels[item.reviewDecision];
+    return item.item.state === ReferenceState.Draft ? Resources.teammateDraftPullRequest : item.reviewLabel;
   });
 
   public constructor() {

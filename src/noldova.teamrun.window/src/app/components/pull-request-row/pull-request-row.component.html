@@ -37,6 +37,8 @@ LICENSE file in the root directory of this source tree.
         }
       </span>
     }
-    <span class="review">{{ review() }}</span>
+    @if (review(); as label) {
+      <span class="review">{{ label }}</span>
+    }
   </div>
 </div>

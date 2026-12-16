@@ -12,8 +12,15 @@ export class PullRequestRead {
   public readonly pullRequest: ChatPullRequest | null;
   public readonly failure: string | null;
 
-  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null) {
+  public readonly others: readonly ChatPullRequest[];
+
+  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null, others: readonly ChatPullRequest[] = []) {
     this.pullRequest = pullRequest;
     this.failure = failure;
+    this.others = [...others];
+  }
+
+  public numbered(number: number): ChatPullRequest | null {
+    return [this.pullRequest, ...this.others].find(t => t?.item.reference.number === number) ?? null;
   }
 }

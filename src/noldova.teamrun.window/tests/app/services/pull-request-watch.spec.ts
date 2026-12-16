@@ -8,7 +8,8 @@
 
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostReference, HostSignIn,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
@@ -79,6 +80,46 @@ describe("PullRequestWatch", () => {
     timer.fire();
     await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000, 1_800_000, 720_000]));
     expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {
+    const referenceMethod = "git-github.readReference";
+    const asked: JsonValue[] = [];
+    let isFailing = false;
+    context.answerModule(referenceMethod, t => {
+      asked.push(t);
+      if (isFailing)
+        throw PullRequestSamples.failure("offline");
+      return PullRequestSamples.item("app", 5, ReferenceState.Open).toJson();
+    });
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.item.title).toBe("Change 7"));
+    expect([read()?.numbered(5), asked]).toEqual([null, []]);
+
+    watch.follow(feature, 5);
+    watch.follow(feature, 5);
+    await Wait.until(() => expect(read()?.numbered(5)?.item.title).toBe("Change 5"));
+    expect([read()?.pullRequest?.item.reference.number, read()?.numbered(5)?.reviewDecision]).toEqual([7, null]);
+    expect(asked).toEqual([new HostReference("git-github", "noldova-com", "app", 5).toJson()]);
+
+    isFailing = true;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: offline"));
+    expect([7, 5].map(t => read()?.numbered(t)?.item.reference.number)).toEqual([7, 5]);
+
+    isFailing = false;
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.failure).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(5)).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    const asks = context.requestCount(method);
+    watch.readAll();
+    expect(context.requestCount(method)).toBe(asks);
   });
 
   it("reads a branch with no pull request every five minutes", async () => {

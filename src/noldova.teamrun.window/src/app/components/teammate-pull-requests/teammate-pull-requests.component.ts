@@ -51,12 +51,10 @@ export class TeammatePullRequestsComponent {
   protected readonly items: Signal<readonly ChatPullRequest[]> = computed(() => this.list().items);
   protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
   protected readonly running: Signal<number> = computed(() => this.items().filter(t => t.isChecking).length);
-  protected readonly isShown: Signal<boolean> = computed(() => this.items().length > 0 || this.list().failures.length > 0
-    || this.list().hints.length > 0);
+  protected readonly isShown: Signal<boolean> = computed(() => this.items().length > 0 || this.list().failures.length > 0);
   protected readonly label: Signal<string> = computed(() => {
     const failing = this.failing().length;
-    return Resources.formatTeammateCounts(this.name(), this.items().length, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0,
-      this.list().hints.length > 0);
+    return Resources.formatTeammateCounts(this.name(), this.items().length, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0);
   });
   private readonly shown: Signal<readonly ChatPullRequest[]> = computed(() => this.isOpen() ? this.items()
     : this.items().slice(0, Resources.teammatePullRequestRows));

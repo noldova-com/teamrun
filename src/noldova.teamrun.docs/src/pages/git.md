@@ -97,9 +97,6 @@ The card shows five at first and **Show more** for the rest, and **Changes** ope
 ![Three teammates above a chat: Builder has 4 open pull requests, one failing, and its card is open with the failing one first; Reviewer has 2, one with checks running](/screenshots/git-teammate-pull-requests.png)
 
 A warning sign by the count means something couldn't be read, such as a repository or, while you're signed out of GitHub, all of them; the card says what.
-The card also says when some pull requests may be missing in a repository with over 100 open ones.
-When one branch has more than one open pull request, the card shows the newest and names the others.
-When none of a teammate's pull requests can be shown, the pull request mark stands beside the teammate without a number, and the card says why.
 
 ## What teammates can do
 

@@ -44,9 +44,6 @@ LICENSE file in the root directory of this source tree.
         @for (note of list().failures; track note) {
           <p class="note is-failure">{{ note }}</p>
         }
-        @for (note of list().hints; track note) {
-          <p class="note">{{ note }}</p>
-        }
         @for (section of sections(); track section.heading) {
           <h3 class="heading">{{ section.heading }}</h3>
           <ul class="rows">

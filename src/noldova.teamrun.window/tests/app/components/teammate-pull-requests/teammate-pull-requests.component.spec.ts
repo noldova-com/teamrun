@@ -161,37 +161,31 @@ describe("TeammatePullRequestsComponent", () => {
     expect([texts(card, ".note"), card.querySelector(".total")]).toEqual([["Sign in to GitHub to see pull requests"], null]);
   });
 
-  it("names an older pull request of one branch without a warning, and opens the Changes view and closes", async () => {
+  it("shows an older open pull request of one branch as a row with its title and number alone, counted, and opens it", async () => {
     put(1, []);
-    put(2, []);
+    put(2, [CheckState.Succeeded]);
     await showAsync();
-    context.answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "b2"),
-      PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
     context.emit(EventName.TeammatePullRequestsChanged, null);
-    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
-    const card = openCard();
 
-    await Wait.until(() => expect(texts(card, ".note")).toEqual(["noldova-com/app #1 is open too, but only #2, the newest from its branch, shows here."]));
-    expect(page.element.querySelector(".unread")).toBeNull();
-    const changes = PartReads.one(card, ".changes");
+    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open 1"], "Builder: 1 pull request"]));
+    const card = openCard();
+    expect([texts(card, ".title"), texts(card, ".place"), texts(card, ".state"), texts(card, ".note")]).toEqual([["Change 1"], ["app#1"], [""], []]);
+    PartReads.one(card, ".title").click();
+    expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/1"]);
+  });
+
+  it("opens the Changes view and closes", async () => {
+    put(1, []);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const changes = PartReads.one(openCard(), ".changes");
+
     expect(changes.getAttribute("aria-label")).toBe("Changes");
     changes.click();
     await Wait.until(() => expect(document.querySelector(".card")).toBeNull());
     expect(context.shownViews).toEqual(["teamrun.chatChanges"]);
-  });
-
-  it("opens for a hint alone: says some may be missing, without a number or a warning, and why in the card", async () => {
-    put(1, []);
-    put(2, []);
-    await showAsync();
-    context.answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "b2")], [app], []).toJson());
-    context.emit(EventName.TeammatePullRequestsChanged, null);
-
-    await Wait.until(() => expect([counts(), button().getAttribute("aria-label")]).toEqual([["open"], "Builder: some pull requests may be missing"]));
-    expect(page.element.querySelector(".unread")).toBeNull();
-    const card = openCard();
-    expect(texts(card, ".note")).toEqual(["noldova-com/app #1 is open, but can't be shown: its branch has a newer one, #2."]);
-    expect([card.querySelector(".total"), card.querySelector(".title")]).toEqual([null, null]);
   });
 
   it("opens when the pointer rests on the counts and the keyboard reaches them, cuts a long name and keeps the number", async () => {

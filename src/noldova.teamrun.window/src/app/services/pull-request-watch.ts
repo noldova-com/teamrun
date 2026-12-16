@@ -12,7 +12,8 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostItem, HostSignIn, ReferenceState,
+  SignInState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -59,20 +60,31 @@ export class PullRequestWatch {
       watch.stop();
   }
 
-  public follow(branch: PullRequestBranch): Signal<PullRequestRead | null> {
-    let entry = this.entries.get(branch.key);
-    if (Object.isUndefined(entry)) {
-      entry = new PullRequestWatchEntry(branch);
-      this.entries.set(branch.key, entry);
-      void this.readAsync(entry);
-    }
+  public follow(branch: PullRequestBranch, number: number | null = null): Signal<PullRequestRead | null> {
+    const known = this.entries.get(branch.key);
+    const entry = known ?? new PullRequestWatchEntry(branch);
     entry.holders++;
+    if (!Object.isNull(number))
+      entry.numbers.set(number, (entry.numbers.get(number) ?? 0) + 1);
+    if (Object.isUndefined(known))
+      this.entries.set(branch.key, entry);
+    if (Object.isUndefined(known) || PullRequestWatch.isMissing(entry, number))
+      void this.readAsync(entry);
     return entry.read.asReadonly();
   }
 
-  public unfollow(branch: PullRequestBranch): void {
+  public unfollow(branch: PullRequestBranch, number: number | null = null): void {
     const entry = this.entries.get(branch.key);
-    if (Object.isUndefined(entry) || --entry.holders > 0)
+    if (Object.isUndefined(entry))
+      return;
+    if (!Object.isNull(number)) {
+      const holders = (entry.numbers.get(number) ?? 0) - 1;
+      if (holders > 0)
+        entry.numbers.set(number, holders);
+      else
+        entry.numbers.delete(number);
+    }
+    if (--entry.holders > 0)
       return;
     PullRequestWatch.cancel(entry);
     entry.reading++;
@@ -107,12 +119,15 @@ export class PullRequestWatch {
       return;
     }
     const { host, path, branch } = entry.branch;
+    const previous = entry.read();
+    let pullRequest = Object.isNull(previous) ? null : previous.pullRequest;
     let read: PullRequestRead;
     let isLimited = false;
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson()));
-      read = new PullRequestRead(ChatPullRequest.of(answer));
+      pullRequest = ChatPullRequest.of(answer);
+      read = new PullRequestRead(pullRequest, null, await this.readOthersAsync(entry, pullRequest));
       entry.failures = 0;
     }
     catch (error) {
@@ -125,9 +140,8 @@ export class PullRequestWatch {
         isLimited = true;
       }
       entry.failures++;
-      const previous = entry.read();
       const reason = Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, error.message);
-      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, reason);
+      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others);
     }
     if (isLimited)
       this.holdAll();
@@ -135,6 +149,18 @@ export class PullRequestWatch {
       return;
     entry.read.set(read);
     this.schedule(entry, read);
+  }
+
+  private async readOthersAsync(entry: PullRequestWatchEntry, pullRequest: ChatPullRequest | null): Promise<readonly ChatPullRequest[]> {
+    const others: ChatPullRequest[] = [];
+    for (const number of entry.numbers.keys()) {
+      if (pullRequest?.item.reference.number === number)
+        continue;
+      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
+      if (!Object.isNull(answer))
+        others.push(ChatPullRequest.ofItem(HostItem.fromJson(answer)));
+    }
+    return others;
   }
 
   private holdAll(): void {
@@ -162,6 +188,11 @@ export class PullRequestWatch {
       entry.cancel = null;
       void this.readAsync(entry);
     });
+  }
+
+  private static isMissing(entry: PullRequestWatchEntry, number: number | null): boolean {
+    const read = entry.read();
+    return !Object.isNull(number) && entry.numbers.get(number) === 1 && !Object.isNull(read) && Object.isNull(read.numbered(number));
   }
 
   private static delayOf(pullRequest: ChatPullRequest | null, failures: number, focused: boolean): number {
