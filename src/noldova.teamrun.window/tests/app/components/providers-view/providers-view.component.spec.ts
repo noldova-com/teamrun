@@ -516,7 +516,7 @@ describe("ProvidersViewComponent", () => {
     expect([texts(".nol-teamrun-limit-label", row("Work")), texts(".nol-teamrun-meter-text", row("Work"))])
       .toEqual([["5h", "Opus week"], ["58% left", "95% left"]]);
     expect(await tooltipOf(button(".nol-teamrun-account", row("Work"))))
-      .toBe(["Account not reported", "Credits: 12.5 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
+      .toBe(["Account not reported", "Credits: 12 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
   });
 
   it("marks a window's meter and figure as a warning from 75% and critical from 90%, in place of a separate line, and only that window's", async () => {

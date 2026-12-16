@@ -13095,8 +13095,7 @@ export declare class ProviderKindInstallation {
    */
   public readonly foundPath: string | null;
   /**
-   * What the person should know about how TeamRun runs the kind while `Installed`, such as Codex's chats still showing in the Codex app; `null`
-   * otherwise.
+   * What the person should know about how TeamRun runs the kind while `Installed`, such as a failed check for updates; `null` otherwise.
    */
   public readonly notice: string | null;
 
