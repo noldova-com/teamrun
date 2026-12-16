@@ -479,7 +479,8 @@ export class SendPlanner {
       return new ChatResponder(null, params.requested, params.providerId);
     const provenance = (await this.messages.findAsync(flag.messageId, transaction))?.provenance ?? null;
     const raiser = Object.isNull(provenance) ? null : new ChatResponder(null, provenance.requested, provenance.providerId);
-    for (const known of [chat.responder, raiser])
+    const usual = await this.teammates.readDefaultAsync(transaction);
+    for (const known of [chat.responder, raiser, Object.isNull(usual) ? null : new ChatResponder(null, usual.requested, usual.providerId)])
       if (!Object.isNull(known) && Object.isNull(known.teammateId) && !Object.isNull(await this.findProviderAsync(known.providerId, transaction)))
         return known;
     return null;

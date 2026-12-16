@@ -445,7 +445,7 @@ export class PersonFlagsServiceTests {
   }
 
   @TestMethod
-  public async givesAnAnswerToTheOthersAndKeepsTheDefaultTeammatesFlagOnceNoProviderOfItsSettingsIsLeft(): Promise<void> {
+  public async givesAnAnswerToTheOthersWhenTheProviderOfTheDefaultTeammatesFlagIsGoneAndToThatTeammateOnceItHasSettingsThatWork(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const bob = await PersonFlagsServiceTests.teammateAsync(host, "Bob");
@@ -454,19 +454,23 @@ export class PersonFlagsServiceTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", settings, first.id));
     await host.engine.waitForIdle();
     await PersonFlagsServiceTests.askDefaultAsync(host, chat, "Look again");
-    const flags = [await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 0), "Removed"),
+    const [removed, usual] = [await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 0), "Removed"),
       await host.personFlags.addAsync(await PersonFlagsServiceTests.replyAsync(host, chat, 1), "Usual")];
     await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, settings, second.id), true));
     for (const { id } of [first, second])
       await host.providers.deleteAsync(new ProviderIdParams(id));
 
-    for (const flag of flags) {
+    const answerAsync = async (flag: PersonFlag): Promise<string> => {
       await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob can do it.", null, null, [], [bob.id], null, null, false, [flag.id]));
       await host.engine.waitForIdle();
-    }
+      return await PersonFlagsServiceTests.linesAsync(host);
+    };
+    const open = [await answerAsync(removed), await answerAsync(usual)];
+    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(settings, (await host.providerOfAsync()).id)));
+    open.push(await answerAsync(removed));
 
-    Assert.areEqual("default|default|Bob|Bob,default", await PersonFlagsServiceTests.repliersAsync(host, chat, bob));
-    Assert.areEqual("Removed", await PersonFlagsServiceTests.linesAsync(host));
+    Assert.areEqual("default|default|Bob|Bob,default|Bob,default", await PersonFlagsServiceTests.repliersAsync(host, chat, bob));
+    Assert.areEqual("Removed,Usual|Removed|", open.join("|"));
   }
 
   @TestMethod
