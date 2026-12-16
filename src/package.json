@@ -41,7 +41,7 @@
     "@angular/build": "22.3.0",
     "@angular/cli": "22.3.0",
     "@angular/compiler-cli": "22.3.3",
-    "@noldova/browser.window": "0.0.11",
+    "@noldova/browser.window": "0.0.12",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
     "playwright": "1.65.1",
