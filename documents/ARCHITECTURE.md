@@ -546,8 +546,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Once a request to send keys to a terminal has ended, its line and its card start with **Keys hidden** and name the terminal (`HiddenKeys`).
   Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from that chat's steps: those of its running replies and every message page it reads, kept once the reply ends or the chat closes (`ChatStoreService.terminalNameOf`).
   When it knows none, it reads the page of messages up to the reply that asked, once (`readTerminalNames`), and says "a terminal" when no step there names it.
-  A rewind forgets the chat's names, and the reply's page is read again (`forgetTerminals`).
-  Only the call's own input counts, also as JSON text or inside a call through a tool known to call MCP tools (`approvalRoutedNames`), and only of `terminal_write`, so hidden keys elsewhere in a request never relabel keys it still shows.
+  A rewind forgets the chat's names, and the reply's page is read again (`forgetTerminals`); a page whose read began before the rewind no longer names a terminal, since it may hold removed messages.
+  Only the call's own input counts, also as JSON text or inside a call routed through a tool that calls MCP tools, and only of `terminal_write`, so hidden keys elsewhere in a request never relabel keys it still shows.
+  Pi's routed request keeps its tool's name, `mcp`; Grok's and Antigravity's are stored under `terminal_write`, with the input still routed, which counts only when the call has no `terminal_id` or `keys` of its own.
   The provider decides the first half when it makes the summary: `RequestSummary` is whole only when nothing was cut, hidden or left out of the request's input, and `ApprovalAsk.isSummaryWhole` carries that to the stored `Approval`, whose `summaryWhole` is written only when true, so a request from an older version or a provider that says nothing gets **Review**.
   An approval whose payload was cut is never whole, whatever it says.
   A provider may leave two things out and still call the summary whole.

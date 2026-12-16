@@ -342,6 +342,7 @@ export class ChatStoreService {
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly terminalNamesSignal: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, TerminalName>>> = signal(new Map());
   private readonly namedReplies: Map<string, string> = new Map();
+  private readonly terminalRevisions: Map<string, number> = new Map();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
   private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
@@ -3082,7 +3083,12 @@ export class ChatStoreService {
       });
   }
 
+  private terminalRevisionOf(conversationId: string): number {
+    return this.terminalRevisions.get(conversationId) ?? 0;
+  }
+
   private forgetTerminals(conversationId: string): void {
+    this.terminalRevisions.set(conversationId, this.terminalRevisionOf(conversationId) + 1);
     for (const messageId of ChatStoreService.where(this.namedReplies, t => t === conversationId).keys())
       this.namedReplies.delete(messageId);
     this.terminalNamesSignal.update(t => ChatStoreService.where(t, (_, u) => u !== conversationId));
@@ -3427,6 +3433,7 @@ export class ChatStoreService {
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
     limit: number = Resources.messagePageSize, fills: AbortSignal | null = null): Promise<MessagePage> {
+    const revision = this.terminalRevisionOf(conversationId);
     let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, !Object.isNull(fills)));
     for (let first = page.messages[0]; !Object.isNull(fills) && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
       first = page.messages[0]) {
@@ -3437,6 +3444,8 @@ export class ChatStoreService {
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
     }
     this.learnReplies(page.messages);
+    if (this.terminalRevisionOf(conversationId) === revision)
+      this.learnTerminals(page.messages);
     return page;
   }
 
@@ -3447,7 +3456,6 @@ export class ChatStoreService {
     this.lastRepliesSignal.update(t => messages.reduce((all, message) => LastReply.merge(all, LastReply.ofMessage(message)), t));
     this.rememberSessionResets(messages);
     this.rememberSteers(messages);
-    this.learnTerminals(messages);
   }
 
   private async readRestAsync(message: Message): Promise<Message> {
@@ -3527,6 +3535,7 @@ export class ChatStoreService {
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
+        this.learnTerminals([whole]);
       }, (error: unknown) => {
         ChatStoreService.rethrowUnlessRead(error);
         this.unreadRestsSignal.update(t => new Set([...t, message.id]));

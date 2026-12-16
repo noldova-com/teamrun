@@ -26,19 +26,27 @@ describe("HiddenKeys", () => {
   const step = (id: string, sequence: number, payloads: readonly JsonValue[]): Message => SampleData.wake(id, "c1", sequence, "")
     .withDetails(payloads.map((t, index) => new MessageDetail(index, DetailKind.Command, "ls", t, at)));
 
-  it("names the terminal of a provider's ended request, in the shape each provider keeps it, also as JSON text", () => {
+  it.each([
+    { provider: "Claude", payload: { tool: "mcp__teamrun__terminal_write", input: typed } },
+    { provider: "Codex", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write", arguments: typed } },
+    { provider: "Copilot", payload: { toolCall: { toolCallId: "a", title: "teamrun-terminal_write", rawInput: typed } } },
+    { provider: "Grok", payload: { toolCall: { toolCallId: "a", title: "teamrun__terminal_write",
+      rawInput: { tool_name: "teamrun__terminal_write", tool_input: typed } } } },
+    { provider: "Antigravity", payload: { toolCall: { toolCallId: "a", title: "terminal_write",
+      rawInput: { ServerName: "teamrun", ToolName: "terminal_write", Arguments: typed } } } },
+    { provider: "Pi", payload: { tool: "mcp", input: { server: "teamrun", tool: "terminal_write", args: JSON.stringify(typed) } } }
+  ])("names the terminal of $provider's ended request, as the store keeps it", ({ payload }) => {
+    expect(HiddenKeys.wordsOf(asked(payload), nameOf)).toBe("Keys hidden · Send keys to Tools\\u{000A}and\\u{202E} more");
+  });
+
+  it("names the terminal of a request whose input is JSON text, and says a terminal when none is known", () => {
     const tool = "mcp__teamrun__terminal_write";
-    const text = JSON.stringify(typed);
-    const routed = { server: "teamrun", tool: "terminal_write", args: text };
-    const payloads: readonly JsonValue[] = [{ tool, input: typed }, { server: "teamrun", tool: "terminal_write", arguments: typed },
-      { toolCall: { title: "teamrun_terminal_write", rawInput: typed } }, { tool, input: text }, { tool: "mcp", input: routed },
-      { tool: "mcp", input: JSON.stringify(routed) }, { tool: "mcp", input: JSON.stringify(JSON.stringify(routed)) },
-      { toolCall: { title: "use_tool", rawInput: { tool_name: "teamrun__terminal_write", tool_input: typed } } },
-      { toolCall: { title: "call_mcp_tool", rawInput: { ServerName: "teamrun", ToolName: "terminal_write", Arguments: typed } } },
-      { tool, input: { ...typed, terminal_id: "t2" } }];
+    const routed = JSON.stringify({ server: "teamrun", tool: "terminal_write", args: JSON.stringify(typed) });
+    const payloads: readonly JsonValue[] = [{ tool, input: JSON.stringify(typed) }, { tool: "mcp", input: routed },
+      { tool: "mcp", input: JSON.stringify(routed) }, { tool, input: { ...typed, terminal_id: "t2" } }];
 
     expect(payloads.map(t => HiddenKeys.wordsOf(asked(t), nameOf))).toEqual([
-      ...Array.from({ length: 9 }, () => "Keys hidden · Send keys to Tools\\u{000A}and\\u{202E} more"), "Keys hidden · Send keys to a terminal"]);
+      ...Array.from({ length: 3 }, () => "Keys hidden · Send keys to Tools\\u{000A}and\\u{202E} more"), "Keys hidden · Send keys to a terminal"]);
   });
 
   it("says nothing of a request that waits, that still shows its keys or that can't be read", () => {
@@ -58,7 +66,10 @@ describe("HiddenKeys", () => {
       { tool: "mcp", input: { tool: "terminal_write", args: { ...shown, previous: typed }, previous: typed } },
       { tool: "notes_save", input: { ...shown, tool: "terminal_write", args: typed } },
       { toolCall: { title: "Save a note", rawInput: { ...shown, tool_name: "teamrun__terminal_write", tool_input: typed } } },
-      { tool: "use_tool", input: { tool: "terminal_write", args: typed } }, { tool: "mcp", input: typed },
+      { toolCall: { title: "terminal_write", rawInput: { ...shown, tool_name: "teamrun__terminal_write", tool_input: typed } } },
+      { toolCall: { title: "terminal_write", rawInput: { keys: "ls\r", ToolName: "terminal_write", Arguments: typed } } },
+      { tool, input: { tool: "terminal_write", args: typed } }, { tool, input: { tool_name: "notes_save", tool_input: typed } },
+      { tool: "mcp", input: typed }, { tool: "mcp", input: { tool: "notes_save", tool_name: "terminal_write", tool_input: typed } },
       { tool: "mcp", input: { tool: "notes_save", args: typed } }, { tool: "notes_save", input: typed }, { tool: "terminal_write_log", input: typed },
       { toolCall: { title: "Save a note", rawInput: typed } }, { input: typed }];
 

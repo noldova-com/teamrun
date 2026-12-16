@@ -730,6 +730,29 @@ describe("ChatStoreService", () => {
     expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Build", "Build", null, "Tools"]);
   });
 
+  it("doesn't take a terminal's name from messages whose read began before a rewind removed them", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const pageOf = (...messages: readonly Message[]): JsonValue => SampleData.page(messages, false, false).toJson();
+    const old = new DeferredResponse();
+    const names: (string | null)[] = [];
+    await store.initialize();
+    const reads = context.count(MethodName.MessagePage);
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => old.promise);
+
+    const delayed = store.readTerminalNames("c1", "m2");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(reads + 1));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    context.answer(MethodName.MessagePage, () => pageOf(named("n1", 0, "Tools")));
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    old.resolve(pageOf(named("n1", 0, "Tools"), named("n3", 3, "Build")));
+    await delayed;
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Tools"]);
+  });
+
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {
     const first = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
     context.answer(MethodName.MessageListOpen, () => [first.toJson()]);

@@ -64,12 +64,17 @@ export class HiddenKeys {
       return null;
     const call = request[Resources.approvalToolCallField] ?? null;
     const name = request[Resources.approvalToolField] ?? (HiddenKeys.isObject(call) ? call[Resources.approvalCallTitleField] : null);
-    const tool = Object.isString(name) ? name : "";
-    const routedName = Resources.approvalRoutedNames.get(tool);
-    const routedInput = Resources.approvalRoutedInputs.get(tool);
-    if (Object.isUndefined(routedName) || Object.isUndefined(routedInput))
-      return HiddenKeys.isSendKeys(tool) ? HiddenKeys.hiddenIn(input) : null;
-    return HiddenKeys.isSendKeys(input[routedName]) ? HiddenKeys.hiddenIn(HiddenKeys.decoded(input[routedInput] ?? null)) : null;
+    if (name === Resources.approvalRoutingTool)
+      return HiddenKeys.routedIn(input, Resources.approvalRoutingInputs);
+    if (!HiddenKeys.isSendKeys(name))
+      return null;
+    const isDirect = [Resources.approvalTerminalIdField, Resources.approvalKeysField].some(t => Object.hasOwn(input, t));
+    return isDirect ? HiddenKeys.hiddenIn(input) : HiddenKeys.routedIn(input, Resources.approvalRoutedInputs);
+  }
+
+  private static routedIn(input: JsonObject, inputs: ReadonlyMap<string, string>): string | null {
+    const routed = [...inputs].find(([name]) => HiddenKeys.isSendKeys(input[name]));
+    return Object.isUndefined(routed) ? null : HiddenKeys.hiddenIn(HiddenKeys.decoded(input[routed[1]] ?? null));
   }
 
   private static hiddenIn(input: JsonValue): string | null {
