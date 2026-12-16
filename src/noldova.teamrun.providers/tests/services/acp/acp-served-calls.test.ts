@@ -66,7 +66,7 @@ export class AcpServedCallsTests {
     for (const rawInput of [{ args: page }, JSON.stringify({ args: page }), { input: JSON.stringify(page) }, text]) {
       const calls = AcpServedCallsTests.following();
       const call = { ...AcpServedCallsTests.CALL, rawInput };
-      const shown = calls.hide(call, null, undefined);
+      const shown = calls.hide("a", call, null, undefined);
       const held = AcpServedCallsTests.read(calls, call);
       const noted = rawInput === text ? calls.note("computer_type", text.args) : calls.note("browser_type", page);
       const named = AcpServedCallsTests.read(calls, noted[0]?.tool ?? {}, held.tool);
@@ -271,13 +271,28 @@ export class AcpServedCallsTests {
   }
 
   @TestMethod
+  public hidesARequestForAStepThatTypesAlsoWhenTheStepWasDroppedAndItsInputCantBeRead(): void {
+    const calls = AcpServedCallsTests.following();
+    AcpServedCallsTests.read(calls, { ...AcpServedCallsTests.CALL, title: "teamrun__browser_type" });
+    const request = { title: "Types", rawInput: { ref: "e1", text: "hunter2" } };
+    const typing = calls.hide("a", request, null, undefined);
+    const other = calls.hide("b", request, null, undefined);
+
+    Assert.isTrue(typing.isTyped);
+    Assert.areEqual(Resources.unreadTypedInput, typing.endedInput);
+    Assert.isFalse(JSON.stringify(typing.tool).includes("hunter2"));
+    Assert.areEqual(JSON.stringify(request), JSON.stringify(other.tool));
+  }
+
+  @TestMethod
   public hidesAnUnnamedCallInANoteOnlyWhileTeamRunsToolsAreAtHand(): void {
     const calls = new AcpServedCalls();
-    const before = calls.hide(AcpServedCallsTests.CALL, null, undefined);
+    const before = calls.hide("a", AcpServedCallsTests.CALL, null, undefined);
     calls.expect();
-    const titles = [calls.hide(AcpServedCallsTests.CALL, null, undefined), calls.hide({ title: "Reads", rawInput: {} }, null, undefined),
-      calls.hide({ title: "Reads" }, null, undefined), calls.hide(AcpServedCallsTests.CALL, new AcpMcpTool("playwright", "browser_type"), undefined),
-      calls.hide(AcpServedCallsTests.CALL, null, { title: "teamrun__browser_type" })].map(t => t.tool["title"]);
+    const titles = [calls.hide("a", AcpServedCallsTests.CALL, null, undefined), calls.hide("a", { title: "Reads", rawInput: {} }, null, undefined),
+      calls.hide("a", { title: "Reads" }, null, undefined),
+      calls.hide("a", AcpServedCallsTests.CALL, new AcpMcpTool("playwright", "browser_type"), undefined),
+      calls.hide("a", AcpServedCallsTests.CALL, null, { title: "teamrun__browser_type" })].map(t => t.tool["title"]);
 
     Assert.areEqual("Types hunter2", before.tool["title"]);
     Assert.areEqual(JSON.stringify(["browser_type", "Reads", "Reads", "Types hunter2", "teamrun__browser_type"]), JSON.stringify(titles));

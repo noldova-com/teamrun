@@ -312,6 +312,10 @@ After a very long reply with many such calls, a late update of an old step shows
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
+A card that asks to send keys to a terminal or to type into an app shows that text in full while it waits for you; once the request has ended, whichever way, TeamRun keeps it masked, and for a call it can't read it keeps only a note that the input is hidden.
+On a card for an ACP agent's call that types, the choices are named **Allow once** and **Deny** in TeamRun's words, since the agent's names for them could repeat the text; when the agent offers two of a kind, its own words follow only while the card waits.
+A card for an ACP agent's call that TeamRun can't recognize, as described above, keeps its text after it has ended too.
+Requests that ended before you updated stay as they were stored.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
@@ -399,6 +403,19 @@ Which providers ask this way:
 - **Cursor** sends no questions today.
 
 A sub-agent's question or request names it on its card.
+
+## From the tray
+
+The tray's menu, in the Windows notification area, the macOS menu bar or the Linux tray, shows what waits for you even while TeamRun's window is minimized or closed.
+Turn the icon on or off in **Settings › Notifications**, with **Show TeamRun in the notification area** on Windows, **Show TeamRun in the menu bar** on macOS or **Show TeamRun in the tray** on Linux.
+
+- Each reply that waits for your answer, such as a permission request or a question, comes first, the oldest at the top, as *Builder* **waits for you in** *Trail notes*.
+  Choose it to open that chat, in front, ready for your answer.
+  At most five show; **and** *3* **more waiting** below them opens TeamRun.
+- One greyed row counts the work that runs, such as **24 commands, 2 replies and 1 sub-agent running**.
+  A reply that waits for you isn't counted, and when nothing runs the row isn't there.
+
+On Windows 11 a new tray icon starts behind the **^** button on the taskbar; drag it onto the taskbar to keep it in sight.
 
 ## When work comes back
 

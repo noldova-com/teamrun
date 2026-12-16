@@ -1184,6 +1184,24 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionWithoutTheReasonOnlyWithARequestForACallThatTypes(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    listener.defaultDecision = "allow";
+    const signal = new AbortController().signal;
+    const write = "mcp__teamrun__terminal_write";
+
+    await turn.decide(write, { terminal_id: "t1", keys: "hunter2" }, signal, "toolu_a", "Explore", null, "Sends hunter2");
+    await turn.decide(write, { terminal_id: "t1", keys: 5 }, signal, "toolu_b");
+    await turn.decide("mcp__other__terminal_write", { terminal_id: "t1", keys: "y" }, signal, "toolu_c");
+
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
+    Assert.areEqual(JSON.stringify([
+      { summary: write, payload: { tool: write, input: { terminal_id: "t1", keys: "••••••••" }, subAgent: "Explore" } },
+      { summary: write, payload: { tool: write, input: Resources.unreadTypedInput } }, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+  }
+
+  @TestMethod
   public async failsOnTheUsageLimitWithItsResetWhenTheAccountIsRejectedWithoutOverage(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
