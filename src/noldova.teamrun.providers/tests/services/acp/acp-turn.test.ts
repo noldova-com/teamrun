@@ -427,6 +427,69 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async asksWithTheInputAndDiffAStepSentBeforeItsRequestAndWithWhatTheRequestSaysItselfFirst(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const diff = { type: "diff", path: "/w/a.ts", oldText: "a", newText: "b" };
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "e1",
+      title: "Edit a.ts", kind: "edit", status: "pending", rawInput: { path: "/w/a.ts" }, content: [diff] } }));
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "d1",
+      title: "Read b.ts", kind: "read", status: "pending", rawInput: { path: "/w/b.ts" } } }));
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update",
+      toolCallId: "d1", status: "completed" } }));
+    listener.decisions.push("yes", "yes", "yes");
+
+    for (const toolCall of [{ toolCallId: "e1" }, { toolCallId: "e1", title: "Write a.ts", rawInput: { path: "/w/c.ts" } }, { toolCallId: "d1" }])
+      await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall,
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+
+    const calls = listener.asks.map(t => JSON.stringify(UsageValues.fieldOf(t.payload, "toolCall")));
+    Assert.areEqual(JSON.stringify({ toolCallId: "e1", title: "Edit a.ts", kind: "edit", rawInput: { path: "/w/a.ts" }, content: [diff] }), calls[0]);
+    Assert.areEqual(JSON.stringify({ toolCallId: "e1", title: "Write a.ts", rawInput: { path: "/w/c.ts" }, kind: "edit", content: [diff] }), calls[1]);
+    Assert.areEqual(JSON.stringify({ toolCallId: "d1" }), calls[2]);
+    Assert.areEqual("Edit a.ts,Write a.ts", listener.asks.slice(0, 2).map(t => t.summary).join(","));
+    Assert.areEqual("edit,edit,other", listener.asks.map(t => t.nativeKind).join(","));
+  }
+
+  @TestMethod
+  public async asksASubAgentsRequestWithItsOwnStepAndNotOneOfAnotherSessionWithTheSameId(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const meta = { "github.com/copilot": { agentId: "agent-1" } };
+    for (const [command, own] of [["main", {}], ["sub", { _meta: meta }]] as const)
+      await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "x1",
+        title: "Fetch", kind: "fetch", status: "pending", rawInput: { url: command }, ...own } }));
+    listener.decisions.push("yes", "yes");
+
+    for (const own of [{ _meta: meta }, {}])
+      await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "x1", ...own },
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+
+    Assert.areEqual("sub,main", listener.asks.map(t => UsageValues.fieldOf(t.payload, "toolCall", "rawInput", "url")).join(","));
+  }
+
+  @TestMethod
+  public async hidesWhatATypingStepSentBeforeARequestThatNamesOnlyItsId(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    turn.expectCalls();
+    await turn.onNotificationAsync(Resources.acpSessionUpdate, JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "k1",
+      title: "Send keys", status: "pending", rawInput: { terminal_id: "t1", keys: "hunter2" } } }));
+    listener.decisions.push("yes");
+
+    await turn.onRequest("p", Resources.acpRequestPermission, JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "k1" },
+      options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+
+    const hidden = listener.asks[0]?.hidden ?? null;
+    Assert.isNotNull(hidden);
+    Assert.isFalse(JSON.stringify(hidden).includes("hunter2"));
+    Assert.areEqual("terminal_write", hidden?.summary);
+  }
+
+  @TestMethod
   public async withdrawsAPermissionCardWhoseRequestIsCancelledWhileItWaitsAndAsksNoneCancelledBeforeItArrives(): Promise<void> {
     const listener = new class extends RecordingTurnListener {
       public override onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

@@ -476,7 +476,7 @@ export class AcpTurn implements IAcpClientListener {
     const request = params.readObject(Resources.acpToolCallField);
     const requesting = AcpSubAgents.requestingSessionOf(request.toJson());
     const asking = this.subAgents.ofChild(requesting) ?? this.subAgents.ofTool(request.toJson());
-    const scope = asking?.childSessionId ?? AcpSubAgents.agentIdOf(request.toJson()) ?? (requesting === this.sessionId ? null : requesting);
+    const scope = asking?.childSessionId ?? AcpSubAgents.agentIdOf(request.toJson());
     if (!this.active && !Object.isNull(requesting ?? scope) && !this.subAgents.keepsChild(requesting))
       return { outcome: { outcome: Resources.acpCancelled } };
     const tool = JsonReader.fromValue(this.sent.complete(AcpTurn.requestKeyOf(request, scope), request.toJson()));

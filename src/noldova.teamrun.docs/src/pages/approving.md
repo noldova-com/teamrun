@@ -294,6 +294,8 @@ A value of several lines has its name on a line of its own, and each of its line
 In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
 When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
 It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+When an ACP agent sends a step's input or changes before it asks about that step, and the request leaves them out, the card shows them from the step; what the request says itself comes first.
+When neither the request nor its step says what the agent will do, the card says so, so you don't allow something you can't see.
 Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
 An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
@@ -310,6 +312,7 @@ An ACP agent may not name the tool it calls, so TeamRun recognizes its own typin
 When another server's call with those fields fails, it stays hidden too.
 A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
 After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+A request about such a step hides its input too, since TeamRun no longer knows whether it types.
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.

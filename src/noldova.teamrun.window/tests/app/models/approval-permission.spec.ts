@@ -290,6 +290,19 @@ describe("ApprovalPermission", () => {
     expect([cut, whole].map(t => ApprovalPermission.toRequest(t, "Alice", null).description)).toEqual([Resources.approvalPartialNote, null]);
   });
 
+  it("says that the provider didn't say what it will do when the request's step has neither an input nor changes", () => {
+    const ask = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Tool, "other", "summary", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const unsaid = [{ toolCall: { toolCallId: "t1" } }, { toolCall: { rawInput: {}, content: [] } }, { toolCall: { rawInput: " ", content: null } }];
+    const said = [{ toolCall: { rawInput: { path: "a.txt" } } }, { toolCall: { content: [{ type: "diff", path: "a.txt", newText: "b" }] } },
+      { toolCall: "t1" }, { other: 1 }, null];
+
+    expect(unsaid.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description))
+      .toEqual(unsaid.map(() => Resources.formatApprovalUnsaid("Gemini")));
+    expect(ApprovalPermission.toRequest(ask(unsaid[0] ?? null), "Alice", null).description).toBe(Resources.formatApprovalUnsaid(Resources.approvalUnnamedProvider));
+    expect(said.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description)).toEqual(said.map(() => null));
+  });
+
   it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
       new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
