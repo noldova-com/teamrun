@@ -12,8 +12,8 @@ import type { McpServerConfig, PermissionMode, PermissionResult, SDKAssistantMes
   SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
-  TurnWake, type WakeTurn } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException,
+  TurnDetail, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -160,7 +160,7 @@ export class ClaudeChat {
     return Object.isNull(this.token) ? Object.isNullOrUndefined(tools?.endpoint) : tools?.adopt(this.token) === true;
   }
 
-  public async renewAsync(tools: TurnTools): Promise<boolean> {
+  public async renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean> {
     const query = this.query;
     const token = this.token;
     const endpoint = tools.endpoint;
@@ -169,7 +169,7 @@ export class ClaudeChat {
     const renewed = endpoint.renew(token);
     if (Object.isNull(renewed))
       return false;
-    const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed));
+    const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed), signal);
     if (isPassed)
       this.token = renewed;
     endpoint.revoke(isPassed ? token : renewed);
@@ -896,10 +896,9 @@ export class ClaudeChat {
     const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
     if (!await this.refreshedAsync(turn))
       return false;
-    const token = this.token;
-    if (!Object.isNull(token))
+    if (!Object.isNull(this.token))
       await wake.onToolsAsync(async t => {
-        if (!t.adopt(token) && !await this.renewAsync(t))
+        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
           await this.refuseAsync(wake);
       });
     await turn.deliverNotesAsync();
@@ -984,15 +983,23 @@ export class ClaudeChat {
     this.close();
   }
 
-  private async passToolsAsync(query: IClaudeQuery, server: McpServerConfig): Promise<boolean> {
+  private async passToolsAsync(query: IClaudeQuery, server: McpServerConfig, signal: AbortSignal): Promise<boolean> {
+    const name = ProtocolResources.mcpServerName;
     const waited = new AbortController();
+    const limit = this.timer.delayAsync(this.requestTimeout, AbortSignal.any([signal, waited.signal])).then(() => {
+      throw new TimeoutException(Resources.formatClaudeServersTimedOut(this.requestTimeout));
+    }, () => null);
     try {
-      const errors = await Promise.race([this.setServersAsync(query, { ...this.servers, [ProtocolResources.mcpServerName]: server }),
-        this.timer.delayAsync(this.requestTimeout, waited.signal).then(() => null)]);
-      return !this.closed && !Object.isNull(errors) && !Object.hasOwn(errors, ProtocolResources.mcpServerName);
+      const errors = await Promise.race([this.setServersAsync(query, { ...this.servers, [name]: server }), limit]);
+      if (Object.isNull(errors) || this.closed)
+        return false;
+      const error = errors[name];
+      if (!Object.isUndefined(error))
+        this.diagnostics.write(Resources.formatClaudeServerNotSet(name, error));
+      return Object.isUndefined(error);
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatClaudeServerNotSet(ProtocolResources.mcpServerName, this.diagnostics.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeServerNotSet(name, this.diagnostics.describe(error)));
       return false;
     }
     finally {

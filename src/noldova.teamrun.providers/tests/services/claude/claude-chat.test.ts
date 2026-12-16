@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, TurnTools, WakeReach,
+  WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
@@ -27,6 +28,7 @@ import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { MessageStateStep } from "../../fixtures/message-state-step.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RestartAnswer } from "../../fixtures/restart-answer.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
@@ -2988,6 +2990,84 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async renewsItsTokenWithEveryServerTheQueryHas(): Promise<void> {
+    const tokens = new SessionTokens();
+    const endpoint = new RecordingMcpEndpoint(tokens, "turn");
+    const old = endpoint.issueKept();
+    const chat = new ClaudeChat("chat", 10, 1, 50, t => t.revokeToken(endpoint), ClaudeChatTests.unrefreshed, undefined, undefined, undefined, old);
+    const query = new FakeClaudeQuery([]);
+    const docs: McpServerConfig = { type: "http", url: "https://docs.example/mcp" };
+    chat.attach(query, "acceptEdits");
+    await chat.setServersAsync(query, { docs, teamrun: { type: "http", url: endpoint.url, headers: { Authorization: `Bearer ${old}` } } });
+
+    const isRenewed = await chat.renewAsync(ClaudeChatTests.toolsOf(endpoint), new AbortController().signal);
+
+    const renewed = endpoint.lastIssued;
+    const held = [endpoint.isLive(old), endpoint.isLive(renewed)];
+    const isAdopted = chat.adopts(ClaudeChatTests.toolsOf(endpoint));
+    chat.close();
+    Assert.areEqual(JSON.stringify([true, false, true, true, false]), JSON.stringify([isRenewed, ...held, isAdopted, endpoint.isLive(renewed)]));
+    Assert.areEqual(JSON.stringify({ docs, teamrun: { type: "http", url: endpoint.url, headers: { Authorization: `Bearer ${renewed}` },
+      timeout: Resources.claudeToolTimeout } }), JSON.stringify(query.servers.at(-1)));
+  }
+
+  @TestMethod
+  @TestData("refused")
+  @TestData("failed")
+  @TestData("unanswered")
+  @TestData("closed")
+  @TestData("stopped")
+  public async keepsItsTokenWhenClaudeCodeDoesNotTakeANewOne(how: string): Promise<void> {
+    const timer = new ManualTimer();
+    const log = new RecordingLog();
+    const tokens = new SessionTokens();
+    const endpoint = new RecordingMcpEndpoint(tokens, "turn");
+    const old = endpoint.issueKept();
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, old, log, 100, null, timer);
+    const query = new FakeClaudeQuery([]);
+    query.serversErrors = { teamrun: "Connection refused." };
+    query.serversFailure = how === "failed" ? new Error("The servers weren't set.") : null;
+    query.serversHang = how !== "refused";
+    chat.attach(query, "acceptEdits");
+    const stop = new AbortController();
+
+    const renewing = chat.renewAsync(ClaudeChatTests.toolsOf(endpoint), stop.signal);
+    if (how === "unanswered")
+      timer.advance(100);
+    if (how === "closed")
+      chat.giveUpUnsent();
+    if (how === "stopped")
+      stop.abort();
+    const isRenewed = await renewing;
+
+    const reasons = new Map([["refused", "Connection refused."], ["failed", "The servers weren't set."],
+      ["unanswered", Resources.formatClaudeServersTimedOut(100)]]);
+    const reason = reasons.get(how);
+    Assert.areEqual(JSON.stringify([false, true, false, 0]),
+      JSON.stringify([isRenewed, endpoint.isLive(old), endpoint.isLive(endpoint.lastIssued), timer.pending]));
+    Assert.areEqual(JSON.stringify(Object.isUndefined(reason) ? [] : [Resources.formatClaudeServerNotSet("teamrun", reason)]), JSON.stringify(log.lines));
+  }
+
+  @TestMethod
+  public async renewsNoTokenBeforeAQueryIsAttachedOrWithoutOneOrForToolsWithoutAnEndpoint(): Promise<void> {
+    const endpoint = new RecordingMcpEndpoint(new SessionTokens(), "turn");
+    const unattached = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, endpoint.issueKept());
+    const tokenless = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+    const unserved = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, endpoint.issueKept());
+    tokenless.attach(new FakeClaudeQuery([]), "acceptEdits");
+    unserved.attach(new FakeClaudeQuery([]), "acceptEdits");
+    const signal = new AbortController().signal;
+
+    const renewed = [await unattached.renewAsync(ClaudeChatTests.toolsOf(endpoint), signal),
+      await tokenless.renewAsync(ClaudeChatTests.toolsOf(endpoint), signal),
+      await unserved.renewAsync(ClaudeChatTests.toolsOf(null), signal)];
+    tokenless.revokeToken(endpoint);
+
+    Assert.areEqual("false,false,false", renewed.join(","));
+    Assert.areEqual(2, endpoint.issued.length);
+  }
+
+  @TestMethod
   public async deniesAToolCallNoTurnOwnsOnceItHasWaitedTheToolGateLimitForTheWakeToBeDecided(): Promise<void> {
     const timer = new ManualTimer();
     const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, null, undefined, null,
@@ -4779,5 +4859,9 @@ export class ClaudeChatTests {
   private static waitingToCompact(host: ClaudeTestHost): Promise<void> {
     return Wait.until(() => host.idleTimer.pendingWithin(Resources.idleCompactionDelay) === 1 && host.idleTimer.pendingWithin(host.timings.idleLimit) === 0,
       "The chat did not wait to compact.");
+  }
+
+  private static toolsOf(endpoint: RecordingMcpEndpoint | null): TurnTools {
+    return new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
   }
 }

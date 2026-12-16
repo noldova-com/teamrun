@@ -756,7 +756,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (signal.aborted)
         return ClaudeAdapter.endStopped(open);
       if (isPrepared && !open.isClosed) {
-        const isServed = open.adopts(request.tools) || !Object.isNull(request.tools) && await open.renewAsync(request.tools);
+        const isServed = open.adopts(request.tools) || !Object.isNull(request.tools) && await open.renewAsync(request.tools, signal);
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
         if (isServed) {
@@ -794,9 +794,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     const base = await this.readBeforeStartAsync(shutdowns);
     let handoff = ClaudeKeyHandoff.none;
     let served: { url: string; token: string } | null = null;
-    if (!Object.isNull(endpoint)) {
+    if (!Object.isNull(endpoint))
       served = { url: endpoint.url, token: endpoint.issueKept() };
-    }
     let passed: readonly string[] = [];
     const withheld = Object.isNull(served) && ClaudeAdapter.startsOwnServers(request);
     const fromProject = withheld ? await this.projectServerNamesOf(request) : [];

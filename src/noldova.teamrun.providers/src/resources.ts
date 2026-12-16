@@ -3515,6 +3515,10 @@ export class Resources {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
   }
 
+  public static formatClaudeServersTimedOut(timeout: number): string {
+    return `Claude Code didn't answer within ${timeout} ms.`;
+  }
+
   public static formatClaudeServerPendingAtTurnEnd(name: string): string {
     return `Claude hadn't finished connecting the shared MCP server ${name} when the turn ended, so TeamRun stopped reading its state.`;
   }

@@ -72,6 +72,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public readonly modesAtInputs: string[] = [];
   public serversFailure: Error | null = null;
   public serversErrors: Record<string, string> = {};
+  public serversHang: boolean = false;
   public readonly servers: Record<string, McpServerConfig>[] = [];
   public serverStatuses: McpServerStatus[] = [];
   public readonly laterServerStatuses: McpServerStatus[][] = [];
@@ -195,6 +196,9 @@ export class FakeClaudeQuery implements IClaudeQuery {
       return Promise.reject(this.serversFailure);
 
     this.servers.push(servers);
+    if (this.serversHang)
+      return new Promise(() => {});
+
     return Promise.resolve({ added: Object.keys(servers).filter(t => !Object.hasOwn(this.serversErrors, t)), removed: [], errors: this.serversErrors });
   }
 
