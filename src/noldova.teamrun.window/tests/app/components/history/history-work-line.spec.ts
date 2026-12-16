@@ -41,6 +41,20 @@ describe("HistoryComponent with the work of other chats' messages on one closed 
     expect(feed.shownTexts(line)).toEqual(["5 messages from Alice · 12:01–12:05 PM"]);
   });
 
+  it.each(["32rem", "26rem"])("drops a long line's time first, then shortens its names, and keeps its count whole in a chat %s wide", async width => {
+    feed.view.element().style.width = width;
+    for (const [minute, name] of ["Bartholomew Featherstonehaugh", "Alexandria of the second team", "Maximilian Montgomery-Wolfe", "Bob", "Alice"].entries())
+      feed.from(name, "Hello.", minute + 1);
+    await feed.openAsync();
+    const words = feed.all("nol-teamrun-work-line .work-words")[0]?.getBoundingClientRect() ?? new DOMRect();
+    const box = (selector: string): DOMRect => feed.all(`nol-teamrun-work-line ${selector}`)[0]?.getBoundingClientRect() ?? new DOMRect();
+    const names = feed.all("nol-teamrun-work-line .work-names")[0];
+
+    expect([box(".work-time").top >= words.bottom, feed.all("nol-teamrun-work-line .work-fixed")[0]?.textContent, box(".work-fixed").right <= words.right])
+      .toEqual([true, "5 messages from ", true]);
+    expect((names?.scrollWidth ?? 0) <= (names?.clientWidth ?? 0) + 1).toBe(true);
+  });
+
   it.each([0, 1, 2, 3, 4, 5, 6, 7])("shows the same count, names and times when the later page comes first, cut %s rows into the line", async cut => {
     feed.holdEarlier();
     fill(49, 43 + cut);
