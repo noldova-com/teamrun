@@ -63,6 +63,23 @@ describe("DocsShot", () => {
       expect([jump.className, Math.round(view.scrollHeight - view.scrollTop - view.clientHeight)]).toEqual(["", 0]);
       expect(document.activeElement).toBe(document.body);
     });
+
+    it("gives the focus back to the control that had it when the button to the latest message takes it, so its picture still shows that control's focus", async () => {
+      view.tabIndex = 0;
+      const control = document.createElement("button");
+      const jump = document.createElement("button");
+      jump.className = "nol-virtual-list-jump-shown";
+      view.append(control, jump);
+      jump.addEventListener("click", () => {
+        view.focus();
+        jump.classList.remove("nol-virtual-list-jump-shown");
+      });
+      control.focus();
+
+      await DocsShot.takeAsync("kept-focus", view, true);
+
+      expect([jump.className, document.activeElement]).toEqual(["", control]);
+    });
   });
 
   describe("stillAsync", () => {

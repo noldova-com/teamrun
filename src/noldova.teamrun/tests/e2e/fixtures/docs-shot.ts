@@ -32,9 +32,9 @@ export class DocsShot {
 
   public static async takeAsync(page: Page, name: string, target: Locator | null = null,
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
-    await DocsShot.shootAsync(page, name, showAsync, () => Object.isNull(target)
+    await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
-      : target.screenshot({ animations: "disabled", caret: "hide" }));
+      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
@@ -45,6 +45,17 @@ export class DocsShot {
   public static async takeFromAsync(page: Page, name: string, target: Locator, from: Locator): Promise<void> {
     await DocsShot.shootAsync(page, name, null,
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
+  }
+
+  private static async insideAsync(target: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+    await target.scrollIntoViewIfNeeded();
+    return target.evaluate(t => {
+      const box = t.getBoundingClientRect();
+      const scale = window.devicePixelRatio;
+      const x = Math.ceil(box.left * scale - 0.01) / scale;
+      const y = Math.ceil(box.top * scale - 0.01) / scale;
+      return { x, y, width: Math.floor(box.right * scale + 0.01) / scale - x, height: Math.floor(box.bottom * scale + 0.01) / scale - y };
+    });
   }
 
   private static async fromAsync(target: Locator, from: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
