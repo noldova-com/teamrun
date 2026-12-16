@@ -17,14 +17,16 @@ export class CodexKeyStart {
   public readonly provider: Provider | null;
   public readonly generation: number;
   public readonly isKeyed: boolean;
+  public readonly isTrial: boolean;
   readonly #tickets: CodexKeyTicket[];
   readonly #clients: AppServerClient[] = [];
   #ended: boolean = false;
 
-  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean) {
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial: boolean = false) {
     this.provider = provider;
     this.generation = ticket.generation;
     this.isKeyed = isKeyed;
+    this.isTrial = isTrial;
     this.#tickets = [ticket];
   }
 
@@ -34,6 +36,10 @@ export class CodexKeyStart {
 
   public get clients(): readonly AppServerClient[] {
     return this.#clients;
+  }
+
+  public get hasAllExited(): boolean {
+    return this.#clients.every(t => t.hasExited);
   }
 
   public get isEnded(): boolean {

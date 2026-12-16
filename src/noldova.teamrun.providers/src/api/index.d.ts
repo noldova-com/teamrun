@@ -18643,11 +18643,15 @@ export declare class CodexKeyStart {
   public readonly generation: number;
   /** Whether the start signs Codex in with the provider's API key. */
   public readonly isKeyed: boolean;
-  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether the start is for an app-server that tries one session alone, so that at most one of its app-servers runs at a time. */
+  public readonly isTrial: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean, isTrial?: boolean);
   /** Whether a ticket still waits for the start. */
   public get isWanted(): boolean;
   /** The app-servers the start launched, the one that failed before its replacement included. */
   public get clients(): readonly AppServerClient[];
+  /** Whether every app-server the start launched has exited. */
+  public get hasAllExited(): boolean;
   /** Whether the start was ended, so that it launches nothing more. */
   public get isEnded(): boolean;
   /** Adds a caller that reuses the start. */
@@ -18669,7 +18673,7 @@ export declare class CodexKeyDelivery {
   public static isKeyed(provider: Provider | null): boolean;
   /** A ticket at the provider's current generation. */
   public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;
   /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when the start was ended or no caller waits for a keyed one. */

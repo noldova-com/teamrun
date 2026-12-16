@@ -35,8 +35,8 @@ export class CodexKeyDelivery {
     return new CodexKeyTicket(provider, this.generationOf(provider), signal);
   }
 
-  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart {
-    return new CodexKeyStart(ticket, provider, CodexKeyDelivery.isKeyed(provider));
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial: boolean = false): CodexKeyStart {
+    return new CodexKeyStart(ticket, provider, CodexKeyDelivery.isKeyed(provider), isTrial);
   }
 
   public check(ticket: CodexKeyTicket): void {

@@ -4507,6 +4507,51 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsNoOtherAppServerBesideATrialsDownloadedOneWhoseStopIsRefusedAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1", TEAMRUN_FAKE_CODEX_INIT: "release" }, 1);
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, program));
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    const initialization = join(provider.profileDir, "initialize-release");
+    writeFileSync(initialization, "ok\n");
+    const held = ["steps-1-wait-hold", "steps-2-wait-hold"];
+    const run = (thread: string): Promise<TurnResult> => adapter.runTurn(host.createRequest("complete", provider, thread), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    const others = Promise.all(held.map(run));
+    for (const thread of held)
+      await CodexAdapterTests.triedAsync(provider, thread, 1, others);
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => held.every(t => existsSync(join(provider.profileDir, `${t}.held`))), others);
+    const last = run("steps-3-wait");
+    await CodexAdapterTests.triedAsync(provider, "steps-3-wait", 1, last);
+    writeFileSync(initialization, "fail\n");
+    const next = host.programs.started[3];
+    Assert.isDefined(next);
+    process.kill(next.processId);
+    const result = await last;
+    const started = host.programs.started.length;
+    writeFileSync(initialization, "ok\n");
+    held.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
+    const results = await others;
+    await adapter.shutdown();
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(`${TurnOutcome.Failed} steps-3-wait false`, `${result.outcome} ${String(result.nativeSessionId)} ${String(result.isSent)}`);
+    Assert.areEqual(5, started);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(1, program.refusals.length);
+    Assert.areEqual(JSON.stringify(held), JSON.stringify(results.map(t => t.nativeSessionId)));
+  }
+
+  @TestMethod
   @TestData("steps-1-wait", "fork-steps-1-wait", 2)
   @TestData("steps-1-wait-stop", null, 2)
   public async forksOnceMoreWhenAnotherTeammateStopsTheSharedAppServerAsync(threadId: string, forked: string | null, trials: number): Promise<void> {

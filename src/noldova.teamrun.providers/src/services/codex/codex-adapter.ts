@@ -471,7 +471,7 @@ export class CodexAdapter implements IProviderAdapter {
   private async useTrialServerAsync<T>(provider: Provider | null, ticket: CodexKeyTicket, signal: AbortSignal | null,
     work: (client: AppServerClient) => Promise<T>): Promise<T> {
     const slot = await this.trials.takeAsync(signal);
-    const start = this.delivery.startOf(ticket, provider);
+    const start = this.delivery.startOf(ticket, provider, true);
     const starting = this.startTrialAsync(provider, ticket, start, signal);
     this.trialStarts.set(starting, provider?.id ?? null);
     void this.freeAfterExitAsync(starting, start, slot);
@@ -1762,6 +1762,8 @@ export class CodexAdapter implements IProviderAdapter {
       if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || start.isEnded || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
+      if (start.isTrial && !start.hasAllExited)
+        throw error;
       return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);
     }
   }

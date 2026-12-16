@@ -1632,6 +1632,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A `thread/fork` the shared app-server stops under is made once more the same way, on an app-server of its own.
   At most `Resources.codexTrialLimit` such app-servers run at once, and the other turns and forks wait for one to exit, also when its stop is refused.
   Stop ends one that still starts, and a download that stops this way isn't refused.
+  When a downloaded one fails to start and its stop is refused too, the installed Codex's app-server isn't started beside it: the reply fails as unsent.
   Claude's adapter names the task only when one task ended since Claude Code's last result: Claude Code answers a task that ends during a turn inside that turn, so a turn it starts later names none, nor does one that follows several ends.
   It runs as a reply does: it gets its own sender token, asks for approvals on itself, and hands off to the teammates it addresses, as a reply that starts the chain.
   While a reply of that chat runs, such as the person's own, the new reply waits as a pending reply after it; what the provider reports for it meanwhile is kept and shows once that reply ends.
