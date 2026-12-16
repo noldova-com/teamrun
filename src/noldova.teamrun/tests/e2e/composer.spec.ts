@@ -98,12 +98,33 @@ test.describe("the composer", () => {
     await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([2, 1, 0]);
     await expect(picker).toContainText(`@${TEAMMATE}`);
 
+    await page.evaluate(() => {
+      const record = (event: KeyboardEvent, phase: string): void => {
+        if (event.key !== "Enter")
+          return;
+        const target = event.target instanceof Element ? event.target : null;
+        const composer = target?.closest("nol-teamrun-composer") ?? null;
+        const send = composer?.querySelector(".nol-teamrun-composer-send") ?? null;
+        const deliver = composer?.querySelector(".nol-teamrun-composer-deliver .nol-split-button-main") ?? null;
+        document.body.dataset["enter"] = `${document.body.dataset["enter"] ?? ""}${JSON.stringify({
+          phase,
+          target: target === null ? null : `${target.tagName.toLowerCase()}.${[...target.classList].join(".")}`,
+          isComposing: event.isComposing,
+          isHandled: event.defaultPrevented,
+          isListOpen: target?.getAttribute("aria-expanded") ?? null,
+          isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
+          isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.disabled : null
+        })}\n`;
+      };
+      window.addEventListener("keydown", event => record(event, "before"), { capture: true });
+      window.addEventListener("keydown", event => record(event, "after"));
+    });
     await answer.click();
     await expect(field).toHaveValue(`> ${QUESTION}\n\n@${TEAMMATE} can do it.`);
-    const isSendable = await page.getByRole("button", { name: "Send", exact: true }).isEnabled();
     await page.keyboard.press("Enter");
 
-    await expect(field, `the box after Enter, pressed while Send was ${isSendable ? "enabled" : "disabled"}`).toHaveValue("");
+    const seen = await page.evaluate(() => document.body.dataset["enter"] ?? "no Enter reached the window");
+    await expect(field, `the box after Enter, which the window saw as:\n${seen}`).toHaveValue("");
     await expect(answer).toBeHidden({ timeout: 60_000 });
     await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([4, 2, 0]);
     expect(app.unexpectedFailures).toEqual([]);
