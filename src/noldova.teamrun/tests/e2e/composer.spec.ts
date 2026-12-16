@@ -22,7 +22,7 @@ const LINES: number = 12;
 const SENDS: number = 3;
 const QUESTION: string = "Release 1.2 today?";
 const ANSWER: string = "Yes, release it today.";
-const TEAMMATE: string = "Sol";
+const TEAMMATE: string = "Codex";
 const DRAFT: string = "Fix the link in the notes first.";
 
 test.describe("the composer", () => {
@@ -81,23 +81,22 @@ test.describe("the composer", () => {
 
   test("gives an answer that names a teammate to the default teammate who raised the flag too, also while the named one answers the chat", async ({ app }) => {
     const page = await app.openChatAsync();
-    await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Ready`);
-    await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
-    const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
-    const providerId = /"id":"([^"]+)"/.exec(app.run(["teamrun", "list-providers", "--json"]))?.[1] ?? "";
     const field = page.getByRole("combobox", { name: "Message", exact: true });
+    const picker = page.locator(".nol-teamrun-composer-picker").filter({ visible: true });
+    await picker.click({ timeout: 60_000 });
+    await page.getByRole("menuitem", { name: "Answer without a teammate", exact: true }).click({ timeout: 60_000 });
+    await expect(picker).not.toContainText(`@${TEAMMATE}`);
     await app.sendAsync(`${CodexDouble.SUGGESTION_PREFIX}${QUESTION}${CodexDouble.SUGGESTION_SEPARATOR}@${TEAMMATE} can do it.`);
     const answer = page.locator("nol-teamrun-person-flags").getByRole("button", { name: "Answer", exact: true });
     await expect(page.getByText(`${CodexDouble.SUGGESTION_PREFIX}raised`, { exact: true })).toBeVisible({ timeout: 60_000 });
-    await app.sendAsync(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} ${providerId} ${chatId}`);
-    await page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
-    await expect(page.getByText(`${CodexDouble.TEAMMATE_PREFIX}${TEAMMATE} added`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    const chatId = /"id":"([0-9a-f-]{36})"/.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
     const replies = (): readonly number[] => {
       const messages = app.run(["teamrun", "list-messages", chatId, "--json"]);
       return [/"author":"Provider"/g, new RegExp(`"teammateName":"${TEAMMATE}"`, "g"), /"status":"(Pending|Running)"/g].map(t => [...messages.matchAll(t)].length);
     };
     await app.sendAsync(`@${TEAMMATE} say hello.`);
-    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([4, 1, 0]);
+    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([2, 1, 0]);
+    await expect(picker).toContainText(`@${TEAMMATE}`);
 
     await answer.click();
     await expect(field).toHaveValue(`> ${QUESTION}\n\n@${TEAMMATE} can do it.`);
@@ -105,7 +104,7 @@ test.describe("the composer", () => {
 
     await expect(field).toHaveValue("");
     await expect(answer).toBeHidden({ timeout: 60_000 });
-    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([6, 2, 0]);
+    await expect.poll(replies, TeamRunApp.pollOf(60_000)).toEqual([4, 2, 0]);
     expect(app.unexpectedFailures).toEqual([]);
   });
 });
