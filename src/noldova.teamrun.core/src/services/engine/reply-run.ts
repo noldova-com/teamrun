@@ -1150,9 +1150,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async completeAsync(result: TurnResult): Promise<void> {
     const nativeSessionId = Object.isNull(result.nativeSessionId) ? this.provenance.nativeSessionId : result.nativeSessionId;
     const nativeTurnId = Object.isNull(result.nativeTurnId) ? this.provenance.nativeTurnId : result.nativeTurnId;
-    this.provenance = this.provenance.withObserved(result.observed).withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId);
+    const observed = this.provenance.withObserved(result.observed);
+    this.provenance = result.isSent ? observed.withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId)
+      : observed.withNativeSession(null, false, null);
     this.message = this.message.withProvenance(this.provenance);
-    await this.saveMemberSessionAsync();
+    if (result.isSent)
+      await this.saveMemberSessionAsync();
     if (result.outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
