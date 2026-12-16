@@ -66,6 +66,25 @@ export class UnflushedTransactionTests {
   }
 
   @TestMethod
+  public async keepsNothingOfAStepWhoseFailedStatementItCaught(): Promise<void> {
+    await using host = await UnflushedTransactionTests.createAsync();
+
+    const failure = await Assert.throwsAsync(() => UnflushedTransaction.runAsync(host.connection, async t => {
+      await UnflushedTransactionTests.addAsync(t, "step");
+      await Assert.throwsAsync(() => UnflushedTransactionTests.addAsync(t, "step"), Error);
+      await UnflushedTransactionTests.addAsync(t, "after");
+    }), Error);
+    const level = await host.connection.runInTransactionAsync(async t => {
+      await UnflushedTransactionTests.addAsync(t, "save");
+      return await UnflushedTransactionTests.readLevelAsync(t);
+    });
+
+    Assert.areEqual(Resources.unflushedStepFailed, failure.message);
+    Assert.areEqual(UnflushedTransactionTests.FULL, level);
+    Assert.areEqual("save", await UnflushedTransactionTests.readNamesAsync(host));
+  }
+
+  @TestMethod
   public async aPowerLossNeverKeepsASaveWithoutEveryStepBeforeIt(): Promise<void> {
     await using host = await UnflushedTransactionTests.createAsync();
     await host.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
