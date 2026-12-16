@@ -61,7 +61,14 @@ import type {
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
+import type {
+  AcpAgentListing,
+  AcpLocalCommandAddParams,
+  ApprovalQuestion,
+  ProviderSignInCommand,
+  QuestionAnswer,
+  SharedMcpSecret
+} from "@noldova/teamrun.protocol";
 import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
@@ -6545,12 +6552,20 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What an ended request keeps in place of a typing call's input that can't be read. */
+  public static readonly unreadTypedInput: string;
+  /** The summary an ended request keeps when its typing call names no tool. */
+  public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
-  /** The fields beside a typing call's input that may hold a copy of it. */
-  public static readonly typedInputFields: readonly string[];
+  /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  public static readonly acpTypedMetaFields: readonly string[];
+  /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
+  public static readonly acpAllowOnceLabel: string;
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -8887,6 +8902,9 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatToolWithCommand(tool: string, command: string): string;
+
+  /** The label of one of several options of a kind while its request waits: TeamRun's words, then the agent's. */
+  public static formatOptionInAgentsWords(label: string, words: string): string;
 
   /**
    * Formats Grok's title for an `execute` tool call: Execute and the command in backticks, which already shows it.
@@ -13002,8 +13020,6 @@ export declare class TypedToolWords {
 export interface ITypedTool {
   /** The tool's name, without the server's. */
   readonly name: string;
-  /** The fields that may repeat the input beside it, such as in a call's metadata. */
-  readonly copies: readonly string[];
   /** What the step says in place of the result, or `null` when the step may keep the result. */
   readonly words: TypedToolWords | null;
 
@@ -13040,8 +13056,6 @@ export declare class TypedTool implements ITypedTool {
   public readonly words: TypedToolWords | null;
 
   public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
-
-  public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
 
@@ -13095,8 +13109,6 @@ export declare class TypedBatchTool implements ITypedTool {
 
   public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
 
-  public get copies(): readonly string[];
-
   public isWhole(input: JsonObject): boolean;
 
   public isFitting(input: JsonObject): boolean;
@@ -13133,8 +13145,11 @@ export declare class TypedCall {
   public readonly input: JsonValue;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** The input an ended request keeps: `input`, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(name: string | null, input: JsonValue, text: string | null);
+  /** @param endedInput `input`, or fixed words when it is `null`, by default. */
+  public constructor(name: string | null, input: JsonValue, text: string | null, endedInput?: JsonValue);
 
   /** Whether the call types text with one of TeamRun's tools. */
   public get isTyped(): boolean;
@@ -13174,6 +13189,9 @@ export declare class TypedCallReader {
    */
   public static mayCarry(name: string, input: JsonObject): boolean;
 
+  /** The typing tool whose name a text holds in quotes, as Codex's request names the tool it asks for, or `null`. */
+  public static quotedNameIn(text: string): string | null;
+
   /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
   public static parsed(input: JsonValue): JsonValue;
 
@@ -13190,15 +13208,14 @@ export declare class TypedCallReader {
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;
 
-  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
-  public static withoutCopies(value: JsonValue, name: string): JsonValue;
-
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
 /**
- * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
+ * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
+ * output. A call that names no tool counts as
  * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
  */
 export declare class AcpTypedCall {
@@ -13210,8 +13227,10 @@ export declare class AcpTypedCall {
   public readonly isUnread: boolean;
   /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
   public readonly isTyped: boolean;
+  /** The input an ended request keeps, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
@@ -13224,6 +13243,12 @@ export declare class AcpTypedCall {
 
   /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
   public static late(tool: JsonObject): AcpTypedCall;
+
+  /**
+   * Gives the call as its ended request keeps it: with `endedInput`, and without any output, whatever its status, since an agent may
+   * repeat the typed text there.
+   */
+  public ended(): JsonObject;
 }
 
 /** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
@@ -13274,8 +13299,8 @@ export declare class AcpServedCalls {
    */
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
 
-  /** Reads a request's call for a note, holding nothing. */
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+  /** Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped. */
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
   /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
   public forget(id: string): void;

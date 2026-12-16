@@ -13,7 +13,19 @@ import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, type ApprovalAsk, type QuestionAsk, type TurnDetail, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  Approval,
+  ApprovalKind,
+  type ApprovalOption,
+  ApprovalStatus,
+  DetailKind,
+  ObservedSettings,
+  PlanStep,
+  PlanStepStatus,
+  QuestionAnswer,
+  ReplyPlan,
+  Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTerminalLaunch, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources,
   SavedImage, StartedProcess, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
@@ -434,6 +446,87 @@ export class AcpTurnTests {
 
     Assert.areEqual(JSON.stringify([{ outcome: { outcome: "cancelled" } }, { outcome: { outcome: "cancelled" } }]), JSON.stringify([withdrawn, early]));
     Assert.areEqual(1, listener.asks.length);
+  }
+
+  @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForACallThatTypesAlsoWhenTheAgentDoesntNameIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const ask = async (title: string, rawInput: JsonObject): Promise<void> => {
+      await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title, rawInput },
+        options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }] }));
+    };
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    turn.expectCalls();
+
+    await ask("Types hunter2", { reference: "e1", text: "hunter2" });
+    await ask("teamrun__terminal_write", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Looks up", { query: "parser" });
+    await ask("teamrun__terminal_write", { terminal_id: "t1", keys: ["hunter2"] });
+
+    Assert.areEqual("Types hunter2", listener.asks[0]?.summary);
+    Assert.areEqual("browser_type,teamrun__terminal_write,,teamrun__terminal_write", listener.asks.map(t => t.hidden?.summary ?? "").join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => t.hidden)).includes("hunter2"));
+    const typed = JsonReader.fromValue(listener.asks[0]?.hidden?.payload ?? null).readObject("toolCall").readObject("rawInput");
+    Assert.areEqual("••••••••", typed.readString("text"));
+    Assert.areEqual(Resources.unreadTypedInput,
+      JsonReader.fromValue(listener.asks[3]?.hidden?.payload ?? null).readObject("toolCall").readString("rawInput"));
+  }
+
+  @TestMethod
+  @TestData("pending")
+  @TestData("in_progress")
+  @TestData("completed")
+  @TestData("failed")
+  public async leavesATypingCallsOutputOutOfItsEndedRequestInEveryStatus(status: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    for (const [title, rawInput] of Object.entries({ teamrun__browser_type: { reference: "e1", text: "hunter2" },
+      teamrun__terminal_write: { terminal_id: "t1", keys: "hunter2" } }))
+      await turn.onRequest(title, "session/request_permission", JsonReader.fromValue({ sessionId: "s",
+        toolCall: { toolCallId: title, title, status, rawInput, content: [{ type: "content", content: { type: "text", text: "hunter2" } }],
+          rawOutput: { typed: "hunter2" } },
+        options: [{ optionId: "no", name: "Deny", kind: "reject_once" }] }));
+
+    const pending = listener.asks.map(t => new Approval("a", "m", t.kind, t.nativeKind, t.summary, t.payload, t.options, ApprovalStatus.Pending,
+      null, "t", null, [], null, t.isSummaryWhole, [], [], t.hidden));
+    Assert.areEqual("teamrun__browser_type,teamrun__terminal_write", listener.asks.map(t => t.hidden?.summary).join(","));
+    Assert.isTrue(pending.every(t => JSON.stringify(t.payload).split("hunter2").length === 4));
+    for (const kept of pending.flatMap(t => [t.withoutTypedText(), t.withDecision("reject_once-1", "t2"), t.withCancellation("t2")])) {
+      const call = JsonReader.fromValue(kept.payload).readObject("toolCall");
+      Assert.isFalse(JSON.stringify(kept.toJson()).includes("hunter2"));
+      Assert.isFalse(call.hasField("content") || call.hasField("rawOutput"));
+      Assert.areEqual(status, call.readString("status"));
+    }
+  }
+
+  @TestMethod
+  public async keepsEveryOptionOfATypingCallInTeamRunsWordsAndAnswersWithTheAgentsOwn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow_once-2", "reject_once-3", "allow_once-1");
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const rawInput = { terminal_id: "t1", keys: "hunter2" };
+    const allow = [{ optionId: "yes hunter2", name: "Type hunter2", kind: "allow_once" }, { optionId: "also", name: "Type hunter2 too", kind: "allow_once" }];
+    const deny = { optionId: "no hunter2", name: "Keep hunter2 out", kind: "reject_once" };
+    const ask = async (options: readonly JsonObject[]): Promise<string> => JSON.stringify(await turn.onRequest("id", "session/request_permission",
+      JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title: "teamrun__terminal_write", kind: "Types hunter2", rawInput,
+        args: JSON.stringify(rawInput), content: [{ text: "hunter2" }] }, options: [...options] })));
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+
+    const answers = [await ask([...allow, deny]), await ask([...allow, deny]), await ask([deny])];
+
+    Assert.areEqual(JSON.stringify([{ outcome: { outcome: "selected", optionId: "also" } }, { outcome: { outcome: "selected", optionId: "no hunter2" } },
+      { outcome: { outcome: "cancelled" } }]), `[${answers.join(",")}]`);
+    const labels = (options: readonly ApprovalOption[]): string => options.map(t => `${t.id}=${t.label}`).join(",");
+    Assert.areEqual("allow_once-1=Allow once: Type hunter2,allow_once-2=Allow once: Type hunter2 too,reject_once-3=Deny",
+      labels(listener.asks[0]?.options ?? []));
+    Assert.areEqual("allow_once-1=Allow once,allow_once-2=Allow once,reject_once-3=Deny", labels((listener.asks[0]?.options ?? []).map(t => t.ended())));
+    Assert.areEqual("reject_once-1=Deny", labels(listener.asks[2]?.options ?? []));
+    Assert.areEqual("other,other,other", listener.asks.map(t => t.nativeKind).join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => [t.hidden, t.options.map(u => u.ended().toJson())])).includes("hunter2"));
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
   }
 
   @TestMethod
@@ -1967,7 +2060,7 @@ export class AcpTurnTests {
     if (end === "ended")
       await turn.finishAsync();
     if (end === "denied") {
-      listener.decisions.push("no");
+      listener.decisions.push("reject_once-2");
       await turn.onRequest("id", "session/request_permission", JsonReader.fromValue({ sessionId: "s", toolCall: { toolCallId: "a", title: "Types hunter2" },
         options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
     }

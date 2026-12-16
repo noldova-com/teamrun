@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { BackgroundTaskIdParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type BackgroundTask, BackgroundTaskIdParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { LastingWorkKind } from "../../enums/lasting-work-kind.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -55,20 +56,22 @@ export class LastingWorks {
   public async readAsync(): Promise<readonly LastingWork[]> {
     const tasks = this.tasks;
     const work: LastingWork[] = [];
-    for (const task of tasks?.listRunning() ?? [])
-      work.push(new LastingWork(Resources.lastingTaskKey + task.id, Resources.formatLastingTask(await this.workerOfAsync(task.messageId), task.command),
-        async () => { await tasks?.stop(new BackgroundTaskIdParams(task.id)); }));
     const replying = new Set([...this.state.replyRuns.keys()].map(t => t.message.id));
-    for (const run of this.childRuns.subAgentRuns.filter(t => t.current.isRunning && !replying.has(t.messageId)))
-      work.push(new LastingWork(Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),
+    const subAgents = this.childRuns.subAgentRuns.filter(t => t.current.isRunning && !replying.has(t.messageId));
+    const listed = new Set(subAgents.map(t => t.id));
+    for (const task of tasks?.listRunning() ?? [])
+      if (Object.isNull(task.subAgentId) || !listed.has(task.subAgentId))
+        work.push(await this.workOfAsync(task, async () => { await tasks?.stop(new BackgroundTaskIdParams(task.id)); }));
+    for (const run of subAgents)
+      work.push(new LastingWork(LastingWorkKind.SubAgent, Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),
         () => this.childRuns.stopSubAgentAsync(run)));
     for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
-      work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
+      work.push(new LastingWork(LastingWorkKind.Wait, Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
       if (Object.isNull(await this.chats.findAsync(held.chatId)))
         this.heldWakes.delete(key);
       else
-        work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
+        work.push(new LastingWork(LastingWorkKind.Wait, Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
     return work;
   }
 
@@ -93,6 +96,13 @@ export class LastingWorks {
       this.heldWakes.delete(key);
     if (held.length > 0)
       this.change();
+  }
+
+  private async workOfAsync(task: BackgroundTask, stop: () => Promise<void>): Promise<LastingWork> {
+    const worker = await this.workerOfAsync(task.messageId);
+    return Object.isNull(task.subAgentId)
+      ? new LastingWork(LastingWorkKind.Command, Resources.lastingTaskKey + task.id, Resources.formatLastingTask(worker, task.command), stop)
+      : new LastingWork(LastingWorkKind.SubAgent, Resources.lastingTaskKey + task.id, Resources.formatLastingSubAgent(worker, task.command), stop);
   }
 
   private async workerOfAsync(messageId: string): Promise<string> {

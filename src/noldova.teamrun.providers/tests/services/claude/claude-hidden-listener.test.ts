@@ -10,8 +10,8 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
   TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider,
-  QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, HiddenRequest,
+  ObservedSettings, Provider, QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -36,7 +36,7 @@ export class ClaudeHiddenListenerTests {
     hidden.onThinking();
     hidden.onCompacting(true);
     await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", `run ${key}`, { command: key },
-      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)]));
+      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)], false, new HiddenRequest(`run ${key}`, { command: key })));
     const question = new QuestionAsk("question-1", "AskUserQuestion", [new ApprovalQuestion("1", "Key", `Use ${key}?`, [new QuestionOption(`yes ${key}`, "")],
       false, false, false)]);
     await hidden.onQuestionsAsked(question);
@@ -64,7 +64,7 @@ export class ClaudeHiddenListenerTests {
     const stopped = await inner.taskStarts[0]!.stop().then(() => String.empty,
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     const shown = JSON.stringify({ details: inner.details.map(t => [t.text, t.payload]),
-      asks: inner.asks.map(t => [t.summary, t.payload, t.options.map(o => o.label)]),
+      asks: inner.asks.map(t => [t.summary, t.payload, t.hidden, t.options.map(o => o.label)]),
       questions: [...inner.questionAsks, ...inner.postedQuestions].map(t => t.questions.map(q => q.toJson())),
       tasks: inner.taskStarts.map(t => [t.command, t.description]),
       outputs: inner.taskOutputs, wakes: inner.wakes, failures: inner.sharedFailures.map(t => t.reason), titles: inner.titles,
@@ -80,6 +80,7 @@ export class ClaudeHiddenListenerTests {
       JSON.stringify([inner.details[0]!.text, inner.details[0]!.payload]));
     Assert.areEqual(JSON.stringify([[`serve ${secret}`, `serve with ${secret}`], ["npm test", null]]),
       JSON.stringify(inner.taskStarts.map(t => [t.command, t.description])));
+    Assert.areEqual(JSON.stringify({ summary: `run ${secret}`, payload: { command: secret } }), JSON.stringify(inner.asks[0]?.hidden));
     Assert.isTrue(wake instanceof ClaudeHiddenWake);
     Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn)));
     Assert.areEqual(JSON.stringify([`retry ${Resources.hiddenProcessSecret}`, null]), JSON.stringify(inner.retries.map(t => t?.reason ?? null)));
