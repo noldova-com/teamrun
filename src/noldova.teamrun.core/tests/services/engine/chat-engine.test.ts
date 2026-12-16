@@ -2851,7 +2851,7 @@ export class ChatEngineTests {
   }
 
   @TestMethod
-  public async bringsATeammateTheOthersMessagesAgainAfterOneStoppedUnsent(): Promise<void> {
+  public async bringsATeammateItsStoppedMessageAndTheOthersAgainAfterOneStoppedUnsent(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
@@ -2866,7 +2866,7 @@ export class ChatEngineTests {
     host.adapter.holdUntilAbort = true;
     host.adapter.sendsBeforeAbort = false;
 
-    const stopped = await send("@Ana go on", ana.id);
+    const stopped = await send("@Ana book the hall for Thursday", ana.id);
     await host.adapter.requested(3);
     await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
     await host.engine.waitForIdle();
@@ -2876,8 +2876,8 @@ export class ChatEngineTests {
 
     const [, , unsent, next] = host.adapter.requests;
     Assert.areEqual(JSON.stringify(["session-1", true]), JSON.stringify([unsent?.resumeNativeSessionId, unsent?.prompt.includes("the launch moved to Friday")]));
-    Assert.areEqual(JSON.stringify(["session-1", true, false]), JSON.stringify([next?.resumeNativeSessionId,
-      next?.prompt.includes("the launch moved to Friday"), next?.prompt.includes("plan the launch")]));
+    Assert.areEqual(JSON.stringify(["session-1", true, true, false]), JSON.stringify([next?.resumeNativeSessionId,
+      next?.prompt.includes("the launch moved to Friday"), next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
   }
 
   @TestMethod
