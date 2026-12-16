@@ -2760,6 +2760,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   `UnseenCharacters.escape` writes the heading, every detail and every name, so a request reads the same way wherever it shows.
   A code that a text holds itself, such as `\u{0009}`, has its backslash doubled, so it never reads as the hidden character; every other backslash, as in a command or a Windows path, stays as it is.
   An empty or padded value is in quotes beside its label, and one with quotes of its own at both ends is below it behind a bar, as it is.
+  A value its module marks bare, such as Git's list of files to stage, has no bars unless one of its later lines starts with a space, U+2800's empty braille cell included, which could read as the rest of a wrapped line above it.
   An ACP agent's `content` shows too, its diffs like any other change; a diff is left out only when one object of the raw input holds its path, old text and new text, each once and under a name for it (`Resources.approvalEditPathNames`, `approvalEditOldNames`, `approvalEditNewNames`).
   A Codex file change that names no files says so above the request.
   A payload field the window has no name for is listed too, so a provider's new field is never dropped in silence; Codex's requests keep such fields in the payload's `otherFields`, apart from TeamRun's own.
