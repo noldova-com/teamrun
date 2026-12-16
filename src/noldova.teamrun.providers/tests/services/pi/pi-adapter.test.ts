@@ -521,20 +521,21 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async endsInterruptedWithoutAnErrorWhenAStoppedTurnAlsoFails(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsInterruptedWithoutAnErrorWhenAStoppedTurnAlsoFails(afterPrompt: boolean): Promise<void> {
     await using host = new PiTestHost();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
-    listener.onObservedAsync = (): Promise<void> => {
-      controller.abort();
-      return Promise.reject(new Error("The listener failed."));
-    };
+    if (afterPrompt)
+      listener.onUsageAsync = (): Promise<void> => PiAdapterTests.stopAndFailAsync(controller);
+    else
+      listener.onObservedAsync = (): Promise<void> => PiAdapterTests.stopAndFailAsync(controller);
 
     const result = await host.createAdapter().runTurn(host.createRequest("Hi"), listener, controller.signal);
 
-    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
-    Assert.isNull(result.error);
-    Assert.isNull(result.action);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null, null, afterPrompt, afterPrompt ? 1 : 0]),
+      JSON.stringify([result.outcome, result.error, result.action, result.isSent, host.commands("prompt").length]));
   }
 
   @TestMethod
@@ -1713,6 +1714,11 @@ export class PiAdapterTests {
 
     Assert.areEqual("Completed:Completed", [first.outcome, second.outcome].join(":"), first.error ?? second.error ?? "");
     Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.planToolInstructions))).join(":"));
+  }
+
+  private static stopAndFailAsync(controller: AbortController): Promise<void> {
+    controller.abort();
+    return Promise.reject(new Error("The listener failed."));
   }
 
   private static wholeChatRequest(host: PiTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],
