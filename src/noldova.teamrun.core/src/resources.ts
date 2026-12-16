@@ -106,7 +106,7 @@ export class Resources {
   public static readonly toolScopeSeparator: string = "/";
   public static readonly senderTurnEnded: string = "This send names a teammate's turn that has ended or never ran, so it can't be sent as that teammate.";
   public static readonly sendMessageModule: string = "teamrun";
-  public static readonly unrestrictedAskReasonLabel: string = "Why you're asked";
+  public static readonly unrestrictedAskReasonLabel: string = ProtocolResources.askedReasonLabel;
   public static readonly unrestrictedAskOutsideSession: string =
     "The teammate's mode asks for nothing, but it covers High-risk actions only in the teammate's own terminals inside its chat's folder, and this one acts outside them.";
   public static readonly unrestrictedAskForChat: string =
@@ -1010,7 +1010,7 @@ export class Resources {
   public static readonly idParameterName: string = "id";
   public static readonly appParameterName: string = "app";
   public static readonly nameParameterName: string = "name";
-  public static readonly maskedSecret: string = "••••••••";
+  public static readonly maskedSecret: string = ProtocolResources.maskedText;
   public static readonly browserTypeTool: string = "browser_type";
   public static readonly browserElementField: string = "element";
   public static readonly browserIsSecretField: string = "isSecret";
@@ -1150,6 +1150,7 @@ export class Resources {
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatWakes: string = "SELECT id, json FROM chatWakes WHERE state = ? ORDER BY id";
+  public static readonly selectReadyChatWakes: string = "SELECT id, json FROM chatWakes WHERE state = ? ORDER BY updatedAt, id";
   public static readonly deleteChatWakes: string = "DELETE FROM chatWakes WHERE chatId = ?";
   public static readonly waitingMessagesMigrationId: string = "20261103000000_WaitingMessages";
   public static readonly waitingMessagesTable: string = "waitingMessages";
@@ -1557,8 +1558,11 @@ export class Resources {
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
   public static readonly selectEarlierMessagesEndedAfter: string =
-    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
+    `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
     + "ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectRepliesEndedAfter: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ? ORDER BY sequence`;
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
@@ -1570,7 +1574,7 @@ export class Resources {
   public static readonly endUnreadReplies: string = `UPDATE messages SET status = '${MessageStatus.Interrupted}' WHERE ${Resources.isOpenReply}`;
   public static readonly selectOpenReplyByChat: string =
     `SELECT id, json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
-  public static readonly selectLastReply: string = "SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? "
+  public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -1708,6 +1712,8 @@ export class Resources {
   public static readonly hopField: string = "hop";
   public static readonly turnsField: string = "turns";
   public static readonly continuedField: string = "continued";
+  public static readonly placeField: string = "place";
+  public static readonly rankField: string = "rank";
   public static readonly fromField: string = "from";
   public static readonly toField: string = "to";
   public static readonly viewField: string = "view";
@@ -3386,6 +3392,10 @@ export class Resources {
       + `failed: ${failureKind}.`;
   }
 
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string {
+    return `A step stopping reply ${messageId}, whose provider didn't confirm it started planning while the chat planned first, failed: ${failureKind}.`;
+  }
+
   public static formatPlanFirstNotConfirmed(provider: string): string {
     return `Plan first is on, and ${provider} didn't confirm it switched this reply to planning, so TeamRun stopped it. `
       + "Its next reply starts in a new session.";
@@ -4055,7 +4065,8 @@ export class Resources {
       case InstructionKey.CommandFlags:
         return `\`${command} flag-for-person <line>\` puts one line in front of the person, for something to decide or look at that can wait while you work on: `
           + "never for a report, and never for a question you can't go on without, which you ask as you do now. "
-          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters.`;
+          + `It stays until the person is done with it, so take it back with \`${command} remove-flag <flagId>\` once it no longer matters. `
+          + "When you recommend an answer, add `--answer \"<text>\"`: the person's Answer puts it into their message box, ready to send, so don't write it in the line too.";
       case InstructionKey.CommandFromOther:
         return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
           + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;

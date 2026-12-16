@@ -9,9 +9,9 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
-  ContentRange, ErrorCode, MethodName, PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption }
-  from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ChatRewoundPayload,
+  ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -702,6 +702,91 @@ describe("WaitingLineComponent", () => {
     };
 
     expect([await outcomesAfter(0), await outcomesAfter(1), await outcomesAfter(1)]).toEqual([["Allowed once"], ["Withdrawn"], []]);
+  });
+
+  it("says on an ended request's line and card that its keys are hidden, and the terminal's name once a step tells it, also after the reply", async () => {
+    const typed = ask("k1", ApprovalKind.Tool, "mcp__teamrun__terminal_write", { tool: "mcp__teamrun__terminal_write",
+      input: { terminal_id: "t1", keys: ProtocolResources.maskedText } }).withDecision("allow", later);
+    const own = ask("k2", ApprovalKind.Permission, "Send keys to a terminal", new PermissionPayload("terminal", null, PermissionRisk.High,
+      [new PermissionDetail("Terminal", PermissionDetailKind.Text, "Build"), new PermissionDetail("Keys", PermissionDetailKind.Secret, null)]).toJson())
+      .withCancellation(later);
+    const routed = ask("k3", ApprovalKind.Tool, "mcp", { tool: "mcp", input: { server: "teamrun", tool: "terminal_write",
+      args: JSON.stringify({ terminal_id: "t1", keys: ProtocolResources.maskedText }) } }).withDecision("allow", later);
+    part = await WaitingLinePart.createAsync(note, [typed, own, routed]);
+    await part.showAsync(3);
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    const before = shown();
+    const reply = new Message("m2", "org-bob", 1, MessageAuthor.Provider, "m1", MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" }, at)], SampleData.provenance, at, at, null);
+    part.context.emit(EventName.MessageCreated, reply.toJson());
+    await Wait.until(() => expect(shown()[0]).toContain("Tools"));
+    part.context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
+    await part.fixture.whenStable();
+    const after = shown();
+    const cards: (string | undefined)[] = [];
+    for (const row of part.rows()) {
+      PartReads.one(row, ".nol-teamrun-answer-toggle").click();
+      await part.fixture.whenStable();
+      cards.push(PartReads.text(part.root, "nol-permission-card"));
+    }
+
+    expect([before, after]).toEqual([
+      ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to Build", "Keys hidden · Send keys to a terminal"],
+      ["Keys hidden · Send keys to Tools", "Keys hidden · Send keys to Build", "Keys hidden · Send keys to Tools"]]);
+    expect([cards[0]?.includes("Keys hidden · Send keys to Tools"), cards[1]?.includes("Keys hidden · Send keys to Build"),
+      cards[1]?.includes("Keys: hidden"), cards[2]?.includes("Keys hidden · Send keys to Tools")]).toEqual([true, true, false, true]);
+  });
+
+  it("reads an ended request's terminal name from the teammate's chat when the window doesn't know it, and again only after a failure", async () => {
+    const tool = "mcp__teamrun__terminal_write";
+    const typed = (id: string, terminalId: string): Approval => ask(id, ApprovalKind.Tool, tool, { tool,
+      input: { terminal_id: terminalId, keys: ProtocolResources.maskedText } });
+    const asked = typed("k1", "t1");
+    part = await WaitingLinePart.createAsync(note, [asked, typed("k2", "t9")]);
+    const opened = new Message("m0", "org-bob", 3, MessageAuthor.Provider, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" }, at)], SampleData.provenance, at, at, at);
+    const reply = new Message("m2", "org-bob", 5, MessageAuthor.Provider, null, MessageStatus.Completed, [], SampleData.provenance, at, at, at);
+    const pages: (number | null)[] = [];
+    part.context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(reply).toJson());
+    part.context.answer(MethodName.MessagePage, t => {
+      pages.push(MessagePageParams.fromJson(t).beforeSequence);
+      if (pages.length === 1)
+        throw new RefusedError("Not now", ErrorCode.Conflict);
+      return SampleData.page([opened, reply], false, false).toJson();
+    });
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    await part.showAsync(2);
+    const before = pages.length;
+    part.emitApproval(asked.withDecision("allow", later));
+    await Wait.until(() => expect(shown()[0]).toBe("Keys hidden · Send keys to a terminal"));
+    await Wait.until(() => expect(pages).toHaveLength(1));
+    await part.fixture.whenStable();
+    part.emitApproval(typed("k2", "t9").withCancellation(later));
+    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Tools", "Keys hidden · Send keys to a terminal"]));
+    await part.fixture.whenStable();
+
+    expect([before, pages]).toEqual([0, [6, 6]]);
+  });
+
+  it("names a terminal as the teammate's chat still does once a rewind removed the step that renamed it", async () => {
+    const tool = "mcp__teamrun__terminal_write";
+    const named = (id: string, sequence: number, terminalTitle: string): Message => new Message(id, "org-bob", sequence, MessageAuthor.Provider, null,
+      MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, at)], SampleData.provenance, at, at, at);
+    const reply = named("m2", 1, "Tools");
+    const asked = ask("k1", ApprovalKind.Tool, tool, { tool, input: { terminal_id: "t1", keys: ProtocolResources.maskedText } });
+    part = await WaitingLinePart.createAsync(note, [asked]);
+    let messages: readonly Message[] = [reply, named("m4", 3, "Build")];
+    part.context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(reply).toJson());
+    part.context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    await part.showAsync(1);
+    part.emitApproval(asked.withDecision("allow", later));
+    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Build"]));
+
+    messages = [reply];
+    part.context.emit(EventName.ChatRewound, new ChatRewoundPayload("org-bob", 3).toJson());
+
+    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Tools"]));
   });
 
   it("opens the card of a request from a chat deleted since", async () => {

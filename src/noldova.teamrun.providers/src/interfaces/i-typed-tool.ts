@@ -12,7 +12,6 @@ import type { TypedToolWords } from "../models/typed-tool-words.js";
 
 export interface ITypedTool {
   readonly name: string;
-  readonly copies: readonly string[];
   readonly words: TypedToolWords | null;
 
   isWhole(input: JsonObject): boolean;

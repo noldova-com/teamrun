@@ -100,6 +100,9 @@ export class CodexDouble {
   public static readonly NAVIGATE_PREFIX: string = "navigate: ";
   public static readonly NAVIGATE_OPENED: string = "opened";
   public static readonly COMMIT_PREFIX: string = "commit: ";
+  public static readonly SUGGESTION_PREFIX: string = "suggest: ";
+  public static readonly SUGGESTION_SEPARATOR: string = " => ";
+  public static readonly ESCAPED_MENTION: string = "\\@";
   public static readonly PAGE_PREFIX: string = "page: ";
   public static readonly EDIT_PAGE_PREFIX: string = "edit page: ";
   public static readonly RESHOW_PAGE_PREFIX: string = "show page again: ";
@@ -318,6 +321,10 @@ export class CodexDouble {
       await this.showCanvasAsync(turn, prompt.slice(CodexDouble.CANVAS_PREFIX.length).trim());
       return;
     }
+    if (prompt.startsWith(CodexDouble.SUGGESTION_PREFIX)) {
+      await this.suggestAsync(turn, prompt.slice(CodexDouble.SUGGESTION_PREFIX.length).trim());
+      return;
+    }
     if (prompt.startsWith(CodexDouble.PAGE_PREFIX)) {
       await this.showPageAsync(turn, prompt.slice(CodexDouble.PAGE_PREFIX.length).trim());
       return;
@@ -416,6 +423,19 @@ export class CodexDouble {
       client.stop();
     }
     this.answer(turn, `${CodexDouble.COMMIT_PREFIX}done`);
+  }
+
+  private async suggestAsync(turn: { threadId: string; turnId: string }, flag: string): Promise<void> {
+    const [line = "", answer] = flag.split(CodexDouble.SUGGESTION_SEPARATOR);
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      await this.callAsync(client, turn, "flag", "teamrun_flag_for_person", { line, ...Object.isUndefined(answer) ? {} : { suggested_answer: answer.replaceAll(CodexDouble.ESCAPED_MENTION, "@") } });
+    }
+    finally {
+      client.stop();
+    }
+    this.answer(turn, `${CodexDouble.SUGGESTION_PREFIX}raised`);
   }
 
   private async showPageAsync(turn: { threadId: string; turnId: string }, path: string): Promise<void> {

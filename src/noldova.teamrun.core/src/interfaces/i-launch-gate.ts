@@ -9,5 +9,5 @@
 export interface ILaunchGate {
   isCurrent(): boolean;
   restrictsAsync(): Promise<boolean>;
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }

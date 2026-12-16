@@ -61,8 +61,10 @@ export class AcpServedCalls {
     return call;
   }
 
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall {
-    const named = AcpTypedCall.read(tool, mcp, known);
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall {
+    if (known?.[Resources.titleField] === Resources.acpLateStepTitle)
+      return AcpTypedCall.late(tool);
+    const named = AcpTypedCall.read(tool, mcp, known ?? this.typed.get(id));
     const name = this.isExpecting && Object.isNull(mcp) && !named.isTyped ? AcpServedCalls.fittingNameOf(tool) : null;
     return Object.isNull(name) ? named : AcpServedCalls.hidden(tool, name, false);
   }

@@ -186,7 +186,8 @@ export class ChildRuns {
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
       const memory = await this.memories.ofAsync(teammateId, runs.kind);
       if (!reads)
-        child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
+          this.log));
       const restricted = await child.restrictedAsync();
       const plansFirst = restricted ? false
         : !Object.isNull(now) ? ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling))
@@ -428,6 +429,7 @@ export class ChildRuns {
 
   public async forgetChildrenAsync(turn: ReplyWork): Promise<void> {
     this.state.replyRuns.delete(turn);
+    this.changeWork();
     const children = this.subAgentsOf(turn, []);
     const commands = [...this.commands.values()].filter(t => t.turn === turn);
     await this.forgetSubAgentsAsync(turn, children);

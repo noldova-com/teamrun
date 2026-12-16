@@ -128,6 +128,8 @@ import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
+import { SuggestedAnswerReachCase } from "../../../fixtures/suggested-answer-reach-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -1980,6 +1982,32 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe(`> ${branch.line}\n\n`);
     });
 
+    it("names the teammate who raised the flag also when they answer the chat, where the draft names another one", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+      await type("@Bob can read it.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
+    });
+
+    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+      SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
+      await prepare();
+      await render();
+      await type("Yes.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f8"]));
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+    });
+
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
       const tests = SampleFlags.of("f3", "Should I run the tests first?");
       SampleFlags.listIn(context, tests, price, branch);
@@ -2031,6 +2059,238 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+    });
+
+    describe("with a suggested answer", () => {
+      const release = SampleFlags.suggesting("f7", "Release today?", "Yes, release it.");
+      const quote = `> ${release.line}\n\n@Alice\n\n`;
+      const selected = (): string => box().value.slice(box().selectionStart, box().selectionEnd);
+
+      beforeEach(async () => {
+        SampleFlags.listIn(context, release);
+        await prepare();
+        await render();
+      });
+
+      afterEach(() => AppearanceFixture.reset());
+
+      it.each([
+        new SuggestedAnswerDraftCase("is empty", "", ""),
+        new SuggestedAnswerDraftCase("has text", "Fix the link first.", "\n\n"),
+        new SuggestedAnswerDraftCase("ends with a line break", "Fix the link first.\n", "\n"),
+        new SuggestedAnswerDraftCase("ends with an empty line", "Fix the link first.\n\n", "")
+      ])("puts the quote and the answer under a draft that $kind, selects only the answer, and sends nothing", async ({ draft, gap }) => {
+        await type(draft);
+
+        await click(button("answer"));
+
+        expect([box().value, selected(), document.activeElement === box(), sent().length])
+          .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("sends the answer with the flag's id on Enter", async () => {
+        await click(button("answer"));
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect(sent()[0]?.text).toBe(`${quote}Yes, release it.`);
+      });
+
+      it("lets typing replace the answer, and Undo brings back first the answer and then the draft as it was", async () => {
+        await type("Fix the link first.");
+        await click(button("answer"));
+        const suggested = box().value;
+
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+
+        expect([typed, undone, box().value]).toEqual([`Fix the link first.\n\n${quote}Tomorrow.`, suggested, "Fix the link first."]);
+      });
+
+      it("puts the answer in again after it was undone, and only once when Answer is pressed twice", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        await click(button("answer"));
+        await click(button("answer"));
+
+        expect([undone, box().value]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still answers the flag when Undo took the quote out and Redo brought it back", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("redo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still reaches the teammate who raised the flag when typing replaces an answer that names them", async () => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Alice go ahead."));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const suggested = box().value;
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([suggested, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([`${quote}@Alice go ahead.`, `${quote}Tomorrow.`, ["alice"]]);
+      });
+
+      it("adds no name for a flag of the default teammate while a named one answers the chat, as the engine gives it the answer", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Bob can do it.", null));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
+      });
+
+      it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", null));
+        await fixture.whenStable();
+        await type("@Bob can do it.");
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+      });
+
+      it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
+        await click(button("answer"));
+        const suggested = box().value;
+        box().select();
+        document.execCommand("delete");
+        await fixture.whenStable();
+        document.execCommand("insertText", false, suggested);
+        await fixture.whenStable();
+        box().setSelectionRange(0, 0);
+        document.execCommand("insertText", false, "More.\n\n");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual([""]));
+        expect([typed, sent()[0]?.text]).toEqual([`More.\n\n${suggested}`, suggested]);
+      });
+
+      it("goes above a code block that isn't finished also when the teammate who raised the flag answers the chat", async () => {
+        await answerAs("Alice");
+        await type("```\nnpm test");
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f7"]));
+        expect([chosen, sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["Yes, release it.", `> ${release.line}\n\nYes, release it.\n\n\`\`\`\nnpm test`, []]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
+          "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
+      ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([chosen, sent()[1]?.text, [...sent()[1]?.mentionedTeammateIds ?? []].sort()]).toEqual([answer, text, ["alice", "bob"]]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
+          "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+      ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([chosen, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([answer, text, ["alice"]]);
+      });
+
+      it("opens no name list for an answer that ends with a name, so Enter sends it as it is", async () => {
+        const named = SampleFlags.suggesting("f8", "Who reviews it?", "/review by @Bob");
+        SampleFlags.emitIn(context, "c1", named);
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const before = [box().getAttribute("aria-expanded"), sent().length];
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([before, sent()[0]?.text]).toEqual([["false", 0], "> Who reviews it?\n\n@Alice\n\n/review by @Bob"]);
+      });
+
+      it.each([
+        new SuggestedAnswerDraftCase("under a long draft", "One more line.\n".repeat(30), "\n"),
+        new SuggestedAnswerDraftCase("above a long draft it can't follow", `${"One more line.\n".repeat(30)}\`\`\`\nnpm test`, "")
+      ])("scrolls the box to the answer $kind, so the person sees what Enter sends", async ({ draft }) => {
+        AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+        await type(draft);
+        box().scrollTop = draft.endsWith("\n") ? 0 : box().scrollHeight;
+
+        await click(button("answer"));
+
+        const style = getComputedStyle(box());
+        const height = Number.parseFloat(style.lineHeight);
+        const top = (box().value.slice(0, box().selectionStart).split("\n").length - 1) * height + Number.parseFloat(style.paddingTop) - box().scrollTop;
+        expect(box().scrollHeight).toBeGreaterThan(box().clientHeight + height);
+        expect(selected()).toBe("Yes, release it.");
+        expect(top).toBeGreaterThan(-1);
+        expect(top + height).toBeLessThan(box().clientHeight + 1);
+      });
+
+      it("puts the answer in also where the browser runs no edit command", async () => {
+        const command = vi.spyOn(document, "execCommand").mockReturnValue(false);
+        try {
+          await type("Fix the link first.");
+          await click(button("answer"));
+
+          expect([box().value, selected()]).toEqual([`Fix the link first.\n\n${quote}Yes, release it.`, "Yes, release it."]);
+        }
+        finally {
+          command.mockRestore();
+        }
+      });
     });
 
     it("gives the box the focus when the person is done with a flag", async () => {
@@ -3179,7 +3439,7 @@ describe("ComposerComponent", () => {
 
     await pick([imageFile("image.png")]);
     await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
-    await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
+    await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
     expect(sendButton()?.disabled).toBe(true);
     expect(note()).toBeUndefined();
     for (const written of ["@Bob please look", "@Offline please look", "@Alice please look"]) {
@@ -3427,7 +3687,7 @@ describe("ComposerComponent", () => {
     await render();
 
     await pick([new File(["fixture"], "broken.png", { type: "image/png" })]);
-    await Wait.until(() => expect(failed).toHaveBeenCalledOnce());
+    await Wait.changed(() => expect(failed).toHaveBeenCalledOnce());
     await fixture.whenStable();
     expect([rows().length, previews().length, alert()]).toEqual([1, 0, undefined]);
     expect(rows()[0]?.textContent).toContain("broken.png");
@@ -3456,7 +3716,7 @@ describe("ComposerComponent", () => {
 
   it("waits for the providers, sends to its conversation on Enter while idle, and stays open for the next message while its reply runs", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+      .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
     const kinds = new DeferredResponse();
     context.answer(MethodName.ProviderKindList, () => kinds.promise);
     configure();
@@ -3487,15 +3747,15 @@ describe("ComposerComponent", () => {
     expect(rows()).toHaveLength(1);
     await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")));
     await Wait.until(() => expect(sendButton()).not.toBeNull());
-    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
   });
 
-  it("disables Stop while its cancel runs, and takes a cancel refused because the reply already ended as done", async () => {
+  it("disables Stop while its cancel runs, and takes an answer without the reply, which ended before the Stop arrived, as done", async () => {
     const cancel = new DeferredResponse();
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .answer(MethodName.ChatCancel, async () => {
+      .answer(MethodName.RunningRepliesStop, async () => {
         await cancel.promise;
-        throw new CodedError("The reply is not open.", ErrorCode.Conflict);
+        return [];
       });
     await prepare();
     await render();
@@ -3507,7 +3767,7 @@ describe("ComposerComponent", () => {
     await click(stop());
     expect(stop().disabled).toBe(true);
     await click(stop());
-    expect(context.count(MethodName.ChatCancel)).toBe(1);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     cancel.resolve(null);
     await Wait.until(() => expect(stop().disabled).toBe(false));
     expect(context.noticeText()).toBeNull();
@@ -3519,7 +3779,7 @@ describe("ComposerComponent", () => {
 
   it("says why a cancel failed and offers Stop again", async () => {
     context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-      .fail(MethodName.ChatCancel, "Disconnected");
+      .fail(MethodName.RunningRepliesStop, "Disconnected");
     await prepare();
     await render();
     await type("ship it");
@@ -3532,6 +3792,29 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(context.noticeText()).toBe("Disconnected"));
     expect(stop().disabled).toBe(false);
     expect(box().readOnly).toBe(false);
+  });
+
+  it.each([
+    { name: "its turn", status: MessageStatus.Pending },
+    { name: "an answer", status: MessageStatus.AwaitingApproval }
+  ])("offers no Stop and leaves Escape alone while its only open reply waits for $name, and offers Stop once it runs", async waiting => {
+    const open = SampleData.withStatus(SampleData.reply, waiting.status);
+    context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [open]).toJson())
+      .answer(MethodName.RunningRepliesStop, () => []);
+    await prepare();
+    await render();
+    await type("ship it");
+    await send();
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-deliver")).not.toBeNull());
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+    box().dispatchEvent(escape);
+    const whileWaiting = [root().querySelector(".nol-teamrun-composer-stop"), escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)];
+
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
+
+    await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
+    expect(whileWaiting).toEqual([null, false, 0]);
   });
 
   describe("while its reply runs", () => {
@@ -3570,7 +3853,7 @@ describe("ComposerComponent", () => {
           return new WaitingMessage(`w${context.count(MethodName.WaitingMessageAdd)}`, params.delivery, params.message, SampleData.timestamp).toJson();
         })
         .answer(MethodName.WaitingMessageEdit, () => null)
-        .answer(MethodName.ChatCancel, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        .answer(MethodName.RunningRepliesStop, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
       await prepare();
       await render();
       await type("ship it");
@@ -3675,9 +3958,9 @@ describe("ComposerComponent", () => {
       await key("ArrowUp");
       await click(present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-cancel-edit")));
       expect([editingNote(), box().value]).toEqual([undefined, ""]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       await escape();
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {
@@ -3703,6 +3986,22 @@ describe("ComposerComponent", () => {
 
       expect([answersOf(MethodName.WaitingMessageAdd), answersOf(MethodName.WaitingMessageEdit), context.count(MethodName.PersonFlagDone)])
         .toEqual([["f1", ""], ["f1", ""], 0]);
+    });
+
+    it("names the teammate who raised a flag in a waiting message that goes to another one, also while the first answers the chat", async () => {
+      new TeammateFixture(context);
+      const flag = SampleFlags.of("f1", "Which branch?");
+      await running();
+      await write("@Alice over to you");
+      await Wait.until(() => expect(buttonLabel()?.startsWith("@Alice ")).toBe(true));
+      SampleFlags.emitIn(context, "c1", flag);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "From main.", SampleData.provenance.requested, "a1", [], [],
+        "bob"), SampleData.timestamp));
+
+      await key("ArrowUp");
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+
+      expect(box().value).toBe(`> ${flag.line}\n\n@Alice\n\nFrom main.`);
     });
 
     it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {
@@ -3746,7 +4045,7 @@ describe("ComposerComponent", () => {
       const composing = [editingNote(), box().value];
       await escape();
 
-      expect([composing, [editingNote(), box().value], context.count(MethodName.ChatCancel)])
+      expect([composing, [editingNote(), box().value], context.count(MethodName.RunningRepliesStop)])
         .toEqual([[Resources.editingWaitingNote, "first"], [undefined, ""], 0]);
     });
 
@@ -3770,7 +4069,7 @@ describe("ComposerComponent", () => {
 
       await click(stop);
 
-      expect([context.count(MethodName.ChatCancel), document.activeElement === box()]).toEqual([1, true]);
+      expect([context.count(MethodName.RunningRepliesStop), document.activeElement === box()]).toEqual([1, true]);
     });
 
     it("leaves the reply running on an Escape with no element as its target", async () => {
@@ -3781,7 +4080,7 @@ describe("ComposerComponent", () => {
       fixture.componentInstance.stopOnEscape(escape);
       await fixture.whenStable();
 
-      expect([escape.defaultPrevented, context.count(MethodName.ChatCancel)]).toEqual([false, 0]);
+      expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
     });
 
     it("refuses a file pasted during an edit with a note, keeps Add files off, and saves the edit with the message's own files", async () => {
@@ -4044,7 +4343,7 @@ describe("ComposerComponent", () => {
       await Promise.resolve();
 
       expect([whileEditing, saves()]).toEqual([[], []]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
     });
 
     it("cancels an edit without stopping the reply on Escape from the editing note's Cancel or the split button, once its tooltip is closed, and stops the reply from them otherwise",
@@ -4056,7 +4355,7 @@ describe("ComposerComponent", () => {
           target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
           await fixture.whenStable();
         };
-        const state = (): unknown[] => [editingNote(), box().value, context.count(MethodName.ChatCancel)];
+        const state = (): unknown[] => [editingNote(), box().value, context.count(MethodName.RunningRepliesStop)];
 
         await key("ArrowUp");
         const cancel = present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-cancel-edit"));
@@ -4075,7 +4374,7 @@ describe("ComposerComponent", () => {
         expect(fromCancel).toEqual([undefined, "", 0]);
         expect(underTooltip).toEqual([Resources.editingWaitingNote, "first", 0]);
         expect(fromMain).toEqual([undefined, "", 0]);
-        expect(context.count(MethodName.ChatCancel)).toBe(1);
+        expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       });
 
     it("offers Edit on a waiting message only while the field is empty, and puts the picked one in the field", async () => {
@@ -4888,7 +5187,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png"), new File(["a"], "notes.txt")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect([frames().length, Required.of(frames()[0]).tabIndex, Required.of(frames()[0]).getAttribute("aria-label")]).toEqual([1, 0, "shot.png"]);
     await openImageMenu(Required.of(frames()[0]));
@@ -4913,7 +5212,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
 
     expect(Required.of(frames()[0]).tabIndex).toBe(0);
     await openImageMenu(Required.of(frames()[0]));
@@ -4924,7 +5223,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("first.png"), new File(["a"], "notes.txt"), imageFile("second.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
     const shownName = (): string | undefined => viewer()?.querySelector(".nol-teamrun-image-viewer-name")?.textContent?.trim();
 
@@ -4945,7 +5244,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     await click(Required.of(frames()[0]));
@@ -4966,7 +5265,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const viewer = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-teamrun-image-viewer");
 
     const frame = Required.of(frames()[0]);
@@ -4990,7 +5289,7 @@ describe("ComposerComponent", () => {
     await prepare();
     await render();
     await pick([imageFile("shot.png"), imageFile("shot.png", 4)]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
     const viewer = ImageViewerService.of(context);
 
     for (const frame of frames()) {
@@ -5009,7 +5308,7 @@ describe("ComposerComponent", () => {
     await render();
     const writer = clipboard();
     await pick([imageFile("shot.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(1));
+    await Wait.changed(() => expect(previews()).toHaveLength(1));
     const run = async (label: string): Promise<void> => {
       await openImageMenu(Required.of(frames()[0]));
       await click(item(label));
@@ -5050,7 +5349,7 @@ describe("ComposerComponent", () => {
     const answers: ((value: boolean) => void)[] = [];
     const written = nextWrite(() => new Promise<boolean>(resolve => answers.push(resolve)));
     await pick([imageFile("first.png"), imageFile("second.png")]);
-    await Wait.until(() => expect(previews()).toHaveLength(2));
+    await Wait.changed(() => expect(previews()).toHaveLength(2));
 
     await openImageMenu(Required.of(frames()[0]));
     await click(item("Copy Image"));
@@ -5588,7 +5887,7 @@ describe("ComposerComponent", () => {
       await render();
 
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["picture.png", "new.png"]));
 
       expect(await Promise.all(previews().map(t => decode(t.src)))).toEqual([[3, 2], [3, 2]]);
     });
@@ -6391,9 +6690,9 @@ describe("ComposerComponent", () => {
     it("names Stop Stopping… in its label and tooltip while its cancel runs, without changing its size or moving the composer", async () => {
       const cancel = new DeferredResponse();
       context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson())
-        .answer(MethodName.ChatCancel, async () => {
+        .answer(MethodName.RunningRepliesStop, async () => {
           await cancel.promise;
-          return null;
+          return [];
         });
       await show();
       await type("ship it");
@@ -6628,7 +6927,7 @@ describe("ComposerComponent", () => {
       await show();
       root().dir = direction;
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const frame = box(card());
       const text = box(field());
       const style = getComputedStyle(field());
@@ -7426,7 +7725,7 @@ describe("ComposerComponent", () => {
     it("shows an attached image as a 7rem card, whose remove button shows in its corner on focus, a white × on the overlay's round fill that reads on any image", async () => {
       await show();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const image = part(".nol-teamrun-composer-image");
       const remove = part(".nol-teamrun-composer-remove", image);
       const preview = box(part(".nol-teamrun-composer-preview"));
@@ -7510,7 +7809,7 @@ describe("ComposerComponent", () => {
     it("rings an attached image inside its card when it takes focus, and opens its menu from the keyboard", async () => {
       await show();
       await pick([imageFile("shot.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       const preview = Required.of(frames()[0]);
       const remove = part(".nol-teamrun-composer-remove");
 
@@ -7546,7 +7845,7 @@ describe("ComposerComponent", () => {
 
       await click(part(".nol-teamrun-composer-remove"));
       await pick([imageFile("new.png")]);
-      await Wait.until(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
+      await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["new.png"]));
 
       AppearanceFixture.expectPixels(Required.of(before[0]).width, AppearanceFixture.toPixels(7));
       AppearanceFixture.expectPixels(Required.of(before[0]).height, AppearanceFixture.toPixels(7));
@@ -7764,7 +8063,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectVisibleForcedAsync(root());
     });
 
@@ -7773,7 +8072,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable());
     });
 
@@ -7839,7 +8138,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(await AccessibilityFixture.expectKeyboardAsync(root())).toBeGreaterThan(0);
     });
 
@@ -7848,7 +8147,7 @@ describe("ComposerComponent", () => {
       await render();
       await ready();
       await pick([imageFile("image.png")]);
-      await Wait.until(() => expect(previews()).toHaveLength(1));
+      await Wait.changed(() => expect(previews()).toHaveLength(1));
       expect(AccessibilityFixture.expectNamed(root())).toBeGreaterThan(0);
     });
   });

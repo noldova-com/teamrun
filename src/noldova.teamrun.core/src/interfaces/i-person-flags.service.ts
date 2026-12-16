@@ -10,7 +10,7 @@ import type { Message, PersonFlag, PersonFlagIdParams } from "@noldova/teamrun.p
 
 export interface IPersonFlagsService {
   listAsync(): Promise<readonly PersonFlag[]>;
-  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   removeAsync(reply: Message, flagId: string): Promise<void>;
   endAsync(params: PersonFlagIdParams): Promise<void>;
 }

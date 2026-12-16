@@ -435,6 +435,57 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForATeamRunCallThatTypesOrMayType(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const ask = async (server: string, input: JsonValue): Promise<void> => {
+      await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval(server, { tool_params: input }),
+        new AbortController().signal);
+    };
+    const item = { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", status: "inProgress" };
+    const keys = { terminal_id: "t1", keys: "hunter2" };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+    await ask("teamrun", keys);
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
+    await ask("teamrun", keys);
+    await ask("teamrun", { ...keys, extra: 1 });
+    await ask("teamrun", "hunter2");
+    await ask("teamrun", null);
+    await ask("teamrun", { url: "https://example.com" });
+    await ask("other", keys);
+
+    const masked = { summary: "terminal_write", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write",
+      arguments: { terminal_id: "t1", keys: "••••••••" } } };
+    const unread = { ...masked, payload: { ...masked.payload, arguments: Resources.unreadTypedInput } };
+    const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null,
+      arguments: Resources.unreadTypedInput } };
+    Assert.areEqual(JSON.stringify([masked, masked, unread, unnamed, null, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+  }
+
+  @TestMethod
+  public async hidesTypedTextWhenTheOneRunningTeamRunToolIsntTheOneTheRequestNames(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const ask = async (tool: string, input: JsonValue): Promise<void> => {
+      const request = CodexTurnTests.toolApproval("teamrun", { tool_params: input }).toJson();
+      await turn.handleServerRequest("mcpServer/elicitation/request", JsonReader.fromValue({ ...request, message: `Allow teamrun to run tool "${tool}"?` }),
+        new AbortController().signal);
+    };
+    const item = { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", status: "inProgress" };
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+
+    await ask("terminal_write", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Send keys", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Send keys", { text: "hunter2" });
+    await ask("terminal_write", { value: "hunter2" });
+    await ask("terminal_read", { terminal_id: "t1", text: "kept" });
+
+    Assert.areEqual(`terminal_write,terminal_write,${Resources.unnamedTypedCall},terminal_write,`, listener.asks.map(t => t.hidden?.summary ?? "").join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => t.hidden)).includes("hunter2"));
+  }
+
+  @TestMethod
   public async marksTheServersOneRunningToolCallDeniedWhenThePersonDeclinesItsApproval(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("decline", "decline");

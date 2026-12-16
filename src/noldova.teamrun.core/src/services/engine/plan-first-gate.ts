@@ -10,7 +10,11 @@ import type { RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
+import type { ILog } from "../../interfaces/i-log.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 
 export class PlanFirstGate implements ILaunchGate {
   private readonly chatId: string;
@@ -19,10 +23,11 @@ export class PlanFirstGate implements ILaunchGate {
   private readonly registry: ProviderKindRegistry;
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
-  private epoch: number;
+  private readonly log: ILog | null;
+  private epoch: number | null;
 
-  public constructor(chatId: string, teammateId: string | null, requested: RequestedSettings, epoch: number, registry: ProviderKindRegistry,
-    restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"], plansFirstAsync: IEngineCallbacks["plansFirstAsync"]) {
+  public constructor(chatId: string, teammateId: string | null, requested: RequestedSettings, epoch: number | null, registry: ProviderKindRegistry,
+    restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"], plansFirstAsync: IEngineCallbacks["plansFirstAsync"], log: ILog | null) {
     this.chatId = chatId;
     this.teammateId = teammateId;
     this.requested = requested;
@@ -30,6 +35,7 @@ export class PlanFirstGate implements ILaunchGate {
     this.registry = registry;
     this.restrictionEpochOf = restrictionEpochOf;
     this.plansFirstAsync = plansFirstAsync;
+    this.log = log;
   }
 
   public isCurrent(): boolean {
@@ -41,9 +47,22 @@ export class PlanFirstGate implements ILaunchGate {
     return !this.requested.planFirst && await this.plansFirstAsync(this.chatId, this.requested.kind, this.teammateId);
   }
 
-  public async startedAsync(session: string): Promise<void> {
+  public async startedAsync(session: string): Promise<boolean> {
     if (this.isCurrent() || !await this.restrictsAsync())
-      return;
-    await this.registry.get(this.requested.kind).plansFirst?.([session]);
+      return true;
+    const adapter = this.registry.get(this.requested.kind);
+    return await PlanFirstGate.confirmsAsync(adapter, session, this.log) || ReadOnlyLaunch.isReadOnly(this.requested, adapter);
+  }
+
+  public static async confirmsAsync(adapter: IProviderAdapter, session: string, log: ILog | null): Promise<boolean> {
+    if (Object.isUndefined(adapter.plansFirst))
+      return false;
+    try {
+      return !(await adapter.plansFirst([session])).includes(session);
+    }
+    catch (error) {
+      log?.write(Resources.formatPlanFirstSwitchFailed(adapter.descriptor.id, Resources.formatFailureKind(error)));
+      return false;
+    }
   }
 }

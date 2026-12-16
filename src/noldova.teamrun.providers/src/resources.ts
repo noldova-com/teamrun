@@ -1239,9 +1239,6 @@ export class Resources {
     "codex-path/rg", "codex-resources/bwrap"];
   public static readonly codexSessionSourceArgument: string = "--session-source";
   public static readonly codexHiddenSessionSource: string = "app-server";
-  public static readonly codexThreadsListedNotice: string = "TeamRun's Codex chats show in the Codex app's recent chats until TeamRun downloads "
-    + "Codex's app server for this version from GitHub, which it does when Noldova Desktop's Check for updates setting allows it, when you choose "
-    + "Check for updates, and when you install or update Codex here.";
   public static readonly helpArgument: string = "--help";
   public static readonly windowsExecutableExtension: string = ".exe";
   public static readonly codexPreviousReleaseName: string = "previous";
@@ -2019,6 +2016,7 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
+  public static readonly acpAskedCallFields: readonly string[] = ["title", "kind", "rawInput", "content", "locations"];
   public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
   public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
   public static readonly codexOtherFieldsField: string = "otherFields";
@@ -2585,7 +2583,17 @@ export class Resources {
       Resources.antigravityMcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
-  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
+  public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
+  public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
+  public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
+    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
+  ]);
+  public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+  public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -3508,6 +3516,10 @@ export class Resources {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
   }
 
+  public static formatClaudeServersTimedOut(timeout: number): string {
+    return `Claude Code didn't answer within ${timeout} ms.`;
+  }
+
   public static formatClaudeServerPendingAtTurnEnd(name: string): string {
     return `Claude hadn't finished connecting the shared MCP server ${name} when the turn ended, so TeamRun stopped reading its state.`;
   }
@@ -3983,6 +3995,10 @@ export class Resources {
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
+  }
+
+  public static formatOptionInAgentsWords(label: string, words: string): string {
+    return `${label}: ${words}`;
   }
 
   public static formatToolWithCommand(tool: string, command: string): string {

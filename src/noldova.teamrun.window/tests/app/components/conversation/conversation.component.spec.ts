@@ -205,7 +205,7 @@ describe("ConversationComponent", () => {
     beforeEach(async () => {
       cancel = new DeferredResponse();
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, running], false, false).toJson())
-        .answer(MethodName.ChatCancel, () => cancel.promise);
+        .answer(MethodName.RunningRepliesStop, () => cancel.promise);
       shown.set(true);
       await Wait.until(() => expect(store().runningReplyOf("c1")?.id).toBe("m2"));
       await settle();
@@ -219,12 +219,12 @@ describe("ConversationComponent", () => {
     ])("stops it once on Escape from %s, and leaves Escape alone while it stops and once nothing runs", async (_, target) => {
       expect(press(target())).toBe(false);
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
 
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       await Wait.until(() => expect(store().runningReplyOf("c1")).toBeNull());
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("stops it once on Escape from the page only while its tab is in view and its chat is selected, not from outside the chat", async () => {
@@ -246,10 +246,10 @@ describe("ConversationComponent", () => {
       await settle();
 
       expect([fromOutside, hidden, unselected]).toEqual([true, true, true]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(document.body)).toBe(false);
       expect(press(document.body)).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("stops it once on Escape from the page after a click in its history while an opened project sets its chat aside", async () => {
@@ -263,7 +263,7 @@ describe("ConversationComponent", () => {
 
       expect([store().selectedConversationId(), store().shownConversationId()]).toEqual([null, "c1"]);
       expect(press(document.body)).toBe(false);
-      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.RunningRepliesStop)).toEqual({ messageIds: ["m2"] });
     });
 
     it("leaves Escape from the page alone once the last click or focus was outside TeamRun or on no element, and takes it after one in any TeamRun view", async () => {
@@ -283,22 +283,22 @@ describe("ConversationComponent", () => {
       view.parentElement!.remove();
 
       expect([afterBlank, afterDocument]).toEqual([true, true]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(document.body)).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
       await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
-      const first = store().stop("c1");
+      const first = store().stopRunning("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
       element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
-      expect(await store().stop("c1")).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(await store().stopRunning("c1")).toBe(false);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       expect(await first).toBe(true);
@@ -316,9 +316,9 @@ describe("ConversationComponent", () => {
       expect(owners.map(t => press(t))).toEqual(owners.map(() => true));
       expect(held.map(t => press(plain, t))).toEqual(held.map(() => true));
       expect(press(used)).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(placed("<div contenteditable=\"false\"><button data-focus></button></div>"))).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
   });
 

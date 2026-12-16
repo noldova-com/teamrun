@@ -20,6 +20,7 @@ import { SteppedReply } from "../../models/stepped-reply.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
+import { StepPace } from "../step-pace.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 
 export class MessageTable {
@@ -48,9 +49,9 @@ export class MessageTable {
     return result;
   }
 
-  public async queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]> {
+  public async queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
-      await this.joinAsync(query.reach, transaction);
+      await this.joinAsync(query.reach, transaction, signal);
       return transaction.queryAsync(query.query);
     }
     const connection = this.context.database.connection;
@@ -141,19 +142,23 @@ export class MessageTable {
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Message, messageId, operation, JSON.stringify({ [Resources.idColumn]: messageId }), transaction);
   }
 
-  private async joinAsync(reach: MessageReach, transaction: SqlTransaction): Promise<void> {
+  private async joinAsync(reach: MessageReach, transaction: SqlTransaction, signal?: AbortSignal): Promise<void> {
     if (Object.isNull(reach.unjoined))
       return;
     const skipped: string[] = [];
     for (const record of await transaction.queryAsync(reach.unjoined)) {
       const messageId = record.readString(Resources.idColumn);
+      await StepPace.hearStopAsync(signal);
       if (reach.skipsUnreadable && !await this.isReadableAsync(messageId, transaction)) {
         skipped.push(messageId);
         continue;
       }
-      if (await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId])) > 0)
+      if (await transaction.executeAsync(new SqlQuery(Resources.joinOpenReplySteps, [messageId])) > 0) {
+        await StepPace.hearStopAsync(signal);
         await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [messageId]));
+      }
     }
+    await StepPace.hearStopAsync(signal);
     this.written.get(transaction)?.push(skipped.length === 0 ? reach : reach.without(skipped));
   }
 

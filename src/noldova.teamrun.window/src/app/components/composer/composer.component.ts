@@ -84,6 +84,7 @@ import { DraftUnreadableException } from "../../exceptions/draft-unreadable.exce
 import type { IComposerDrafts } from "../../interfaces/i-composer-drafts";
 import { AbilityRefusal } from "../../models/ability-refusal";
 import { AccessWidths } from "../../models/access-widths";
+import { AnswerSuggestion } from "../../models/answer-suggestion";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import type { ChatContext } from "../../models/chat-context";
@@ -333,7 +334,7 @@ export class ComposerComponent {
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
-    this.canStop = computed(() => this.fanOut()?.running() ?? !Object.isNull(this.runningReply()));
+    this.canStop = computed(() => this.fanOut()?.running() ?? store.runningRepliesOf(this.conversationId()).length > 0);
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
@@ -804,15 +805,73 @@ export class ComposerComponent {
   protected answerFlag(flag: PersonFlag): void {
     const text = this.text();
     const tracked = this.flags.answeredIn(flag.chatId, text).map(t => Resources.formatFlagQuote(t));
-    if (this.flags.answer(flag, text))
-      this.fill(this.flagAnswerOf(flag, tracked, text));
+    const isNew = this.flags.answer(flag, text);
     this.box().nativeElement.focus();
+    if (!isNew)
+      return;
+    if (Object.isNull(flag.suggestedAnswer))
+      this.fill(this.flagAnswerOf(flag, tracked, text));
+    else
+      this.suggest(this.suggestionOf(flag, flag.suggestedAnswer, text));
+  }
+
+  protected onInput(event: Event): void {
+    if (event instanceof InputEvent && Resources.historyInputTypes.includes(event.inputType))
+      this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value);
+  }
+
+  private suggestionOf(flag: PersonFlag, answer: string, draft: string): AnswerSuggestion {
+    const name = this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
+    const unnamed = AnswerSuggestion.endsInCode(draft) ? AnswerSuggestion.above(draft, flag, undefined, answer)
+      : AnswerSuggestion.under(draft, flag, undefined, answer);
+    if (Object.isUndefined(name) || this.reachesWithAndWithoutAnswer(flag, unnamed))
+      return unnamed;
+    const named = AnswerSuggestion.under(draft, flag, name, answer);
+    return this.reachesWithAndWithoutAnswer(flag, named) ? named : AnswerSuggestion.above(draft, flag, name, answer);
+  }
+
+  private suggest(suggestion: AnswerSuggestion): void {
+    const box = this.box().nativeElement;
+    box.setSelectionRange(suggestion.position, suggestion.position);
+    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, suggestion.inserted)) {
+      box.setRangeText(suggestion.inserted, suggestion.position, suggestion.position, Resources.selectionEnd);
+      box.dispatchEvent(new Event(Resources.inputEvent, { bubbles: true }));
+    }
+    box.setSelectionRange(suggestion.start, suggestion.end);
+    box.dispatchEvent(new KeyboardEvent(Resources.keyUpEvent));
+    box.scrollTop = ComposerComponent.heightTo(box, suggestion.end) - box.clientHeight;
+  }
+
+  private static heightTo(box: HTMLTextAreaElement, end: number): number {
+    const probe = box.ownerDocument.createElement(Resources.textAreaTag);
+    probe.className = box.className;
+    for (const { name, value } of box.attributes)
+      if (name.startsWith(Resources.scopeAttributePrefix))
+        probe.setAttribute(name, value);
+    Object.assign(probe.style, { position: "absolute", width: `${box.clientWidth}px`, height: "0", minHeight: "0", visibility: "hidden" });
+    probe.value = box.value.slice(0, end);
+    box.after(probe);
+    const height = probe.scrollHeight;
+    probe.remove();
+    return height;
+  }
+
+  private reachesWithAndWithoutAnswer(flag: PersonFlag, suggestion: AnswerSuggestion): boolean {
+    return this.reaches(flag, suggestion.text) && this.reaches(flag, suggestion.rest);
+  }
+
+  private reaches(flag: PersonFlag, text: string): boolean {
+    const named = MentionResolver.resolve(text, this.teammateMentions());
+    const editing = this.editing();
+    const responderId = Object.isNull(editing) ? this.activeResponderId() : editing.message.responderTeammateId;
+    return named.length === 0 ? flag.teammateId === responderId : named.some(t => t.teammateId === flag.teammateId);
+  }
+
+  private flaggerToNameIn(text: string, flag: PersonFlag): string | undefined {
+    return this.reaches(flag, text) ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
   }
 
   private flagAnswerOf(flag: PersonFlag, tracked: readonly string[], text: string): string {
-    const isNamed = flag.teammateId === this.activeResponderId()
-      || MentionResolver.resolve(text, this.teammateMentions()).some(t => t.teammateId === flag.teammateId);
-    const name = isNamed ? undefined : this.teammateMentions().find(t => t.teammateId === flag.teammateId)?.name;
     const lines = text.split(Resources.lineSeparator);
     let end = 0;
     for (const [index, line] of lines.entries()) {
@@ -825,7 +884,12 @@ export class ComposerComponent {
     const first = kept.findIndex(t => t.trim().length > 0);
     const body = end === 0 ? text : first < 0 ? String.empty : kept.slice(first).join(Resources.lineSeparator);
     const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
-    return Resources.formatFlagAnswer(quotes, name, body);
+    const unnamed = Resources.formatFlagAnswer(quotes, undefined, body);
+    const name = this.flaggerToNameIn(unnamed, flag);
+    if (Object.isUndefined(name))
+      return unnamed;
+    const named = Resources.formatFlagAnswer(quotes, name, body);
+    return this.reaches(flag, named) ? named : Resources.formatMention(name) + Resources.paragraphSeparator + unnamed;
   }
 
   protected cancelEditing(): void {
@@ -887,7 +951,7 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     const fanOut = this.fanOut();
     if (Object.isNull(fanOut))
-      await this.store.stop(this.conversationId());
+      await this.store.stopRunning(this.conversationId());
     else
       await fanOut.stop();
   }

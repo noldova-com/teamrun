@@ -1001,27 +1001,30 @@ describe("HistoryComponent", () => {
           .toEqual([true, false, true]);
       });
 
-      it("keeps a finished reply as it was, and the paragraph a reader is on where it was in every painted frame, when only a reply's last text is turned on while they are scrolled up, and folds its text once they are back at the end", async () => {
+      it("folds and unfolds a finished reply at once while the reader is scrolled up, and keeps the reply's top exactly where it was, when only a reply's last text is turned on and off", async () => {
         const id = "left-step-ended";
+        const at = SampleData.timestamp;
         await steps.workAsync(id);
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
         await steps.appearAsync(id);
         await steps.finishAsync(id);
-
-        const moved = await steps.paintedAsync(() => inside.onScreen(), async () => {
-          context.changeSetting(Resources.showLastTextOnlySetting, true);
-          await feed.settleAsync();
-        });
-        expect(moved).toEqual([0]);
-        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")])
-          .toEqual([false, 1, null]);
-
-        await steps.backToEndAsync();
-        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeUndefined());
+        context.changeSetting(Resources.showLastTextOnlySetting, false);
+        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeDefined());
+        const reply = await steps.readAsync(() => feed.slotOf(11) ?? undefined);
+        leaving.create(new Message("u12", id, 12, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Go on.")], null, at, null, at));
+        leaving.create(new Message("r13", id, 13, MessageAuthor.Provider, "u12", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, LeftChat.paragraphs(100))],
+          SampleData.provenance, at, at, at));
+        await Wait.until(() => expect(feed.fromEnd()).toBeGreaterThan(Required.of(feed.viewport()).clientHeight));
         await feed.settleAsync();
-        expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
-          Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([0, "false", false]);
-        expect(feed.fromEnd()).toBeLessThanOrEqual(1);
+        expect(Math.round(reply.read() - 40) || 0).toBe(0);
+
+        for (const isOn of [true, false, true]) {
+          expect(feed.fromEnd()).toBeGreaterThan(1);
+          context.changeSetting(Resources.showLastTextOnlySetting, isOn);
+          await Wait.until(() => expect(Object.isUndefined(steps.paragraph("Paragraph 4"))).toBe(isOn));
+          await feed.settleAsync();
+          expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
+            Math.round(reply.read() - 40) || 0]).toEqual(isOn ? [0, "false", 0] : [1, undefined, 0]);
+        }
       });
 
       it("keeps a working reply's text shown and the paragraph a reader is on where it was in every painted frame as its next step starts while they are scrolled up, and draws no run for the step still running, only its live step line, once they are back", async () => {
@@ -2907,7 +2910,7 @@ describe("HistoryComponent", () => {
             cancels.push(MessageIdParams.fromJson(t).messageId);
             return held.promise;
           })
-          .answer(MethodName.ChatCancel, () => held.promise)
+          .answer(MethodName.RunningRepliesStop, () => held.promise)
           .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
         const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
         const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
@@ -2916,7 +2919,7 @@ describe("HistoryComponent", () => {
         await feed.openAsync("c3");
         await Wait.until(() => expect(stops()).toHaveLength(1));
         if (group.stopsChat)
-          void TestBed.inject(ChatStoreService).stop("c3");
+          void TestBed.inject(ChatStoreService).stopRunning("c3");
         else
           Required.of(stops()[0]).click();
         await Wait.until(() => expect([labels(), stops().map(t => t.getAttribute("aria-disabled"))]).toEqual([[Resources.stoppingLabel], ["true"]]));

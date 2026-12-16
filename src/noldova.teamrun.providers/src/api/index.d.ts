@@ -32,6 +32,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  McpEndpoint,
   MovableCommand,
   PlanReading,
   ProfileSearch,
@@ -61,7 +62,14 @@ import type {
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
+import type {
+  AcpAgentListing,
+  AcpLocalCommandAddParams,
+  ApprovalQuestion,
+  ProviderSignInCommand,
+  QuestionAnswer,
+  SharedMcpSecret
+} from "@noldova/teamrun.protocol";
 import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
@@ -4572,8 +4580,6 @@ export declare class Resources {
    * so it doesn't list these threads, and a later resume keeps the source the thread was created with.
    */
   public static readonly codexHiddenSessionSource: string;
-  /** The Codex kind's notice while the Codex chats TeamRun starts would show in the Codex app, and when TeamRun downloads what keeps them out. */
-  public static readonly codexThreadsListedNotice: string;
   public static readonly helpArgument: string;
   public static readonly windowsExecutableExtension: string;
   /**
@@ -6547,12 +6553,20 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What an ended request keeps in place of a typing call's input that can't be read. */
+  public static readonly unreadTypedInput: string;
+  /** The summary an ended request keeps when its typing call names no tool. */
+  public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
-  /** The fields beside a typing call's input that may hold a copy of it. */
-  public static readonly typedInputFields: readonly string[];
+  /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  public static readonly acpTypedMetaFields: readonly string[];
+  /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
+  public static readonly acpAllowOnceLabel: string;
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -8143,6 +8157,13 @@ export declare class Resources {
   public static formatClaudeServerNotSet(name: string, error: string): string;
 
   /**
+   * Formats why Claude Code didn't take TeamRun's server with a new token: it didn't answer in time.
+   * @param timeout How long it was waited for, in milliseconds.
+   * @returns The text.
+   */
+  public static formatClaudeServersTimedOut(timeout: number): string;
+
+  /**
    * Formats the log line for a shared MCP server Claude was still connecting when the turn ended.
    * @param name The server's name.
    * @returns The text.
@@ -8889,6 +8910,9 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatToolWithCommand(tool: string, command: string): string;
+
+  /** The label of one of several options of a kind while its request waits: TeamRun's words, then the agent's. */
+  public static formatOptionInAgentsWords(label: string, words: string): string;
 
   /**
    * Formats Grok's title for an `execute` tool call: Execute and the command in backticks, which already shows it.
@@ -10729,6 +10753,23 @@ export declare class ClaudeChat {
    * no endpoint.
    */
   public adopts(tools: TurnTools | null): boolean;
+
+  /**
+   * Gives the chat's query a new token for TeamRun's tools in place of one the tools refuse because it expired, so its background tasks run on. The
+   * servers the query has are sent again with it, and the old token is revoked once Claude Code took the new one.
+   * @param tools The turn's or wake's tools.
+   * @param signal Ends the wait for Claude Code's answer.
+   * @returns Whether the query has the new token. It hasn't when the chat has no token, an earlier wake's tools refused it, it is another member's or was
+   * revoked, or Claude Code refused the servers, didn't answer in time or ended; the chat then keeps its old token, and why Claude Code didn't take the new
+   * one is logged.
+   */
+  public renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Revokes the token the chat holds, as it closes.
+   * @param endpoint The endpoint that issued it.
+   */
+  public revokeToken(endpoint: McpEndpoint): void;
 
   /**
    * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
@@ -13004,8 +13045,6 @@ export declare class TypedToolWords {
 export interface ITypedTool {
   /** The tool's name, without the server's. */
   readonly name: string;
-  /** The fields that may repeat the input beside it, such as in a call's metadata. */
-  readonly copies: readonly string[];
   /** What the step says in place of the result, or `null` when the step may keep the result. */
   readonly words: TypedToolWords | null;
 
@@ -13042,8 +13081,6 @@ export declare class TypedTool implements ITypedTool {
   public readonly words: TypedToolWords | null;
 
   public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
-
-  public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
 
@@ -13097,8 +13134,6 @@ export declare class TypedBatchTool implements ITypedTool {
 
   public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
 
-  public get copies(): readonly string[];
-
   public isWhole(input: JsonObject): boolean;
 
   public isFitting(input: JsonObject): boolean;
@@ -13135,8 +13170,11 @@ export declare class TypedCall {
   public readonly input: JsonValue;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** The input an ended request keeps: `input`, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(name: string | null, input: JsonValue, text: string | null);
+  /** @param endedInput `input`, or fixed words when it is `null`, by default. */
+  public constructor(name: string | null, input: JsonValue, text: string | null, endedInput?: JsonValue);
 
   /** Whether the call types text with one of TeamRun's tools. */
   public get isTyped(): boolean;
@@ -13176,6 +13214,9 @@ export declare class TypedCallReader {
    */
   public static mayCarry(name: string, input: JsonObject): boolean;
 
+  /** The typing tool whose name a text holds in quotes, as Codex's request names the tool it asks for, or `null`. */
+  public static quotedNameIn(text: string): string | null;
+
   /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
   public static parsed(input: JsonValue): JsonValue;
 
@@ -13192,15 +13233,14 @@ export declare class TypedCallReader {
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;
 
-  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
-  public static withoutCopies(value: JsonValue, name: string): JsonValue;
-
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
 /**
- * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
+ * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
+ * output. A call that names no tool counts as
  * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
  */
 export declare class AcpTypedCall {
@@ -13212,8 +13252,10 @@ export declare class AcpTypedCall {
   public readonly isUnread: boolean;
   /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
   public readonly isTyped: boolean;
+  /** The input an ended request keeps, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
@@ -13226,6 +13268,12 @@ export declare class AcpTypedCall {
 
   /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
   public static late(tool: JsonObject): AcpTypedCall;
+
+  /**
+   * Gives the call as its ended request keeps it: with `endedInput`, and without any output, whatever its status, since an agent may
+   * repeat the typed text there.
+   */
+  public ended(): JsonObject;
 }
 
 /** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
@@ -13238,6 +13286,37 @@ export declare class AcpHeldCall {
   public readonly name: string | null;
 
   public constructor(id: string, tool: JsonObject, name: string | null);
+}
+
+/**
+ * Keeps what a turn's open ACP steps said of themselves, as they came and in memory only, so a permission request that names a step and leaves out
+ * a field is asked with the step's. Each step is kept by its sub-agent's session and its own id, so a step of the main session whose id starts with
+ * a sub-agent's session never meets that sub-agent's step. Only `Resources.acpAskedCallFields` are kept, and a step's go once it completed or failed.
+ */
+export declare class AcpSentCalls {
+  /**
+   * Takes a step's update from its provider; a field it leaves out or has as `null` stays as it was.
+   * @param key The step's key in its turn, by which `forget` drops it.
+   * @param scope The step's sub-agent's session or agent, or `null` for the main session.
+   * @param id The step's id as the provider gave it, with or without its sub-agent's session before it.
+   * @param update The update, its text neither cut nor hidden.
+   */
+  public note(key: string, scope: string | null, id: string, update: JsonObject): void;
+
+  /**
+   * Adds to a request's call each field that it leaves out, or has empty, and its step said.
+   * @param scope The session or agent the request comes from, or `null` for the main session.
+   * @param id The id of the step the request names.
+   * @param request The request's call as it came.
+   * @returns The completed call, or `request` itself when the step adds nothing.
+   */
+  public complete(scope: string | null, id: string, request: JsonObject): JsonObject;
+
+  /** Drops what each step noted with this key said. */
+  public forget(key: string): void;
+
+  /** Drops what every step said. */
+  public clear(): void;
 }
 
 /**
@@ -13276,8 +13355,11 @@ export declare class AcpServedCalls {
    */
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
 
-  /** Reads a request's call for a note, holding nothing. */
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+  /**
+   * Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped, and a request for a late
+   * step, which may have typed, keeps none of its input.
+   */
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
   /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
   public forget(id: string): void;
@@ -18641,7 +18723,7 @@ export declare class CodexKeyDelivery {
  * Picks the app-server a Codex start runs so the threads it creates are recorded with `Resources.codexHiddenSessionSource` and stay out of the
  * Codex app's lists: `codex app-server --session-source app-server` when the installed Codex's `app-server --help` names the option; otherwise
  * the downloaded app server of the installed Codex's version, when `CodexAppServerDownload` holds it and it wasn't refused; otherwise
- * `codex app-server`. It starts a version's download only from `readNotice`, which `CodexInstaller` calls when it reads Codex's latest version, as
+ * `codex app-server`. It starts a version's download only from `startDownload`, which `CodexInstaller` calls when it reads Codex's latest version, as
  * Noldova Desktop's Check for updates setting allows and whenever the person chooses Check for updates, and after it installs or updates Codex. What it
  * read is kept per stamp of the Codex executable, and read again when the stamp changes or the last read found neither the option nor the version.
  */
@@ -18662,12 +18744,11 @@ export declare class CodexAppServerProgram {
    */
   public choose(command: ProcessCommand, environment: NodeJS.ProcessEnv, signal: AbortSignal): Promise<CodexServerChoice>;
   /**
-   * `Resources.codexThreadsListedNotice` while the threads a start creates would show in the Codex app: the installed Codex's `app-server --help`
-   * doesn't name the option, and its version's download isn't in place or was refused, or its version can't be read; `null` otherwise.
-   * @param downloads Whether to start the version's download when it isn't in place, as when the installer checks Codex's latest version.
+   * Starts the download of the installed Codex's version, without waiting for it, when its `app-server --help` doesn't name the option, its version can
+   * be read and the download isn't in place.
    */
-  public readNotice(command: ProcessCommand, environment: NodeJS.ProcessEnv, downloads: boolean): Promise<string | null>;
-  /** Stops the reads and downloads `readNotice` started; the adapter calls it at shutdown. */
+  public startDownload(command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<void>;
+  /** Stops the reads and downloads `startDownload` started; the adapter calls it at shutdown. */
   public stop(): void;
   /** Stops using a downloaded program that failed to start, for the rest of the run, and logs why. */
   public refuse(program: string, reason: string): void;
@@ -18733,8 +18814,8 @@ export declare class CodexInstaller implements IProviderKindInstallation {
    * `InstallRename.moveAsync`; a move back that still fails is thrown as `Resources.formatCodexReleaseSetAside`.
    * @param unpackTimeout How long tar may take, in milliseconds.
    * @param channelTimeout How long `readVersions` may wait for the release, in milliseconds.
-   * @param serverProgram Reads the versions' `notice` through `CodexAppServerProgram.readNotice`, starting the app server's download when
-   * `readVersions` checks the latest version and after an install; `null`, the default, gives no notice and downloads nothing.
+   * @param serverProgram Starts the app server's download when `readVersions` checks the latest version and after an install; `null`, the default,
+   * downloads nothing.
    */
   public constructor(locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv, channels: readonly string[],
     home: string, binDirectory: string, target: string | null, platform: string, extractor: LocatedExecutable | null, runner: CommandRunner,
@@ -18765,7 +18846,7 @@ export declare class CodexInstaller implements IProviderKindInstallation {
   /**
    * Reads the installed Codex's version and the latest release's, which is `null` when no release can be read in time, and without reading
    * a release when no Codex is installed, the one installed isn't a standalone install, or without `checksLatest`. With a `serverProgram` and an
-   * installed Codex, its `notice` is `CodexAppServerProgram.readNotice`'s, which starts the app server's download with `checksLatest`.
+   * installed Codex, `checksLatest` also starts the app server's download, `CodexAppServerProgram.startDownload`.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 

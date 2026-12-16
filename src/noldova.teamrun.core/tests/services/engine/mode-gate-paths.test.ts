@@ -1125,12 +1125,20 @@ export class ModeGatePathsTests {
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
     host.adapter.approvalAsk = ModeGatePathsTests.ask(false);
     const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    const update = host.approvals.updateAsync.bind(host.approvals);
+    const statuses: ApprovalStatus[] = [];
+    const updating = mock.method(host.approvals, "updateAsync", (...args: Parameters<typeof update>) => {
+      statuses.push(args[0].status);
+      return update(...args);
+    });
     const saving = ModeGatePathsTests.lowerAtTheSave(host, chat, bob, true);
 
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => saving.mock.restore());
     await host.engine.waitForIdle();
+    updating.mock.restore();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(`${ApprovalStatus.Approved},${ApprovalStatus.Cancelled}`, statuses.slice(0, 2).join());
     Assert.areEqual(ApprovalStatus.Cancelled, decided.status);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(pending.id))?.status);
     Assert.isFalse(texts.includes("decided yes"));
@@ -1337,19 +1345,40 @@ export class ModeGatePathsTests {
   }
 
   private static lowerAtTheSave(host: CoreHost, chat: Chat, bob: Teammate, after: boolean): ReturnType<typeof mock.method> {
-    const connection = host.context.database.connection;
-    const save = connection.runInTransactionAsync.bind(connection);
     const lowerAsync = async (): Promise<void> => {
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
       host.engine.modeChanged(bob.id, chat.id);
     };
+    if (!after) {
+      const judging = mock.method(ReplyRun.prototype, "decisionVerdictAsync", async function (this: ReplyRun, approval: Approval): Promise<ModeGateVerdict> {
+        judging.mock.restore();
+        const verdict = await this.decisionVerdictAsync(approval);
+        await lowerAsync();
+        return verdict;
+      });
+      return judging;
+    }
+    const connection = host.context.database.connection;
+    const save = connection.runInTransactionAsync.bind(connection);
+    const find = host.approvals.findAsync.bind(host.approvals);
+    const deciding = new Set<unknown>();
+    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
+      deciding.add(args[1]);
+      return find(...args);
+    });
     const saving = mock.method(connection, "runInTransactionAsync", async (...args: Parameters<typeof save>): Promise<unknown> => {
-      saving.mock.restore();
-      if (!after)
+      const [work, ...rest] = args;
+      let decides = false;
+      const saved = await save(async transaction => {
+        const result = await work(transaction);
+        decides = deciding.has(transaction);
+        return result;
+      }, ...rest);
+      if (decides) {
+        saving.mock.restore();
+        finding.mock.restore();
         await lowerAsync();
-      const saved = await save(...args);
-      if (after)
-        await lowerAsync();
+      }
       return saved;
     });
     return saving;

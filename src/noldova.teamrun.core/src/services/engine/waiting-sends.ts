@@ -11,7 +11,7 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment, MessageAuthor,
-  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, Resources as ProtocolResources, TeammateMention, WaitingMessage,
+  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -22,6 +22,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { Guid } from "../../models/guid.js";
+import type { GroupPlace } from "../../models/group-place.js";
 import { HandedSteer } from "../../models/handed-steer.js";
 import { KeptWaitingFiles } from "../../models/kept-waiting-files.js";
 import type { ReplyWork } from "../../models/reply-work.js";
@@ -33,6 +34,7 @@ import type { DatabaseContext } from "../database-context.js";
 import { AttachmentStore } from "./attachment-store.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
+import { ReplyOrder } from "./reply-order.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
@@ -47,7 +49,7 @@ export class WaitingSends {
   private readonly attachments: AttachmentStore;
   private readonly state: TurnState;
   private readonly waiting: WaitingMessages;
-  private readonly steering: Set<string> = new Set();
+  private readonly steering: Map<string, Promise<void>> = new Map();
   private readonly held: Set<string> = new Set();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
   private uncertainCopies: readonly HandedSteer[] = [];
@@ -186,8 +188,10 @@ export class WaitingSends {
       this.untaken.delete(chatId);
     if (Object.isNull(taken)) {
       this.endSending(chatId);
-      if (!idle)
+      if (!idle) {
+        this.state.lookAgain(this.findGroup(chatId));
         await this.steerWaitingAsync(chatId);
+      }
       return;
     }
     const next = taken;
@@ -197,17 +201,43 @@ export class WaitingSends {
       if (!shown)
         await this.showWaitingAsync(chatId);
       await this.sendWaitingAsync(chatId);
-    }, (error: unknown) => this.keepUnsentAsync(next, error)));
+    }, async (error: unknown) => {
+      await this.keepUnsentAsync(next, error);
+    }));
   }
 
-  private async sendNextAsync(next: WaitingMessage): Promise<void> {
+  public async joinNextAsync(chat: Chat, place: GroupPlace, busy: ReadonlySet<string | null>): Promise<boolean> {
+    if (busy.size === 0)
+      await this.steering.get(chat.id);
+    await this.settleAgainAsync(t => t.chatId === chat.id);
+    const next = await this.takeAsync(async transaction => {
+      const waiting = await this.listShownAsync(chat.id, transaction);
+      const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
+      return ReplyOrder.nextMessage(waiting, chat, busy, answered);
+    });
+    if (Object.isNull(next))
+      return false;
+    await this.showWaitingAsync(chat.id);
+    try {
+      await this.sendNextAsync(next, place);
+      this.held.delete(next.id);
+      this.removeWaitingFiles(next.id, () => this.attachments.removeWaitingFiles(chat.id, next.id));
+    }
+    catch (error) {
+      return await this.keepUnsentAsync(next, error, false);
+    }
+    return true;
+  }
+
+  private async sendNextAsync(next: WaitingMessage, place: GroupPlace | null = null): Promise<void> {
     if (next.fromOutside)
       await this.refuseRaisedModeAsync(next.message);
-    await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, next.id);
+    await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, next.id, place);
   }
 
-  private async keepUnsentAsync(next: WaitingMessage, error: unknown): Promise<void> {
+  private async keepUnsentAsync(next: WaitingMessage, error: unknown, sendsNext: boolean = true): Promise<boolean> {
     const chatId = next.chatId;
+    let kept = false;
     try {
       this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
     }
@@ -215,14 +245,17 @@ export class WaitingSends {
       await this.settleSafelyAsync(chatId, async () => {
         try {
           await this.keepFailureAsync(next, error instanceof ServiceException ? error.message : Resources.waitingMessageNotSent);
+          kept = true;
         }
         finally {
           this.held.delete(next.id);
           await this.showWaitingAsync(chatId);
         }
-        await this.sendWaitingAsync(chatId);
+        if (sendsNext)
+          await this.sendWaitingAsync(chatId);
       });
     }
+    return kept;
   }
 
   private async keepFailureAsync(next: WaitingMessage, failure: string): Promise<void> {
@@ -337,14 +370,17 @@ export class WaitingSends {
 
   private async steerWaitingAsync(chatId: string): Promise<void> {
     const waiting = await this.listShownAsync(chatId);
+    const answered = await this.context.personFlags.answeredAsync(chatId,
+      waiting.filter(t => t.delivery === MessageDelivery.Steer).flatMap(t => t.message.answeredFlagIds));
     const group = this.findGroup(chatId);
     if (this.steering.has(chatId) || Object.isNull(group) || this.untaken.get(chatId) === group)
       return;
     for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside))
       for (const [item, run] of this.state.replyRuns)
-        if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message)) {
-          this.steering.add(chatId);
-          this.track(chatId, this.steerNextAsync(steered, item.message, run, group));
+        if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message, answered)) {
+          const handed = Promise.withResolvers<void>();
+          this.steering.set(chatId, handed.promise);
+          this.track(chatId, this.steerNextAsync(steered, item.message, run, group).finally(() => handed.resolve()));
           return;
         }
   }
@@ -372,7 +408,8 @@ export class WaitingSends {
   private async markSteeredAsync(listed: WaitingMessage, reply: Message, transaction: SqlTransaction): Promise<WaitingMessage | null> {
     const found = await this.waiting.findAsync(listed.id, transaction);
     if (Object.isNull(found) || found.delivery !== MessageDelivery.Steer || !Object.isNull(found.failure) || found.fromOutside
-      || !WaitingSends.steersInto(found.message, reply))
+      || !WaitingSends.steersInto(found.message, reply,
+        await this.context.personFlags.answeredAsync(found.chatId, found.message.answeredFlagIds, transaction)))
       return null;
     await this.waiting.updateAsync(found.withFailure(Resources.steerUncertain), transaction);
     return found;
@@ -467,7 +504,9 @@ export class WaitingSends {
     });
   }
 
-  private static steersInto(message: MessageSendParams, reply: Message): boolean {
+  private static steersInto(message: MessageSendParams, reply: Message, answered: readonly PersonFlag[]): boolean {
+    if (answered.some(t => message.answeredFlagIds.includes(t.id) && t.teammateId !== reply.teammateId))
+      return false;
     const named = Object.isNull(message.responderTeammateId) ? message.mentionedTeammateIds : [...message.mentionedTeammateIds, message.responderTeammateId];
     return named.length === 0 || (!Object.isNull(reply.teammateId) && named.includes(reply.teammateId));
   }

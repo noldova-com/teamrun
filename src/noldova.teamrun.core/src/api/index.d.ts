@@ -33,6 +33,7 @@ import type {
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
+  HiddenRequest,
   ApprovalQuestion,
   AttachedFolderState,
   AttachmentContent,
@@ -94,6 +95,7 @@ import type {
   MessageAttachment,
   MessageDetail,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   MessagePage,
   MessagePageParams,
@@ -1378,9 +1380,9 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
-   * @returns When the gate is done with the session.
+   * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }
 
 /**
@@ -1962,12 +1964,13 @@ export interface IMessagesService {
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
+   * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
-  pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
-   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
    * @param chatId The conversation's id.
    * @param beforeSequence The sequence the messages come before.
    * @param endedAfter The ISO time the messages ended after.
@@ -1975,6 +1978,17 @@ export interface IMessagesService {
    * @returns The messages, oldest first.
    */
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Lists a teammate's replies in a conversation before a sequence that ended after a time, all of them, in sequence order.
+   * @param chatId The conversation's id.
+   * @param teammateId The teammate's id, or null for the default teammate.
+   * @param beforeSequence The sequence the replies come before.
+   * @param endedAfter The ISO time the replies ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The replies, oldest first.
+   */
+  listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -2740,7 +2754,8 @@ export interface IChatEngine {
 
   /**
    * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes.
+   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
+   * default teammate and that teammate would answer in a mode neither has.
    * @param params The send, as a client other than the window's process sent it.
    * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
    */
@@ -2929,6 +2944,14 @@ export interface IChatEngine {
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+
+  /**
+   * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
+   * here, so one that ended or waits for its turn is left as it is, and the next waiting reply starts as usual.
+   * @param params The replies, such as those that ran when a person chose Stop.
+   * @returns The replies it stopped, and those already stopping, which it only waits for, once each has ended; empty when none ran.
+   */
+  stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
 
   /**
    * Adds a person's message to the chat's waiting messages and publishes `WaitingMessagesChanged`. Stop and send stops the chat's
@@ -6913,6 +6936,11 @@ export declare class Resources {
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
   /**
+   * The log line when a step stopping a reply whose provider didn't confirm a turn it started while its chat planned first was planning fails, with the
+   * reply's id and the failure's kind; the other steps still run.
+   */
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string;
+  /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
   public static formatPlanFirstNotConfirmed(provider: string): string;
@@ -8995,6 +9023,10 @@ export declare class ApprovalAsk {
    * reason or sub-agent beside it. The folder of a Codex command is in the payload alone. `false` whenever the adapter can't tell.
    */
   public readonly isSummaryWhole: boolean;
+  /**
+   * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
+   */
+  public readonly hidden: HiddenRequest | null;
 
   /**
    * Initializes the ask.
@@ -9005,6 +9037,7 @@ export declare class ApprovalAsk {
    * @param payload The provider's payload.
    * @param options The offered options; at least one.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
+   * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -9014,7 +9047,8 @@ export declare class ApprovalAsk {
     summary: string,
     payload: JsonValue,
     options: readonly ApprovalOption[],
-    isSummaryWhole?: boolean);
+    isSummaryWhole?: boolean,
+    hidden?: HiddenRequest | null);
 }
 
 /**
@@ -10111,6 +10145,13 @@ export declare class StepPace {
   public static yieldAsync(): Promise<void>;
 
   /**
+   * Lets the event loop turn, so a stop that is waiting is heard between two steps of a read. Without a signal it does nothing.
+   * @param signal Stops the read.
+   * @throws The signal's reason once it aborted.
+   */
+  public static hearStopAsync(signal?: AbortSignal): Promise<void>;
+
+  /**
    * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
    * `Resources.reclaimRestLimit`.
    * @param milliseconds How long the step took.
@@ -10663,6 +10704,27 @@ export declare class TaskStart {
 }
 
 /**
+ * A reply that runs now.
+ */
+export declare class RunningReply {
+  /**
+   * The reply's message id.
+   */
+  public readonly messageId: string;
+  /**
+   * The name of the teammate who replies.
+   */
+  public readonly teammate: string;
+
+  /**
+   * Initializes the running reply.
+   * @param messageId The reply's message id.
+   * @param teammate The name of the teammate who replies.
+   */
+  public constructor(messageId: string, teammate: string);
+}
+
+/**
  * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
  */
 export declare class HeldWake {
@@ -10712,9 +10774,33 @@ export interface ILastingWorkSource {
 }
 
 /**
+ * What a piece of lasting work is, which decides how the app counts it.
+ */
+export declare enum LastingWorkKind {
+  /**
+   * A command running in the background.
+   */
+  Command = "Command",
+
+  /**
+   * A sub-agent.
+   */
+  SubAgent = "SubAgent",
+
+  /**
+   * A wait for other work, which isn't counted.
+   */
+  Wait = "Wait"
+}
+
+/**
  * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
  */
 export declare class LastingWork {
+  /**
+   * What the work is.
+   */
+  public readonly kind: LastingWorkKind;
   /**
    * Its key, unique among the work read together and the same while it runs.
    */
@@ -10730,12 +10816,13 @@ export declare class LastingWork {
 
   /**
    * Initializes the work.
+   * @param kind What the work is.
    * @param key Its key.
    * @param description Its description.
    * @param stop How to stop it, or `null`; `null` by default.
    * @throws ArgumentException when `key` or `description` is blank.
    */
-  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+  public constructor(kind: LastingWorkKind, key: string, description: string, stop?: (() => Promise<void>) | null);
 }
 
 /**
@@ -11689,12 +11776,17 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * @inheritdoc
    */
   public listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -13001,6 +13093,14 @@ export declare class McpEndpoint {
   public adopt(token: string): boolean;
 
   /**
+   * Issues a kept token for this turn in place of one that may have expired, for a provider session that can take a new one. The old one
+   * holds as before until it's revoked.
+   * @param token The kept token the provider session holds.
+   * @returns The new token, or null for a token not kept or revoked, or one of another chat's or member's.
+   */
+  public renew(token: string): string | null;
+
+  /**
    * Revokes a token as its provider session ends.
    * @param token The token.
    */
@@ -13113,6 +13213,15 @@ export declare class SessionTokens {
    * that wasn't open, or a session that isn't open or is another owner's.
    */
   public adopt(token: string, session: string): boolean;
+
+  /**
+   * Issues a kept token for a tool session in place of one of the same owner that may have expired; the old one is left as it is.
+   * @param token The kept token to replace.
+   * @param session The id of the tool session the new one is for.
+   * @returns The new token, or null for a token TeamRun didn't issue, one not kept or revoked, one issued for a session that wasn't open,
+   * or a session that isn't open or is another owner's.
+   */
+  public renew(token: string, session: string): string | null;
 
   /**
    * Finds the tool session a token reaches: the one it was issued for, or the latest still open that adopted it; a token that no longer
@@ -13713,6 +13822,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
+   * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
+   * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
    */
   public constructor(
     message: Message,
@@ -13735,7 +13846,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
-    ceiling?: ModeCeiling);
+    ceiling?: ModeCeiling,
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -13758,6 +13870,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether its launch gate refused the start, so no provider turn ran.
    */
   public get isRefused(): boolean;
+
+  /**
+   * Whether the reply's turn still runs: neither the run nor its message has ended.
+   */
+  public get isTurnOpen(): boolean;
 
   /**
    * Whether the turn offers a steer now; never after the run ends.
@@ -13800,8 +13917,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Runs a turn the provider began on its own as this reply, as `executeAsync` does a turn it asked for: the turn's kept reports first, then the
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
+   * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    */
-  public followAsync(wake: WakeTurn): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
 
   /**
    * The reply's id.
@@ -14247,8 +14365,13 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public get activeRunCount(): number;
 
   /**
-   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
-   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * The replies running now, without the queued ones and those only finishing.
+   */
+  public get runningReplies(): readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, a chat wake is added or changes state, a wake starts or stops being held for its
+   * folder, or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
    * @param listener The listener.
    * @returns What removes the listener.
    */
@@ -14411,6 +14534,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
@@ -16680,8 +16808,9 @@ export declare class MessageTable {
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
+   * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
-  public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
@@ -16735,6 +16864,8 @@ export declare class PersonFlagStore {
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
   public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
+  /** Gives the chat's open flags with these ids, leaving out an id that names none of them. */
+  public answeredAsync(chatId: string, ids: readonly string[], transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Keeps a flag. */
   public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
   /** Removes a flag, or does nothing when it isn't kept. */
@@ -17106,10 +17237,10 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
-  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   /**
    * Takes back a flag of the reply's teammate.
    * @throws ServiceException `NotFound` when the teammate has no such open flag.
@@ -17123,7 +17254,7 @@ export interface IPersonFlagsService {
 export declare class PersonFlagsService implements IPersonFlagsService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<readonly PersonFlag[]>;
-  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   public removeAsync(reply: Message, flagId: string): Promise<void>;
   public endAsync(params: PersonFlagIdParams): Promise<void>;
 }
@@ -17789,10 +17920,6 @@ export declare class TeammatesMigration extends SqlMigration {
  */
 export declare class ReplyWork {
   /**
-   * The pending reply whose identity is fixed before any participant runs.
-   */
-  public readonly message: Message;
-  /**
    * The provider captured at send time.
    */
   public readonly provider: Provider | null;
@@ -17820,10 +17947,21 @@ export declare class ReplyWork {
     chain?: string | null, continued?: Message | null, turns?: number);
 
   /**
+   * The reply as it was when its turn began, or the pending one before that; its identity is fixed before any participant runs.
+   */
+  public get message(): Message;
+
+  /**
    * How deep in its chain this reply is: 0 for a reply to the person's message, one more for each mention or send that led to it, the deepest
    * of the hand-offs it joined, and for a wake's turn the depth of the turn that sent and waited.
    */
   public get hop(): number;
+
+  /**
+   * Where this reply stands among the waiting replies to other chats' messages and the ready wakes of its chat: its message's number, or for a
+   * wake's reply the number the chat's next message had when the wake became ready.
+   */
+  public get place(): number;
 
   /**
    * How many turns led to this one along its chain's path, counting itself: 1 for a reply to the person's message, one more for each mention,
@@ -17898,6 +18036,12 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Gives this reply another `place`, as a wake's reply keeps the one the wake took when it became ready.
+   * @param place The number to stand at.
+   */
+  public moveToPlace(place: number): void;
+
+  /**
    * Adds the teammates a send with this reply's sender token went to.
    * @param teammateIds The teammates the send starts.
    */
@@ -17907,6 +18051,12 @@ export declare class ReplyWork {
    * Marks the reply's turn as started.
    */
   public start(): void;
+
+  /**
+   * Makes `message` the running reply, so whoever reads it shows and stops it as one while its turn is still prepared.
+   * @param startedAt When the turn began.
+   */
+  public beginTurn(startedAt: string): void;
 
   /**
    * Marks the reply as ended and settles `ended`; ending it again changes nothing.
@@ -18327,6 +18477,23 @@ export declare class ParticipantContext {
    * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
   public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
+
+  /**
+   * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message
+   * whose reply by the teammate hasn't started is left out, since its own turn brings it.
+   * @param reply The reply that ended, the last message the summary covers.
+   * @param triggerId The message that asked for the compaction, left out of the summary, or null.
+   * @param windowTokens The session's window.
+   * @returns The prompt and the reply's sequence number, or null when not even the left-out line fits.
+   */
+  public createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null>;
+
+  /**
+   * Returns the texts of the chat up to a reply since the teammate's last compaction, that compaction's own summary first, to estimate how full its
+   * session is. It leaves out the messages `createCompactionPromptAsync` leaves out.
+   * @param reply The last message to take.
+   */
+  public transcriptSinceCompactionAsync(reply: Message): Promise<string>;
 
   /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,

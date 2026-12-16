@@ -41,7 +41,7 @@ export class TeamRunCommands {
       new CommandContribution(Resources.openChatPageCommand, Resources.openChatPageTitle, Resources.openChatPageIcon, null,
         () => done(() => TeamRunCommands.showChatPage(store())), () => !Object.isNull(store().shownConversationId())),
       new CommandContribution(Resources.stopReplyCommand, Resources.stopReplyTitle, Resources.stopReplyIcon, Resources.stopReplyKey,
-        () => done(() => TeamRunCommands.stop(store())), () => !Object.isNull(store().runningReply())),
+        () => done(() => TeamRunCommands.stop(store())), () => store().runningRepliesOf(store().screenConversationId()).length > 0),
       new CommandContribution(Resources.previousConversationCommand, Resources.previousConversationTitle, Resources.previousConversationIcon,
         Resources.previousConversationKey, () => done(() => ConversationActions.step(context, store(), -1)), () => store().recentConversations().length > 0),
       new CommandContribution(Resources.nextConversationCommand, Resources.nextConversationTitle, Resources.nextConversationIcon,
@@ -108,8 +108,8 @@ export class TeamRunCommands {
   }
 
   private static async stop(store: ChatStoreService): Promise<void> {
-    const reply = store.runningReply();
-    if (!Object.isNull(reply))
-      await store.stop(reply.chatId);
+    const conversationId = store.screenConversationId();
+    if (!Object.isNull(conversationId))
+      await store.stopRunning(conversationId);
   }
 }

@@ -19,7 +19,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
-  TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
+  TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
@@ -61,6 +61,28 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     await new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path).onTitleAsync("The agent's title");
     Assert.areEqual(chat.title, (await host.chats.findAsync(chat.id))?.title);
+  }
+
+  @TestMethod
+  public async showsTheAccountARunningReplyMovedToOnceItsRunStartsAndRepeatsNothingWithoutAMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const moved = new Provenance("spare", ReplyRunTests.requested, new ObservedSettings(null, null, null, null), null, false);
+    const seen: string[] = [];
+    for (const provenance of [moved, ReplyRunTests.provenance]) {
+      const id = `reply-${provenance.providerId}`;
+      const active = new ActiveRun(id);
+      const reply = new Message(id, chat.id, seen.length, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [])
+        .withStart(active.startOnce("t1"));
+      await host.messages.insertAsync(reply);
+
+      await new ReplyRun(reply, provenance, active, host.messages, host.approvals, host.events, host.directory.path).answerAsync("Nothing to do.");
+
+      const updates = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).filter(t => t.id === id);
+      seen.push(updates.map(t => `${t.status} ${t.provenance?.providerId} ${t.details.length}`).join(","));
+    }
+
+    Assert.areEqual("Running spare 0,Completed spare 1|Completed null 1", seen.join("|"));
   }
 
   @TestMethod
@@ -107,7 +129,7 @@ export class ReplyRunTests {
     }));
     const stopped: string[] = [];
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     wake.onInterrupt(() => stopped.push("stopped"));
     const saved = await host.messages.findAsync(reply.id);
 
@@ -256,7 +278,7 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, approvals, host.events, host.directory.path);
-    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", null, false);
+    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", { module: "notes", subject: null, risk: "Low", details: [] }, false);
 
     const decided = await run.decideAsync(ask, new AbortController().signal);
     const answered = await run.onPermissionRequested(ask, new AbortController().signal);
@@ -307,7 +329,7 @@ export class ReplyRunTests {
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm test", null, "c1"));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm run build", null, "c2"));
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     const woken = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(MessageStatus.Failed, woken?.status);
@@ -592,6 +614,49 @@ export class ReplyRunTests {
     await run.onStartedAsync(new TurnStart("second", true));
 
     Assert.areEqual(JSON.stringify(["first"]), JSON.stringify(gate.started));
+  }
+
+  @TestMethod
+  public async stopsWithItsNoteWhenItsGateDoesntConfirmItsStartAndClosesNothingOnAProviderThatCantCloseSessions(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)]),
+      JSON.stringify([stored?.status, stored?.details.findLast(t => t.kind === DetailKind.Note)?.text]));
+  }
+
+  @TestMethod
+  @TestData(TurnOutcome.Completed, null)
+  @TestData(TurnOutcome.Failed, "Fixture failed")
+  public async endsAsStoppedWithItsNoteOnceWhenItsStartIsntConfirmedHoweverItsProviderEndsTheTurn(outcome: TurnOutcome, error: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed-ended");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-ended-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+    host.adapter.runTurn = async (_request, listener) => {
+      await listener.onStartedAsync(new TurnStart("session-1", false));
+      return new TurnResult(outcome, "session-1", ReplyRunTests.provenance.observed, error);
+    };
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    const note = Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, 1, 0]), JSON.stringify([stored?.status, stored?.details.filter(t => t.text === note).length,
+      stored?.details.filter(t => t.kind === DetailKind.Error).length]));
   }
 
   @TestMethod

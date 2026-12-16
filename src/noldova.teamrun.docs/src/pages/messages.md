@@ -185,7 +185,7 @@ A message you send then goes one of three ways:
 | Way | What it does | Key |
 |---|---|---|
 | **Steer** | Goes into the running reply, once the reply can take it. | Enter, by default |
-| **Queue** | Waits, and goes as the next turn once the replies end. | Alt+Enter |
+| **Queue** | Waits, and goes as the next turn once the running reply ends. | Alt+Enter |
 | **Stop and send** | Stops the running replies and goes first. | Ctrl+Enter, Cmd+Enter on macOS |
 
 Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
@@ -200,6 +200,13 @@ On other providers, a steered message waits as a queued one, and the list says w
 ### Waiting messages
 
 Messages waiting their turn show above the box, under **Waiting** with their count.
+
+Your messages go first: each is answered right after the running reply, in the order you wrote them.
+Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
+A steered message that can't go into the running reply gets the same place.
+A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
+While a reply waits for your answer, your message to another teammate goes ahead.
+
 Each one's menu has:
 
 - **Edit:** change its text.
@@ -249,9 +256,19 @@ The line shows above the message box:
 ![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
 
 - Click the line to go to the message it came with.
-- **Answer** quotes the line in the message box, and names the teammate if another one answers the chat.
+- **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
+  The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
+  An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
+  An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
+  When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
+  A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
+  If what you wrote ends in code you haven't finished, such as an open code block, they go above it.
+  Press Enter to send it, or type to replace it; nothing is sent by itself, and Undo takes it out again.
+
+  ![A message box with the person's own sentence, the quoted line and the teammate's name under it, and the suggested answer selected](/screenshots/messages-flags-answer.png)
+
 - **Done** ends the flag without a message.
 - With more than one flag, the box shows the newest, and a button such as **2 more** opens the rest.
 
@@ -260,9 +277,13 @@ A teammate has at most five open flags, and can take one back once it no longer 
 
 ## Stop
 
-**Stop**, beside Send while a reply runs, stops the chat's running replies; it reads **Stopping…** until they've stopped.
+**Stop**, beside Send while a reply runs, stops the chat's replies that ran when you chose it; it reads **Stopping…** until they've stopped.
+Replies that wait for their turn keep their place, and the next one starts.
+When a reply ends just as you choose Stop, the one that starts after it runs on.
+A reply that waits for your answer isn't stopped with the others: answer it, or use its own Stop.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
 When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
 When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
 With **Show only a reply's last text** on, that line stands under every text they wrote before.
