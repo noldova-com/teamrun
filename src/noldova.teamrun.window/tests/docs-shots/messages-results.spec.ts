@@ -106,7 +106,7 @@ describe("the messages page's docs shot of a reply's results", () => {
     element = fixture.debugElement.nativeElement;
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
-    element.style.width = "426px";
+    element.style.width = "560px";
     element.style.height = "760px";
     element.style.zoom = "2";
     fixture.detectChanges();

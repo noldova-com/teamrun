@@ -4165,6 +4165,26 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(meta()).toBe("v2 · Made by Opus · just now"));
   });
 
+  it("keeps a page's maker and editor on its line in a zoomed reply, with a space on each side of every dot", async () => {
+    const page = SamplePages.page("p1", "Trail visitors this week", 2, 0, SamplePages.sol);
+    context.answerModule(SamplePages.list, () => [page.toJson()]);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Note, "Show a page", { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "u1", input: { path: "visitors.html", title: page.title } }),
+      detail(1, DetailKind.Note, JSON.stringify(page.toJson()), { toolUseId: "u1" }),
+      detail(2, DetailKind.Text, "Both trails had more visitors than last week.")
+    ]));
+    element().style.zoom = "2";
+    element().style.width = "426px";
+    const meta = (): string => [...element().querySelectorAll("nol-teamrun-page-card .meta:not(.hidden)")].map(t => t.textContent?.trim()).join(" · ");
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-page-card .age")).not.toBeNull());
+    await frames(() => meta() === "v2 · Made by Opus · Edited by Sol · just now");
+    const card = Required.of(element().querySelector<HTMLElement>("nol-teamrun-page-card"));
+
+    expect(meta()).toBe("v2 · Made by Opus · Edited by Sol · just now");
+    expect([".people", ".age"].map(t => getComputedStyle(Required.of(card.querySelector(t)), "::before").content)).toEqual(["\" · \"", "\" · \""]);
+    element().style.zoom = String.empty;
+  });
+
   it("shows no one editing a page once the running reply's edit of it failed", async () => {
     const page = SamplePages.page("p1", "Onboarding options");
     const checklist = SamplePages.page("p2", "Launch checklist");

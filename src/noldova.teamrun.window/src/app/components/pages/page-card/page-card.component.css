@@ -81,7 +81,7 @@
 .people::before,
 .age::before {
   white-space: pre;
-  content: " \00B7 ";
+  content: "\0020\00B7\0020";
 }
 
 .hidden {
