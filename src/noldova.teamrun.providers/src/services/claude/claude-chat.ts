@@ -916,7 +916,6 @@ export class ClaudeChat {
 
   private async renewForWakeAsync(wake: WakeTurn): Promise<void> {
     this.renewing = wake;
-    wake.onFollowed(() => this.settleRenewal(wake));
     await wake.onToolsAsync(async t => {
       try {
         if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
@@ -926,6 +925,7 @@ export class ClaudeChat {
         this.settleRenewal(wake);
       }
     });
+    wake.onFollowed(() => this.settleRenewal(wake));
   }
 
   private settleRenewal(wake: WakeTurn): void {

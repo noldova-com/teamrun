@@ -2309,6 +2309,57 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async holdsASubAgentsToolCallUntilTheOpenChatHasTakenItsNewTokenWhenTheWakeWasFollowedWithItsToolsBeforeItOpened(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    const turn = new RecordingMcpEndpoint(tokens, "turn");
+    const wake = new RecordingMcpEndpoint(tokens, "wake");
+    const ended = new GateStep();
+    const servers = new GateStep();
+    const open = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-early", "none", null, []),
+      SdkMessages.taskStarted("s-early", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-early", "Started")),
+      ended,
+      SdkMessages.taskNotification("s-early", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("66666666-6666-6666-6666-666666666666", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-early", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = open;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+
+    await adapter.runTurn(ClaudeAdapterTests.toolRequest(host, "Start", null, turn), listener, new AbortController().signal);
+    tokens.close("turn");
+    now = CoreResources.sessionTokenLifetime;
+    await listener.wakeTurn.useToolsAsync(ClaudeAdapterTests.toolsOf(wake));
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    open.serversGate = servers;
+    const asked = open.servers.length;
+    ended.open();
+    await Wait.until(() => open.servers.length === asked + 1, "Claude Code was not asked to take the new token.");
+    let answered = false;
+    const decided = host.factory.lastOptions?.hooks?.PreToolUse?.[0]?.hooks[0]?.({ hook_event_name: "PreToolUse", session_id: "s-early",
+      transcript_path: String.empty, cwd: host.directory.path, tool_name: "mcp__teamrun__teamrun_list_chats", tool_input: {}, tool_use_id: "tu-early",
+      agent_id: "agent-1" }, "tu-early", { signal: new AbortController().signal })?.finally(() => {
+      answered = true;
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeToken = answered;
+    servers.open();
+    const answer = await decided;
+    const reached = tokens.find(wake.lastIssued);
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([false, {}, "wake", TurnOutcome.Completed]), JSON.stringify([beforeToken, answer, reached, reply.outcome]));
+  }
+
+  @TestMethod
   public async givesTheOpenChatANewTokenForATurnWhoseTokenHasExpiredSoItsTasksRunOn(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
