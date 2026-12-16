@@ -49,6 +49,10 @@ export class SentMessage {
     return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
   }
 
+  public isSameAs(other: SentMessage): boolean {
+    return other.chatId === this.chatId && other.teammateId === this.teammateId && other.text === this.text;
+  }
+
   public unsentTo(teammates: readonly Teammate[], senderId: string | null): readonly string[] {
     const named = this.addressedIn(new StepRoster(teammates, senderId));
     const written = Resources.leadingMentionPattern.exec(this.text)?.[1];

@@ -600,12 +600,12 @@ export class FormatterService {
   public unsentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
     const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
     const failed = new Set(this.callsOf(message, sending, null).filter(t => FormatterService.unsentStatuses.has(t.status)).map(t => t.id));
-    const sent = new Set(this.sentOf(message, entries).map(t => t.text));
+    const sent = this.sentOf(message, entries);
     const unsent = sending.flatMap(t => {
       const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
-      return Object.isNull(given) || sent.has(given.text) ? [] : [given];
+      return Object.isNull(given) || sent.some(u => u.isSameAs(given)) ? [] : [given];
     });
-    return unsent.filter((t, index) => unsent.findIndex(u => u.text === t.text) === index);
+    return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
   }
 
   public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {

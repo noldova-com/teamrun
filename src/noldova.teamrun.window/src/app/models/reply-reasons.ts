@@ -45,13 +45,14 @@ export class ReplyReasons {
 
   private read(reply: Message): ReplyFacts {
     const segments = this.formatter.segments(reply);
-    const texts = this.formatter.isActive(reply) ? [] : segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail.text.trim());
-    return new ReplyFacts(this.showsSomething(reply, segments), texts, reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)));
+    const isActive = this.formatter.isActive(reply);
+    const texts = isActive ? [] : segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail.text.trim());
+    return new ReplyFacts(this.showsSomething(reply, segments, isActive), texts, reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)));
   }
 
-  private showsSomething(reply: Message, segments: readonly ReplySegment[]): boolean {
+  private showsSomething(reply: Message, segments: readonly ReplySegment[], isActive: boolean): boolean {
     return reply.attachments.length > 0 || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
-      || this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
+      || !isActive && this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
       || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
       || this.formatter.callsOf(reply, segments.flatMap(t => t.entries).filter(t =>
         !Object.isNull(PageCardComponent.stepTitleOf(t.detail.payload, t.detail.text, t.result?.text ?? null, false, false))), null)

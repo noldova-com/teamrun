@@ -57,6 +57,12 @@ describe("ReplyReasons", () => {
     new ChangedReplyCase("isn't held whole", t => t.withDetails(t.details, true)),
     new ChangedReplyCase("has a sub-agent that still runs", t => t.withDetail(new MessageDetail(2, DetailKind.SubAgent, "Explore",
       new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson(), at))),
+    new ChangedReplyCase("couldn't send a message while it still runs", t => SampleData.withStatus(t.withDetails([
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
+      new MessageDetail(1, DetailKind.Note, "No chat c9.", { toolUseId: "tu-0", isError: true }, at), ...SendSteps.sent(2, "Bob")]), MessageStatus.Running)),
+    new ChangedReplyCase("couldn't send a message before it sent it to the same chat again", t => t.withDetails([
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it, Bob." }),
+      new MessageDetail(1, DetailKind.Note, "Busy.", { toolUseId: "tu-0", isError: true }, at), ...SendSteps.sent(2, "Bob")])),
     new ChangedReplyCase("still sends one of its messages", t => SampleData.withStatus(
       t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." })), MessageStatus.Running)),
     new ChangedReplyCase("only wrote a command's output", t => t.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)])),
@@ -118,9 +124,9 @@ describe("ReplyReasons", () => {
     new ChangedReplyCase("has an attachment", t => SendSteps.reply(t.details, [new MessageAttachment("map.png", "image/png", 5, "D:/data/map.png")])),
     new ChangedReplyCase("couldn't send one of its messages", t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))
       .withDetail(new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at))),
-    new ChangedReplyCase("couldn't send a message before it sent it again", t => SampleData.withStatus(t.withDetails([
-      SendSteps.call(0, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
-      new MessageDetail(1, DetailKind.Note, "No chat c9.", { toolUseId: "tu-0", isError: true }, at), ...SendSteps.sent(2, "Bob")]), MessageStatus.Running)),
+    new ChangedReplyCase("couldn't send one of its messages to a chat it also sent it to", t => t.withDetails([...SendSteps.sent(0, "Bob"),
+      SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Please check it, Bob." }),
+      new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, at)])),
     new ChangedReplyCase("ended before one of its messages was sent",
       t => t.withDetail(SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }))),
     new ChangedReplyCase("shows an error", t => t.withDetail(SampleData.detail(2, DetailKind.Error, "The limit is reached."))),
