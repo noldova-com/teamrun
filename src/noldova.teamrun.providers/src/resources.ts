@@ -2016,6 +2016,7 @@ export class Resources {
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
   public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
   public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
+  public static readonly acpAskedCallFields: readonly string[] = ["title", "kind", "rawInput", "content", "locations"];
   public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
   public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
   public static readonly codexOtherFieldsField: string = "otherFields";
@@ -3513,6 +3514,10 @@ export class Resources {
 
   public static formatClaudeServerNotSet(name: string, error: string): string {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
+  }
+
+  public static formatClaudeServersTimedOut(timeout: number): string {
+    return `Claude Code didn't answer within ${timeout} ms.`;
   }
 
   public static formatClaudeServerPendingAtTurnEnd(name: string): string {

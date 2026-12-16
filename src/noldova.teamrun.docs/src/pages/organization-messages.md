@@ -85,11 +85,15 @@ Only the oldest request can be answered; the ones after it say **Next:** and can
 A request that just came up takes no answer for half a second, so a click or key meant for the one before it doesn't reach it.
 After an answer by keyboard, the focus moves to the next request, or to the message box when none is left.
 Once you've answered, each row says how: **Allowed once** or **Denied** with when you answered, or **Withdrawn** when the reply ended first.
+A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.
+It says **a terminal** when no recent step in that chat names it.
 If the request was answered in its own chat before your answer arrived, TeamRun doesn't send yours and the row says so.
 Choose the chat in the line to open it and answer there instead.
 Once every request is answered, or withdrawn, the line says that the teammate waited.
 
 ![A line in the manager's chat saying that Bob is waiting for your answer, with the chat to open, and a command under it with Allow and Deny](/screenshots/organization-teammate-waiting.png)
+
+![Two answered requests to send keys, which say Keys hidden: an allowed one names the terminal Build, and a denied one says a terminal](/screenshots/organization-keys-hidden.png)
 
 ## Organization chats
 

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload,
   ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
@@ -14,7 +15,7 @@ export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
-  pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
   listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
   replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage>;
@@ -39,6 +40,7 @@ export interface IMessagesService {
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   endUnreadAsync(transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+  listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;

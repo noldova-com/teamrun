@@ -72,6 +72,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public readonly modesAtInputs: string[] = [];
   public serversFailure: Error | null = null;
   public serversErrors: Record<string, string> = {};
+  public serversHang: boolean = false;
+  public serversGate: GateStep | null = null;
   public readonly servers: Record<string, McpServerConfig>[] = [];
   public serverStatuses: McpServerStatus[] = [];
   public readonly laterServerStatuses: McpServerStatus[][] = [];
@@ -195,7 +197,14 @@ export class FakeClaudeQuery implements IClaudeQuery {
       return Promise.reject(this.serversFailure);
 
     this.servers.push(servers);
-    return Promise.resolve({ added: Object.keys(servers).filter(t => !Object.hasOwn(this.serversErrors, t)), removed: [], errors: this.serversErrors });
+    if (this.serversHang)
+      return new Promise(() => {});
+
+    const result = { added: Object.keys(servers).filter(t => !Object.hasOwn(this.serversErrors, t)), removed: [], errors: this.serversErrors };
+    if (!Object.isNull(this.serversGate))
+      return this.serversGate.opened.then(() => result);
+
+    return Promise.resolve(result);
   }
 
   public async mcpServerStatus(): Promise<McpServerStatus[]> {

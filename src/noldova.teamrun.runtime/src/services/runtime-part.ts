@@ -417,7 +417,7 @@ export class RuntimePart implements IRuntimePart {
       teammates));
     context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
     context.tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
-      Resources.lineArgument, ProtocolResources.lineField));
+      Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
     context.tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,

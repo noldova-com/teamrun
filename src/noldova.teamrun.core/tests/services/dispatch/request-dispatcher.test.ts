@@ -1348,6 +1348,20 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsNoPageOfMessagesWhenItsRequestIsCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const request = new Request("r", MethodName.MessagePage, new MessagePageParams(chat.id, null, null, 5).toJson());
+    const controller = new AbortController();
+
+    const read = await host.dispatcher.dispatch(request, controller.signal);
+    controller.abort();
+    const refused = await host.dispatcher.dispatch(request, controller.signal);
+
+    Assert.areEqual("false true", `${String(read.hasErrors)} ${String(refused.hasErrors)}`);
+  }
+
+  @TestMethod
   public async stopsASignInWhenItsRequestsSignalAborts(): Promise<void> {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();

@@ -86,7 +86,7 @@ LICENSE file in the root directory of this source tree.
     <textarea #box class="nol-teamrun-composer-text" name="text" rows="1" [nolMentionField]="candidates()"
       [nolMentionFieldLabel]="resources.mentionListLabel" [nolMentionValue]="value()" [placeholder]="resources.composerPlaceholder"
       [attr.aria-label]="resources.composerLabel" [attr.aria-describedby]="isFanOut() ? reachId : null" [readonly]="preparing()"
-      (nolMentionValueChange)="edit($event)" (keydown)="onKeyDown($event)" (compositionstart)="startComposing()" (compositionend)="endComposing()" (blur)="endComposing()"></textarea>
+      (nolMentionValueChange)="edit($event)" (input)="onInput($event)" (keydown)="onKeyDown($event)" (compositionstart)="startComposing()" (compositionend)="endComposing()" (blur)="endComposing()"></textarea>
     <div #bar class="nol-teamrun-composer-bar">
       <button #add type="button" nol-icon-button class="nol-teamrun-composer-add" [icon]="resources.addGlyph" [label]="resources.addFilesLabel" [nolTooltip]="resources.addFilesLabel"
         [disabled]="!canCompose() || editing() !== null" (click)="filePicker.click()"></button>

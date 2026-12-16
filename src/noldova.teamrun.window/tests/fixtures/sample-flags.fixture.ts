@@ -12,8 +12,13 @@ import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { SampleData } from "./sample-data.fixture";
 
 export class SampleFlags {
-  public static of(id: string, line: string, teammateId: string | null = "alice", chatId: string = "c1", sequence: number = 2): PersonFlag {
-    return new PersonFlag(id, chatId, teammateId, `m-${id}`, sequence, line, SampleData.timestamp);
+  public static of(id: string, line: string, teammateId: string | null = "alice", chatId: string = "c1", sequence: number = 2,
+    suggestedAnswer: string | null = null): PersonFlag {
+    return new PersonFlag(id, chatId, teammateId, `m-${id}`, sequence, line, SampleData.timestamp, suggestedAnswer);
+  }
+
+  public static suggesting(id: string, line: string, suggestedAnswer: string, teammateId: string | null = "alice"): PersonFlag {
+    return SampleFlags.of(id, line, teammateId, "c1", 2, suggestedAnswer);
   }
 
   public static listIn(context: FakeWindowPartContext, ...flags: readonly PersonFlag[]): void {

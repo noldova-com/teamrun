@@ -655,6 +655,104 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBe("Disconnected");
   });
 
+  it("names a chat's terminal from its history and its running replies, keeps the name once the reply ends, and forgets it with the chat", async () => {
+    const named = (message: Message, terminalId: string, terminalTitle: string): Message =>
+      message.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId, terminalTitle }, SampleData.timestamp)]);
+    const running = named(SampleData.withStatus(SampleData.reply, MessageStatus.Running), "t1", "Tools");
+    const other = new Message("m9", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [running, other].map(t => t.toJson()))
+      .answer(MethodName.MessagePage, () => SampleData.page([named(SampleData.userMessage, "t2", "Build")], false, false).toJson());
+    const names = (): readonly (string | null)[] => ["t1", "t2", "t3"].map(t => store.terminalNameOf("c1", t));
+    const elsewhere = (): readonly (string | null)[] => ["t1", "t3"].map(t => store.terminalNameOf("c2", t));
+    await store.initialize();
+    const before = [names(), elsewhere()];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, named(SampleData.withStatus(other, MessageStatus.Completed), "t3", "Logs").toJson());
+    const ended = [names(), elsewhere()];
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(names()).toEqual(["Tools", "Build", null]));
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+
+    expect([before, ended, elsewhere()]).toEqual([[["Tools", null, null], [null, null]], [["Tools", null, null], [null, "Logs"]], [null, null]]);
+  });
+
+  it("reads the messages up to a reply for its terminals' names once, and none when the reply is gone", async () => {
+    await store.initialize();
+    const pages: (number | null)[] = [];
+    const summary = ReplySummary.fromMessage(SampleData.reply).toJson();
+    context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "gone" ? null : summary)
+      .answer(MethodName.MessagePage, t => {
+        pages.push(MessagePageParams.fromJson(t).beforeSequence);
+        return SampleData.page([SampleData.reply.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" },
+          SampleData.timestamp)])], false, false).toJson();
+      });
+    const asked = context.count(MethodName.MessageSummary);
+
+    await store.readTerminalNames("c1", "gone");
+    const before = [store.terminalNameOf("c1", "t1"), pages.length];
+    await store.readTerminalNames("c1", "m2");
+    await store.readTerminalNames("c1", "m2");
+
+    expect([before, store.terminalNameOf("c1", "t1"), pages, context.count(MethodName.MessageSummary) - asked]).toEqual([[null, 0], "Tools", [2], 2]);
+  });
+
+  it("takes a renamed terminal's name from the reply that ended, not from the older copy of it the window held", async () => {
+    const named = (title: string, status: MessageStatus): Message => SampleData.withStatus(SampleData.reply, status)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: title }, SampleData.timestamp)]);
+    context.answer(MethodName.MessageListOpen, () => [named("Tools", MessageStatus.Running).toJson()]);
+    await store.initialize();
+    const before = store.terminalNameOf("c1", "t1");
+
+    context.emit(EventName.MessageUpdated, named("Build", MessageStatus.Completed).toJson());
+
+    expect([before, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Build"]);
+  });
+
+  it("forgets a chat's terminal names once that chat is rewound, and reads a reply's names again", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const names: (string | null)[] = [];
+    let messages: readonly Message[] = [named("n1", 0, "Tools"), named("n3", 3, "Build")];
+    await store.initialize();
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    messages = messages.slice(0, 1);
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    await store.readTerminalNames("c1", "m2");
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Build", "Build", null, "Tools"]);
+  });
+
+  it("doesn't take a terminal's name from messages whose read began before a rewind removed them", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const pageOf = (...messages: readonly Message[]): JsonValue => SampleData.page(messages, false, false).toJson();
+    const old = new DeferredResponse();
+    const names: (string | null)[] = [];
+    await store.initialize();
+    const reads = context.count(MethodName.MessagePage);
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => old.promise);
+
+    const delayed = store.readTerminalNames("c1", "m2");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(reads + 1));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    context.answer(MethodName.MessagePage, () => pageOf(named("n1", 0, "Tools")));
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    old.resolve(pageOf(named("n1", 0, "Tools"), named("n3", 3, "Build")));
+    await delayed;
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Tools"]);
+  });
+
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {
     const first = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
     context.answer(MethodName.MessageListOpen, () => [first.toJson()]);
@@ -2074,7 +2172,7 @@ describe("ChatStoreService", () => {
       new MessagePageParams("c1", 2, null, 2, true).toJson(), new MessagePageParams("c1", 1, null, 1, true).toJson()]);
   });
 
-  it("keeps a whole block that comes after its place was left, and starts no earlier read that was left while it waited", async () => {
+  it("cancels a running read once its place is left, and starts no earlier read that was left while it waited", async () => {
     const [left, unread] = [new AbortController(), new AbortController()];
     const block = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => new MessagePage(numbered.slice(3), true, false, numbered.length).toJson());
@@ -2089,12 +2187,14 @@ describe("ChatStoreService", () => {
     const waiting = source.readEarlierAsync(0, 3, unread.signal);
     unread.abort();
     await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    const running = context.cancelled.length;
     left.abort();
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     block.resolve(new MessagePage(numbered.slice(0, 3), false, true, numbered.length).toJson());
-    await late;
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
-    expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4]);
+    expect([running, context.cancelled.map(t => t.parameters)]).toEqual([0, [new MessagePageParams("c1", 3, null, 3, true).toJson()]]);
+    expect(source.held.map(t => t.sequence)).toEqual([3, 4]);
   });
 
   it("reads the earlier steps of a block's cut replies one reply after the other, also those of a block that comes meanwhile", async () => {
@@ -2168,7 +2268,7 @@ describe("ChatStoreService", () => {
     expect(reads).toEqual(order);
   });
 
-  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back, and the far block comes late", async () => {
+  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const reads: string[] = [];
     const rests: DeferredResponse[] = [];
@@ -2200,8 +2300,7 @@ describe("ChatStoreService", () => {
     const late = source.readAsync(0, 2, left.signal);
     await Wait.until(() => expect(context.count(MethodName.MessagePage) - opened).toBe(1));
     left.abort();
-    far.resolve(pageBefore(2, 2));
-    await late;
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     const order = ["m2301", "m2300"];
     for (const [index, id] of order.entries()) {
       await Wait.until(() => expect(reads).toHaveLength(index + 1));
@@ -2226,7 +2325,7 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     const opened = context.count(MethodName.MessagePage);
 
-    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ code: FailureCode.Cancelled });
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
   });

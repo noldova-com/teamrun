@@ -26,6 +26,7 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
   private settingFailure: string | null = null;
 
   public readonly requests: RecordedRequest[] = [];
+  public readonly cancelled: RecordedRequest[] = [];
   public readonly savedFiles: SavedFile[] = [];
   public saveOutcome: FileSaveOutcome = FileSaveOutcome.Saved;
 
@@ -43,6 +44,10 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
 
   public static qualify(name: string): string {
     return `teamrun.${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  }
+
+  private static cancelledRequest(): RuntimeRequestException {
+    return new RuntimeRequestException(FailureCode.Cancelled, "The request was cancelled.");
   }
 
   public answer(method: MethodName, handler: (parameters: JsonValue) => JsonValue | Promise<JsonValue>): this {
@@ -115,12 +120,29 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
       listener(value, null, true);
   }
 
-  public override async requestAsync(method: string, parameters: JsonValue): Promise<JsonValue> {
-    this.requests.push(new RecordedRequest(method, parameters));
+  public override async requestAsync(method: string, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    if (!Object.isUndefined(signal) && signal.aborted)
+      throw FakeWindowPartContext.cancelledRequest();
+    const request = new RecordedRequest(method, parameters);
+    this.requests.push(request);
     const handler = this.handlers.get(method);
     if (Object.isUndefined(handler))
       throw new UnscriptedRequestError(method);
-    return handler(parameters);
+    if (Object.isUndefined(signal))
+      return handler(parameters);
+    const settled = new AbortController();
+    const left = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener("abort", () => {
+        this.cancelled.push(request);
+        reject(FakeWindowPartContext.cancelledRequest());
+      }, { once: true, signal: settled.signal });
+    });
+    try {
+      return await Promise.race([handler(parameters), left]);
+    }
+    finally {
+      settled.abort();
+    }
   }
 
   public override onEvent(event: string, listener: (payload: JsonValue) => void): () => void {

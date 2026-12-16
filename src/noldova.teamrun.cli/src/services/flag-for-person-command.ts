@@ -25,7 +25,8 @@ export class FlagForPersonCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
-    const params = new PersonFlagAddParams(this.token.require(), values.readWords(Resources.lineValue));
+    const params = new PersonFlagAddParams(this.token.require(), values.readWords(Resources.lineValue),
+      values.readOptionalText(Resources.answerValue));
     const flag = PersonFlag.fromJson(await this.client.requestAsync(MethodName.PersonFlagAdd, params.toJson(), signal));
     return new CliCommandResult(flag.toJson(), Resources.formatFlagged(flag));
   }

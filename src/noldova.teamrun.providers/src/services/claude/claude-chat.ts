@@ -12,8 +12,8 @@ import type { McpServerConfig, PermissionMode, PermissionResult, SDKAssistantMes
   SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
-  TurnWake, type WakeTurn } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException,
+  TurnDetail, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -37,6 +37,7 @@ import { ClaudePlan } from "./claude-plan.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
+import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
 
 export class ClaudeChat {
@@ -86,12 +87,14 @@ export class ClaudeChat {
   private deniesUnowned: boolean = false;
   private admitted: boolean = false;
   private toolGate: PromiseWithResolvers<void> = Promise.withResolvers();
+  private renewing: WakeTurn | null = null;
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
   private readonly requestTimeout: number;
-  private readonly token: string | null;
+  private token: string | null;
+  private servers: Record<string, McpServerConfig> = {};
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null;
   private readonly refreshMasks: () => Promise<void>;
@@ -156,6 +159,27 @@ export class ClaudeChat {
     if (this.refused)
       return false;
     return Object.isNull(this.token) ? Object.isNullOrUndefined(tools?.endpoint) : tools?.adopt(this.token) === true;
+  }
+
+  public async renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean> {
+    const query = this.query;
+    const token = this.token;
+    const endpoint = tools.endpoint;
+    if (this.refused || Object.isNull(query) || Object.isNull(token) || Object.isNull(endpoint))
+      return false;
+    const renewed = endpoint.renew(token);
+    if (Object.isNull(renewed))
+      return false;
+    const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed), signal);
+    if (isPassed)
+      this.token = renewed;
+    endpoint.revoke(isPassed ? token : renewed);
+    return isPassed;
+  }
+
+  public revokeToken(endpoint: McpEndpoint): void {
+    if (!Object.isNull(this.token))
+      endpoint.revoke(this.token);
   }
 
   public get isPlanning(): boolean {
@@ -300,6 +324,7 @@ export class ClaudeChat {
   }
 
   public async setServersAsync(query: IClaudeQuery, servers: Record<string, McpServerConfig>): Promise<Readonly<Record<string, string>> | null> {
+    this.servers = servers;
     return (await this.unlessGivenUp(query.setMcpServers(servers)))?.errors ?? null;
   }
 
@@ -370,7 +395,7 @@ export class ClaudeChat {
       for (;;) {
         if (this.closed || signal.aborted)
           return false;
-        if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
+        if (Object.isNull(this.renewing) && (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking)))
           return true;
         if (this.deniesUnowned || !await Promise.race([this.toolGate.promise.then(() => true), limit]))
           return false;
@@ -579,6 +604,7 @@ export class ClaudeChat {
     this.waking = false;
     this.deniesUnowned = false;
     this.admitted = false;
+    this.renewing = null;
     this.changeToolGate();
     this.rateLimit = null;
     const pending = this.pending;
@@ -872,12 +898,8 @@ export class ClaudeChat {
     const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
     if (!await this.refreshedAsync(turn))
       return false;
-    const token = this.token;
-    if (!Object.isNull(token))
-      await wake.onToolsAsync(async t => {
-        if (!t.adopt(token))
-          await this.refuseAsync(wake);
-      });
+    if (!Object.isNull(this.token))
+      await this.renewForWakeAsync(wake);
     await turn.deliverNotesAsync();
     const kept = wake.planFirst ? planning || await this.planWake(turn, wake) : await this.switchWake(turn, wake, asked);
     if (!kept)
@@ -890,6 +912,27 @@ export class ClaudeChat {
       return false;
     this.admit();
     return true;
+  }
+
+  private async renewForWakeAsync(wake: WakeTurn): Promise<void> {
+    this.renewing = wake;
+    await wake.onToolsAsync(async t => {
+      try {
+        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
+          await this.refuseAsync(wake);
+      }
+      finally {
+        this.settleRenewal(wake);
+      }
+    });
+    wake.onFollowed(() => this.settleRenewal(wake));
+  }
+
+  private settleRenewal(wake: WakeTurn): void {
+    if (this.renewing !== wake)
+      return;
+    this.renewing = null;
+    this.changeToolGate();
   }
 
   private isOpenWake(turn: ClaudeTurn): boolean {
@@ -958,6 +1001,30 @@ export class ClaudeChat {
     await Promise.race([this.pumped, new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
     clearTimeout(timer);
     this.close();
+  }
+
+  private async passToolsAsync(query: IClaudeQuery, server: McpServerConfig, signal: AbortSignal): Promise<boolean> {
+    const name = ProtocolResources.mcpServerName;
+    const waited = new AbortController();
+    const limit = this.timer.delayAsync(this.requestTimeout, AbortSignal.any([signal, waited.signal])).then(() => {
+      throw new TimeoutException(Resources.formatClaudeServersTimedOut(this.requestTimeout));
+    }, () => null);
+    try {
+      const errors = await Promise.race([this.setServersAsync(query, { ...this.servers, [name]: server }), limit]);
+      if (Object.isNull(errors) || this.closed)
+        return false;
+      const error = errors[name];
+      if (!Object.isUndefined(error))
+        this.diagnostics.write(Resources.formatClaudeServerNotSet(name, error));
+      return Object.isUndefined(error);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeServerNotSet(name, this.diagnostics.describe(error)));
+      return false;
+    }
+    finally {
+      waited.abort();
+    }
   }
 
   private async refuseAsync(wake: WakeTurn): Promise<void> {
@@ -1067,6 +1134,7 @@ export class ClaudeChat {
       return;
     this.waker = null;
     this.admitted = false;
+    this.renewing = null;
     this.rateLimit = null;
     if (!Object.isNull(failure))
       waker.turn.fail(failure);
@@ -1253,6 +1321,7 @@ export class ClaudeChat {
       return false;
     this.waker = null;
     this.admitted = false;
+    this.renewing = null;
     this.unstarted.stop();
     try {
       await waker.turn.endUnsentAsync(note);
