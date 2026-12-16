@@ -810,6 +810,12 @@ export class ChatStoreService {
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
   }
 
+  public heldMessagesOf(conversationId: string): readonly Message[] {
+    const history = this.historyOf(conversationId);
+    history?.revision();
+    return [...history?.held ?? [], ...[...this.workingSignal().values()].filter(t => t.chatId === conversationId)];
+  }
+
   public takeArrived(messageId: string): boolean {
     return this.arrivedMessages.delete(messageId);
   }

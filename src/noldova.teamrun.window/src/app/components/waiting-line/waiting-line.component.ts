@@ -22,6 +22,7 @@ import { Resources } from "../../../resources";
 import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
+import { HiddenKeys } from "../../models/hidden-keys";
 import type { MessageControlState } from "../../models/message-control-state";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
@@ -86,13 +87,15 @@ export class WaitingLineComponent {
   protected readonly time: Signal<string> = computed(() => Resources.formatNoteLineTime(formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale)));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
-    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId));
+    return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
+      t => HiddenKeys.nameIn(this.store.heldMessagesOf(chatId), t));
   });
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
   protected readonly request: Signal<PermissionRequest | null> = computed(() => {
     const row = this.openRow();
     return Object.isNull(row) || row.isQuestion ? null
-      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null);
+      : ApprovalPermission.toRequest(this.contents.withRead(row.approval), this.name(), this.answerOf(row), this.providerName(), this.chat()?.title ?? null,
+        row.hiddenKeys);
   });
   protected readonly providerName: Signal<string | null> = computed(() => {
     const teammateId = this.chat()?.organizationChat?.teammateId;

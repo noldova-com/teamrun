@@ -1069,6 +1069,12 @@ export class Resources {
   public static readonly approvalTypedLabel: string = "Text";
   public static readonly approvalTerminalIdField: string = "terminal_id";
   public static readonly approvalKeysField: string = "keys";
+  public static readonly terminalModule: string = "terminal";
+  public static readonly terminalNameLabel: string = "Terminal";
+  public static readonly terminalKeysLabel: string = "Keys";
+  public static readonly stepTerminalIdField: string = "terminalId";
+  public static readonly stepTerminalTitleField: string = "terminalTitle";
+  public static readonly unnamedTerminal: string = "a terminal";
   public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
   public static readonly approvalTimeLimitField: string = "timeout";
   public static readonly approvalTimeLimitLabel: string = "Time limit";
@@ -2907,6 +2913,10 @@ export class Resources {
 
   public static formatAnswerLineNext(heading: string | null): string {
     return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
+  }
+
+  public static formatKeysHidden(terminal: string | null): string {
+    return `Keys hidden${Resources.titleSeparator}Send keys to ${terminal ?? Resources.unnamedTerminal}`;
   }
 
   public static formatAnswerLineRisk(risk: PermissionRisk): string {

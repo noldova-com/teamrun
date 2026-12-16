@@ -33,6 +33,16 @@ describe("ApprovalPermission", () => {
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
 
+  it("heads a request by the words that say its keys are hidden, and leaves their own row out then", () => {
+    const own = asking("Send keys to a terminal", new PermissionPayload("terminal", null, RequestRisk.High,
+      [new PermissionDetail("Terminal", PermissionDetailKind.Text, "Build"), new PermissionDetail("Keys", PermissionDetailKind.Secret, null)]));
+    const requests = [own, SampleData.approval].flatMap(t => [null, "Keys hidden"].map(words =>
+      ApprovalPermission.toRequest(t, "Alice", null, null, null, words)));
+
+    expect(requests.map(t => [t.heading, t.details])).toEqual([["Send keys to a terminal", "Terminal: Build\nKeys: hidden"], ["Keys hidden", "Terminal: Build"],
+      ["Run a command", "run tests\nKind: exec"], ["Run a command", "Keys hidden\nKind: exec"]]);
+  });
+
   it("asks for what the provider wants to do, in the teammate's name, with each option", () => {
     const request = ApprovalPermission.toRequest(SampleData.approval, "Alice", null, "Codex");
 

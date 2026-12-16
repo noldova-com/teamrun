@@ -654,6 +654,17 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBe("Disconnected");
   });
 
+  it("gives the messages it holds of a chat, from its history and its running replies, and none of another chat", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
+      .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await store.initialize();
+    const before = store.heldMessagesOf("c1").map(t => t.id);
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(store.heldMessagesOf("c1").map(t => t.id)).toContain("m1"));
+
+    expect([before, store.heldMessagesOf("c1").map(t => t.id).toSorted(), store.heldMessagesOf("c2")]).toEqual([["m2"], ["m1", "m2"], []]);
+  });
+
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {
     const first = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
     context.answer(MethodName.MessageListOpen, () => [first.toJson()]);

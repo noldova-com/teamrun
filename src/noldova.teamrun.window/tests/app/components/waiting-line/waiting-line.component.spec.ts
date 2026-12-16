@@ -10,8 +10,8 @@ import { TestBed } from "@angular/core/testing";
 
 import type { JsonValue } from "@noldova/context.json";
 import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ContentClip,
-  ContentRange, ErrorCode, MethodName, PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption }
-  from "@noldova/teamrun.protocol";
+  ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, PermissionDetail, PermissionDetailKind,
+  PermissionPayload, PermissionRisk, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -702,6 +702,34 @@ describe("WaitingLineComponent", () => {
     };
 
     expect([await outcomesAfter(0), await outcomesAfter(1), await outcomesAfter(1)]).toEqual([["Allowed once"], ["Withdrawn"], []]);
+  });
+
+  it("says on the line and the card of an ended request that its keys are hidden, with the terminal's name once a step of its chat tells it", async () => {
+    const typed = ask("k1", ApprovalKind.Tool, "mcp__teamrun__terminal_write", { tool: "mcp__teamrun__terminal_write",
+      input: { terminal_id: "t1", keys: ProtocolResources.maskedText } }).withDecision("allow", later);
+    const own = ask("k2", ApprovalKind.Permission, "Send keys to a terminal", new PermissionPayload("terminal", null, PermissionRisk.High,
+      [new PermissionDetail("Terminal", PermissionDetailKind.Text, "Build"), new PermissionDetail("Keys", PermissionDetailKind.Secret, null)]).toJson())
+      .withCancellation(later);
+    part = await WaitingLinePart.createAsync(note, [typed, own]);
+    await part.showAsync(2);
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    const before = shown();
+    const reply = new Message("m2", "org-bob", 1, MessageAuthor.Provider, "m1", MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" }, at)], SampleData.provenance, at, at, null);
+    part.context.emit(EventName.MessageCreated, reply.toJson());
+    await Wait.until(() => expect(shown()[0]).toContain("Tools"));
+    const after = shown();
+    const cards: (string | undefined)[] = [];
+    for (const row of part.rows()) {
+      PartReads.one(row, ".nol-teamrun-answer-toggle").click();
+      await part.fixture.whenStable();
+      cards.push(PartReads.text(part.root, "nol-permission-card"));
+    }
+
+    expect([before, after]).toEqual([["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to Build"],
+      ["Keys hidden · Send keys to Tools", "Keys hidden · Send keys to Build"]]);
+    expect([cards[0]?.includes("Keys hidden · Send keys to Tools"), cards[1]?.includes("Keys hidden · Send keys to Build"),
+      cards[1]?.includes("Keys: hidden")]).toEqual([true, true, false]);
   });
 
   it("opens the card of a request from a chat deleted since", async () => {

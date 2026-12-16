@@ -121,6 +121,16 @@ describe("AnswerLineRow", () => {
     expect(rows.map(t => [t.heading, t.isQuestion, t.outcome])).toEqual([["Answer a question", true, "Skipped"], ["Answer a question", true, "Withdrawn"]]);
   });
 
+  it("says that an ended request's keys are hidden, with the terminal's name it is given, and shows a waiting one as it came", () => {
+    const keys = ask("k", ApprovalKind.Tool, "terminal_write", { input: { terminal_id: "t1", keys: ProtocolResources.maskedText } });
+    const requests = [keys, keys.withDecision("deny", later)];
+    const rows = [...AnswerLineRow.of(requests, "/w", t => `Terminal ${t}`), ...AnswerLineRow.of(requests, "/w")];
+
+    expect(rows.map(t => [t.hiddenKeys, t.words])).toEqual([[null, "terminal_write"],
+      ["Keys hidden · Send keys to Terminal t1", "Keys hidden · Send keys to Terminal t1"], [null, "terminal_write"],
+      ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to a terminal"]]);
+  });
+
   it("keeps a reply's requests in the order it gets them", () => {
     const rows = AnswerLineRow.of([ask("b", ApprovalKind.Command, "b", null, options, later), ask("c", ApprovalKind.Command, "c"),
       ask("a", ApprovalKind.Command, "a")], "/w");
