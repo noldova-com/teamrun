@@ -134,6 +134,8 @@
   }
 
   nol-site-footer {
+    --nol-site-padding-inline: var(--nol-space-6);
+    --nol-site-padding-inline-phone: var(--nol-space-6);
     grid-area: 2 / 2;
   }
 }
