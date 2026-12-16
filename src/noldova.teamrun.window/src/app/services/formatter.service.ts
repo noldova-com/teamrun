@@ -601,9 +601,15 @@ export class FormatterService {
     });
   }
 
-  public hasUnsent(message: Message, entries: readonly ActivityEntry[]): boolean {
+  public unsentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
     const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
-    return this.callsOf(message, sending, null).some(t => FormatterService.unsentStatuses.has(t.status));
+    const failed = new Set(this.callsOf(message, sending, null).filter(t => FormatterService.unsentStatuses.has(t.status)).map(t => t.id));
+    const sent = new Set(this.sentOf(message, entries).map(t => t.text));
+    const unsent = sending.flatMap(t => {
+      const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
+      return Object.isNull(given) || sent.has(given.text) ? [] : [given];
+    });
+    return unsent.filter((t, index) => unsent.findIndex(u => u.text === t.text) === index);
   }
 
   public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
@@ -703,6 +709,13 @@ export class FormatterService {
   public runningStepTitleOf(message: Message, rootPath: string | null, roster: StepRoster): string | null {
     const entry = this.activity(message).findLast(t => t.detail.kind !== DetailKind.Reasoning && this.isStepRunning(message, t));
     return Object.isUndefined(entry) ? null : this.stepTitle(entry, rootPath, ToolCallStatus.Running, roster);
+  }
+
+  public writtenLineOf(message: Message, rootPath: string | null): string | null {
+    const written = this.segments(message).at(-1)?.detail ?? null;
+    if (Object.isNull(written) || written.kind !== DetailKind.Text || ChatDetails.startsEmptyText(written.text.trim()))
+      return null;
+    return this.stepOf(new ActivityEntry(written, null), rootPath).title;
   }
 
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {

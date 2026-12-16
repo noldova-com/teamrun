@@ -7,10 +7,11 @@
  */
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { MessageStatus, ReplyRetryingPayload } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageStatus, ReplyRetryingPayload } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { LineWorkComponent } from "../../../../src/app/components/line-work/line-work.component";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
@@ -58,6 +59,33 @@ describe("LineWorkComponent", () => {
 
     expect(shown).toEqual(["Running a command…", "Running a command…", Resources.thinkingLabel, Resources.waitingForTurnLabel]);
     expect(root.querySelectorAll(".work-dot")).toHaveLength(1);
+  });
+
+  it("shows the text a running reply writes as it writes it, but no listed empty text, not with the live step off, and not over a stop", async () => {
+    const writes = LineReplies.of("Ann", MessageStatus.Running, [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "Both links point to the release.")]);
+    const shown: (string | undefined)[] = [];
+    const written: boolean[] = [];
+    context.changeSetting(Resources.emptyRepliesSetting, ["."]);
+    ChatDetails.register(context);
+    for (const replies of [[writes], [LineReplies.of("Ann", MessageStatus.Running, [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, ".")])]]) {
+      fixture.componentRef.setInput("replies", replies);
+      await fixture.whenStable();
+      shown.push(PartReads.text(root, ".work-words"));
+      written.push(root.querySelector(".work-words")?.classList.contains("written") === true);
+    }
+    fixture.componentRef.setInput("replies", [writes]);
+    context.changeSetting(Resources.showLiveStepSetting, false);
+    await fixture.whenStable();
+    shown.push(PartReads.text(root, ".work-words"));
+    context.changeSetting(Resources.showLiveStepSetting, true);
+    vi.spyOn(store, "isCancelling").mockReturnValue(true);
+    fixture.componentRef.setInput("replies", [LineReplies.of("Ann", MessageStatus.Running, [...LineSteps.ran, SampleData.detail(4, DetailKind.Text, "Both")])]);
+    await fixture.whenStable();
+    shown.push(PartReads.text(root, ".work-words"));
+    ChatDetails.release(context);
+
+    expect([shown, written]).toEqual([["Both links point to the release.", Resources.thinkingLabel, Resources.thinkingLabel, Resources.stoppingLabel],
+      [true, false]]);
   });
 
   it("says first that a reply stops, then that it tries again, saves a checkpoint or makes its context smaller", async () => {

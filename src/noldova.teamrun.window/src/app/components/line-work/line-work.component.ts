@@ -15,6 +15,7 @@ import { Resources } from "../../../resources";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { MessageHeaders } from "../../models/message-headers";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
@@ -41,9 +42,15 @@ export class LineWorkComponent {
   protected readonly stopLabel: Signal<string> = computed(() => Resources.formatStopReplies(this.stoppable().length));
   protected readonly stopNames: Signal<string | null> = computed(() => this.stoppable().length < 2 ? null
     : Resources.formatNames([...new Set(this.stoppable().map(t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers())))]));
+  protected readonly written: Signal<string | null> = computed(() => {
+    const live = this.live();
+    return Object.isNull(live) || !ChatDetails.liveStep() || !Object.isNull(this.stateOf(live)) ? null
+      : this.formatter.writtenLineOf(live, this.store.folderOf(live.chatId));
+  });
   protected readonly words: Signal<string> = computed(() => {
     const live = this.live();
-    return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator) : this.wordsOf(live);
+    return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator)
+      : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
   });
 
   protected stop(): void {
@@ -51,7 +58,7 @@ export class LineWorkComponent {
       void this.store.cancel(reply.id);
   }
 
-  private wordsOf(live: Message): string {
+  private stateOf(live: Message): string | null {
     const retry = this.store.retryingReplies().get(live.id);
     if (this.formatter.isWaitingForTurn(live))
       return Resources.waitingForTurnLabel;
@@ -63,6 +70,10 @@ export class LineWorkComponent {
       return Resources.savingCheckpointLabel;
     if (this.store.compactingReplies().has(live.id))
       return Resources.compactingLabel;
+    return null;
+  }
+
+  private stepOf(live: Message): string {
     const step = this.formatter.runningStepTitleOf(live, this.store.folderOf(live.chatId), this.formatter.rosterOf(live, this.store.teammates()));
     return Object.isNull(step) ? Resources.thinkingLabel : Resources.formatOngoing(step);
   }

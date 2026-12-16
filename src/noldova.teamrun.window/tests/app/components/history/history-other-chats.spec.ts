@@ -125,8 +125,10 @@ describe("HistoryComponent with messages from other chats", () => {
     }, MarkdownWait.coldImport);
   });
 
-  it.each([["a period", ".", false], ["no text", "", false], ["a period", ".", true], ["no text", "", true]])(
-    "shows the answer a reply wrote before its last step and %s (\"%s\") as its result, with only the last text shown %s", async (_, text, isLastTextOnly) => {
+  it.each([["a period", ".", false, []], ["no text", "", false, ["Lead | 12:00 PM | Two tests fail."]], ["a period", ".", true, []],
+    ["no text", "", true, ["Lead | 12:00 PM | Two tests fail."]]])(
+    "shows the answer a reply wrote before its last step only when it ends on no text, not on %s (\"%s\"), with only the last text shown %s",
+    async (_, text, isLastTextOnly, answer) => {
       const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
       const step = new MessageDetail(2, DetailKind.Command, "> npm run note", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp);
       feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
@@ -135,7 +137,7 @@ describe("HistoryComponent with messages from other chats", () => {
         .claudeWake(text, 2, [SampleData.detail(1, DetailKind.Text, "The build fails."), step]);
       await feed.openAsync();
 
-      await Wait.until(() => expect(feed.outline()).toEqual(["From Bob | 12:00 PM", "Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.",
+      await Wait.until(() => expect(feed.outline()).toEqual(["From Bob | 12:00 PM", ...answer, "no name | no time | Go.",
         "Lead | 12:01 PM | Started.", "no name | no time | The build fails."]), MarkdownWait.coldImport);
       expect(Required.of(feed.all("[data-message-id=m4] .nol-markdown-view")[0]).getBoundingClientRect().height).toBeGreaterThan(0);
     });
@@ -632,11 +634,6 @@ describe("HistoryComponent with messages from other chats", () => {
   it.each([
     ["an error", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Error, "The provider stopped.")], MessageStatus.Completed,
       "The provider stopped.", true],
-    ["a note", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Note, "The session was reset.")], MessageStatus.Completed,
-      "1 step", true],
-    ["a file change", [SampleData.detail(0, DetailKind.Text, "ok"), new MessageDetail(1, DetailKind.FileChange, "Edit: a.ts",
-      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)],
-    MessageStatus.Completed, "Edited 1 file+1-1", false],
     ["a failure", [SampleData.detail(0, DetailKind.Text, "ok")], MessageStatus.Failed, "Failed", true]
   ])("shows a reply whose only words are an empty text when it also has %s", async (_, details, status, shown, isTextShown) => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1, status);
@@ -645,6 +642,27 @@ describe("HistoryComponent with messages from other chats", () => {
     await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain(shown), MarkdownWait.coldImport);
     await Wait.until(() => expect(feed.outline().at(-1)?.split(" | ").includes("ok")).toBe(isTextShown), MarkdownWait.coldImport);
     expect(feed.all(".empty-reply")).toHaveLength(0);
+  });
+
+  it.each([
+    ["a note", [SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Note, "The session was reset.")]],
+    ["a file change", [SampleData.detail(0, DetailKind.Text, "ok"), new MessageDetail(1, DetailKind.FileChange, "Edit: a.ts",
+      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)]]
+  ])("keeps a reply whose only words are an empty text on the line when it also has %s", async (_, details) => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1);
+    await feed.openAsync();
+
+    await Wait.until(() => expect([feed.outline(), feed.messageIds()]).toEqual([["From Bob | 12:01 PM"], []]));
+  });
+
+  it("keeps a reply that only changed files on the line, and reaches its files from the opened line", async () => {
+    feed = new OtherChatsFeed().from("Bob", "First.", 1).replyWith([new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts",
+      { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)], 1);
+    await feed.openAsync();
+    await Wait.until(() => expect([feed.outline(), feed.messageIds()]).toEqual([["From Bob | 12:01 PM"], []]));
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+
+    await Wait.until(() => expect(feed.all(".nol-virtual-list-row").map(t => t.textContent).join()).toContain("a.ts"), MarkdownWait.coldImport);
   });
 
   it("shows a reply whose only words are an empty text when it asked for an approval", async () => {
@@ -682,7 +700,7 @@ describe("HistoryComponent with messages from other chats", () => {
       "no name | no time | .", "From Alice | 12:05 PM"]), MarkdownWait.coldImport);
   });
 
-  it("sets a From line and a group's line as far under a folded To line, and a group's first line under its own, open or closed, as steps under their From line", async () => {
+  it("sets a From line as far under each folded To line with its unsent message, and a group's first line under its own, open or closed, as steps under their From line", async () => {
     const sent = [SampleData.detail(0, DetailKind.Note, "The session was reset."), ...SendSteps.sent(1, "Dan"),
       SendSteps.call(3, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
       new MessageDetail(4, DetailKind.Note, "No chat c9.", { toolUseId: "tu-3", isError: true }, SampleData.timestamp)];
@@ -695,9 +713,10 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.clickAsync(".group-line");
     const opened = feed.lineTopsOf(".sent-toggle");
 
-    expect([closed.length, opened.length]).toEqual([6, 7]);
-    for (const [above, below] of [[1, 2], [3, 4], [4, 5]] as const)
-      expect(Math.abs(Required.of(closed[below]) - Required.of(closed[above]) - steps)).toBeLessThan(0.5);
+    expect([closed.length, opened.length, feed.all(".reply-error-text").map(t => t.textContent.trim())])
+      .toEqual([6, 7, ["Couldn't send a message", "Couldn't send a message"]]);
+    expect(Math.abs(Required.of(closed[4]) - Required.of(closed[3]) - Required.of(closed[2]) + Required.of(closed[1]))).toBeLessThan(0.5);
+    expect(Math.abs(Required.of(closed[5]) - Required.of(closed[4]) - steps)).toBeLessThan(0.5);
     expect(Math.abs(Required.of(opened[5]) - Required.of(opened[4]) - steps)).toBeLessThan(0.5);
     closed.slice(0, 5).forEach((t, index) => AppearanceFixture.expectPixels(Required.of(opened[index]), t));
   });

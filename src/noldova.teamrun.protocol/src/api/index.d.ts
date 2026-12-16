@@ -13953,14 +13953,6 @@ export declare class FileChangeReader {
    */
   public isSameFile(path: string, other: string): boolean;
   /**
-   * Tells whether a changed file is inside a folder.
-   * @param path The changed file's path, absolute or relative to the folder.
-   * @param folder The folder's absolute path, with or without a slash at its end.
-   * @returns Whether the file is the folder or anything under it, where a Windows path matches in any case and with either separator, and
-   * `.` and `..` segments are followed first.
-   */
-  public isInFolder(path: string, folder: string): boolean;
-  /**
    * Counts the changes a reply's edited-files card lists.
    * @param details The reply's whole recorded details, in order.
    * @returns The files `editedFilesOf` gives, then those `commandOutputsOf` gives, which are marked as command output.

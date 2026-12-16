@@ -154,16 +154,17 @@ One you open or fold yourself stays that way, also after you close the group and
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
 A reply to one of these messages stays in its line from its first moment.
-While it works, the line says what it does, such as **Running a command…**, with a green dot before the words and **Stop** at the end.
+While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
 Once a reply ended and its background task still runs, the line says so, such as **1 task running**.
 
 ![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
 
 Once the reply has something for you, it gets rows of its own under the message it answers, and stays there.
-That is a text that doesn't count as empty, a question or a permission, a file it changed in the chat's folder, a page, an image, a note such as why it failed or was stopped, a message to another chat that wasn't sent, or a message you send into it.
+That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
+Only the last text counts: a reply that said something before it ended on an empty text, such as a period, stays in the line.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
-A file it changed outside the chat's folder keeps it there too, and so does a note about a folder, a checkpoint or a compacted context.
+A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.

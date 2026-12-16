@@ -124,14 +124,10 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
   it.each([
     new LineReason("a text", [SampleData.detail(5, DetailKind.Text, "All three links work.")], MessageStatus.Completed),
-    new LineReason("a file", [new MessageDetail(5, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts",
-      input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)], MessageStatus.Completed),
     new LineReason("a page", [new MessageDetail(5, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
       { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-5" }, SampleData.timestamp)], MessageStatus.Completed),
-    new LineReason("a note", [SampleData.detail(5, DetailKind.Note, "The session was reset.")], MessageStatus.Completed),
     new LineReason("an error", [SampleData.detail(5, DetailKind.Error, "The limit is reached.")], MessageStatus.Completed),
-    new LineReason("a failure", [], MessageStatus.Failed),
-    new LineReason("a stop", [], MessageStatus.Cancelled)
+    new LineReason("a failure", [], MessageStatus.Failed)
   ])("gives a reply rows of its own with $name, once and for good, also when the chat is opened again", async ({ added, status }) => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith([], 2, MessageStatus.Running);
     await feed.openAsync();
@@ -149,6 +145,31 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
     expect(rows).toEqual([[], [], [], ["m2"]]);
     expect(before.slice(0, 2)).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM"]);
+    await Wait.until(() => expect(feed.outline()).toEqual(before), MarkdownWait.coldImport);
+  });
+
+  it.each([
+    new LineReason("a file", [new MessageDetail(5, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts",
+      input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)], MessageStatus.Completed),
+    new LineReason("a note", [SampleData.detail(5, DetailKind.Note, "The session was reset.")], MessageStatus.Completed),
+    new LineReason("a stop", [], MessageStatus.Cancelled)
+  ])("keeps a reply on the line with only $name, also when the chat is opened again", async ({ added, status }) => {
+    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith([], 2, MessageStatus.Running);
+    await feed.openAsync();
+    const rows: (readonly (string | undefined)[])[] = [feed.messageIds()];
+    for (const details of [LineSteps.ran, LineSteps.all]) {
+      await feed.putAsync(2, "m1", details, MessageStatus.Running, 2);
+      rows.push(feed.messageIds());
+    }
+    await feed.putAsync(2, "m1", [...LineSteps.all, ...added], status, 2);
+    feed.from("Carol", "Third.", 3).replyWith(LineSteps.all, 3);
+    await feed.receiveAsync();
+    rows.push(feed.messageIds());
+    const before = feed.outline();
+    await feed.reopenAsync();
+
+    expect(rows).toEqual([[], [], [], []]);
+    expect(before).toEqual(["3 messages from Bob, Alice, Carol · 2 sent · 12:01–12:03 PM"]);
     await Wait.until(() => expect(feed.outline()).toEqual(before), MarkdownWait.coldImport);
   });
 
@@ -252,7 +273,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(hidden).toEqual([]);
   });
 
-  it("keeps a reply that a finished task starts on the line until it has something to say, and leaves the first one there", async () => {
+  it("keeps a reply that a finished task starts on the line, with the text it writes, until it ends saying something, and leaves the first one there", async () => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(LineSteps.all, 2);
     await feed.openAsync();
     const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
@@ -262,8 +283,10 @@ describe("HistoryComponent with the work of replies to other chats on their line
       await feed.putAsync(3, "m2", details, MessageStatus.Running, 3);
       rows.push([...feed.messageIds(), ...feed.shownTexts(words)]);
     }
+    await feed.putAsync(3, "m2", [woke, step, SampleData.detail(2, DetailKind.Text, "The tests pass.")], MessageStatus.Completed, 3);
+    rows.push(feed.messageIds());
 
-    expect(rows).toEqual([["Thinking…"], ["Running a command…"], ["m3"]]);
+    expect(rows).toEqual([["Thinking…"], ["Running a command…"], ["The tests pass."], ["m3"]]);
     expect(feed.outline()[0]).toBe("2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM");
   });
 

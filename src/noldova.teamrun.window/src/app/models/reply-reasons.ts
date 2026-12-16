@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, FileChangeReader, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
 import { SegmentKind } from "../enums/segment-kind";
@@ -19,22 +20,18 @@ import type { ReplySegment } from "./reply-segment";
 import { SentMessage } from "./sent-message";
 
 export class ReplyReasons {
-  private static readonly quietStatuses: ReadonlySet<MessageStatus> = new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed]);
-  private static readonly changes: FileChangeReader = new FileChangeReader();
+  private static readonly quietStatuses: ReadonlySet<MessageStatus> =
+    new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled]);
   private readonly held: WeakMap<Message, ReplyFacts> = new WeakMap();
 
   public constructor(private readonly store: ChatStoreService, private readonly formatter: FormatterService) {
   }
 
   public leaves(reply: Message): boolean {
+    if (!ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => ReplyReasons.isPersons(t)))
+      return true;
     const facts = this.factsOf(reply);
-    return facts.showsSomething || facts.files.some(t => this.isInOwnFolder(reply, t)) || !facts.answersChat && ReplyReasons.saysSomething(facts)
-      || this.store.hasAsked(reply) || this.store.steersOf(reply.id).length > 0;
-  }
-
-  private isInOwnFolder(reply: Message, path: string): boolean {
-    const folder = this.store.folderOf(reply.chatId);
-    return Object.isNull(folder) || ReplyReasons.changes.isInFolder(path, folder);
+    return facts.showsSomething || !facts.answersChat && !ChatDetails.isEmptyText(facts.texts.at(-1) ?? String.empty);
   }
 
   private factsOf(reply: Message): ReplyFacts {
@@ -48,34 +45,21 @@ export class ReplyReasons {
 
   private read(reply: Message): ReplyFacts {
     const segments = this.formatter.segments(reply);
-    const texts = segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail);
-    const writing = this.formatter.isActive(reply) ? texts.find(t => t === reply.details.at(-1)) : undefined;
-    return new ReplyFacts(this.showsSomething(reply, segments), texts.filter(t => t !== writing).map(t => t.text.trim()),
-      Object.isUndefined(writing) ? String.empty : writing.text.trim(), reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)),
-      ReplyReasons.changedFilesOf(reply));
+    const texts = this.formatter.isActive(reply) ? [] : segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail.text.trim());
+    return new ReplyFacts(this.showsSomething(reply, segments), texts, reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)));
   }
 
   private showsSomething(reply: Message, segments: readonly ReplySegment[]): boolean {
-    return !ReplyReasons.quietStatuses.has(reply.status) || reply.attachments.length > 0 || this.hasNote(reply)
-      || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
-      || this.formatter.hasUnsent(reply, segments.flatMap(t => t.entries))
+    return reply.attachments.length > 0 || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
+      || this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
       || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
-      || segments.some(t => t.entries.some(u =>
-        !Object.isNull(PageCardComponent.stepTitleOf(u.detail.payload, u.detail.text, u.result?.text ?? null, false, false))));
+      || this.formatter.callsOf(reply, segments.flatMap(t => t.entries).filter(t =>
+        !Object.isNull(PageCardComponent.stepTitleOf(t.detail.payload, t.detail.text, t.result?.text ?? null, false, false))), null)
+        .some(t => t.status !== ToolCallStatus.Failed && t.status !== ToolCallStatus.Denied);
   }
 
-  private hasNote(reply: Message): boolean {
-    const isActive = this.formatter.isActive(reply);
-    return this.formatter.hasWrittenNote(reply.withDetails(reply.details.filter(t =>
-      !this.formatter.isCompactionNote(t) && !(isActive && this.formatter.isSustainNote(t)))));
-  }
-
-  private static saysSomething(facts: ReplyFacts): boolean {
-    return facts.texts.some(t => !ChatDetails.isEmptyText(t)) || !ChatDetails.startsEmptyText(facts.writing);
-  }
-
-  private static changedFilesOf(reply: Message): readonly string[] {
-    return (reply.files?.filter(t => !t.commandOutput) ?? ReplyReasons.changes.editedFilesOf(reply)).map(t => t.path);
+  private static isPersons(steer: Message): boolean {
+    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
   }
 
   private static isText(segment: ReplySegment): boolean {

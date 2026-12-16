@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DetailKind, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -193,33 +193,6 @@ export class FileChangeReaderTests {
     Assert.areEqual(0, new FileChangeReader().byFile([]).length);
     Assert.isTrue(new FileChangeReader().isSameFile("C:\\repo\\b.ts", "c:/Repo/b.ts"));
     Assert.isFalse(new FileChangeReader().isSameFile("/repo/a.ts", "/repo/A.ts"));
-  }
-
-  @TestMethod
-  @TestData("/repo/src/a.ts", "/repo", true)
-  @TestData("/repo/a.ts", "/repo/", true)
-  @TestData("/repo", "/repo", true)
-  @TestData("/a.ts", "/", true)
-  @TestData("src/a.ts", "/repo", true)
-  @TestData("C:/Repo/src\\a.ts", "c:\\repo", true)
-  @TestData("/repository/a.ts", "/repo", false)
-  @TestData("/Repo/a.ts", "/repo", false)
-  @TestData("src/../notes.md", "/repo", true)
-  @TestData("./src/./a.ts", "/repo", true)
-  @TestData("/repo/src/../notes.md", "/repo", true)
-  @TestData("/other/../repo/a.ts", "/repo", true)
-  @TestData("src\\..\\notes.md", "C:\\repo", true)
-  @TestData("../Repo/a.ts", "C:\\repo", true)
-  @TestData("C:\\repo\\src\\..\\notes.md", "c:/repo/", true)
-  @TestData("a\\b.ts", "/Repo", true)
-  @TestData("../notes.md", "/repo", false)
-  @TestData("src/../../notes.md", "/repo", false)
-  @TestData("/repo/../notes.md", "/repo", false)
-  @TestData("..\\notes.md", "C:\\repo", false)
-  @TestData("C:\\repo\\..\\notes.md", "C:\\repo", false)
-  @TestData("D:\\repo\\a.ts", "C:\\repo", false)
-  public tellsWhetherAFileIsInsideAFolder(path: string, folder: string, expected: boolean): void {
-    Assert.areEqual(expected, new FileChangeReader().isInFolder(path, folder));
   }
 
   @TestMethod

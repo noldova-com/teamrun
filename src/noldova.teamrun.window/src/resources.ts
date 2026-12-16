@@ -825,6 +825,8 @@ export class Resources {
     [PlanWindowName.Quota]: "Quota"
   };
   public static readonly replyErrorGlyph: IconName = "error";
+  public static readonly unsentMessageTitle: string = "Couldn't send a message";
+  public static readonly leadingMentionPattern: RegExp = /^@([^\s,:;]+)/u;
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
   public static readonly startNewSessionLabel: string = "Start a new session";
@@ -3758,6 +3760,14 @@ export class Resources {
 
   public static formatNoteSlot(messageId: string): string {
     return `note-${messageId}`;
+  }
+
+  public static formatUnsentSlot(sequence: number): string {
+    return `unsent-${sequence}`;
+  }
+
+  public static formatUnsentMessage(names: readonly string[]): string {
+    return Resources.formatSendStep(Resources.unsentMessageTitle, names);
   }
 
   public static formatSentSlot(sequence: number): string {

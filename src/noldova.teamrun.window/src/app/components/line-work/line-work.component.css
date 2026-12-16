@@ -44,6 +44,13 @@
   }
 }
 
+.work-words.written {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 8ch;
+  max-width: none;
+}
+
 .work-stop {
   flex: none;
   margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);

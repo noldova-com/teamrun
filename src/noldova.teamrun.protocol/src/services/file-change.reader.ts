@@ -69,13 +69,6 @@ export class FileChangeReader {
     return FileChangeReader.keyOf(path) === FileChangeReader.keyOf(other);
   }
 
-  public isInFolder(path: string, folder: string): boolean {
-    const root = FileChangeReader.keyOf(folder);
-    const full = Resources.absolutePathPattern.test(path) ? path : [root, FileChangeReader.keyOf(path)].join(Resources.slash);
-    const segments = FileChangeReader.segmentsOf(FileChangeReader.keyOf(full));
-    return FileChangeReader.segmentsOf(root).every((t, index) => segments[index] === t);
-  }
-
   public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[] {
     const files = new Map<string, T[]>();
     for (const edit of edits) {
@@ -271,22 +264,10 @@ export class FileChangeReader {
   }
 
   private static isInScratch(scratch: string | null, path: string): boolean {
-    return !Object.isNull(scratch) && FileChangeReader.isUnder(scratch, path);
-  }
-
-  private static isUnder(folderKey: string, path: string): boolean {
+    if (Object.isNull(scratch))
+      return false;
     const key = FileChangeReader.keyOf(path);
-    return key === folderKey || key.startsWith(`${folderKey}${Resources.slash}`);
-  }
-
-  private static segmentsOf(key: string): readonly string[] {
-    const segments: string[] = [];
-    for (const segment of key.split(Resources.slash))
-      if (segment === Resources.parentSegment)
-        segments.pop();
-      else if (segment.length > 0 && segment !== Resources.currentSegment)
-        segments.push(segment);
-    return segments;
+    return key === scratch || key.startsWith(`${scratch}${Resources.slash}`);
   }
 
   private static isCommandOutput(change: JsonValue): boolean {

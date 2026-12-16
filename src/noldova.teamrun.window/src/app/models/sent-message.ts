@@ -16,7 +16,7 @@ import {
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
-import type { StepRoster } from "./step-roster";
+import { StepRoster } from "./step-roster";
 
 export class SentMessage {
   public readonly sequence: number;
@@ -47,6 +47,12 @@ export class SentMessage {
     const { teammates, senderId } = roster;
     const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);
     return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
+  }
+
+  public unsentTo(teammates: readonly Teammate[], senderId: string | null): readonly string[] {
+    const named = this.addressedIn(new StepRoster(teammates, senderId));
+    const written = Resources.leadingMentionPattern.exec(this.text)?.[1];
+    return named.length > 0 || Object.isUndefined(written) ? named : [written];
   }
 
   public static returnedBy(message: Message): SentMessage | null {
