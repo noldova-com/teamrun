@@ -10509,6 +10509,27 @@ export declare class TaskStart {
 }
 
 /**
+ * A reply that runs now.
+ */
+export declare class RunningReply {
+  /**
+   * The reply's message id.
+   */
+  public readonly messageId: string;
+  /**
+   * The name of the teammate who replies.
+   */
+  public readonly teammate: string;
+
+  /**
+   * Initializes the running reply.
+   * @param messageId The reply's message id.
+   * @param teammate The name of the teammate who replies.
+   */
+  public constructor(messageId: string, teammate: string);
+}
+
+/**
  * A wake waiting for its chat's folder to be free, while another reply or a rewind holds it.
  */
 export declare class HeldWake {
@@ -10558,9 +10579,33 @@ export interface ILastingWorkSource {
 }
 
 /**
+ * What a piece of lasting work is, which decides how the app counts it.
+ */
+export declare enum LastingWorkKind {
+  /**
+   * A command running in the background.
+   */
+  Command = "Command",
+
+  /**
+   * A sub-agent.
+   */
+  SubAgent = "SubAgent",
+
+  /**
+   * A wait for other work, which isn't counted.
+   */
+  Wait = "Wait"
+}
+
+/**
  * Work that runs apart from a running reply, reported to Noldova Desktop so a restart or a quit asks first.
  */
 export declare class LastingWork {
+  /**
+   * What the work is.
+   */
+  public readonly kind: LastingWorkKind;
   /**
    * Its key, unique among the work read together and the same while it runs.
    */
@@ -10576,12 +10621,13 @@ export declare class LastingWork {
 
   /**
    * Initializes the work.
+   * @param kind What the work is.
    * @param key Its key.
    * @param description Its description.
    * @param stop How to stop it, or `null`; `null` by default.
    * @throws ArgumentException when `key` or `description` is blank.
    */
-  public constructor(key: string, description: string, stop?: (() => Promise<void>) | null);
+  public constructor(kind: LastingWorkKind, key: string, description: string, stop?: (() => Promise<void>) | null);
 }
 
 /**
@@ -14077,8 +14123,13 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public get activeRunCount(): number;
 
   /**
-   * Calls a listener when a chat wake is added or changes state, a wake starts or stops being held for its folder,
-   * or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
+   * The replies running now, without the queued ones and those only finishing.
+   */
+  public get runningReplies(): readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, a chat wake is added or changes state, a wake starts or stops being held for its
+   * folder, or a sub-agent that outlived its reply ends; background tasks report their changes through `EventName.BackgroundTaskUpdated`.
    * @param listener The listener.
    * @returns What removes the listener.
    */

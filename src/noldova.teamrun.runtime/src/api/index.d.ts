@@ -11,7 +11,7 @@ import type { Server } from "node:http";
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
@@ -53,6 +53,7 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IApprovalsService,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -63,6 +64,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IPreparedCommand,
+  IMessagesService,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
@@ -83,6 +85,7 @@ import type {
   ProviderKindRegistry,
   RememberedAppGrant,
   RequestDispatcher,
+  RunningReply,
   SharedMcpAccess,
   TeammateCommand,
   ToolCallRecord,
@@ -490,6 +493,18 @@ export interface IReplyRuns {
   readonly activeRunCount: number;
 
   /**
+   * The replies running now, without the queued ones.
+   */
+  readonly runningReplies: readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, or other work that outlives a reply may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
    * Waits until no reply runs.
    */
   waitForIdle(): Promise<void>;
@@ -590,6 +605,12 @@ export declare class Resources {
   public static formatSharedMcpRefreshFailed(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
+  /** The log line for waiting answers that couldn't be read, with why. */
+  public static formatWaitingAnswersUnread(reason: string): string;
+  /** The running work of a teammate's reply, such as "Alice is replying.". */
+  public static formatReplyWork(teammate: string): string;
+  /** The tray menu's row for a reply that waits for the person, such as "Alice waits for you in Release plan". */
+  public static formatWaitingAnswer(teammate: string, chat: string): string;
   /** The log line for lasting work whose stop failed, with its description and why. */
   public static formatLastingWorkNotStopped(description: string, reason: string): string;
   /** The setting that turns outside sessions on, `teamrun.outsideSessions`. */
@@ -1598,6 +1619,14 @@ export declare class Resources {
   public static readonly replyAwake: string;
   /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
   public static readonly lastingWorkEvents: ReadonlySet<string>;
+  /** The events after which what waits for the person's answer is read again: an approval's start or change, and a deleted chat. */
+  public static readonly waitingAnswerEvents: ReadonlySet<string>;
+  /** How the tray's menu counts the commands that run in the background. */
+  public static readonly commandKind: WorkKind;
+  /** How the tray's menu counts sub-agents. */
+  public static readonly subAgentKind: WorkKind;
+  /** How the tray's menu counts replies. */
+  public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
@@ -4042,13 +4071,52 @@ export declare class ReplyWork implements IEventListener, Disposable {
   public constructor(context: IRuntimePartContext, engine: IReplyRuns);
 
   /**
-   * Begins the work when a reply runs, and ends it when none does. Once begun, the work also ends when the engine's
-   * replies have all ended, completed, failed or stopped, without waiting for another event.
+   * Begins a piece of work for each reply that runs, or one that isn't counted while replies are only queued or finishing, and ends
+   * each when its reply does. Once begun, the work also ends when the engine's replies have all ended, completed, failed or stopped,
+   * without waiting for another event.
    */
   public onEvent(): void;
 
   /**
+   * Leaves the replies that wait for the person out of the count of running work, and keeps their work so a quit still asks.
+   * @param messageIds The message ids of the replies that wait.
+   */
+  public setWaiting(messageIds: ReadonlySet<string>): void;
+
+  /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Lists in Noldova Desktop's tray menu each reply that waits for the person's answer, and leaves it out of the count of running work.
+ */
+export declare class WaitingAnswers implements IEventListener, Disposable {
+  /**
+   * Initializes the list.
+   * @param context The part's context, which lists what waits and logs.
+   * @param approvals The approvals, which say which replies wait.
+   * @param messages The messages, which say whose reply waits and in which chat.
+   * @param chats The chats, which give the chat's title.
+   * @param replies The work of the running replies, which leaves the waiting ones out of its count.
+   */
+  public constructor(context: IRuntimePartContext, approvals: IApprovalsService, messages: IMessagesService, chats: IChatsService, replies: ReplyWork);
+
+  /**
+   * Reads what waits again after one of `Resources.waitingAnswerEvents`.
+   * @param event The event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Reads what waits again, once more after a read under way. A read that fails is logged, and the list stays as it was.
+   * @returns A promise that settles once no read is left to do.
+   */
+  public refresh(): Promise<void>;
+
+  /**
+   * Empties the list and reads nothing more.
    */
   public [Symbol.dispose](): void;
 }

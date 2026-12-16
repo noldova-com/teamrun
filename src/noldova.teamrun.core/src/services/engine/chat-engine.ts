@@ -133,6 +133,7 @@ import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
 import { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
+import { RunningReply } from "../../models/running-reply.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import { SendAsk } from "../../models/send-ask.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
@@ -419,6 +420,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public get activeRunCount(): number {
     return this.state.groups.size;
+  }
+
+  public get runningReplies(): readonly RunningReply[] {
+    return [...this.state.replyRuns.keys()].filter(t => !t.isEnded).map(t => new RunningReply(t.message.id, this.nameOf(t.message)));
   }
 
   public onLastingWorkChanged(listener: () => void): () => void {
