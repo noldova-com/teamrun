@@ -7,16 +7,22 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { RunningReply } from "@noldova/teamrun.core";
 import { type IReplyRuns, ReplyAwake, Resources } from "@noldova/teamrun.runtime";
 
 import { AwakeRecorder } from "../fixtures/awake-recorder.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 
 class AwakeRuns implements IReplyRuns {
+  public readonly runningReplies: readonly RunningReply[] = [];
   public activeRunCount: number = 1;
   public idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public waits: number = 0;
   private waited: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+
+  public onLastingWorkChanged(): () => void {
+    return () => undefined;
+  }
 
   public waitForIdle(): Promise<void> {
     this.waits++;

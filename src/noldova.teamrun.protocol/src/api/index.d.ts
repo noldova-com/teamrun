@@ -355,7 +355,7 @@ export declare enum MessageDelivery {
    */
   Steer = "Steer",
   /**
-   * Waits, and goes as the next turn once the chat's running replies end.
+   * Waits, and goes as the next turn once the running reply ends.
    */
   Queue = "Queue",
   /**
@@ -1204,6 +1204,13 @@ export declare enum MethodName {
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
    */
   ChatCancel = "ChatCancel",
+  /**
+   * Stops the named replies that have started and not ended when the runtime takes the request, also one that is still prepared or waits for
+   * an answer. One that has ended or waits for its turn is left as it is, and one that is already stopping isn't cancelled a second time.
+   * Parameters: `MessageIdsParams`. Result: an array of `Message`, the replies it stopped or found stopping, once each has ended; empty when
+   * none ran.
+   */
+  RunningRepliesStop = "RunningRepliesStop",
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
@@ -3982,6 +3989,10 @@ export declare class Resources {
   public static readonly typedSummaryFields: ReadonlyMap<string, string>;
   /** Matches the spaces and control characters at a typed text's ends, which don't count when a summary is searched for the text. */
   public static readonly typedTextEnds: RegExp;
+  /** What stands in place of a typed text. */
+  public static readonly maskedText: string;
+  /** The label of the detail that says why a request is asked although the teammate's mode asks for nothing. */
+  public static readonly askedReasonLabel: string;
   /** What stands in place of a summary that repeats the typed text. */
   public static readonly hiddenSummary: string;
   /**
@@ -4610,6 +4621,11 @@ export declare class Approval {
    */
   public readonly isSummaryWhole: boolean;
   /**
+   * What replaces the summary and the payload once the request has ended, for a call that types text; `null` for every other call and once
+   * it has ended.
+   */
+  public readonly hidden: HiddenRequest | null;
+  /**
    * The strings cut to a preview on the way to a window, each with its path in the approval and its full length; empty when nothing
    * was cut. The engine keeps the whole request, and the tool gets all of it.
    */
@@ -4645,7 +4661,8 @@ export declare class Approval {
    * known.
    * @param clips The strings cut to a preview; empty by default; copied.
    * @param cuts The arrays and objects cut from their ends; empty by default; copied.
-   * @throws ArgumentException when the id, message id, native kind, summary, or creation timestamp
+   * @param hidden What replaces the summary and the payload once the request has ended, without the clips and cuts; `null`, the default, when nothing does.
+   * @throws ArgumentException when a request that isn't pending has a hidden version; when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
    * pending or cancelled one names one; when the decision names no offered option; when the
@@ -4669,7 +4686,8 @@ export declare class Approval {
     answers?: readonly QuestionAnswer[] | null,
     isSummaryWhole?: boolean,
     clips?: readonly ContentClip[],
-    cuts?: readonly ContentClip[]);
+    cuts?: readonly ContentClip[],
+    hidden?: HiddenRequest | null);
 
   /**
    * Whether anything of the request was clipped to a preview or cut from its end on the way to a window.
@@ -4682,7 +4700,7 @@ export declare class Approval {
    * `summary`, `payload`, the `options` array of objects, `status`, the nullable `decision`,
    * `createdAt`, and the nullable `decidedAt`, and optionally the `questions` and `answers`
    * arrays, which only a `Question` approval carries, `summaryWhole`, which is `false` when it's missing,
-   * and the `clips` and `cuts` arrays.
+   * the `clips` and `cuts` arrays, and the `hidden` object of a pending call that types text.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -4695,12 +4713,12 @@ export declare class Approval {
    * @returns The object with `id`, `messageId`, `kind`, `nativeKind`, `summary`, `payload`, the
    * `options` array of objects, `status`, the nullable `decision`, `createdAt`, and the nullable
    * `decidedAt`, then the `questions` array when it asks questions, the `answers` array when
-   * they were answered, and the `clips` and `cuts` arrays when something was cut.
+   * they were answered, the `clips` and `cuts` arrays when something was cut, and the `hidden` object when it has one.
    */
   public toJson(): JsonObject;
 
   /**
-   * Returns a decided copy: the status follows the chosen option's outcome.
+   * Returns a decided copy, with the hidden version's summary and payload when it has one: the status follows the chosen option's outcome.
    * @param optionId Id of the chosen option.
    * @param decidedAt ISO 8601 timestamp of the decision.
    * @param answers The person's answers, kept only when the chosen option approves; `null` by
@@ -4712,11 +4730,53 @@ export declare class Approval {
   public withDecision(optionId: string, decidedAt: string, answers?: readonly QuestionAnswer[] | null): Approval;
 
   /**
-   * Returns a cancelled copy, for a request whose reply ended first.
+   * Returns a cancelled copy, with the hidden version's summary and payload when it has one, for a request whose reply ended first.
    * @param decidedAt ISO 8601 timestamp of the cancellation.
    * @returns The copy.
    */
   public withCancellation(decidedAt: string): Approval;
+
+  /**
+   * Returns a copy with the hidden version's summary and payload and the same status, for a record that must never hold the typed text.
+   * @returns The copy, or this approval when it has no hidden version.
+   */
+  public withoutTypedText(): Approval;
+}
+
+/**
+ * What an approval shows of a call that types text once the request has ended: the same call without the text.
+ */
+export declare class HiddenRequest {
+  /**
+   * One line for the user, without the typed text.
+   */
+  public readonly summary: string;
+  /**
+   * The request's detail, without the typed text.
+   */
+  public readonly payload: JsonValue;
+
+  /**
+   * Initializes the hidden version.
+   * @param summary One line for the user; must not be blank.
+   * @param payload The request's detail.
+   * @throws ArgumentException when the summary is blank.
+   */
+  public constructor(summary: string, payload: JsonValue);
+
+  /**
+   * Reads a hidden version from a reader.
+   * @param reader The reader of an object with `summary` and `payload`.
+   * @returns The hidden version.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): HiddenRequest;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object with `summary` and `payload`.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -4999,6 +5059,11 @@ export declare class ApprovalOption {
    * How long the answer lasts.
    */
   public readonly scope: ApprovalScope;
+  /**
+   * The text to keep in place of the label once the request has ended, for a label that may repeat text the call types; `null` when the label
+   * stays.
+   */
+  public readonly endedLabel: string | null;
 
   /**
    * Initializes the approval option.
@@ -5007,13 +5072,20 @@ export declare class ApprovalOption {
    * @param label The text shown to the user.
    * @param outcome Whether choosing it grants or refuses the request.
    * @param scope How long the answer lasts.
-   * @throws ArgumentException when the id or label is blank.
+   * @param endedLabel The text to keep in place of the label once the request has ended, or `null` (the default) to keep the label.
+   * @throws ArgumentException when the id or a label is blank.
    */
-  public constructor(id: string, label: string, outcome: ApprovalOutcome, scope: ApprovalScope);
+  public constructor(id: string, label: string, outcome: ApprovalOutcome, scope: ApprovalScope, endedLabel?: string | null);
+
+  /**
+   * The option as an ended request and the change feed keep it.
+   * @returns The option with `endedLabel` as its label, or this option when it has none.
+   */
+  public ended(): ApprovalOption;
 
   /**
    * Reads an approval option from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`, `label`, `outcome`, and `scope`.
+   * @param value The untrusted value, expected to carry `id`, `label`, `outcome`, and `scope`, and optionally `endedLabel`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The approval option.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5023,7 +5095,7 @@ export declare class ApprovalOption {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `id`, `label`, `outcome`, and `scope`.
+   * @returns The object with `id`, `label`, `outcome`, and `scope`, and `endedLabel` when the option has one.
    */
   public toJson(): JsonObject;
 }
@@ -5107,7 +5179,7 @@ export declare class PermissionPayload {
    * `servedInput`; `null` when the request doesn't name its call, such as one raised outside a tool call, or by a Desktop that
    * doesn't name a question's call.
    */
-  public readonly served: { readonly tool: string; readonly input: JsonObject } | null;
+  public readonly served: ServedCall | null;
 
   /**
    * Initializes the payload.
@@ -5116,10 +5188,10 @@ export declare class PermissionPayload {
    * @param risk The risk.
    * @param details The details.
    * @param served The served tool call that asked, or `null` (the default) when the request names none.
-   * @throws ArgumentException when the module or the served call's tool is blank.
+   * @throws ArgumentException when the module is blank.
    */
   public constructor(module: string, subject: string | null, risk: PermissionRisk, details: readonly PermissionDetail[],
-    served?: { readonly tool: string; readonly input: JsonObject } | null);
+    served?: ServedCall | null);
 
   /**
    * Reads a payload from untrusted JSON.
@@ -5143,11 +5215,40 @@ export declare class PermissionPayload {
   public isCallOf(tool: JsonValue | undefined, input: JsonValue | undefined): boolean;
 
   /**
+   * Returns the request without the text a typing call sends: its served input masked, only the details known never
+   * to hold the text, which are none of a module it doesn't know, and no subject, since Terminal's is a hash of the keys.
+   * @returns The copy, or this payload when its call types no text.
+   */
+  public withoutTypedText(): PermissionPayload;
+
+  /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `module`, `subject`, `risk`, and `details`, and `servedTool` and `servedInput` when the payload names
    * its call.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A call of one of TeamRun's tools: its served name and its input.
+ */
+export declare class ServedCall {
+  /**
+   * The tool's name.
+   */
+  public readonly tool: string;
+  /**
+   * The call's input.
+   */
+  public readonly input: JsonObject;
+
+  /**
+   * Initializes the call.
+   * @param tool The tool's name.
+   * @param input The call's input.
+   * @throws ArgumentException when the tool is blank.
+   */
+  public constructor(tool: string, input: JsonObject);
 }
 
 /**
@@ -12167,6 +12268,41 @@ export declare class MessageContentReadParams {
    * @throws JsonException when a field is missing or of the wrong type.
    */
   public static fromJson(value: unknown, path?: string): MessageContentReadParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of the methods that address several messages: `RunningRepliesStop`.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessageIdsParams {
+  /**
+   * The `Message` ids.
+   */
+  public readonly messageIds: readonly string[];
+
+  /**
+   * Initializes the parameters.
+   * @param messageIds The `Message` ids.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(messageIds: readonly string[]);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageIds`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when the field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): MessageIdsParams;
 
   /**
    * Renders the parameters as JSON.

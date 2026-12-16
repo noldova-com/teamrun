@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -103,6 +104,35 @@ export class PermissionAsksTests {
     Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
     Assert.areEqual(PermissionAnswer.Denied, denied);
     Assert.areEqual(MessageStatus.Running, running);
+  }
+
+  @TestMethod
+  public async showsAModulesTypedKeysWhileItsRequestWaitsAndHidesThemOnceItsAnswered(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id);
+    const subject = createHash("sha256").update(JSON.stringify(["t1", "/work", "hunter2"])).digest("hex");
+    const ask = new PermissionAsk("terminal.write", "Send keys to a terminal", { module: "terminal", subject, risk: "High",
+      details: [{ label: "Terminal", kind: "Text", value: "Tools" }, { label: "Keys", kind: "Code", value: "hunter2" }],
+      servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "hunter2" } }, false);
+
+    const allowing = host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+    const asked = await PermissionAsksTests.pendingAsync(host, chat.id);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "allowOnce"));
+    const allowed = await allowing;
+    const ended = await host.approvals.findAsync(asked.id);
+    const feed = JSON.stringify(await host.context.database.changeFeed.readAfterAsync(0));
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(ask.payload), JSON.stringify(asked.payload));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, allowed);
+    Assert.areEqual("Send keys to a terminal", ended?.summary);
+    Assert.areEqual(JSON.stringify({ module: "terminal", subject: null, risk: "High",
+      details: [{ label: "Terminal", kind: "Text", value: "Tools" }, { label: "Keys", kind: "Secret", value: null }],
+      servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" } }), JSON.stringify(ended?.payload));
+    for (const text of ["hunter2", subject])
+      Assert.isFalse([JSON.stringify([decided.toJson(), ended?.toJson()]), feed].some(t => t.includes(text)));
   }
 
   @TestMethod

@@ -39,6 +39,7 @@ import { ChatMemberParams,
   ReplyPlan,
   ReplyRetryingPayload,
   type RequestedSettings,
+  HiddenRequest,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -169,6 +170,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
   private dispatched: boolean = false;
+  private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
 
@@ -197,7 +199,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
     releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null) {
-    this.message = message;
+    this.message = message.withProvenance(provenance);
+    this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
     this.leaveGrant = ceiling.grantLeave();
     this.releaseSession = releaseSession;
@@ -584,7 +587,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
-      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole);
+      ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole, [], [], ask.hidden);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
     return (await this.awaitDecisionAsync(approval, signal)).optionId;
@@ -624,7 +627,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
-      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
+      ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, false, [], [], ReplyRun.hiddenOf(ask));
     if (readsOnly)
       this.readOnlyAsks.add(approval.id);
     try {
@@ -636,6 +639,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     finally {
       this.readOnlyAsks.delete(approval.id);
     }
+  }
+
+  private static hiddenOf(ask: PermissionAsk): HiddenRequest | null {
+    const payload = PermissionPayload.fromJson(ask.payload);
+    const hidden = payload.withoutTypedText();
+    return hidden === payload ? null : new HiddenRequest(ask.title, hidden.toJson());
   }
 
   public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
@@ -957,7 +966,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(t => t.withStart(this.run.startOnce(ReplyRun.now())));
+    const startedAt = this.run.startOnce(ReplyRun.now());
+    if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
+      await this.updateAsync(t => t.withStart(startedAt));
+    this.provenanceStored = true;
   }
 
   private async captureAsync(): Promise<string | null> {
@@ -1427,7 +1439,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
   }
 
-  private get isTurnOpen(): boolean {
+  public get isTurnOpen(): boolean {
     return !this.finished && Object.isNull(this.message.endedAt);
   }
 

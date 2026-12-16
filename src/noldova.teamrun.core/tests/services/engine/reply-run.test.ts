@@ -64,6 +64,28 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async showsTheAccountARunningReplyMovedToOnceItsRunStartsAndRepeatsNothingWithoutAMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const moved = new Provenance("spare", ReplyRunTests.requested, new ObservedSettings(null, null, null, null), null, false);
+    const seen: string[] = [];
+    for (const provenance of [moved, ReplyRunTests.provenance]) {
+      const id = `reply-${provenance.providerId}`;
+      const active = new ActiveRun(id);
+      const reply = new Message(id, chat.id, seen.length, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [])
+        .withStart(active.startOnce("t1"));
+      await host.messages.insertAsync(reply);
+
+      await new ReplyRun(reply, provenance, active, host.messages, host.approvals, host.events, host.directory.path).answerAsync("Nothing to do.");
+
+      const updates = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).filter(t => t.id === id);
+      seen.push(updates.map(t => `${t.status} ${t.provenance?.providerId} ${t.details.length}`).join(","));
+    }
+
+    Assert.areEqual("Running spare 0,Completed spare 1|Completed null 1", seen.join("|"));
+  }
+
+  @TestMethod
   public async endsATurnItsModeGateRefusesRightBeforeTheProviderAsCancelledWithTheRefusalAndNoRequest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -256,7 +278,7 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, approvals, host.events, host.directory.path);
-    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", null, false);
+    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", { module: "notes", subject: null, risk: "Low", details: [] }, false);
 
     const decided = await run.decideAsync(ask, new AbortController().signal);
     const answered = await run.onPermissionRequested(ask, new AbortController().signal);

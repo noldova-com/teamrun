@@ -250,7 +250,7 @@ export class OutsideMessagesTests {
     await host.providers.deleteAsync(new ProviderIdParams(gone.id));
     host.adapter.holdUntilAbort = true;
     const first = await host.engine.sendOutsideAsync(alice.id, "Wait", "Codex");
-    await host.until("the running reply", async () => (await host.messages.listOpenAsync()).some(t => t.status === MessageStatus.Running), host.runs());
+    await host.adapter.requested(1);
 
     const working = (await host.engine.readOutsideAsync(first)).state;
     const listed = JSON.stringify(await host.engine.listOutsideAsync());

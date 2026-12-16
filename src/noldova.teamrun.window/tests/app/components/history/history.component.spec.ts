@@ -2907,7 +2907,7 @@ describe("HistoryComponent", () => {
             cancels.push(MessageIdParams.fromJson(t).messageId);
             return held.promise;
           })
-          .answer(MethodName.ChatCancel, () => held.promise)
+          .answer(MethodName.RunningRepliesStop, () => held.promise)
           .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage([asked, waiting], false, false, 2).toJson() : listed.pageOf(t));
         const stops = (): readonly HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>(".cancel")];
         const labels = (): readonly (string | undefined)[] => [...feed.element().querySelectorAll(".activity-label")].map(t => t.textContent.trim());
@@ -2916,7 +2916,7 @@ describe("HistoryComponent", () => {
         await feed.openAsync("c3");
         await Wait.until(() => expect(stops()).toHaveLength(1));
         if (group.stopsChat)
-          void TestBed.inject(ChatStoreService).stop("c3");
+          void TestBed.inject(ChatStoreService).stopRunning("c3");
         else
           Required.of(stops()[0]).click();
         await Wait.until(() => expect([labels(), stops().map(t => t.getAttribute("aria-disabled"))]).toEqual([[Resources.stoppingLabel], ["true"]]));
