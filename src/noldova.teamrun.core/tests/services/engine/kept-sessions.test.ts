@@ -205,6 +205,31 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async putsBackOnlyTheRepliesFilesPastALaterReplyThatFailedBeforeItsTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    host.context.instructionEdits.readTextsAsync = () => Promise.reject(new Error("The edits can't be read."));
+    const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
+    const error = await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);
+    const failed = await host.messages.findAsync(second.replies[0]?.id ?? String.empty);
+    writeFileSync(join(folder, "own.md"), "mine\n");
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+
+    Assert.areEqual("The edits can't be read.", error.message);
+    Assert.areEqual(`${MessageStatus.Failed} true`, `${failed?.status} ${Object.isString(failed?.startedAt)}`);
+    Assert.areEqual("null 2", KeptSessionsTests.scopeText(scope));
+    Assert.isNull(result.restoreRefusal);
+    Assert.areEqual("false mine\n", `${existsSync(join(folder, "notes.md"))} ${readFileSync(join(folder, "own.md"), "utf8")}`);
+  }
+
+  @TestMethod
   public async answersWhyARewindPutsBackTheWholeFolderOnlyForARestoreItWouldRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));

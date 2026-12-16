@@ -99,6 +99,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   ReplyPage,
   ReplySummary,
@@ -1515,6 +1516,24 @@ export class RequestDispatcherTests {
     Assert.areEqual("Cancelled", RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
     Assert.isTrue(idle.hasErrors);
     Assert.areEqual(ErrorCode.Conflict, idle.info?.name);
+  }
+
+  @TestMethod
+  public async stopsTheRunningRepliesThroughTheCatalog(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.adapter.requested(1);
+
+    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+
+    Assert.areEqual(MessageStatus.Cancelled, RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
+    Assert.isFalse(idle.hasErrors);
+    Assert.areEqual(0, RequestDispatcherTests.objects(idle.payload).length);
   }
 
   @TestMethod

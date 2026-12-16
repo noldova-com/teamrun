@@ -167,6 +167,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly helpers: Map<string, ITrackedSubAgent> = new Map();
   private readsAsync: () => Promise<readonly string[] | null> = () => Promise.resolve(null);
   private dispatched: boolean = false;
+  private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
 
@@ -194,7 +195,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly()) {
-    this.message = message;
+    this.message = message.withProvenance(provenance);
+    this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
     this.leaveGrant = ceiling.grantLeave();
     this.chain = chain;
@@ -919,7 +921,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(t => t.withStart(this.run.startOnce(ReplyRun.now())));
+    const startedAt = this.run.startOnce(ReplyRun.now());
+    if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
+      await this.updateAsync(t => t.withStart(startedAt));
+    this.provenanceStored = true;
   }
 
   private async captureAsync(): Promise<string | null> {
@@ -1388,7 +1393,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
   }
 
-  private get isTurnOpen(): boolean {
+  public get isTurnOpen(): boolean {
     return !this.finished && Object.isNull(this.message.endedAt);
   }
 
