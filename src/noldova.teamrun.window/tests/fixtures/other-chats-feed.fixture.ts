@@ -367,12 +367,13 @@ export class OtherChatsFeed {
 
   public crowded(): string[] {
     const edge = Required.of(this.view.viewport()).getBoundingClientRect().right;
-    return this.all(".reply-time, .group-time, .empty-reply").flatMap(t => {
+    return this.all(".reply-time, .group-time, .empty-reply, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
       const box = t.getBoundingClientRect();
-      const line = Required.of(t.closest<HTMLElement>(".sent-line"));
+      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
         return [];
-      const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle")].flatMap(u => [...u.getClientRects()]);
+      const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
+        .flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
       return isCovered || isCut ? [`${t.className} ${t.textContent.trim()} covered ${isCovered} cut ${isCut}`] : [];
@@ -425,6 +426,12 @@ export class OtherChatsFeed {
         return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
       return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");
     });
+  }
+
+  public lines(): string[] {
+    return this.all("nol-teamrun-work-line .work-open, nol-teamrun-work-line .work-entry").map(t => t.matches(".work-open")
+      ? `${t.querySelector(".sent-toggle")?.textContent?.trim()} ${t.querySelector(".work-time")?.textContent?.trim()}`
+      : [t.querySelector(".work-stamp")?.textContent?.trim(), t.querySelector(".work-text")?.textContent?.trim()].join(" | "));
   }
 
   public all(selector: string): HTMLElement[] {
