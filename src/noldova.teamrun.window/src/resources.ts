@@ -3177,9 +3177,11 @@ export class Resources {
 
   public static formatFileSize(bytes: number): string {
     const kilobyte = 1024;
-    const [unit, name] = bytes < kilobyte ? [0, "B"] : bytes < kilobyte * kilobyte ? [1, "KB"] : [2, "MB"];
-    const value = bytes / kilobyte ** unit;
-    return `${unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${name}`;
+    if (bytes < kilobyte)
+      return `${bytes} B`;
+    const isKilobytes = bytes < kilobyte * kilobyte;
+    const value = bytes / (isKilobytes ? kilobyte : kilobyte * kilobyte);
+    return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${isKilobytes ? "KB" : "MB"}`;
   }
 
   public static formatImageLoadFailed(name: string): string {
