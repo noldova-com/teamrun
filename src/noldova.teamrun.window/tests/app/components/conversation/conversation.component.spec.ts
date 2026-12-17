@@ -166,7 +166,7 @@ describe("ConversationComponent", () => {
     await Wait.until(() => expect(element().querySelector(`${Resources.subAgentStepSelector} nol-tool-call`)).not.toBeNull());
     await settle();
     const press = (target: Element | null): boolean => target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })) ?? false;
-    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] nol-tool-call`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
+    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] .call-row`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
       .map(t => element().querySelector(t));
 
     expect(outside.map(t => !Object.isNull(t))).toEqual([true, true, true, true]);
