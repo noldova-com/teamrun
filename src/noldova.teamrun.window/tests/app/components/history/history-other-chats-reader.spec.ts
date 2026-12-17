@@ -17,26 +17,31 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   const long = "A long message. ".repeat(800);
   const text = ".sent-text .nol-markdown-view";
   const line = "nol-teamrun-reply-line";
-  const time = ".reply-time";
+  const time = "nol-teamrun-work-line .work-time";
   const toggle = "nol-teamrun-reply-line .sent-toggle";
+  const head = "nol-teamrun-work-line .work-open";
+  const entry = "nol-teamrun-work-line button.work-row";
+  const said = ".work-body .nol-markdown-view";
   let feed: OtherChatsFeed;
 
   afterEach(() => feed.release());
 
-  it.each([["", long], [" whose only bold word is above the view", `**Note.** ${long}`]])("keeps the words of an open message%s where they were when the next message joins it in a group", async (_, words) => {
-    feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", words, 1);
-    await feed.openAsync();
-    await feed.clickAsync(toggle);
-    await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
-    await feed.readAsync(text, 0, 300);
-    const before = feed.placeOf(text);
-    feed.from("Alice", "Second.", 2);
-    await feed.receiveAsync();
+  it.each([["", long], [" whose only bold word is above the view", `**Note.** ${long}`]])("keeps the words of an open message%s where they were when the next message joins its line",
+    async (_, words) => {
+      feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", words, 1);
+      await feed.openAsync();
+      await feed.clickAsync(head);
+      await feed.clickAsync(entry);
+      await Wait.until(() => expect(feed.all(said)).toHaveLength(1), MarkdownWait.coldImport);
+      await feed.readAsync(said, 0, 300);
+      const before = feed.placeOf(said);
+      feed.from("Alice", "Second.", 2);
+      await feed.receiveAsync();
 
-    expect(before).toBeLessThan(-200);
-    expect(feed.all(".group-line")).toHaveLength(1);
-    expect(Math.abs(feed.placeOf(text) - before)).toBeLessThan(1);
-  });
+      expect(before).toBeLessThan(-200);
+      expect([feed.all(head).length, feed.lines()[0]]).toEqual([1, "2 messages from Bob, Alice · 12:01–12:02 PM"]);
+      expect(Math.abs(feed.placeOf(said) - before)).toBeLessThan(1);
+    });
 
   it.each([["before", 0], ["after", 1]])("keeps the words of the open message %s a running reply of an open group where they were when it finishes empty", async (_, index) => {
     feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", long, 1)
@@ -54,7 +59,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(Math.abs(feed.placeOf(text) - before)).toBeLessThan(1);
   });
 
-  it("keeps the words of an open message where they were when an earlier page joins its messages to a group", async () => {
+  it("keeps the words of an open message where they were when an earlier page joins its messages in one line", async () => {
     feed = new OtherChatsFeed().holdEarlier();
     for (let index = 0; index < 49; index++)
       feed.own("Before.", 0);
@@ -63,16 +68,18 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
       feed.own("After.", 4);
     await feed.openAsync();
     await feed.showAsync(50, "a long message");
-    await Wait.until(() => expect(feed.all(text)).toHaveLength(1), MarkdownWait.coldImport);
-    await feed.readAsync(text, 0, 300);
-    const before = feed.placeOf(text);
-    const alone = feed.all(".group-line").length;
+    await Wait.until(() => expect(feed.all(entry)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.clickAsync(entry);
+    await Wait.until(() => expect(feed.all(said)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.readAsync(said, 0, 300);
+    const before = feed.placeOf(said);
+    const alone = feed.lines()[0];
     await feed.readEarlierAsync();
-    await Wait.until(() => expect(feed.all(".group-line")).toHaveLength(1));
+    await Wait.until(() => expect(feed.lines()[0]).toBe("2 messages from Bob, Alice · 12:01–12:02 PM"));
 
     expect(before).toBeLessThan(-200);
-    expect(alone).toBe(0);
-    expect(Math.abs(feed.placeOf(text) - before)).toBeLessThan(1);
+    expect(alone).toBe("1 message from Alice · 12:02 PM");
+    expect(Math.abs(feed.placeOf(said) - before)).toBeLessThan(1);
   });
 
   it("keeps the words of a long answer where they were when an earlier page takes away its name line, also while a search hit's flash still runs", async () => {
@@ -111,7 +118,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
 
     expect(before).toBeGreaterThan(50);
-    expect(feed.all(".group-line")).toHaveLength(0);
+    expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "1 message from Alice · 12:02 PM"]);
     expect(Math.abs(feed.topOf("m50") - before)).toBeLessThan(1);
   });
 
@@ -119,11 +126,11 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).woken(["Bob", "Alice"], 1).from("Carol", "Third?", 2).reply(long, 2);
     await feed.openAsync();
     await feed.scrollToAsync("m4", -200);
-    await feed.readAsync(".group-line", 0, 2);
+    await feed.readAsync(head, 0, 2);
     const grouped = feed.placeOf(time);
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
     const ungrouped = feed.placeOf(time, 2);
-    await feed.readAsync(".reply-line", 0, 2);
+    await feed.readAsync(head, 0, 2);
     const listed = feed.placeOf(time, 2);
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, true);
 
@@ -136,10 +143,13 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
       .from("Bob", long, 1).reply(long, 1);
     await feed.openAsync();
     await feed.showAsync(2, "a long message");
-    await feed.readAsync(text, 0, 300);
+    await Wait.until(() => expect(feed.all(entry)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.clickAsync(entry);
+    await Wait.until(() => expect(feed.all(said)).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.readAsync(said, 0, 300);
     await feed.changeAsync(Resources.otherChatMessagesSetting, "Folded");
 
-    expect(feed.all(text)).toHaveLength(0);
+    expect(feed.all(said)).toHaveLength(0);
     expect(feed.topOf("m3")).toBeLessThan(600);
   });
 
