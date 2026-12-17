@@ -62,6 +62,12 @@ export class Resources {
     [ToolCallStatus.Pending]: "Running", [ToolCallStatus.Running]: "Running", [ToolCallStatus.Succeeded]: "Done", [ToolCallStatus.Failed]: "Failed", [ToolCallStatus.Cancelled]: "Stopped",
     [ToolCallStatus.Denied]: "Denied", [ToolCallStatus.AwaitingPermission]: "Waiting for you", [ToolCallStatus.AwaitingAnswer]: "Waiting for you"
   };
+  public static readonly stepEndedLabels: Readonly<Record<ToolCallStatus, string>> = {
+    [ToolCallStatus.Pending]: "Queued", [ToolCallStatus.AwaitingPermission]: "Waiting for permission", [ToolCallStatus.AwaitingAnswer]: "Waiting for your answer",
+    [ToolCallStatus.Running]: "Running", [ToolCallStatus.Succeeded]: "Done", [ToolCallStatus.Failed]: "Failed", [ToolCallStatus.Cancelled]: "Cancelled",
+    [ToolCallStatus.Denied]: "Denied"
+  };
+  public static readonly stepEndedKeyPrefix: string = "nol-tool-call-ended-";
   public static readonly workStopped: string = "Stopped";
   public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
   public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
@@ -3179,6 +3185,14 @@ export class Resources {
 
   public static formatDataUrl(mediaType: string, data: string): string {
     return `data:${mediaType};base64,${data}`;
+  }
+
+  public static formatStepEnded(title: string, status: ToolCallStatus): string {
+    return `${title}: ${Resources.stepEndedLabels[status]}`;
+  }
+
+  public static formatStepEndedKey(id: string, status: ToolCallStatus): string {
+    return `${Resources.stepEndedKeyPrefix}${id}-${status}`;
   }
 
   public static formatImageFileName(name: string, mediaType: string): string {

@@ -15,7 +15,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
+  AnnouncementPoliteness, Announcer, ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
   TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
@@ -59,6 +59,8 @@ export class ActivityBlockComponent implements OnInit {
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly announcer: Announcer = inject(Announcer);
+  private endedCalls: ReadonlyMap<string, boolean> = new Map();
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly reveals: Map<number, TextReveal> = new Map();
   private readonly texts: Map<number, GraphemeText> = new Map();
@@ -174,6 +176,13 @@ export class ActivityBlockComponent implements OnInit {
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
 
   public constructor() {
+    effect(() => {
+      const calls = this.calls().flatMap(t => ActivityBlockComponent.treeOf(t));
+      const before = this.endedCalls;
+      this.endedCalls = new Map(calls.map(t => [t.id, t.hasEnded]));
+      untracked(() => calls.filter(t => t.hasEnded && before.get(t.id) === false).forEach(t => this.announcer.announce(Resources.formatStepEnded(t.title, t.status),
+        AnnouncementPoliteness.Polite, { key: Resources.formatStepEndedKey(t.id, t.status) })));
+    });
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));
     effect(() => {
       this.titleReveal.follow(this.titles(), this.initialTitles, this.streaming(), !this.motion.reduced());
