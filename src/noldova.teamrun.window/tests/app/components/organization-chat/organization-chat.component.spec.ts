@@ -168,7 +168,7 @@ describe("OrganizationChatComponent", () => {
     expect([opened, sent()[0]?.chatId, sent()[0]?.responderTeammateId, sent()[0]?.text]).toEqual([[], "org-alice", "alice", "Ready?"]);
   });
 
-  it.each(["22rem", "90rem"])("stands a note's dot and text in line with a running reply's above its message box, %s wide", async width => {
+  it.each(["22rem", "90rem"])("starts a note above its message box at a running reply's content column, its dot and words on the reply's name row, %s wide", async width => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     kept = [chatOf("alice")];
@@ -178,12 +178,11 @@ describe("OrganizationChatComponent", () => {
     await create(OrganizationTarget.teammate("alice"), () => SampleFlags.listIn(context, SampleFlags.of("f1", "Which logo?", "alice", "org-alice")));
     element().style.width = width;
     const edges = (selector: string): DOMRect => Required.of(element().querySelector(selector)).getBoundingClientRect();
-    const middle = (selector: string): number => edges(selector).left + edges(selector).width / 2;
     await Wait.until(() => expect(texts("nol-teamrun-person-flags .line")).toEqual(["Which logo?"]));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message .activity-line .dot")).toHaveLength(1));
 
-    await Wait.until(() => AppearanceFixture.expectPixels(middle("nol-teamrun-person-flags .dot"), middle("nol-teamrun-history-message .activity-line .dot")));
-    AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .line").left, edges("nol-teamrun-history-message .activity-label").left);
+    await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .flags").left,
+      edges("nol-teamrun-history-message .nol-message-content").left));
   });
 
   it.each([false, true])("keeps the teammate Core makes a new Organization chat's responder, saving no other, the window still reading its chats: %s", async late => {
@@ -674,7 +673,7 @@ describe("OrganizationChatComponent", () => {
     { reply: "a finished reply's footer row", status: MessageStatus.Completed, look: "dark", mode: ThemeMode.Dark },
     { reply: "a running reply's row with Stop", status: MessageStatus.Running, look: "the fixture theme", mode: ThemeMode.Light },
     { reply: "a running reply's row with Stop", status: MessageStatus.Running, look: "dark", mode: ThemeMode.Dark }
-  ])("leaves a space step between $reply, the thread's last row, and its composer's top edge, in $look", async ({ status, mode }) => {
+  ])("keeps $reply whole in the thread, its last row space-3 of room under it, and a space step between the thread and its composer's top edge, in $look", async ({ status, mode }) => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
     try {
       const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
@@ -685,13 +684,20 @@ describe("OrganizationChatComponent", () => {
       kept = [chatOf("alice")];
       await create(OrganizationTarget.teammate("alice"));
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
-      const gap = (): number => {
-        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
-        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+      const ends = (): readonly [number, number, number] => {
+        const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
+        const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
+        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
+        return [Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom,
+          Number.parseFloat(getComputedStyle(last).paddingBlockEnd),
+          viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")))];
       };
 
-      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+      await Wait.until(() => {
+        const [gap, room, under] = ends();
+        expect([Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0])
+          .toEqual([true, true, true]);
+      });
     }
     finally {
       AppearanceFixture.reset();

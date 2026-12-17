@@ -20,12 +20,14 @@ import {
   MethodName,
   Teammate
 } from "@noldova/teamrun.protocol";
-import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+import { ClipboardWriter } from "@noldova/ui.components.angular";
+import { AppearanceFixture, ClipboardWriterFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -89,7 +91,7 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     AppearanceFixture.reset();
   });
 
-  it("shows two replies under one name with one Copy and one Show stats under the second, in light and dark", async () => {
+  it("shows two replies under one name, the second on its own time row, each with a Copy of its own text, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -97,13 +99,21 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply("r1")?.querySelector(".nol-message-copy")).toBeNull();
-      expect(shownReply("r2")?.querySelector(".nol-message-copy")).toBeInstanceOf(HTMLElement);
-      expect(shownReply("r2")?.querySelector("nol-message.nol-message-continuation")).not.toBeNull();
+      expect(["r1", "r2"].map(t => shownReply(t)?.querySelectorAll(".nol-message-copy").length)).toEqual([1, 1]);
+      expect(["time-row", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([true, true]);
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
     const rows = DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows");
     expect(rows, "the list rows the docs shot frames").not.toBeNull();
     await DocsShot.takeAsync("messages-footer-joined", rows ?? framed, true);
+    const writer = TestBed.inject(ClipboardWriter);
+    if (!(writer instanceof ClipboardWriterFixture))
+      throw new Error("The clipboard is not the fixture's.");
+    for (const id of ["r1", "r2"]) {
+      Required.of(shownReply(id)?.querySelector<HTMLElement>(".nol-message-copy")).click();
+      await Wait.until(() => expect(writer.texts).toHaveLength(id === "r1" ? 1 : 2));
+    }
+    expect(writer.texts).toEqual(["47 pages pass. The changelog link on the install page fails: it points to a page that moved.",
+      "I pointed the link to the new page. All 48 pages pass now."]);
   });
 });

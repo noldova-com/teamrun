@@ -83,8 +83,8 @@ describe("the messages page's docs shot of a message from another chat folded to
     AppearanceFixture.reset();
   });
 
-  it("shows Bob · Operations' status report folded to its sender's line, with its time and the chevron that opens it, in light and dark", async () => {
-    const message = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-reply-line");
+  it("shows Bob · Operations' status report folded into its closed line, 1 message from Bob, with its time and the chevron that opens it, in light and dark", async () => {
+    const message = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-work-line");
     const shownIn = (selector: string): Element | null => {
       fixture.detectChanges();
       return message()?.querySelector(selector) ?? null;
@@ -94,10 +94,9 @@ describe("the messages page's docs shot of a message from another chat folded to
     await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["codex", "claude"]));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(shownIn(".sent-toggle")?.textContent?.trim()).toBe("From Bob"), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".sent-chat")?.textContent?.trim()).toBe("· Operations"), MarkdownWait.coldImport);
-    expect(shownIn(".reply-time")).not.toBeNull();
-    expect(shownIn(".sent-text")).toBeNull();
+    await Wait.until(() => expect(shownIn(".work-open .sent-toggle")?.textContent?.trim()).toBe("1 message from Bob"), MarkdownWait.coldImport);
+    expect([shownIn(".work-open")?.getAttribute("aria-expanded"), shownIn(".work-time")?.textContent?.trim(), shownIn(".sent-chevron")?.textContent?.trim(),
+      shownIn(".work-entries")]).toEqual(["false", "· 1:00 AM", "chevron_right", null]);
     await DocsShot.takeAsync("messages-from-other-chat", DocsShot.rowOf(Required.of(message())));
   });
 });

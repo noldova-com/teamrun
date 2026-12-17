@@ -20,6 +20,10 @@ export class LineSteps {
   public static readonly ran: readonly MessageDetail[] = [LineSteps.thought, LineSteps.command, LineSteps.output];
   public static readonly all: readonly MessageDetail[] = [...LineSteps.ran, ...SendSteps.sent(3, "Dan")];
 
+  public static at(details: readonly MessageDetail[], at: string): readonly MessageDetail[] {
+    return details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, at, t.parentSequence));
+  }
+
   public static async playAsync(feed: OtherChatsFeed, sequence: number, minute: number): Promise<void> {
     const origin = `m${sequence - 1}`;
     for (let count = 0; count <= LineSteps.all.length; count++)

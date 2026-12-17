@@ -50,10 +50,12 @@ describe("the messages page's docs shots of the working line of replies under on
     await DocsShot.takeAsync("messages-working-line", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
-  it("shows the line above the newest reply's text once every reply ended, in light and dark", async () => {
+  it("shows each reply on its own row once every reply ended, with no line left, in light and dark", async () => {
     feed = group(MessageStatus.Completed);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.all(WorkingGroup.line)).toHaveLength(1), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view").join(" ")).toContain("The build passed. Every check is done."),
+      MarkdownWait.coldImport);
+    expect(feed.all(WorkingGroup.line)).toHaveLength(0);
     await feed.scrollToEndAsync();
 
     await DocsShot.takeAsync("messages-working-line-ended", Required.of(feed.all(".nol-virtual-list-rows")[0]));

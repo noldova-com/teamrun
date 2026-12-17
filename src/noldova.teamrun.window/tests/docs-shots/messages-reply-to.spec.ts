@@ -92,7 +92,7 @@ describe("the messages page's docs shot of a message sent to another chat and th
     AppearanceFixture.reset();
   });
 
-  it("shows To Bob · Operations and Reply to Bob · Operations folded beneath the reply's text, in light and dark", async () => {
+  it("shows the message sent to Bob as a folded step and Reply to Bob · Operations folded beneath the reply's text, in light and dark", async () => {
     const reply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
       .find(t => t.getAttribute("data-message-id") === "r1");
     const texts = (selector: string): readonly string[] => {
@@ -105,8 +105,10 @@ describe("the messages page's docs shot of a message sent to another chat and th
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
-    await Wait.until(() => expect(texts(".sent-toggle")).toEqual(["To Bob", "Reply to Bob"]), MarkdownWait.coldImport);
-    await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations", "· Operations"]), MarkdownWait.coldImport);
+    await Wait.until(() => expect([texts(".run-toggle .run-text"), texts(".sent-toggle")]).toEqual([["Sent 1 message to Bob"], ["Reply to Bob"]]),
+      MarkdownWait.coldImport);
+    await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations"]), MarkdownWait.coldImport);
+    expect(reply()?.querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(reply()?.querySelector(".sent-text")).toBeNull();
     const framed = reply();
     expect(framed).toBeDefined();

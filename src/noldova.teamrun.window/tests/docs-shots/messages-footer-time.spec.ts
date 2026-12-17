@@ -93,7 +93,7 @@ describe("the messages page's docs shot of a later reply's time on its footer's 
     AppearanceFixture.reset();
   });
 
-  it("shows the time of the second reply after Copy and Show stats while Copy has the focus, in light and dark", async () => {
+  it("shows the time of the second reply on its own time row, beside its work, without any focus, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -102,14 +102,15 @@ describe("the messages page's docs shot of a later reply's time on its footer's 
     await Wait.until(() => {
       fixture.detectChanges();
       expect(shot.copy()).toBeInstanceOf(HTMLElement);
-      expect(shot.row().querySelector("nol-message.nol-message-continuation")).not.toBeNull();
+      expect(["time-row", "follows-text"].map(t => shot.row().classList.contains(t))).toEqual([true, true]);
     }, MarkdownWait.coldImport);
-    shot.copy().focus();
     await Wait.until(() => {
       const look = getComputedStyle(shot.time());
-      expect([look.opacity, look.visibility]).toEqual(["1", "visible"]);
+      expect([shot.time().textContent.trim(), look.opacity, look.visibility]).toEqual(["1:05 AM", "1", "visible"]);
     });
-    expect(shot.time().getBoundingClientRect().left).toBeGreaterThan(shot.copy().getBoundingClientRect().right);
+    const name = Required.of(shot.row().querySelector(".name-work")).getBoundingClientRect();
+    const time = shot.time().getBoundingClientRect();
+    expect(Math.abs(time.top + time.height / 2 - (name.top + name.height / 2))).toBeLessThan(1);
     await DocsShot.takeAsync("messages-footer-time", Required.of(DocsShot.rowOf(shot.row()).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 });

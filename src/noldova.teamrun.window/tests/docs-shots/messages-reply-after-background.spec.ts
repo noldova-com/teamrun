@@ -94,8 +94,8 @@ describe("the messages page's docs shot of a reply that came back after backgrou
     AppearanceFixture.reset();
   });
 
-  it("shows Bob's reply from Operations folded to its From line, with its time and the chevron, above the reply it started, in light and dark", async () => {
-    const line = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-reply-line");
+  it("shows Bob's reply from Operations folded into its closed line, 1 message from Bob, with its time and the chevron, above the reply it started, in light and dark", async () => {
+    const line = (): HTMLElement | null => element().querySelector<HTMLElement>("nol-teamrun-work-line");
     const shownIn = (selector: string): string | null => {
       fixture.detectChanges();
       return line()?.querySelector(selector)?.textContent?.trim() ?? null;
@@ -106,10 +106,8 @@ describe("the messages page's docs shot of a reply that came back after backgrou
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(element().textContent ?? "").toContain("I'll add the closure to the notes."), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".sent-toggle")).toBe("From Bob"), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".sent-chat")).toBe("· Operations"), MarkdownWait.coldImport);
-    expect(shownIn(".reply-time")).toBeTruthy();
-    expect(line()?.querySelector(".sent-text")).toBeNull();
+    await Wait.until(() => expect(shownIn(".work-open .sent-toggle")).toBe("1 message from Bob"), MarkdownWait.coldImport);
+    expect([shownIn(".work-time"), shownIn(".sent-chevron"), line()?.querySelector(".work-entries") ?? null]).toEqual(["· 1:00 AM", "chevron_right", null]);
     const rows = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-rows"));
     await DocsShot.takeAsync("messages-reply-after-background", rows);
   });

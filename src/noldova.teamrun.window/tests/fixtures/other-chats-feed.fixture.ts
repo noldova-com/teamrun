@@ -373,7 +373,7 @@ export class OtherChatsFeed {
     const edge = Required.of(this.view.viewport()).getBoundingClientRect().right;
     return this.all(".reply-time, .group-time, .empty-reply, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
       const box = t.getBoundingClientRect();
-      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row"));
+      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row, .work-head"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
         return [];
       const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
@@ -382,6 +382,14 @@ export class OtherChatsFeed {
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
       return isCovered || isCut ? [`${t.className} ${t.textContent.trim()} covered ${isCovered} cut ${isCut}`] : [];
     });
+  }
+
+  public messageEnd(): number {
+    const probe = Required.of(this.all(".last-row").at(-1)).appendChild(document.createElement("div"));
+    probe.style.paddingBlockEnd = "var(--nol-teamrun-message-end)";
+    const end = Number.parseFloat(getComputedStyle(probe).paddingBlockEnd);
+    probe.remove();
+    return end;
   }
 
   public tightness(): boolean[] {
@@ -430,6 +438,10 @@ export class OtherChatsFeed {
         return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
       return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");
     });
+  }
+
+  public rows(): string[] {
+    return this.all("nol-teamrun-work-line, nol-teamrun-history-message").map(t => this.outlineOf(t));
   }
 
   public lines(): string[] {
@@ -485,6 +497,15 @@ export class OtherChatsFeed {
     return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
   }
 
+  private outlineOf(row: HTMLElement): string {
+    if (row.matches("nol-teamrun-work-line"))
+      return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(),
+        row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
+        ...row.querySelector(".work-head .empty-reply") ? ["check"] : []].join(" | ");
+    const time = row.querySelector(".nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
+    return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
+  }
+
   private textsOf(row: HTMLElement): string[] {
     return [...row.querySelectorAll(".nol-markdown-view")].map(t => t.textContent.trim());
   }
@@ -515,7 +536,7 @@ export class OtherChatsFeed {
       : OtherChatsFeed.starts.isFromAnotherChat(source) || this.isChatStarted(OtherChatsFeed.starts.sourceIdOf(source));
   }
 
-  private static at(minute: number): string {
+  public static at(minute: number): string {
     return new Date(OtherChatsFeed.start + minute * 60_000).toISOString();
   }
 }
