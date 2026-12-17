@@ -882,6 +882,7 @@ export class Resources {
   public static readonly sentTextField: string = "text";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly backgroundStepTool: string = "teamrun_run_in_background";
   public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
     ["teamrun_list_projects", new ToolStepWords("Listing the projects", "Listed the projects", "list the projects")],
     ["teamrun_list_chats", new ToolStepWords("Listing the chats", "Listed the chats", "list the chats")],
@@ -921,7 +922,7 @@ export class Resources {
     ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
     ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
     ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
-    ["teamrun_run_in_background", new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    [Resources.backgroundStepTool, new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
@@ -2885,6 +2886,10 @@ export class Resources {
 
   public static formatSentNames(names: readonly string[], reply: boolean = false): string {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static backgroundStepWordsOf(title: string): ToolStepWords {
+    return new ToolStepWords(`Starting in the background: ${title}`, `Started in the background: ${title}`, `start in the background: ${title}`);
   }
 
   public static formatSendStep(title: string, names: readonly string[]): string {

@@ -31,16 +31,35 @@ describe("InlineTerminalComponent", () => {
       .toEqual([0, "none", null, 0]);
   });
 
-  it("holds the chat's terminal at the block it ran from, at the terminal's height", async () => {
+  it("holds the chat's terminal at the block it ran from, at the terminal's height inside its edge", async () => {
     part = await InlineTerminalPart.createAsync(["session-1"]);
 
     await part.runAsync(0);
     await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
     const terminal = part.fakes.opened[0]?.element;
     terminal?.style.setProperty("height", "48px");
+    const style = getComputedStyle(part.live);
 
     expect([part.fakes.opened.map(t => t.sessionId), part.live.firstElementChild === terminal]).toEqual([["session-1"], true]);
-    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, 48);
+    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, 48 + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth));
+  });
+
+  it("gives the chat's terminal the code block's look: its fill, an edge and the card's corners, and the code's text colour", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1"]);
+
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+    const style = getComputedStyle(part.live);
+    const probe = part.root.appendChild(document.createElement("span"));
+    probe.style.setProperty("background-color", "var(--nol-code)");
+    probe.style.setProperty("border-radius", "var(--nol-radius-medium)");
+    probe.style.setProperty("color", "var(--nol-text)");
+    const expected = getComputedStyle(probe);
+
+    expect([style.backgroundColor, style.borderTopLeftRadius, style.borderTopStyle, style.overflow, style.getPropertyValue("--nol-terminal-foreground").trim()])
+      .toEqual([expected.backgroundColor, expected.borderTopLeftRadius, "solid", "hidden", expected.color]);
+    expect(parseFloat(style.getPropertyValue("--nol-content-padding-inline"))).toBeGreaterThan(0);
+    probe.remove();
   });
 
   it("gives the terminal up when it runs from another block", async () => {

@@ -887,6 +887,21 @@ describe("FormatterService", () => {
     expect(formatter().activity(message)).toHaveLength(7);
   });
 
+  it("names a background command's step by its description, and by the tool's words when it has none", () => {
+    const described = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: "  Take the guide's pictures " });
+    const blank = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: " " });
+    const plain = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots" });
+    const unserved = SendSteps.call(0, "teamrun_run_in_background", null);
+    const failed = detail(1, DetailKind.Note, "No folder.", { toolUseId: "tu-0", isError: true });
+
+    expect(new ShownSteps(formatter(), MessageStatus.Running, [described]).titles()).toEqual(["Starting in the background: Take the guide's pictures"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, SendSteps.answer(1, 0, "{}")]).titles())
+      .toEqual(["Started in the background: Take the guide's pictures"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["start in the background: Take the guide's pictures"]);
+    expect([[blank], [plain], [unserved]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles()))
+      .toEqual(["Starting a background command", "Starting a background command", "Starting a background command"]);
+  });
+
   it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const call = SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check it" });

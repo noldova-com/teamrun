@@ -930,6 +930,9 @@ export class FormatterService {
     const words = Resources.toolStepWords.get(FormatterService.ownToolOf(entry.detail) ?? String.empty);
     if (Object.isUndefined(words))
       return null;
+    const described = FormatterService.backgroundTitleOf(entry.detail);
+    if (!Object.isNull(described))
+      return this.wordsOf(Resources.backgroundStepWordsOf(described), entry, status);
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
     const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
@@ -942,6 +945,14 @@ export class FormatterService {
     if (this.isTracked(entry.detail) && !this.hasEnded(entry))
       return words.running;
     return status === ToolCallStatus.Succeeded ? words.done : status === ToolCallStatus.Cancelled ? words.failed : words.running;
+  }
+
+  private static backgroundTitleOf(detail: MessageDetail): string | null {
+    if (FormatterService.ownToolOf(detail) !== Resources.backgroundStepTool)
+      return null;
+    const input = FormatterService.payloadOf(detail)?.[ProtocolResources.servedInputField];
+    const title = !Object.isUndefined(input) && FormatterService.isJsonObject(input) ? input[ProtocolResources.descriptionField] : null;
+    return Object.isString(title) && !String.isNullOrWhitespace(title) ? title.trim() : null;
   }
 
   private static ownToolOf(detail: MessageDetail): string | null {
