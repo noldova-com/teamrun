@@ -84,7 +84,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
       SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
-      .from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
+      .set(Resources.otherChatMessagesSetting, "Open").from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
       .from("Bob", "Two.", 2).thought(".", 2, sent).from("Bob", "Three.", 3).thought("Done.", 3, sent);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
@@ -326,9 +326,10 @@ describe("HistoryComponent with messages from other chats", () => {
       "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]);
   });
 
-  it("keeps the gap under an open message's text what it is under its folded line, and every line's height", async () => {
+  it("sets the next line in an opened group a block gap under an open message's text, a space-1 under its folded line, and keeps every line's height", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 2).from("Alice", "Second.", 2);
     await feed.openAsync();
+    await feed.clickAsync(".group-line");
     const lines = (): DOMRect[] => feed.all(".reply-line").map(t => t.getBoundingClientRect());
     const folded = lines();
     await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
@@ -336,7 +337,8 @@ describe("HistoryComponent with messages from other chats", () => {
     const open = lines();
     const text = Required.of(feed.all(".sent-text")[0]).getBoundingClientRect();
 
-    AppearanceFixture.expectPixels(Required.of(open[1]).top - text.bottom, Required.of(folded[1]).top - Required.of(folded[0]).bottom);
+    AppearanceFixture.expectPixels(Required.of(folded[1]).top - Required.of(folded[0]).bottom, AppearanceFixture.measureLook("space-1"));
+    AppearanceFixture.expectPixels(Required.of(open[1]).top - text.bottom, AppearanceFixture.measureLook("message-block-gap"));
     AppearanceFixture.expectPixels(Required.of(open[0]).top, Required.of(folded[0]).top);
     for (const index of [0, 1])
       AppearanceFixture.expectPixels(Required.of(open[index]).height, Required.of(folded[index]).height);

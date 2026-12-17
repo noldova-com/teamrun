@@ -985,6 +985,7 @@ export class Resources {
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
+  public static readonly waitingTurnWord: string = "Waiting";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";

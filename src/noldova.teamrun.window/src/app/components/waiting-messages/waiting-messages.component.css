@@ -6,68 +6,95 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-:host {
-  display: block;
-  min-width: 0;
-}
-
 .nol-teamrun-waiting {
   box-sizing: border-box;
   max-width: var(--nol-teamrun-column-width);
+  max-height: 40vh;
   margin-inline: auto;
   margin-block-end: var(--nol-message-block-gap);
-  padding-inline-start: var(--nol-teamrun-gutter-inset);
+  overflow: hidden auto;
   color: var(--nol-text);
+  container-type: scroll-state;
 }
 
-.nol-teamrun-waiting-title {
-  margin: 0 0 var(--nol-message-block-gap);
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-label);
-  font-weight: inherit;
-  line-height: var(--nol-line-label);
+.nol-teamrun-waiting::after {
+  position: sticky;
+  inset-block-end: 0;
+  display: block;
+  visibility: hidden;
+  height: max(var(--nol-icon-button-target), var(--nol-button-height));
+  margin-block-start: calc(max(var(--nol-icon-button-target), var(--nol-button-height)) * -1);
+  background-color: var(--nol-panel);
+  content: "";
+  pointer-events: none;
+}
+
+@container scroll-state(scrollable: bottom) {
+  .nol-teamrun-waiting::after {
+    visibility: visible;
+  }
 }
 
 .nol-teamrun-waiting-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nol-message-block-gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .nol-teamrun-waiting-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  column-gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.nol-teamrun-waiting-foot {
+  display: flex;
   align-items: center;
-  min-width: 0;
+  justify-content: flex-end;
+  gap: var(--nol-space-1);
+  min-height: var(--nol-pointer-target);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
 }
 
-.nol-teamrun-waiting-note {
-  display: inline-flex;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--nol-radius-small);
-  background: none;
-  color: inherit;
-  font: inherit;
+.nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot {
+  min-height: max(var(--nol-icon-button-target), var(--nol-button-height));
 }
 
-.nol-teamrun-waiting-text {
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
+.nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-state.failed {
+  max-width: calc(50% - var(--nol-button-height) - var(--nol-icon-button-target));
 }
 
 .nol-teamrun-waiting-files {
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-label);
-  line-height: var(--nol-line-label);
-  white-space: nowrap;
+  margin-inline-end: auto;
+}
+
+.nol-teamrun-waiting-state:focus-visible {
+  border-radius: var(--nol-radius-small);
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.nol-teamrun-waiting-state.failed {
+  color: var(--nol-error);
+  overflow-wrap: anywhere;
 }
 
 .nol-teamrun-waiting-menu {
-  grid-column: 4;
+  opacity: 0;
+}
+
+.nol-teamrun-waiting-row:hover .nol-teamrun-waiting-menu,
+.nol-teamrun-waiting-row:focus-within .nol-teamrun-waiting-menu,
+.nol-teamrun-waiting-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .nol-teamrun-waiting-menu {
+    opacity: 1;
+  }
 }

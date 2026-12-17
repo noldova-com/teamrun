@@ -129,10 +129,11 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.showAsync(50, "first");
     await feed.scrollToAsync("m50", -100);
     const before = feed.topOf("m50");
+    const drawn = feed.outline();
     await feed.changeAsync(Resources.otherChatMessagesSetting, "Open");
 
     expect(before).toBeGreaterThan(50);
-    expect(feed.all(".group-line .sent-toggle[aria-expanded=true], .group-line [aria-expanded=true]").length).toBeGreaterThan(0);
+    expect(feed.outline()).not.toEqual(drawn);
     expect(Math.abs(feed.topOf("m50") - before)).toBeLessThan(1);
   });
 
@@ -231,10 +232,10 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     feed = new OtherChatsFeed().from("Bartholomew of the second platform team", "First.", 1).from("Alice", "Second?", 1).reply("Yes.", 1)
       .from("Bob", "Third.", 2).reply("", 2);
     await feed.openAsync();
-    const before = [feed.lastLeftOf(".reply-time"), feed.lastLeftOf(".empty-reply")];
+    const before = [feed.lastLeftOf(time), feed.lastLeftOf(".empty-reply")];
     await feed.clickAsync(".group-line");
 
     expect(feed.all(line)).toHaveLength(3);
-    expect([feed.lastLeftOf(".reply-time"), feed.lastLeftOf(".empty-reply")]).toEqual(before);
+    expect([feed.lastLeftOf(time), feed.lastLeftOf(".empty-reply")]).toEqual(before);
   });
 });

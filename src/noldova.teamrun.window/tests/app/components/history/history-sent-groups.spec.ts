@@ -29,7 +29,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
 
   afterEach(() => feed.release());
 
-  it("folds the messages a reply sends in a row into one line, which opens to each, keeps what was opened by hand, and stays folded under an old saved off value", async () => {
+  it("folds the messages a reply sends in a row into one line, which opens to each, keeps what was opened by hand, also under an old saved off value", async () => {
     feed = new OtherChatsFeed().own("Tell them.", 0)
       .replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Alice"), ...SendSteps.sent(4, "Bob"),
         SampleData.detail(6, DetailKind.Text, "Both know.")], 0);
@@ -46,7 +46,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     await Wait.until(() => expect(feed.all(".sent-text").map(t => t.textContent.trim())).toEqual(["Please check it, Alice."]));
     expect([folded, opened, closed]).toEqual([[["3 messages to Bob, Alice"], 0], ["To Bob", "To Alice", "To Bob"], ["false", 0]]);
     await feed.changeAsync(removedSentGrouping, false);
-    expect([feed.all(groupToggle).length, feed.all(sentToggle).length]).toEqual([1, 0]);
+    expect([feed.all(groupToggle).length, feed.all(sentToggle).length]).toEqual([1, 3]);
   });
 
   it("reads each message's choice once for a whole group, so a group twice as long takes no more than twice the reads", async () => {

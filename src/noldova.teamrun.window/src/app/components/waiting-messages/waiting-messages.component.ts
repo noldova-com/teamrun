@@ -10,24 +10,31 @@ import { Component, computed, inject, input, type InputSignal, output, type Outp
 import "@noldova/context.core";
 import { MessageDelivery, ProviderAbility, type WaitingMessage } from "@noldova/teamrun.protocol";
 import {
-  ChipComponent,
-  ChipKind,
   IconButtonComponent,
   MenuComponent,
   MenuItemComponent,
   MenuSeparatorComponent,
   MenuTriggerDirective,
+  type MentionCandidate,
+  MessageAuthor,
+  MessageAuthorKind,
+  type MessageBlock,
+  MessageComponent,
+  MessageLayout,
+  MessageText,
+  MessageTimeFormat,
   OverlayAlignment,
   TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { AbilityRefusal } from "../../models/ability-refusal";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
 import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-waiting-messages",
-  imports: [ChipComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TooltipDirective],
+  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, MessageComponent, TooltipDirective],
   templateUrl: "./waiting-messages.component.html",
   styleUrls: ["../gutter-inset.css", "./waiting-messages.component.css"]
 })
@@ -46,19 +53,28 @@ export class WaitingMessagesComponent {
       Resources.steerTurnAction);
   });
 
-  protected kindOf(waiting: WaitingMessage): ChipKind {
-    return Object.isNull(waiting.failure) ? ChipKind.Status : ChipKind.Failed;
+  protected readonly author: MessageAuthor = new MessageAuthor(Resources.personAuthorId, Resources.youLabel, MessageAuthorKind.Person);
+  protected readonly layout: MessageLayout = MessageLayout.Column;
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
+
+  protected timeOf(waiting: WaitingMessage): Date {
+    return new Date(waiting.createdAt);
+  }
+
+  protected blocksOf(waiting: WaitingMessage): readonly MessageBlock[] {
+    return String.isNullOrWhitespace(waiting.message.text) ? [] : [new MessageText(waiting.message.text)];
   }
 
   protected firstLineOf(waiting: WaitingMessage): string {
     return waiting.message.text.split(Resources.lineSeparator).find(t => !String.isNullOrWhitespace(t))?.trim() ?? Resources.formatFileCount(waiting.message.attachments.length);
   }
 
-  protected noteOf(waiting: WaitingMessage): string | null {
-    if (!Object.isNull(waiting.failure))
-      return waiting.failure;
+  protected noteOf(waiting: WaitingMessage): string {
     const refusal = this.steerRefusal();
-    return waiting.delivery === MessageDelivery.Steer && !Object.isNull(refusal) ? Resources.formatSteerWaits(refusal) : null;
+    return waiting.delivery === MessageDelivery.Steer && !Object.isNull(refusal)
+      ? Resources.formatSteerWaits(refusal) : Resources.deliveryLabels[waiting.delivery];
   }
 
   protected sendNow(waiting: WaitingMessage): void {

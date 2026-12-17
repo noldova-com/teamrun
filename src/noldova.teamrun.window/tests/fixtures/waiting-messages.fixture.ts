@@ -56,12 +56,12 @@ export class WaitingMessagesFixture {
     return [...this.root.querySelectorAll<HTMLElement>(".nol-teamrun-waiting-row")];
   }
 
-  public get chips(): HTMLElement[] {
-    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>("nol-chip")));
+  public get states(): HTMLElement[] {
+    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>(".nol-teamrun-waiting-state")));
   }
 
-  public get noteButtons(): (HTMLButtonElement | null)[] {
-    return this.rows.map(t => t.querySelector<HTMLButtonElement>("button.nol-teamrun-waiting-note"));
+  public get bubbles(): HTMLElement[] {
+    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>("nol-message.nol-teamrun-waiting-bubble")));
   }
 
   public static get tooltip(): string | null {

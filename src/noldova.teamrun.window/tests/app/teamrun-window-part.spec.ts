@@ -505,14 +505,14 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares grouping of messages from and to other chats, on by default, and the texts of an empty reply, none by default, in Chat details", () => {
-    const shown = ["teamrun.groupOtherChatMessages", "teamrun.groupSentMessages", "teamrun.emptyReplies"].map(t => settings.settings.find(u => u.name === t));
+  it("declares the texts of an empty reply, none by default, in Chat details, and no longer Why a reply started or either grouping of messages", () => {
+    const removed = ["teamrun.showWakeReason", "teamrun.groupOtherChatMessages", "teamrun.groupSentMessages"];
+    const shown = settings.settings.find(t => t.name === "teamrun.emptyReplies");
 
-    expect(shown.map(t => [t?.title, t?.type, t?.default, t?.locality, t?.page, t?.group])).toEqual([
-      ["Group messages from other chats in a row", { kind: "Boolean" }, true, "Shared", "TeamRun", "Chat details"],
-      ["Group messages sent to other chats in a row", { kind: "Boolean" }, true, "Shared", "TeamRun", "Chat details"],
-      ["Treat as an empty reply", { kind: "List", maxLength: 200 }, [], "Shared", "TeamRun", "Chat details"]]);
-    expect(declaration.contributes.settings).toEqual(expect.arrayContaining(["teamrun.groupOtherChatMessages", "teamrun.groupSentMessages", "teamrun.emptyReplies"]));
+    expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group])
+      .toEqual(["Treat as an empty reply", { kind: "List", maxLength: 200 }, [], "Shared", "TeamRun", "Chat details"]);
+    expect(declaration.contributes.settings).toContain("teamrun.emptyReplies");
+    expect([settings.settings.filter(t => removed.includes(t.name)), declaration.contributes.settings.filter(t => removed.includes(t))]).toEqual([[], []]);
   });
 
   it("declares Messages from other chats in Chat details, Folded by default, for sent messages, wakes with no reply and messages from other chats", () => {
