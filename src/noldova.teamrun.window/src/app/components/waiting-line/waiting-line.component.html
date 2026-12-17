@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <p class="nol-teamrun-waiting-line nol-teamrun-note-line" role="note">
   <span class="nol-teamrun-waiting-glyph nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ glyph() }}</span>
-  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="lineId()"><span class="nol-teamrun-waiting-name">{{ name() }}</span> <span class="nol-teamrun-waiting-time">{{ time() }}</span> &middot;
+  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="lineId()"><span class="nol-teamrun-waiting-name">{{ name() }}</span>&ngsp;<span class="nol-teamrun-waiting-time">{{ time() }}</span> &middot;
     @if (chat(); as shown) {
       <button type="button" class="nol-teamrun-waiting-chat" (click)="open(shown)">{{ shown.title }}</button>
     } @else {

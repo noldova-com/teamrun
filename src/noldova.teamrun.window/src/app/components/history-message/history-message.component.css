@@ -318,10 +318,6 @@
   margin-block-end: calc((1cap - 1lh) / 2);
 }
 
-:host(.nol-teamrun-column) ::ng-deep .nol-message-part-last-shown:has(> .activity-step:empty) {
-  margin-top: calc((var(--nol-line-label) - 1cap) / 2);
-}
-
 .reply-stopped {
   margin: 0;
   color: var(--nol-error);

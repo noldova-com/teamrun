@@ -897,7 +897,7 @@ describe("FormatterService", () => {
     expect(new ShownSteps(formatter(), MessageStatus.Running, [described]).titles()).toEqual(["Starting in the background: Take the guide's pictures"]);
     expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, SendSteps.answer(1, 0, "{}")]).titles())
       .toEqual(["Started in the background: Take the guide's pictures"]);
-    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["start in the background: Take the guide's pictures"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["Couldn't start in the background: Take the guide's pictures"]);
     expect([[blank], [plain], [unserved]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles()))
       .toEqual(["Starting a background command", "Starting a background command", "Starting a background command"]);
   });

@@ -2214,7 +2214,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withCancellation(decidedAt).toJson());
-    await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).toBeNull());
+    await Wait.until(() => expect(textOf(".nol-teamrun-question-card-heading")).toContain("withdrawn"));
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
@@ -3501,7 +3501,7 @@ describe("HistoryMessageComponent", () => {
     const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
     expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
       .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-time").left - box(".nol-message-header .nol-chip").right)))
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-time").right - (box(".nol-message-time").left - box(".nol-message-author").right)))
       .toBeLessThanOrEqual(1);
   });
 
@@ -5274,7 +5274,8 @@ describe("HistoryMessageComponent", () => {
       expect(rect(underSecond).top).toBeGreaterThanOrEqual(rect(blocks()[1]).bottom);
       AppearanceFixture.expectPixels(rect(underSecond).left, rect(blocks()[1]).left);
       AppearanceFixture.expectPixels(rect(underSecond).right, rect(blocks()[1]).right);
-      AppearanceFixture.expectPixels(rect(underSecond).height, 48);
+      const edge = getComputedStyle(Required.of(underSecond?.querySelector(".live")));
+      AppearanceFixture.expectPixels(rect(underSecond).height, 48 + Number.parseFloat(edge.borderTopWidth) + Number.parseFloat(edge.borderBottomWidth));
 
       await click(Required.of(element().querySelectorAll<HTMLElement>(".nol-code-block-run")[0]));
       await Wait.until(() => expect(rect(hosts()[0]).bottom).toBeLessThanOrEqual(rect(blocks()[1]).top));
@@ -6030,17 +6031,19 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the time that follows the teammate's name, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
+      const time = one(".nol-message-time");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
-        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+        expect(time.getBoundingClientRect().left).toBeGreaterThan(author.getBoundingClientRect().right);
+        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - time.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
         expect(Math.abs(middleOf(place.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
         expect(getComputedStyle(place).color).toBe(getComputedStyle(probe).color);
         expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");

@@ -52,13 +52,15 @@ describe("InlineTerminalComponent", () => {
     const style = getComputedStyle(part.live);
     const probe = part.root.appendChild(document.createElement("span"));
     probe.style.setProperty("background-color", "var(--nol-code)");
+    probe.style.setProperty("border", "var(--nol-border-width) solid var(--nol-card-border)");
     probe.style.setProperty("border-radius", "var(--nol-radius-medium)");
-    probe.style.setProperty("color", "var(--nol-text)");
+    probe.style.setProperty("--nol-terminal-foreground", "var(--nol-text)");
+    probe.style.setProperty("--nol-content-padding-inline", "calc(0.875rem * var(--nol-type-scale))");
     const expected = getComputedStyle(probe);
+    const looks = [style, expected].map(t => [t.backgroundColor, t.borderTopLeftRadius, t.borderTopStyle, t.borderTopWidth, t.borderTopColor,
+      t.getPropertyValue("--nol-terminal-foreground"), t.getPropertyValue("--nol-content-padding-inline")]);
 
-    expect([style.backgroundColor, style.borderTopLeftRadius, style.borderTopStyle, style.overflow, style.getPropertyValue("--nol-terminal-foreground").trim()])
-      .toEqual([expected.backgroundColor, expected.borderTopLeftRadius, "solid", "hidden", expected.color]);
-    expect(parseFloat(style.getPropertyValue("--nol-content-padding-inline"))).toBeGreaterThan(0);
+    expect([looks[0], style.overflow, style.boxSizing]).toEqual([looks[1], "hidden", "border-box"]);
     probe.remove();
   });
 

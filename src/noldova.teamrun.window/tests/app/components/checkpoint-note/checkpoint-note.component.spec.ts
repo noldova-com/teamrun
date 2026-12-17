@@ -94,7 +94,7 @@ describe("CheckpointNoteComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("lines up the title, each point and the link on one start edge past the icons, the dismiss button at the card's end, and a full-width hairline in the card's border colour over the setting row", async () => {
+    it("lines up the title, each point and the link on one start edge past the icons, the dismiss button at the card's end, and a full-width hairline in the card's border colour over the setting row, with an outer edge only in forced colours", async () => {
       card = await CheckpointNotePart.createAsync(false);
       const outer = card.root.getBoundingClientRect();
       const style = getComputedStyle(card.root);
@@ -116,9 +116,14 @@ describe("CheckpointNoteComponent", () => {
       AppearanceFixture.expectPixels(card.box(".nol-teamrun-checkpoint-note-dismiss").right, outer.right - border - AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(row.getBoundingClientRect().left, outer.left + border);
       AppearanceFixture.expectPixels(row.getBoundingClientRect().right, outer.right - border);
+      const hairline = card.root.appendChild(document.createElement("span"));
+      hairline.style.setProperty("border-top", "var(--nol-border-width) solid var(--nol-card-border)");
+      const line = getComputedStyle(hairline);
       expect([getComputedStyle(row).borderTopWidth, getComputedStyle(row).borderTopStyle, getComputedStyle(row).borderTopColor])
-        .toEqual([style.borderLeftWidth, "solid", style.borderLeftColor]);
-      expect(border).toBeGreaterThan(0);
+        .toEqual([line.borderTopWidth, "solid", line.borderTopColor]);
+      expect([style.borderLeftStyle, border]).toEqual(forcedColors === "active" ? ["solid", Number.parseFloat(line.borderTopWidth)] : ["none", 0]);
+      expect(Number.parseFloat(line.borderTopWidth)).toBeGreaterThan(0);
+      hairline.remove();
     });
 
     it("draws the link in the link colour and the hint muted after it on the setting row, and the points in the card's own type", async () => {

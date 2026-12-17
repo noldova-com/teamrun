@@ -224,7 +224,7 @@ describe("WaitingLineComponent", () => {
     const toggle = PartReads.one(part.root, ".nol-teamrun-answer-toggle");
 
     expect([shown, toggle.getAttribute("aria-expanded"), part.root.querySelectorAll(".nol-teamrun-answer-card nol-permission-card").length,
-      toggle.querySelector(".nol-teamrun-answer-words"), wordsOf(0)?.endsWith(` ${Resources.answerLineOpenGlyph}`)])
+      toggle.querySelector(".nol-teamrun-answer-words"), wordsOf(0)?.endsWith(Resources.answerLineOpenGlyph)])
       .toEqual([[Resources.answerLineReview, "Deny"], "true", 1, null, true]);
   });
 
@@ -288,7 +288,7 @@ describe("WaitingLineComponent", () => {
     const toggle = PartReads.one(part.root, ".nol-teamrun-answer-toggle");
     toggle.click();
     await part.fixture.whenStable();
-    await widen(260);
+    await widen(120);
     toggle.click();
     await Wait.until(() => expect(part.buttonsOf(0)).toHaveLength(2));
     await part.fixture.whenStable();
@@ -301,7 +301,7 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const allow = part.button(0, "Allow");
-    part.root.style.width = "260px";
+    part.root.style.width = "120px";
     allow.click();
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
 
