@@ -43,9 +43,9 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     if (isUp)
       await feed.scrollByAsync(-250);
     const read = new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0]);
-    const line = new WatchedPart("line", () => feed.all(".activity-text, .activity-label").at(-1));
+    const line = new WatchedPart("line", () => feed.all("nol-teamrun-line-work .work-words").at(-1));
     const parts = isUp ? [read] : [new WatchedPart("step", () => feed.all(".activity-step").at(-1)), line,
-      new WatchedPart("stop", () => feed.all(".cancel").at(-1)), new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
+      new WatchedPart("stop", () => feed.all(".work-stop").at(-1)), new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
     const moments = [
       await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke], MessageStatus.Pending, 9)),
       await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke], MessageStatus.Running, 9)),
@@ -68,15 +68,15 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       await feed.noted("wentAhead", "Later replies went ahead.", 9).receiveAsync();
     await feed.scrollToEndAsync();
     const next = hasNote ? 19 : 18;
-    const parts = [new WatchedPart("line", () => feed.all(".activity-text, .activity-label").at(-1)),
+    const parts = [new WatchedPart("line", () => feed.all("nol-teamrun-line-work .work-words").at(-1)),
       new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
     const started = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Running, 9));
-    const marks = [feed.messageIds().at(-1), feed.all(".activity-dot").length, feed.all(".cancel").length];
+    const marks = [feed.messageIds().at(-1), feed.all(".work-dot").length, feed.all(".work-stop").length];
     const ended = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Completed, 9));
 
     expect([started, ended]).toEqual([1, 2].map(() => ["line 0 px", "text 0 px"]));
     expect(feed.all("[data-message-id=m17] nol-teamrun-waiting-line")).toHaveLength(hasNote ? 1 : 0);
-    expect([marks, feed.messageIds().at(-1), feed.all(".activity-dot").length]).toEqual([["m17", 1, 1], "m17", 0]);
+    expect([marks, feed.messageIds().at(-1), feed.all(".work-dot").length]).toEqual([["m17", 1, 1], "m17", 0]);
   });
 
   it.each([
@@ -93,7 +93,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     const linted = new MessageDetail(1, DetailKind.Command, "> npm run lint\nClean.", { tool: "Bash", toolUseId: "b3" }, SampleData.timestamp);
     const said = SampleData.detail(2, DetailKind.Text, "The code is clean.");
     const parts = isUp ? [new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0])]
-      : [new WatchedPart("line", () => feed.all(".activity-text, .activity-label").at(-1)), new WatchedPart("stop", () => feed.all(".cancel").at(-1))];
+      : [new WatchedPart("line", () => feed.all("nol-teamrun-line-work .work-words").at(-1)), new WatchedPart("stop", () => feed.all(".work-stop").at(-1))];
     const moments = [
       await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke, linting], MessageStatus.Running, 9)),
       await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke, linted, said], MessageStatus.Running, 9)),
@@ -123,12 +123,13 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     await feed.scrollToEndAsync();
     const next = 18 + before.length + (first.endsWith("note line") ? 1 : 0);
     const wakes = [...ReplyMoment.wakesAt(next).slice(0, 3), ...ReplyMoment.wakesAt(next + 1).filter(t => t.name !== "ended empty")];
-    const parts = [new WatchedPart("line", () => feed.all(".activity-text, .activity-label").at(-1)), new WatchedPart("stop", () => feed.all(".cancel").at(-1))];
+    const parts = [new WatchedPart("line", () => feed.all("nol-teamrun-line-work .work-words").at(-1)),
+      new WatchedPart("stop", () => feed.all(".work-stop").at(-1))];
     const seen: string[] = [];
     for (const wake of wakes)
       for (const moment of [wake, asking, answered]) {
         const shifts = await PartShifts.duringAsync(feed.view, parts, () => feed.playAsync(moment));
-        const marks = [".activity-dot", ".cancel", ".activity-text, .activity-label", ".activity-step"].map(t => feed.all(t).length);
+        const marks = [".work-dot", ".work-stop", "nol-teamrun-line-work .work-words", ".activity-step"].map(t => feed.all(t).length);
         const shown = [...shifts, ...marks, feed.messageIds().includes(`m${wake.sequence}`) === wake.isRow].join(" | ");
         if (shown !== "line 0 px | stop 0 px | 1 | 1 | 1 | 1 | true")
           seen.push(`${wake.name}, ${moment.name}: ${shown}`);
@@ -147,8 +148,8 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     await feed.putAsync(18, "m17", [woke, linting], MessageStatus.Running, 9);
     await feed.putAsync(19, "m17", [woke], MessageStatus.Pending, 9);
     await feed.scrollToEndAsync();
-    const stops = feed.all(".cancel").length;
-    await feed.clickAsync(".cancel");
+    const stops = feed.all(".work-stop").length;
+    await feed.clickAsync(".work-stop");
 
     expect(stops).toBe(1);
     expect(feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)).toEqual(["m17", "m18"]);
@@ -165,7 +166,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     await Wait.until(() => expect(feed.all("[data-message-id=m18] .nol-markdown-view")
       .map(t => t.textContent.trim())).toEqual(["The code is clean."]), MarkdownWait.coldImport);
     const text = Required.of(feed.all("[data-message-id=m18] .nol-markdown-view")[0]).getBoundingClientRect();
-    const lines = feed.all(".activity-text, .activity-label").map(t => t.getBoundingClientRect().top);
+    const lines = feed.all("nol-teamrun-line-work .work-words").map(t => t.getBoundingClientRect().top);
 
     expect(working).toBe(0);
     expect(Required.of(lines.at(-1))).toBeGreaterThanOrEqual(text.bottom);
