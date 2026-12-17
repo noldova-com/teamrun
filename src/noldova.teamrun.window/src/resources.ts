@@ -135,6 +135,7 @@ export class Resources {
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
+  public static readonly chatPlanFirstLabel: string = "Plan first for this chat";
   public static readonly planFirstDescription: string = "Plans for your approval before it changes anything";
   public static readonly pickerLabel: string = "Model and effort";
   public static readonly permissionsAndPickerLabel: string = "Permissions, model and effort";
@@ -565,8 +566,13 @@ export class Resources {
   public static readonly deliveryMenuLabel: string = "Other ways to send";
   public static readonly saveWaitingLabel: string = "Save the waiting message";
   public static readonly cancelEditingLabel: string = "Cancel";
-  public static readonly editingWaitingNote: string = "Editing a waiting message. Its files stay as they are.";
-  public static readonly editingFilesRefused: string = "Files can't be added to a waiting message. Send them in a new message once the edit is saved.";
+  public static readonly editingWaitingNote: string = "Editing a waiting message";
+  public static readonly editingFilesNote: string = "Files stay attached";
+  public static readonly editingFilesRefused: string = "Save your edit, then send new files in a separate message.";
+  public static readonly saveEditLabel: string = "Save";
+  public static readonly recipientsLabel: string = "Recipients";
+  public static readonly recipientPermissionsLabel: string = "Each recipient's permissions";
+  public static readonly mixedPermissionsLabel: string = "Mixed permissions";
   public static readonly deliveryGlyphs: Readonly<Record<MessageDelivery, IconName>> = {
     [MessageDelivery.Steer]: "subdirectory_arrow_right",
     [MessageDelivery.Queue]: "library_add",
@@ -3275,6 +3281,14 @@ export class Resources {
 
   public static formatProviderChoice(kind: string, label: string): string {
     return kind === label ? kind : `${kind}${Resources.titleSeparator}${label}`;
+  }
+
+  public static formatEditingNote(files: number): string {
+    return files === 0 ? Resources.editingWaitingNote : `${Resources.editingWaitingNote}${Resources.titleSeparator}${Resources.editingFilesNote}`;
+  }
+
+  public static formatDeliverHint(label: string, shortcut: string): string {
+    return `${label} (${shortcut})`;
   }
 
   public static formatRemoveAttachment(name: string): string {
