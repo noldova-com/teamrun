@@ -35,6 +35,44 @@ import { ToolStepWords } from "./app/models/tool-step-words";
 import type { ProviderAction } from "./app/types/provider-action";
 
 export class Resources {
+  public static readonly removeFromQueueLabel: string = "Remove from queue";
+  public static readonly workRunning: string = "Running";
+  public static readonly foldersField: string = "folders";
+  public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
+  public static readonly lastSlashPattern: RegExp = /\/$/u;
+  public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
+  public static readonly flashedEntrySelector: string = ".work-entry-flashed";
+  public static readonly workAddressPattern: RegExp = /^\s*(?:@[\p{L}\p{N}_-]+[,:]?\s*)+/u;
+  public static readonly workBackgroundCommand: string = "Background command";
+  public static readonly workFailedWord: string = "Failed";
+  public static readonly workHeadSelector: string = ".work-head";
+  public static readonly workRowSelector: string = ".work-row";
+  public static readonly workSpacePattern: RegExp = /\s+/gu;
+  public static readonly workSubAgent: string = "Sub-agent";
+  public static readonly workWordsRead: number = 600;
+  public static readonly workWordsShown: number = 220;
+  public static readonly workDurationPattern: RegExp = / for (.+)$/u;
+  public static readonly sentRowSelector: string = "[data-sent]";
+  public static readonly rawOutputSelector: string = ".nol-tool-call-output";
+  public static readonly cutNamesMark: string = "…";
+  public static readonly workSeparator: string = " · ";
+  public static readonly nameWorkDot: string = "·";
+  public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
+  public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
+    [ToolCallStatus.Pending]: "Running", [ToolCallStatus.Running]: "Running", [ToolCallStatus.Succeeded]: "Done", [ToolCallStatus.Failed]: "Failed", [ToolCallStatus.Cancelled]: "Stopped",
+    [ToolCallStatus.Denied]: "Denied", [ToolCallStatus.AwaitingPermission]: "Waiting for you", [ToolCallStatus.AwaitingAnswer]: "Waiting for you"
+  };
+  public static readonly stepEndedLabels: Readonly<Record<ToolCallStatus, string>> = {
+    [ToolCallStatus.Pending]: "Queued", [ToolCallStatus.AwaitingPermission]: "Waiting for permission", [ToolCallStatus.AwaitingAnswer]: "Waiting for your answer",
+    [ToolCallStatus.Running]: "Running", [ToolCallStatus.Succeeded]: "Done", [ToolCallStatus.Failed]: "Failed", [ToolCallStatus.Cancelled]: "Cancelled",
+    [ToolCallStatus.Denied]: "Denied"
+  };
+  public static readonly stepEndedKeyPrefix: string = "nol-tool-call-ended-";
+  public static readonly workStopped: string = "Stopped";
+  public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
+  public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
+  public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
+  public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
@@ -733,8 +771,8 @@ export class Resources {
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
-  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
-  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - 2 * var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-2 * var(--nol-space-2))";
   public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
@@ -786,6 +824,9 @@ export class Resources {
   public static readonly compactCountOptions: Intl.NumberFormatOptions = { notation: "compact" };
   public static readonly newInputKinds: readonly string[] = ["claude", "codex"];
   public static readonly statsGlyph: IconName = "query_stats";
+  public static readonly copyGlyph: IconName = "content_copy";
+  public static readonly copiedGlyph: IconName = "check";
+  public static readonly copyMessageLabel: string = "Copy message";
   public static readonly showStatsLabel: string = "Show stats";
   public static readonly replyStatsLabel: string = "Reply stats";
   public static readonly tokensInLabel: string = "Tokens in";
@@ -1011,6 +1052,7 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
+  public static readonly waitingTurnWord: string = "Waiting";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
@@ -1352,6 +1394,7 @@ export class Resources {
   public static readonly acpToolCallIdField: string = "toolCallId";
   public static readonly clockIntervalMilliseconds: number = 1000;
   public static readonly flashMilliseconds: number = 1600;
+  public static readonly jumpMarkRoom: number = 12;
   public static readonly viewMoveEvents: readonly string[] = ["wheel", "touchstart", "pointerdown", "keydown"];
   public static readonly positionSaveMilliseconds: number = 2000;
   public static readonly shownFileCount: number = 3;
@@ -2946,8 +2989,16 @@ export class Resources {
     return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
   }
 
-  public static formatSentGroup(count: number, names: readonly string[]): string {
-    return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
+  public static shortWorkOf(label: string): string {
+    return Resources.workDurationPattern.exec(label)?.[1] ?? label;
+  }
+
+  public static formatSentCount(count: number): string {
+    return `${count === 1 ? "1 message" : `${count} messages`} to `;
+  }
+
+  public static formatSentPart(count: number, names: readonly string[]): string {
+    return `sent ${Resources.formatSentCount(count)}${names.join(Resources.wakeNamesSeparator)}`;
   }
 
   public static formatReplyFrom(name: string): string {
@@ -3191,6 +3242,14 @@ export class Resources {
 
   public static formatDataUrl(mediaType: string, data: string): string {
     return `data:${mediaType};base64,${data}`;
+  }
+
+  public static formatStepEnded(title: string, status: ToolCallStatus): string {
+    return `${title}: ${Resources.stepEndedLabels[status]}`;
+  }
+
+  public static formatStepEndedKey(id: string, status: ToolCallStatus): string {
+    return `${Resources.stepEndedKeyPrefix}${id}-${status}`;
   }
 
   public static formatImageFileName(name: string, mediaType: string): string {
@@ -3878,10 +3937,6 @@ export class Resources {
     return `sent-${sequence}`;
   }
 
-  public static formatSentGroupSlot(sequence: number): string {
-    return `sent-group-${sequence}`;
-  }
-
   public static formatApprovalsSlot(key: number): string {
     return `approvals-${key}`;
   }
@@ -4420,5 +4475,66 @@ export class Resources {
   private static browserStep(words: BrowserStepWords, phase: BrowserStepPhase, notes: readonly (string | null)[]): string {
     const shown = phase === BrowserStepPhase.Running ? words.doing : phase === BrowserStepPhase.Done ? words.done : words.undone;
     return [shown, ...notes.filter(t => !Object.isNull(t))].join(Resources.browserStepSeparator);
+  }
+
+  public static cutNamesOf(names: readonly string[]): readonly string[] {
+    return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
+      : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static formatGroupedWork(duration: string): string {
+    return ` · worked for ${duration}`;
+  }
+
+  public static formatTurnsWaiting(count: number): string {
+    return `${count} waiting`;
+  }
+
+  public static formatNamesTo(sender: string, names: readonly string[]): string {
+    return `${sender} to ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static formatStepEnding(status: ToolCallStatus, error: string | null): string {
+    const code = Object.isNull(error) ? undefined : Resources.stepExitPattern.exec(error)?.[1];
+    return !Object.isUndefined(code) ? `${Resources.workFailedWord} (exit code ${code})`
+      : status === ToolCallStatus.Succeeded || status === ToolCallStatus.Running || status === ToolCallStatus.Pending ? String.empty : Resources.workStepEndings[status];
+  }
+
+  public static formatWorkCommands(count: number): string {
+    return `${count} ${count === 1 ? "command" : "commands"}`;
+  }
+
+  public static formatWorkSubAgents(count: number): string {
+    return `${count} ${count === 1 ? "sub-agent" : "sub-agents"}`;
+  }
+
+  public static formatWorkTasks(count: number): string {
+    return `${count} tasks`;
+  }
+
+  public static formatWorkEnding(ending: string | null): string {
+    if (Object.isNull(ending))
+      return Resources.workStopped;
+    const code = Resources.workExitPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(code))
+      return code === "0" ? String.empty : `Failed (exit code ${code})`;
+    const signal = Resources.workSignalPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(signal))
+      return `${Resources.workStopped} (${signal})`;
+    if (Resources.workUnstartedPattern.test(ending))
+      return `Failed: ${ending.replace(Resources.workUnstartedPattern, String.empty)}`;
+    const task = Resources.workTaskPattern.exec(ending)?.[1];
+    if (task === "completed")
+      return String.empty;
+    const words = task ?? ending;
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+  }
+
+  public static formatWorkFailed(count: number): string {
+    return `${count} failed`;
+  }
+
+  public static formatWorkSent(count: number): string {
+    return `${count} sent`;
   }
 }
