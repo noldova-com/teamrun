@@ -48,24 +48,22 @@ describe("ContextGaugeComponent", () => {
     await userEvent.unhover(gauge);
   });
 
-  it("shows its track alone when told, with the figure in its tooltip and accessible name, and measures its whole and track-alone widths the same either way", () => {
+  it("shows its figure alone when told, with the detail as its accessible name, and measures its whole and figure-alone widths the same either way", () => {
     const fixture = render(new ContextUsage(172_000, 200_000, 180_000));
     const gauge = fixture.componentInstance;
     const meter = gaugeOf(fixture);
     const whole = meter.getBoundingClientRect().width;
-    const alone = gauge.trackWidth();
-    expect([gauge.fullWidth(), meter.classList.contains("nol-teamrun-context-track-only")]).toEqual([expect.closeTo(whole, 1), false]);
+    const alone = gauge.textWidth();
+    expect([gauge.fullWidth(), meter.classList.contains("nol-teamrun-context-text-only")]).toEqual([expect.closeTo(whole, 1), false]);
 
-    fixture.componentRef.setInput("trackOnly", true);
+    fixture.componentRef.setInput("textOnly", true);
     fixture.detectChanges();
-    const track = part(fixture, "track")!;
-    const inset = Number.parseFloat(getComputedStyle(track).marginInlineStart);
-    expect([gauge.fullWidth(), getComputedStyle(part(fixture, "text")!).visibility, getComputedStyle(track).visibility, gauge.labelElement, meter.getAttribute("aria-label"),
-      meter.getAttribute("aria-valuetext")]).toEqual([expect.closeTo(whole, 1), "hidden", "visible", part(fixture, "text"),
-      "Context 86%. Ada's session holds 172,000 of 200,000 tokens. It compacts at 90%.", "Context 86%"]);
-    expect([meter.getBoundingClientRect().width, gauge.trackWidth()])
-      .toEqual([expect.closeTo(track.getBoundingClientRect().width + inset * 2, 1), expect.closeTo(alone, 1)]);
-    expect(alone).toBeCloseTo(meter.getBoundingClientRect().width, 1);
+    const text = part(fixture, "text")!;
+    expect([gauge.fullWidth(), getComputedStyle(part(fixture, "track")!).visibility, getComputedStyle(text).visibility, gauge.labelElement,
+      meter.getAttribute("aria-label"), meter.getAttribute("aria-valuetext"), meter.textContent?.trim()])
+      .toEqual([expect.closeTo(whole, 1), "hidden", "visible", text,
+      "Ada's session holds 172,000 of 200,000 tokens. It compacts at 90%.", "Context 86%", "Context 86%"]);
+    expect([meter.getBoundingClientRect().width, gauge.textWidth()]).toEqual([expect.closeTo(alone, 1), expect.closeTo(alone, 1)]);
   });
 
   it("marks no compact point when the provider doesn't send one, and follows a new figure", () => {

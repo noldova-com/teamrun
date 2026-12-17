@@ -105,7 +105,7 @@ test.describe("the composer", () => {
         const target = event.target instanceof Element ? event.target : null;
         const composer = target?.closest("nol-teamrun-composer") ?? null;
         const send = composer?.querySelector(".nol-teamrun-composer-send") ?? null;
-        const deliver = composer?.querySelector(".nol-teamrun-composer-deliver .nol-split-button-main") ?? null;
+        const deliver = composer?.querySelector(".nol-teamrun-composer-deliver .nol-split-text-button-main") ?? null;
         document.body.dataset["enter"] = `${document.body.dataset["enter"] ?? ""}${JSON.stringify({
           phase,
           target: target === null ? null : `${target.tagName.toLowerCase()}.${[...target.classList].join(".")}`,
@@ -113,7 +113,7 @@ test.describe("the composer", () => {
           isHandled: event.defaultPrevented,
           isListOpen: target?.getAttribute("aria-expanded") ?? null,
           isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
-          isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.disabled : null
+          isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.getAttribute("aria-disabled") === "true" : null
         })}\n`;
       };
       window.addEventListener("keydown", event => record(event, "before"), { capture: true });

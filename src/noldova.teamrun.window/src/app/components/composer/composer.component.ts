@@ -73,7 +73,7 @@ import {
   MenuSeparatorComponent,
   MenuTriggerDirective,
   OverlayAlignment,
-  SplitButtonComponent,
+  SplitTextButtonComponent,
   TooltipDirective
 } from "@noldova/ui.components.angular";
 
@@ -103,6 +103,7 @@ import { ImageViewerData } from "../../models/image-viewer-data";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
+import { RecipientMode } from "../../models/recipient-mode";
 import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
@@ -147,7 +148,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
     MenuOpensOnDirective,
     MenuSeparatorComponent,
     MenuTriggerDirective,
-    SplitButtonComponent,
+    SplitTextButtonComponent,
     TooltipDirective,
     PersonFlagsComponent,
     WaitingMessagesComponent
@@ -267,6 +268,13 @@ export class ComposerComponent {
   protected readonly stopping: Signal<boolean>;
   protected readonly canStop: Signal<boolean>;
   protected readonly activeResponderId: Signal<string | null>;
+  protected readonly addressed: Signal<readonly Teammate[]>;
+  protected readonly several: Signal<boolean>;
+  protected readonly locked: Signal<boolean>;
+  protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
+  protected readonly warns: Signal<boolean>;
+  private readonly openedId: WritableSignal<string | null> = signal(null);
+  private readonly settingsId: Signal<string | null>;
   protected readonly responder: Signal<Teammate | null>;
   protected readonly memberSettings: Signal<ChatMemberSettings | null>;
   protected readonly memberTeammates: Signal<readonly Teammate[]>;
@@ -350,9 +358,21 @@ export class ComposerComponent {
       const id = this.responderId();
       return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
     });
-    this.responder = computed(() => store.teammate(this.activeResponderId()));
+    this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId))]
+      .filter(t => !store.isTeammateUnavailable(t)).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
+    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+    this.several = computed(() => this.addressed().length > 1);
+    this.settingsId = computed(() => {
+      const addressed = this.addressed();
+      return (addressed.find(t => t.id === this.openedId()) ?? addressed.at(0))?.id ?? this.activeResponderId();
+    });
+    this.responder = computed(() => store.teammate(this.settingsId()));
+    this.locked = computed(() => {
+      const responder = this.responder();
+      return !Object.isNull(responder) && !store.membersOf(this.conversationId()).some(t => t.teammateId === responder.id);
+    });
     this.memberSettings = computed(() => {
-      const id = this.activeResponderId();
+      const id = this.settingsId();
       return store.membersOf(this.conversationId()).find(t => t.teammateId === id)?.settings ?? null;
     });
     this.memberTeammates = computed(() => NameOrder.sort(store.membersOf(this.conversationId())
@@ -389,7 +409,8 @@ export class ComposerComponent {
       const responder = this.responder();
       return Object.isNull(responder) ? this.effort() : (this.memberSettings() ?? responder).effort;
     });
-    this.thread = computed(() => this.threadOf(this.chosenKind(), this.chosenProvider(), this.responderId(), this.chosenModel(), this.chosenEffort()));
+    this.thread = computed(() => this.threadOf(this.chosenKind(), this.chosenProvider(), this.responder()?.id ?? this.responderId(), this.chosenModel(),
+      this.chosenEffort()));
     this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true ? store.folderOf(this.conversationId()) : null);
     this.selectedModel = computed(() => this.catalog().models.find(t => t.matches(this.chosenModel())));
     this.effortLevels = computed(() => this.catalog().effortLevelsOf(this.chosenModel()));
@@ -412,7 +433,7 @@ export class ComposerComponent {
       return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? Resources.teamRunLabel
         : Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(disabled, store.kinds()).fullLabel);
     });
-    this.chatContext = computed(() => store.contextOf(this.conversationId(), this.activeResponderId()));
+    this.chatContext = computed(() => this.several() ? null : store.contextOf(this.conversationId(), this.settingsId()));
     this.contextTeammate = computed(() => this.responder()?.name ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? Resources.teamRunLabel);
     const hasImages = computed(() => this.attachments().some(t => t.isImage));
     const recipients = computed(() => {
@@ -437,7 +458,7 @@ export class ComposerComponent {
       return named.filter(t => takesImages(t) === false).map(t => t.name);
     });
     effect(() => {
-      const teammates = [...this.memberTeammates(), ...hasImages() ? parties() : []].flatMap(t => {
+      const teammates = [...this.memberTeammates(), ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
         const provider = store.providers().find(u => u.id === t.providerId);
         return Object.isUndefined(provider) || store.isTeammateUnavailable(t.id) ? [] : [new CatalogSource(provider.kind, t.providerId)];
       });
@@ -454,9 +475,9 @@ export class ComposerComponent {
       }
     });
     this.canCompose = computed(() => !this.preparing() && !this.restoring());
-    this.canSend = computed(() => this.canCompose() && !store.isActing() && !this.modelsLoading() && !this.imagesUnsupported() && !Object.isNull(this.kind())
-      && !this.needsProvider()
-      && (!String.isNullOrWhitespace(this.text()) || this.attachments().length > 0));
+    this.canSend = computed(() => this.canCompose() && !store.isActing() && !Object.isNull(this.kind())
+      && (!Object.isNull(this.editing()) || (!this.modelsLoading() && !this.imagesUnsupported() && !this.needsProvider()))
+      && (!String.isNullOrWhitespace(this.text()) || this.attachments().length > 0 || (this.editing()?.message.attachments.length ?? 0) > 0));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -500,7 +521,7 @@ export class ComposerComponent {
     });
     this.defaultSpeed = computed(() => this.catalog().defaultSpeedOf(this.thread()?.model ?? this.chosenModel()));
     this.speedNote = computed(() => {
-      const speed = this.store.chatSpeedOf(this.conversationId(), this.responderId());
+      const speed = this.store.chatSpeedOf(this.conversationId(), this.responder()?.id ?? this.responderId());
       if (Object.isNull(speed) || Object.isNull(speed.unavailable) || Object.isNull(this.chosenSpeed()))
         return null;
       const served = speed.served;
@@ -530,8 +551,21 @@ export class ComposerComponent {
     this.planFirstRefusal = computed(() => this.selectedMode()?.readOnly === true ? null
       : AbilityRefusal.of(this.chosenDescriptor(), ProviderAbility.PlanMode, Resources.planFirstAction));
     this.planFirst = computed(() => this.planFirstOffered() && store.conversation(this.conversationId())?.plansFirst(this.responder()?.id ?? null) === true);
-    this.accessName = computed(() => this.planFirst() ? Resources.planFirstLabel : this.modeName());
-    this.accessGlyph = computed(() => this.planFirst() ? Resources.planFirstGlyph : this.unrestricted() ? Resources.unrestrictedModeGlyph : Resources.permissionsGlyph);
+    this.recipientModes = computed(() => {
+      const modes = new Map<string, RecipientMode>();
+      for (const teammate of this.addressed())
+        modes.set(teammate.id, this.modeOf(teammate));
+      return modes;
+    });
+    this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
+    this.accessName = computed(() => {
+      if (!this.several())
+        return this.planFirst() ? Resources.planFirstLabel : this.modeName();
+      const names = new Set([...this.recipientModes().values()].map(t => t.name));
+      return names.size === 1 ? [...names].join(String.empty) : Resources.mixedPermissionsLabel;
+    });
+    this.accessGlyph = computed(() => this.warns() ? Resources.unrestrictedModeGlyph
+      : !this.several() && this.planFirst() ? Resources.planFirstGlyph : Resources.permissionsGlyph);
     this.modelName = computed(() => {
       const chosen = this.chosenModel();
       const fallback = this.defaultModelName();
@@ -539,20 +573,28 @@ export class ComposerComponent {
         ?? (!Object.isNull(fallback) && this.catalog().knowsModels ? Resources.formatModelNotAvailable(fallback, ProviderModel.nameOf(chosen)) : ProviderModel.nameOf(chosen));
     });
     this.who = computed(() => {
+      if (this.several())
+        return this.addressed().map(t => Resources.formatMention(t.name)).join(Resources.teammateNamesSeparator);
       const responder = this.responder();
       return Object.isNull(responder) ? this.chosenDescriptor()?.displayName ?? Resources.teamRunLabel : Resources.formatMention(responder.name);
     });
-    this.buttonLabel = computed(() => [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
-      .filter(t => !Object.isNull(t)).join(Resources.titleSeparator));
+    this.buttonLabel = computed(() => this.several() ? this.who()
+      : [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
+        .filter(t => !Object.isNull(t)).join(Resources.titleSeparator));
     this.providerLine = computed(() => {
       const kind = this.chosenDescriptor();
-      if (Object.isUndefined(kind))
+      if (Object.isUndefined(kind) || this.several())
         return null;
       const left = this.usage.leftLabel(store.planUsageOf(kind.id, this.chosenProvider()));
       const name = this.providerNameOf(kind);
-      return Object.isNull(left) ? name : `${name}${Resources.titleSeparator}${left}`;
+      const own = `${Resources.titleSeparator}${kind.displayName}`;
+      const shown = !Object.isNull(this.responder()) ? name : name === kind.displayName ? null : name.endsWith(own) ? name.slice(0, -own.length) : name;
+      const parts = [shown, left].filter(t => !Object.isNull(t));
+      return parts.length === 0 ? null : parts.join(Resources.titleSeparator);
     });
     this.summary = computed(() => {
+      if (this.several())
+        return this.who();
       const responder = this.responder();
       const provider = this.selectedProvider();
       const model = this.modelName();
@@ -679,6 +721,8 @@ export class ComposerComponent {
       this.providerLine();
       this.shownEnd();
       this.stopButton();
+      this.editing();
+      this.replyingDelivery();
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
@@ -791,11 +835,16 @@ export class ComposerComponent {
     return this.send(delivery);
   }
 
+  protected submitShortcut(): string {
+    return this.store.sendKey() === SendKey.ModEnter
+      ? Resources.formatShortcut(this.isMac ? Resources.macModifierKey : Resources.ctrlModifierKey, Resources.enterKey) : Resources.enterKey;
+  }
+
   protected shortcutOf(delivery: MessageDelivery): string | null {
     const modifier = this.isMac ? Resources.macModifierKey : Resources.ctrlModifierKey;
     const modEnter = this.store.sendKey() === SendKey.ModEnter;
     if (delivery === this.replyingDelivery())
-      return modEnter ? Resources.formatShortcut(modifier, Resources.enterKey) : Resources.enterKey;
+      return this.submitShortcut();
     if (delivery === MessageDelivery.Queue)
       return Resources.formatShortcut(Resources.altModifierKey, Resources.enterKey);
     if (delivery === MessageDelivery.StopAndSend)
@@ -1245,7 +1294,25 @@ export class ComposerComponent {
       && (this.restoring() || this.store.isHistoryLoaded(conversationId) && this.store.messageIndexOf(conversationId).length === 0);
   }
 
+  private modeOf(teammate: Teammate): RecipientMode {
+    const catalog = this.catalogOf(teammate);
+    if (Object.isUndefined(catalog))
+      return new RecipientMode(Resources.permissionsLabel, false);
+    const member = this.store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.mode ?? null;
+    const id = catalog.resolveMode(member) ?? teammate.mode;
+    const mode = catalog.modeOf(id);
+    if (!Object.isNull(catalog.planMode) && mode?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
+      return new RecipientMode(Resources.planFirstLabel, false);
+    return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true);
+  }
+
+  protected openRecipient(teammate: Teammate): void {
+    this.openedId.set(teammate.id);
+  }
+
   private refold(): void {
+    if (!Object.isNull(this.editing()))
+      return;
     const form = this.form().nativeElement;
     const card = this.card().nativeElement;
     const bar = this.bar().nativeElement;
@@ -1280,11 +1347,13 @@ export class ComposerComponent {
     const line = this.line()?.nativeElement;
     const gap = length(bar, t => t.columnGap);
     const stop = this.stopButton()?.nativeElement;
-    const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement) + (Object.isUndefined(stop) ? 0 : width(stop) + gap);
+    const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement)
+      + (Object.isUndefined(stop) ? 0 : width(stop) + length(stop, t => t.marginInlineEnd) + gap);
     const fold = new ComposerBar(width(this.host), new FoldWidths(this.wideInset, this.tightInset), length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
       gap, ends, this.accessNeeds,
-      Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.trackWidth()),
+      Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.textWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
+      chrome + ComposerBar.shortestName * length(summary, t => t.fontSize),
       Object.isUndefined(line) ? null : natural(line)).fold();
     if (fold >= ComposerBar.accessInMenu && this.accessMenu().isOpen())
       this.accessMenu().close();

@@ -807,7 +807,7 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
 
-    expect([buttonLabel(), providerLine()]).toEqual(["Codex · gpt-5 · High", "Work · Codex"]);
+    expect([buttonLabel(), providerLine()]).toEqual(["Codex · gpt-5 · High", "Work"]);
     await choose("Medium");
     await Wait.until(() => expect(buttonLabel()).toBe("Codex · gpt-5 · Medium"));
     expect(root().querySelector(".nol-teamrun-composer-short")?.textContent?.trim()).toBe("Codex");
@@ -824,6 +824,74 @@ describe("ComposerComponent", () => {
       .toEqual(["@Alice · gpt-5 · High", "@Alice", "Work · Codex"]);
   });
 
+  it("follows the draft's mentions, names several with each one's own menu and mode, and shows the remembered teammate again once they're gone", async () => {
+    const data = new TeammateFixture(context);
+    data.members = [new ChatMember("c1", "alice", "t", null, false, "full-access")];
+    withModes();
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", null, null, "alice"));
+    await render();
+    await ready();
+    const remembered = buttonLabel();
+
+    await type("@Bob have a look");
+    await Wait.until(() => expect(buttonLabel()?.startsWith("@Bob ")).toBe(true));
+    await type("@Bob and @Alice, have a look");
+    await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+    await Wait.until(() => expect(modeLabel()).toBe(Resources.mixedPermissionsLabel));
+    const several = [summary(), providerLine(), root().querySelector(".nol-teamrun-composer-context"), risky()?.textContent?.trim()];
+    await click(access());
+    const permissions = [document.querySelector("nol-menu")?.getAttribute("aria-label"), menuLabels()];
+    await click(item("@Bob"));
+    await Wait.until(() => expect(document.querySelectorAll("nol-menu")).toHaveLength(2));
+    const locked = item("Full Access").getAttribute("aria-disabled");
+    await click(access());
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+    await click(picker());
+    const recipients = [document.querySelector("nol-menu")?.getAttribute("aria-label"), menuLabels()];
+    await click(item("@Alice"));
+    await Wait.until(() => expect(menuLabels()).toContain(Resources.formatEditTeammate("@Alice")));
+    await close();
+    await type("have a look");
+
+    await Wait.until(() => expect(buttonLabel()).toBe(remembered));
+    expect(several).toEqual([Resources.formatPicker("@Bob, @Alice"), undefined, null, Resources.unrestrictedModeGlyph]);
+    expect([permissions, locked, recipients])
+      .toEqual([[Resources.recipientPermissionsLabel, ["@Bob", "@Alice"]], "true", [Resources.recipientsLabel, ["@Bob", "@Alice"]]]);
+    expect([box().value, choice()?.responderTeammateId, chatSettings()]).toEqual(["have a look", "alice", []]);
+  });
+
+  it("names each recipient's own mode, Plan first only where the chat asks it and the mode isn't read-only, and Permissions until their catalog comes", async () => {
+    const data = new TeammateFixture(context);
+    data.members = [new ChatMember("c1", "alice", "t", null, false, "plan")];
+    data.teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t", null, "gone"), data.alice];
+    let planFirst = true;
+    const catalogs = new DeferredResponse();
+    context.answer(MethodName.ProviderModelCatalog, () => catalogs.promise);
+    listPlanFirst(() => planFirst);
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+    await render();
+    await type("@Bob and @Alice, have a look");
+    await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+
+    await Wait.until(() => expect(modeLabel()).toBe(Resources.permissionsLabel));
+    catalogs.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
+      [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)], "auto", false, "plan"));
+    await Wait.until(() => expect(modeLabel()).toBe(Resources.mixedPermissionsLabel));
+    await click(access());
+    const first = [menuLabels(), [...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim())];
+    await click(access());
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+    planFirst = false;
+    context.emit(EventName.StateInvalidated, null);
+    await click(access());
+
+    await Wait.until(() => expect([...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim()))
+      .toEqual([Resources.formatUnlisted("gone"), "Plan"]));
+    expect(first).toEqual([["@Bob", "@Alice"], [Resources.planFirstLabel, "Plan"]]);
+  });
+
   it("tells apart providers of one kind by name beside the button and on the picker's provider row, and names a provider called as its kind once", async () => {
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     const plain = new Provider("a4", "codex", "Codex", "D:/codex", AuthStatus.LoggedIn, null, null, null, null, "t");
@@ -834,13 +902,13 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
 
-    expect(providerLine()).toBe("Personal · Codex");
+    expect(providerLine()).toBe("Personal");
     await choose();
     expect(providerRowLabel()).toBe("Personal · Codex");
     await close();
     await chooseProvider("Codex · This computer");
     await ready();
-    expect(providerLine()).toBe("Codex");
+    expect(providerLine()).toBeUndefined();
   });
 
   it("names the model on the button as its provider's catalog does, showing the stored id only until that catalog loads", async () => {
@@ -4053,14 +4121,14 @@ describe("ComposerComponent", () => {
       return value;
     };
     const deliver = (): HTMLElement | null => root().querySelector<HTMLElement>(".nol-teamrun-composer-deliver");
-    const main = (): HTMLButtonElement => present(deliver()?.querySelector<HTMLButtonElement>(".nol-split-button-main"));
-    const arrow = (): HTMLButtonElement => present(deliver()?.querySelector<HTMLButtonElement>(".nol-split-button-arrow"));
+    const main = (): HTMLButtonElement => present(deliver()?.querySelector<HTMLButtonElement>(".nol-split-text-button-main"));
+    const arrow = (): HTMLButtonElement => present(deliver()?.querySelector<HTMLButtonElement>(".nol-split-text-button-arrow"));
     const offered = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>("button.nol-teamrun-deliver")];
     const added = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageAdd))
       .map(t => WaitingMessageAddParams.fromJson(t.parameters)).map(t => `${t.delivery}:${t.message.chatId}:${t.message.text}`);
     const edited = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageEdit))
       .map(t => WaitingMessageEditParams.fromJson(t.parameters)).map(t => `${t.id}:${t.message.text}:${t.message.attachments.length}`);
-    const editingNote = (): string | undefined => root().querySelector(".nol-teamrun-composer-editing .nol-teamrun-composer-note")?.textContent?.trim();
+    const editingNote = (): string | undefined => root().querySelector(".nol-teamrun-composer-editing")?.textContent?.trim();
     const waiting = (id: string, text: string, attachments: readonly AttachmentInput[] = []): WaitingMessage =>
       new WaitingMessage(id, MessageDelivery.Queue, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1", attachments), SampleData.timestamp);
     const listed = (...messages: readonly WaitingMessage[]): Promise<void> => {
@@ -4125,18 +4193,26 @@ describe("ComposerComponent", () => {
     it.each([new SendKeyCase("MacIntel", "Cmd"), new SendKeyCase("Win32", "Ctrl")])("offers each way to send beside Stop with its key on $platform, and sends by the one picked", async ({ platform, modifier }) => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
       await running();
-      expect([main().getAttribute("aria-label"), arrow().getAttribute("aria-label")])
+      expect([main().textContent?.trim(), arrow().getAttribute("aria-label")])
         .toEqual([Resources.deliveryLabels[MessageDelivery.Steer], Resources.deliveryMenuLabel]);
-      const stop = present(root().querySelector(".nol-teamrun-composer-stop"));
+      const stop = present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop"));
       expect(stop.nextElementSibling).toBe(deliver());
+      const quiet = [main().getAttribute("aria-disabled"), arrow().getAttribute("aria-disabled"), stop.disabled];
+      await click(arrow());
+      const shut = document.querySelector("nol-menu");
+      await click(main());
+      expect([quiet, shut, added()]).toEqual([["true", "true", false], null, []]);
 
+      await type("then the docs");
+      TestBed.inject(FocusMonitor).focusVia(main(), "keyboard");
+      const hint = Resources.formatDeliverHint(Resources.deliveryLabels[MessageDelivery.Steer], "Enter");
+      await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(hint));
+      main().blur();
+      await Wait.until(() => expect(tooltip()).toBeNull());
       await click(arrow());
       expect(offered().map(t => [t.dataset["delivery"], t.querySelector(".nol-menu-item-label")?.textContent?.trim(), t.querySelector(".nol-menu-item-shortcut")?.textContent?.trim()]))
         .toEqual([["Steer", "Steer", "Enter"], ["Queue", "Queue", "Alt+Enter"], ["StopAndSend", "Stop and send", `${modifier}+Enter`]]);
-      await click(arrow());
-
-      await type("then the docs");
-      await click(arrow());
+      expect(added()).toEqual([]);
       await click(present(offered().find(t => t.dataset["delivery"] === MessageDelivery.Queue)));
       await type("look again");
       await click(main());
@@ -4144,13 +4220,14 @@ describe("ComposerComponent", () => {
 
       context.changeSetting(Resources.sendKeySetting, SendKey.ModEnter);
       await fixture.whenStable();
+      await type("next");
       await click(arrow());
       expect(offered().map(t => t.querySelector(".nol-menu-item-shortcut")?.textContent?.trim()))
         .toEqual([`${modifier}+Enter`, "Alt+Enter", `${modifier}+Shift+Enter`]);
       await click(arrow());
       context.changeSetting(Resources.whileReplyingSetting, MessageDelivery.StopAndSend);
       await fixture.whenStable();
-      expect(main().getAttribute("aria-label")).toBe(Resources.deliveryLabels[MessageDelivery.StopAndSend]);
+      expect(main().textContent?.trim()).toBe(Resources.deliveryLabels[MessageDelivery.StopAndSend]);
       await click(arrow());
       expect(offered().map(t => t.querySelector(".nol-menu-item-shortcut")?.textContent?.trim()))
         .toEqual([undefined, "Alt+Enter", `${modifier}+Enter`]);
@@ -4172,11 +4249,12 @@ describe("ComposerComponent", () => {
       expect(editingNote()).toBeUndefined();
 
       await key("ArrowUp");
-      expect([editingNote(), box().value, document.activeElement === box()]).toEqual([Resources.editingWaitingNote, "second", true]);
-      expect(main().getAttribute("aria-label")).toBe(Resources.saveWaitingLabel);
-      await click(arrow());
-      expect(offered().map(t => t.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
-      await click(arrow());
+      expect([editingNote(), box().value, document.activeElement === box()]).toEqual([Resources.formatEditingNote(1), "second", true]);
+      const save = present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit"));
+      expect([save.textContent?.trim(), save.nextElementSibling, save.previousElementSibling?.classList.contains("nol-teamrun-composer-cancel-edit"),
+        present(root().querySelector<HTMLElement>(".nol-teamrun-composer-bar")).hidden]).toEqual([Resources.saveEditLabel, null, true, true]);
+      await type("");
+      expect(save.disabled).toBe(false);
       await write("second, changed", { ctrlKey: true });
       expect(edited()).toEqual(["w2:second, changed:1"]);
       expect([editingNote(), box().value, added()]).toEqual([undefined, "", []]);
@@ -4338,7 +4416,7 @@ describe("ComposerComponent", () => {
       expect([escape.defaultPrevented, context.count(MethodName.RunningRepliesStop)]).toEqual([false, 0]);
     });
 
-    it("refuses a file pasted during an edit with a note, keeps Add files off, and saves the edit with the message's own files", async () => {
+    it("refuses a file pasted during an edit with a note, hides Add files, and saves the edit with the message's own files", async () => {
       await running();
       await listed(waiting("w1", "first"));
       await key("ArrowUp");
@@ -4351,7 +4429,7 @@ describe("ComposerComponent", () => {
       const row = present(root().querySelector(".nol-teamrun-composer-editing")).getBoundingClientRect();
       const message = note.getBoundingClientRect();
       const field = box().getBoundingClientRect();
-      const refused = [add.disabled, note.textContent?.trim()];
+      const refused = [add.getClientRects().length === 0, note.textContent?.trim()];
       const transfer = new DataTransfer();
       transfer.items.add(new File(["a"], "notes.txt", { type: "text/plain" }));
       const over = new DragEvent("dragover", { dataTransfer: transfer, bubbles: true, cancelable: true });
@@ -4390,7 +4468,7 @@ describe("ComposerComponent", () => {
           return range.getBoundingClientRect().left;
         };
         const note = present(root().querySelector(".nol-teamrun-composer-files-refused"));
-        const editing = present(root().querySelector(".nol-teamrun-composer-editing .nol-teamrun-composer-note"));
+        const editing = present(root().querySelector(".nol-teamrun-composer-editing"));
 
         AppearanceFixture.expectPixels(textStart(note), textStart(editing));
       });
@@ -4513,7 +4591,7 @@ describe("ComposerComponent", () => {
       await type("first, changed");
 
       await listed();
-      expect([editingNote(), box().value, main().getAttribute("aria-label")])
+      expect([editingNote(), box().value, main().textContent?.trim()])
         .toEqual([undefined, "first, changed", Resources.deliveryLabels[MessageDelivery.Steer]]);
       await key("Enter");
       expect([edited(), added()]).toEqual([[], ["Steer:c1:first, changed"]]);
@@ -4697,7 +4775,7 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
     });
 
-    it("cancels an edit without stopping the reply on Escape from the editing note's Cancel or the split button, once its tooltip is closed, and stops the reply from them otherwise",
+    it("cancels an edit without stopping the reply on Escape from Cancel or Save once Save's tooltip is closed, and stops the reply from the split button",
       async () => {
         await running();
         await listed(waiting("w1", "first"));
@@ -4714,11 +4792,12 @@ describe("ComposerComponent", () => {
         await escapeOn(cancel);
         const fromCancel = state();
         await key("ArrowUp");
-        TestBed.inject(FocusMonitor).focusVia(main(), "keyboard");
+        const save = present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit"));
+        TestBed.inject(FocusMonitor).focusVia(save, "keyboard");
         await Wait.until(() => expect(document.querySelector("nol-tooltip")).not.toBeNull());
-        await escapeOn(main());
+        await escapeOn(save);
         const underTooltip = state();
-        await escapeOn(main());
+        await escapeOn(save);
         const fromMain = state();
         await escapeOn(main());
 
@@ -4756,7 +4835,7 @@ describe("ComposerComponent", () => {
       await running();
       await listed(waiting("w1", "first"));
       await key("ArrowUp");
-      const note = present(root().querySelector<HTMLElement>(".nol-teamrun-composer-editing .nol-teamrun-composer-note")).getBoundingClientRect();
+      const note = present(root().querySelector<HTMLElement>(".nol-teamrun-composer-editing")).getBoundingClientRect();
       const field = box().getBoundingClientRect();
       const inset = parseFloat(getComputedStyle(box()).paddingInlineStart);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -4778,6 +4857,7 @@ describe("ComposerComponent", () => {
           new WaitingMessage("w3", MessageDelivery.Steer, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp,
             "The provider refused it."));
         await Wait.until(() => expect(root().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(3));
+        await type("and the tests");
       };
       const waitingMenu = (): HTMLButtonElement => present(root().querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu"));
 
@@ -4794,7 +4874,7 @@ describe("ComposerComponent", () => {
 
       it("neither cuts, crosses nor loses Stop, the ways to send, the waiting messages or their menus at 200% zoom", async () => {
         await busy();
-        await AccessibilityFixture.expectFitsZoomedAsync(root(), settle, [".nol-teamrun-context-track-only"]);
+        await AccessibilityFixture.expectFitsZoomedAsync(root(), settle, [".nol-teamrun-context-text-only"]);
         for (const trigger of [arrow, waitingMenu])
           await AccessibilityFixture.zoomedAsync(async () => {
             await click(trigger());
@@ -7917,7 +7997,7 @@ describe("ComposerComponent", () => {
         expect(AppearanceFixture.contrast(text, band), `the selected text ${text} on the band ${band}`).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("frames the field and bar in a card, centred at most 55rem wide inside the composer's insets", async () => {
+    it("frames the field and bar in a card with no stroke at rest, centred at most 55rem wide inside the composer's insets", async () => {
       await show();
       const form = box(part("form"));
       const frame = box(card());
@@ -7931,7 +8011,8 @@ describe("ComposerComponent", () => {
       AppearanceFixture.expectPixels(frame.top - form.top, space(4));
       AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(6));
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
-      AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
+      expect(forcedColors === "active" || style.borderTopColor === "rgba(0, 0, 0, 0)").toBe(true);
+      AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
       AppearanceFixture.expectPixels(text.left - frame.left, space(3) + border());
       AppearanceFixture.expectPixels(frame.right - text.right, border());
       AppearanceFixture.expectPixels(text.top - frame.top, border());
@@ -7995,7 +8076,7 @@ describe("ComposerComponent", () => {
       AppearanceFixture.expectPixels(Number.parseFloat(style.paddingTop), space(3));
       AppearanceFixture.expectPixels(Number.parseFloat(style.paddingInlineEnd), space(3) + space(1));
       AppearanceFixture.expectPixels(Number.parseFloat(style.paddingInlineStart), space(1));
-      AppearanceFixture.expectPixels(Number.parseFloat(style.borderStartEndRadius), AppearanceFixture.measureLook("radius-large") - border());
+      AppearanceFixture.expectPixels(Number.parseFloat(style.borderStartEndRadius), AppearanceFixture.measureLook("radius-medium") - border());
     });
 
     it.each(["ltr", "rtl"])("scrolls the field from under the attachments and the card's end edge in %s when an attachment is above it, its text a gap below them, which stay on top", async direction => {
@@ -8203,8 +8284,9 @@ describe("ComposerComponent", () => {
     describe("narrowed down to a chat's 13.75rem minimum", () => {
       const levelOf = (): number => [part(".nol-teamrun-composer-provider").classList.contains("nol-teamrun-composer-folded"),
         part("form").classList.contains("nol-teamrun-composer-tight"), picker().classList.contains("nol-teamrun-composer-folded"),
-        part("[role='meter']").classList.contains("nol-teamrun-context-track-only"), access().classList.contains("nol-teamrun-composer-folded"),
-        access().classList.contains("nol-teamrun-composer-in-menu")].filter(Boolean).length;
+        part("[role='meter']").classList.contains("nol-teamrun-context-text-only"), access().classList.contains("nol-teamrun-composer-folded"),
+        part(".nol-teamrun-composer-context").classList.contains("nol-teamrun-composer-folded"), access().classList.contains("nol-teamrun-composer-in-menu")]
+        .filter(Boolean).length;
       const observed = (element: Element): Promise<void> => new Promise(resolve => {
         const watcher = new ResizeObserver(() => {
           watcher.disconnect();
@@ -8250,10 +8332,14 @@ describe("ComposerComponent", () => {
         const chrome = box(card()).width - box(bar).width;
         const held = ends + box(access()).width + box(picker()).width + box(gauge).width + space(1) * 5 + chrome;
         const short = ends + accessMinimum + pickerShort + space(1) * 5 + chrome + avatarGap() * 2;
+        const figure = box(part(".nol-teamrun-context-text", gauge)).width + space(1);
+        const glyphAlone = short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access());
+        const shortLabel = box(part(".nol-teamrun-composer-short", picker())).width;
+        const shortest = Math.min(pickerShort,
+          pickerShort - shortLabel + ComposerBar.shortestName * Number.parseFloat(getComputedStyle(part(".nol-teamrun-composer-summary", picker())).fontSize));
         const rem = (pixels: number): number => pixels / AppearanceFixture.toPixels(1);
         return [rem(held + box(part(".nol-teamrun-composer-provider")).width + space(1) + columnSide() * 2), rem(held + columnSide() * 2), rem(held + avatarGap() * 2),
-          rem(short + box(gauge).width), rem(short + space(1) * 2 + space(6)),
-          rem(short - accessMinimum + AppearanceFixture.measureLook("icon") + edges(access()) + space(1) * 2 + space(6))];
+          rem(short + box(gauge).width), rem(short + figure), rem(glyphAlone + figure), rem(glyphAlone - pickerShort + shortest - space(1))];
       };
 
       it("folds for Stop as soon as a reply starts and back once it ends, so the bar never overflows and the permissions keep their label while it runs", async ({ signal }) => {
@@ -8323,7 +8409,7 @@ describe("ComposerComponent", () => {
         await resize(Required.of(points[ComposerBar.unfolded]) + 1 / 16, signal);
 
         expect([unfolded, folded, levelOf()])
-          .toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project · Codex"], [true, true, true, true],
+          .toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project"], [true, true, true, true],
           ComposerBar.unfolded]);
       });
 
@@ -8340,7 +8426,8 @@ describe("ComposerComponent", () => {
             new WidthBand("the middle third of the widths", 1),
             new WidthBand("the narrowest third of the widths", 2)
           ])("over $widths", ({ band }) => {
-            it("hides the provider line, then folds the inset, then the picker to who answers, then the gauge's label, then the permissions to their glyph, then into the picker's menu, so at every width nothing in the bar overflows or overlaps and Send ends it", async ({ signal }) => {
+            it("folds the line, the inset, the picker, the gauge's track, the permissions' label, the gauge and the permissions, never overflowing",
+              async ({ signal }) => {
               const bands = 3;
               await open(100, mode, planFirst);
               await resize(64, signal);
@@ -8367,8 +8454,10 @@ describe("ComposerComponent", () => {
                 const text = part(".nol-teamrun-context-text", gauge);
                 const glyphs = [...access().querySelectorAll(".nol-teamrun-composer-glyph")].filter(t => getComputedStyle(t).visibility === "visible");
 
-                expect([width, gaps.every(t => t >= space(1) - 0.5), shown.every(t => inside(t, bar)), shown.includes(gauge), shown.includes(part(".nol-teamrun-composer-provider")) === (level < ComposerBar.lineHidden),
-                  level >= ComposerBar.gaugeTrack || text.scrollWidth <= text.clientWidth, shown.includes(access()) === (level < ComposerBar.accessInMenu),
+                expect([width, gaps.every(t => t >= space(1) - 0.5), shown.every(t => inside(t, bar)),
+                  shown.includes(gauge) === (level < ComposerBar.gaugeHidden),
+                  shown.includes(part(".nol-teamrun-composer-provider")) === (level < ComposerBar.lineHidden),
+                  level >= ComposerBar.gaugeHidden || text.scrollWidth <= text.clientWidth, shown.includes(access()) === (level < ComposerBar.accessInMenu),
                   level >= ComposerBar.accessInMenu || glyphs.length === (level >= ComposerBar.accessIcon ? 1 : 2) && glyphs.every(t => inside(t, access())),
                   inside(part(".nol-teamrun-composer-glyph", picker()), picker()),
                   Object.isNull(risky()) !== warned]).toEqual([width, true, true, true, true, true, true, true, true, true]);
@@ -8388,7 +8477,9 @@ describe("ComposerComponent", () => {
             const points = unfoldedNeeds();
             const changes: MutationRecord[] = [];
             const watcher = new MutationObserver(records => changes.push(...records));
-            for (const target of [part(".nol-teamrun-composer-provider"), part("form"), access(), part("[role='meter']"), picker()])
+            const targets = [part(".nol-teamrun-composer-provider"), part("form"), access(), part("[role='meter']"), part(".nol-teamrun-composer-context"),
+              picker()];
+            for (const target of targets)
               watcher.observe(target, { attributes: true, attributeFilter: ["class"] });
             const step = 1 / 16;
 
@@ -8406,23 +8497,22 @@ describe("ComposerComponent", () => {
           });
         });
 
-        it("shows the gauge as its track alone, a half step either side, with the figure in its tooltip and accessible name", async () => {
+        it("shows the gauge as its figure alone, with the detail as its accessible name, and hides it before the permissions fold", async () => {
           await open(40);
-          await resize(32);
+          await resize(64);
+          const points = unfoldedNeeds();
           const meter = part("[role='meter']");
-          const track = part(".nol-teamrun-context-track");
           const detail = meter.getAttribute("aria-label");
-          await resize(13.75);
-          const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
+          await resize(Required.of(points[ComposerBar.gaugeText - 1]) - 1 / 16);
+          const text = part(".nol-teamrun-context-text");
+          const track = part(".nol-teamrun-context-track");
+          const figure = [levelOf(), getComputedStyle(text).visibility, getComputedStyle(track).visibility, text.textContent?.trim(),
+            meter.getAttribute("aria-valuetext"), meter.getAttribute("aria-label"), inside(meter, part(".nol-teamrun-composer-bar"))];
+          AppearanceFixture.expectPixels(box(meter).width, box(text).width + space(1));
+          await resize(Required.of(points[ComposerBar.gaugeHidden - 1]) - 1 / 16);
 
-          AppearanceFixture.expectPixels(box(track).width, space(6));
-          AppearanceFixture.expectPixels(box(track).left - box(meter).left, space(1));
-          AppearanceFixture.expectPixels(box(meter).right - box(track).right, space(1));
-          AppearanceFixture.expectPixels(middle(box(track)), middle(box(picker())));
-          const edges = Number.parseFloat(getComputedStyle(track).borderInlineStartWidth) + Number.parseFloat(getComputedStyle(track).borderInlineEndWidth);
-          AppearanceFixture.expectPixels(box(part(".nol-teamrun-context-fill")).width, (box(track).width - edges) * 0.4);
-          expect([getComputedStyle(part(".nol-teamrun-context-text")).visibility, meter.getAttribute("aria-valuetext"), meter.getAttribute("aria-label"),
-            inside(meter, part(".nol-teamrun-composer-bar"))]).toEqual(["hidden", "Context 40%", `Context 40%. ${detail}`, true]);
+          expect([figure, levelOf(), getComputedStyle(part(".nol-teamrun-composer-context")).visibility, getComputedStyle(access()).display !== "none"])
+            .toEqual([[ComposerBar.gaugeText, "visible", "hidden", "Context 40%", "Context 40%", detail, true], ComposerBar.gaugeHidden, "hidden", true]);
         });
 
         it("shows the picker as who answers alone, in the same button with the same name and menu, and its full label again once it fits", async () => {
@@ -8451,10 +8541,11 @@ describe("ComposerComponent", () => {
           expect([getComputedStyle(part(".nol-teamrun-composer-label", button)).visibility, inside(glyph, button)]).toEqual(["visible", true]);
         });
 
-        it("shows the permissions as their glyph alone just above the width where they fold into the picker's menu, centred, keeping the unrestricted mark, the same name and menu, and the focus", async () => {
+        it("shows the permissions as their glyph alone just above where the gauge hides, centred, with the unrestricted mark, its name, menu and focus",
+          async () => {
           await open(100, "full-access");
           await resize(64);
-          const point = Required.of(unfoldedNeeds()[ComposerBar.accessInMenu - 1]);
+          const point = Required.of(unfoldedNeeds()[ComposerBar.gaugeHidden - 1]);
           await resize(40);
           access().focus();
           const name = access().getAttribute("aria-label");
@@ -8486,12 +8577,12 @@ describe("ComposerComponent", () => {
             AppearanceFixture.expectPixels(box(Required.of(sendButton())).right, box(bar).right);
           };
 
-          await checkAt(point + 1 / 16, ComposerBar.accessIcon);
+          await checkAt(point + 1 / 16, ComposerBar.gaugeHidden);
           await checkAt(point - 1 / 16, ComposerBar.accessInMenu);
           await checkAt(13.75, null);
         });
 
-        for (const { where, level, narrowest } of [new FoldCase("just above where the permissions fold into the picker's menu", ComposerBar.accessIcon, false),
+        for (const { where, level, narrowest } of [new FoldCase("just above where the permissions fold into the picker's menu", ComposerBar.gaugeHidden, false),
           new FoldCase("at 13.75rem, with the permissions in the picker's menu", ComposerBar.accessInMenu, true)])
           it.runIf(mode === ThemeMode.Light && forcedColors === "none")(
             `keeps every control and state visible under forced colours and whole at 200% zoom ${where}, in Full Access, with the picker's menu open`, async () => {
@@ -8510,7 +8601,7 @@ describe("ComposerComponent", () => {
               expect([await AccessibilityFixture.forcedAsync(folded), await AccessibilityFixture.zoomedAsync(folded)])
                 .toEqual([[narrowest, narrowest], [narrowest, narrowest]]);
               await AccessibilityFixture.expectVisibleForcedAsync(root());
-              await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable(), [".nol-teamrun-context-track-only"]);
+              await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable(), [".nol-teamrun-context-text-only"]);
               await click(picker());
               const menu = Required.of(document.querySelector<HTMLElement>("nol-menu"));
               await AccessibilityFixture.expectVisibleForcedAsync(menu);
@@ -8606,7 +8697,7 @@ describe("ComposerComponent", () => {
           const point = Required.of(unfoldedNeeds()[ComposerBar.accessInMenu - 1]);
           const badge = (): HTMLElement => part(".nol-teamrun-composer-badge", picker());
           await resize(point + 1 / 16);
-          expect([levelOf(), getComputedStyle(badge()).display]).toEqual([ComposerBar.accessIcon, "none"]);
+          expect([levelOf(), getComputedStyle(badge()).display]).toEqual([ComposerBar.gaugeHidden, "none"]);
 
           await resize(point - 1 / 16);
           const glyph = box(part(".nol-teamrun-composer-glyph", picker()));
@@ -8797,7 +8888,8 @@ describe("ComposerComponent", () => {
         AppearanceFixture.expectPixels(middle(part), middle(button));
     });
 
-    it("shows an attached image as a 7rem card, whose remove button shows in its corner on focus, a white × on the overlay's round fill that reads on any image", async () => {
+    it("shows an attached image as a 7rem card with no stroke, whose remove button shows a space-1 in from its corner on focus, a white × on the overlay's round fill",
+      async () => {
       await show();
       await pick([imageFile("image.png")]);
       await Wait.changed(() => expect(previews()).toHaveLength(1));
@@ -8807,11 +8899,11 @@ describe("ComposerComponent", () => {
 
       AppearanceFixture.expectPixels(box(image).width, AppearanceFixture.toPixels(7));
       AppearanceFixture.expectPixels(box(image).height, AppearanceFixture.toPixels(7));
-      AppearanceFixture.expectPixels(preview.left - box(image).left, border());
-      AppearanceFixture.expectPixels(preview.width, AppearanceFixture.toPixels(7) - 2 * border());
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(image).borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
-      AppearanceFixture.expectPixels(box(image).right - box(remove).right, border() + space(1) / 2);
-      AppearanceFixture.expectPixels(box(remove).top - box(image).top, border() + space(1) / 2);
+      AppearanceFixture.expectPixels(preview.left - box(image).left, 0);
+      AppearanceFixture.expectPixels(preview.width, AppearanceFixture.toPixels(7));
+      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(image).borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
+      AppearanceFixture.expectPixels(box(image).right - box(remove).right, space(1));
+      AppearanceFixture.expectPixels(box(remove).top - box(image).top, space(1));
       AppearanceFixture.expectPixels(box(image).left, box(field()).left);
       expect(getComputedStyle(remove).opacity).toBe("0");
       remove.focus();
@@ -8893,8 +8985,8 @@ describe("ComposerComponent", () => {
       const card = box(part(".nol-teamrun-composer-image"));
       AppearanceFixture.expectPixels(Number.parseFloat(style.outlineWidth), 2 * border());
       AppearanceFixture.expectPixels(Number.parseFloat(style.outlineOffset), -2 * border());
-      AppearanceFixture.expectPixels(box(preview).left - card.left, border());
-      AppearanceFixture.expectPixels(card.right - box(preview).right, border());
+      AppearanceFixture.expectPixels(box(preview).left - card.left, 0);
+      AppearanceFixture.expectPixels(card.right - box(preview).right, 0);
       expect(style.outlineStyle).toBe("solid");
       const probe = document.body.appendChild(document.createElement("div"));
       probe.style.color = forcedColors === "active" ? "Highlight" : "var(--nol-accent)";
@@ -8924,7 +9016,7 @@ describe("ComposerComponent", () => {
 
       AppearanceFixture.expectPixels(Required.of(before[0]).width, AppearanceFixture.toPixels(7));
       AppearanceFixture.expectPixels(Required.of(before[0]).height, AppearanceFixture.toPixels(7));
-      AppearanceFixture.expectPixels(Required.of(before[1]).left - Required.of(before[0]).left, border());
+      AppearanceFixture.expectPixels(Required.of(before[1]).left - Required.of(before[0]).left, 0);
       AppearanceFixture.expectPixels(Required.of(before[0]).left, box(field()).left);
       shown().forEach((after, index) => expectSameRect(after, Required.of(before[index])));
     });
@@ -8944,7 +9036,7 @@ describe("ComposerComponent", () => {
       AppearanceFixture.expectPixels(glyph.height, AppearanceFixture.measureLook("icon"));
       AppearanceFixture.expectPixels(glyph.top + glyph.height / 2, box(name).top + box(name).height / 2);
       expect(getComputedStyle(name).whiteSpace).toBe("nowrap");
-      AppearanceFixture.expectPixels(glyph.left - box(first).left, space(2) + border());
+      AppearanceFixture.expectPixels(glyph.left - box(first).left, space(2));
       AppearanceFixture.expectPixels(box(name).left - glyph.right, space(2));
       AppearanceFixture.expectPixels(box(name).width, AppearanceFixture.toPixels(12));
       expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);

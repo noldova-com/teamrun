@@ -763,7 +763,7 @@ export class TeamRunApp {
     return window.evaluate(() => [...document.querySelectorAll("nol-teamrun-composer")].map(composer => {
       const box = composer.querySelector(".nol-teamrun-composer-text");
       const send = composer.querySelector(".nol-teamrun-composer-send");
-      const deliver = composer.querySelector(".nol-teamrun-composer-deliver .nol-split-button-main");
+      const deliver = composer.querySelector(".nol-teamrun-composer-deliver .nol-split-text-button-main");
       const active = document.activeElement;
       return JSON.stringify({
         text: box instanceof HTMLTextAreaElement ? box.value : null,
@@ -771,7 +771,7 @@ export class TeamRunApp {
         isReadOnly: box instanceof HTMLTextAreaElement ? box.readOnly : null,
         isListOpen: box?.getAttribute("aria-expanded") ?? null,
         isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
-        isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.disabled : null,
+        isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.getAttribute("aria-disabled") === "true" : null,
         loading: composer.querySelector(".nol-teamrun-composer-loading")?.textContent ?? null,
         focus: active === null ? null : `${active.tagName.toLowerCase()}.${[...active.classList].join(".")}`
       });
