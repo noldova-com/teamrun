@@ -9,7 +9,7 @@
 import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
-  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, Resources as ProtocolResources
+  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -308,26 +308,37 @@ export class WorkLines {
   }
 
   private fromEntries(message: Message, answers: readonly Message[] = this.source.held.filter(t => t.inReplyTo === message.id && t.author === MessageAuthor.Provider)): readonly WorkEntry[] {
-    const received = this.receivedOf(message);
-    if (Object.isNull(received)) {
-      const wake = FormatterService.wakeReceivedOf(message);
+    const wake = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
+    const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && Object.isNull(wake.task);
+    const received = Object.isNull(wake) || wake.isChatReply() ? this.receivedOf(message) : isReplies ? wake : null;
+    if (Object.isNull(received))
       return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
-    }
-    return received.replies.map((t, index) => new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt,
-      this.leadFrom(message, t.name, answers), WorkLines.firstWords(t.text ?? Resources.formatWakeReplyHeading(t.name, t.status, t.text)), t.text, null, [], [t.name], false,
-      Object.isNull(t.text) || WorkLines.isWhole(t.text)));
+    return received.replies.map((t, index) => {
+      const done = t.status === MessageStatus.Completed ? t.text : null;
+      return new WorkEntry(`${message.id}:from:${index}`, WorkEntryKind.From, message, message.createdAt, this.leadFrom(message, t.name, answers),
+        Object.isNull(done) ? Resources.formatWakeReplyHeading(t.name, t.status, t.text) : WorkLines.firstWords(done), t.text, null, [], [t.name], false,
+        Object.isNull(t.text) || !Object.isNull(done) && WorkLines.isWhole(done));
+    });
   }
 
   private wakeEntries(message: Message, wake: WakeReceived): readonly WorkEntry[] {
-    const { task } = wake;
+    const { chatId, chats, end, task } = wake;
     if (!Object.isNull(task)) {
       const isCommand = task.kind === ProtocolResources.wakeCommandTask;
+      const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
       return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Command, message, message.createdAt,
         task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
-        isCommand ? null : task.text, isCommand ? task.text : null)];
+        isCommand ? Object.isNull(task.text) ? lost : null : task.text ?? lost, isCommand ? task.text : null)];
     }
-    const note = message.details.find(t => t.kind === DetailKind.Note || t.kind === DetailKind.Text)?.text ?? String.empty;
-    return message.author === MessageAuthor.Provider ? [] : [this.noteEntry(message, note, message.createdAt, "wake")];
+    if (message.author === MessageAuthor.Provider)
+      return [];
+    if (chats.length > 0)
+      return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Notice, message, message.createdAt, Resources.formatNoReplyChats(chats.length), String.empty)];
+    if (Object.isNull(chatId))
+      return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Notice, message, message.createdAt, Resources.wakeOldTaskLabel, String.empty)];
+    const ended = end === ProtocolResources.wakeChatDeletedEnd ? Resources.wakeChatDeletedText : end === ProtocolResources.wakeLostEnd ? Resources.wakeLostText : String.empty;
+    const name = message.sender?.name ?? Resources.wakeTeammateName;
+    return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.From, message, message.createdAt, Resources.formatReplyFrom(name), ended, null, null, [], [name])];
   }
 
   private replyEntries(reply: Message): readonly WorkEntry[] {
