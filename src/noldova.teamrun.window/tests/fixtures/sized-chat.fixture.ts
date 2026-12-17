@@ -32,7 +32,7 @@ export class SizedChat {
     + "| Key | Value |\n| --- | --- |\n| a | `1` |\n\n```ts\nconst a = 1;\n```\n\n> Done.";
   private static readonly file: string = "notes-about-the-release-that-nobody-has-read-yet.txt";
   private static readonly shown: readonly string[] = [".nol-code-block-body", "nol-teamrun-plan-card", "nol-teamrun-page-card .title",
-    "nol-teamrun-edited-files", "nol-teamrun-reply-approvals button", ".nol-teamrun-image-preview img"];
+    "nol-teamrun-edited-files", "nol-teamrun-reply-approvals button", ".nol-teamrun-image-preview img", ".reply-error"];
   private static readonly fixedSizes: ReadonlyMap<string, string> = new Map([["--nol-pointer-target", "24px"], ["--nol-border-width", "1px"],
     ["--nol-text-label", "12px"], ["--nol-text-small", "12px"], [Resources.columnWidthProperty, `${Resources.columnWidth}rem`]]);
   private readonly isLastTextOnly: boolean;
@@ -49,6 +49,8 @@ export class SizedChat {
       .from("Bob", "It passes here too.", 2).reply("Good.", 2).woken(["Bob"], 3).reply("Bob is done.", 3).taskWake("All pass.", 4, "m1").own("Go on.", 5);
     this.feed.put(9, "m8", [WorkingGroup.woke, WorkingGroup.tested,
       new MessageDetail(2, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp)], MessageStatus.AwaitingApproval, 6);
+    this.feed.own("Then check the links.", 7).put(11, "m10", [SampleData.detail(0, DetailKind.Text, "Checking the links."),
+      new MessageDetail(1, DetailKind.Error, "The provider's turn failed.", null, SampleData.timestamp)], MessageStatus.Failed, 8);
     this.feed.context.answer(MethodName.ApprovalList, () => [asked.toJson()])
       .answer(MethodName.WrittenImageRead, () => new AttachmentContent("r1-0.png", "image/png", 4, ImagePixels.png(1200, 800, "teal")).toJson())
       .answer(MethodName.AttachmentPrepare, t => {
