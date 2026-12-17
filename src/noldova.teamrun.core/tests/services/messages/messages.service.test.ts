@@ -18,6 +18,12 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity, FolderState, MessagesService, Resources, StepPace } from "@noldova/teamrun.core";
 import {
+  Approval,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
+  ApprovalStatus,
   ChatFolderAttachParams,
   ChatPlanFirstParams,
   ChatIdParams,
@@ -232,6 +238,29 @@ export class MessagesServiceTests {
     Assert.areEqual("reply-1", [...reads.keys()].join(","));
     Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
     Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
+  }
+
+  @TestMethod
+  public async namesThePagesRepliesThatAskedForAPermissionAlsoAnAnsweredOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const option = new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once);
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    for (const sequence of [0, 2]) {
+      await host.messages.insertAsync(
+        new Message(`m${sequence}`, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+      await host.messages.insertAsync(new Message(`r${sequence + 1}`, chat.id, sequence + 1, MessageAuthor.Provider, `m${sequence}`,
+        MessageStatus.Completed, [], provenance, "t", "t", "t"));
+    }
+    const permission = new Approval("a1", "r1", ApprovalKind.Tool, "Bash", "Run", null, [option], ApprovalStatus.Pending, null, "t", null);
+    await host.approvals.insertAsync(permission);
+    await host.approvals.updateAsync(permission.withDecision("ok", "t2"));
+
+    const read: string[] = [];
+    for (const limit of [50, 3, 1])
+      read.push((await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, limit))).askedReplyIds.join());
+
+    Assert.areEqual("r1|r1|", read.join("|"));
   }
 
   @TestMethod

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class SendingReply {
-  public constructor(public readonly count: number, public readonly text: string) {
+export class LineClaim {
+  public constructor(public readonly startId: string, public readonly isStartHeld: boolean) {
   }
 }

@@ -7,9 +7,7 @@
  */
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { TestBed } from "@angular/core/testing";
-import {
-  BackgroundTask, BackgroundTaskStatus, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus, MethodName
-} from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -159,7 +157,7 @@ describe("HistoryComponent with messages sent to other chats", () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).replyWith([...SendSteps.sent(0, "Dan"), ...SendSteps.sent(2, "Eve")], 1)
       .from("Alice", "Second.", 2).replyWith(SendSteps.sent(0, "Dan"), 2).from("Carol", "Third?", 3).reply("Yes.", 3);
     await feed.openAsync();
-    const folded = ["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", "From Carol | 12:03 PM", "Lead | 12:03 PM | Yes."];
+    const folded = ["2 messages from Bob, Alice · 3 sent · 12:01–12:02 PM", "From Carol | 12:03 PM", "Lead | 12:03 PM | Yes."];
     await Wait.until(() => expect(feed.outline()).toEqual(folded), MarkdownWait.coldImport);
     await feed.clickAsync(".group-line");
     const opened = [feed.outline()[0], feed.messageIds(), feed.all(groupToggle).map(t => t.textContent.trim()),
@@ -167,33 +165,28 @@ describe("HistoryComponent with messages sent to other chats", () => {
     const tight = feed.tightness();
     await feed.clickAsync(".group-line");
 
-    expect(opened).toEqual(["2 messages from Bob, Alice · 3 sent · 12:01 PM–12:02 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
+    expect(opened).toEqual(["2 messages from Bob, Alice · 3 sent · 12:01–12:02 PM", ["m1", "m3", "m5"], ["2 messages to Dan, Eve"], ["To Dan"]]);
     expect(tight).toEqual([false, false, false]);
     expect(feed.outline()).toEqual(folded);
     await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
     expect([feed.all(".group-line").length, feed.messageIds()]).toEqual([0, ["m1", "m3", "m5"]]);
   });
 
-  it("counts an answer that goes back to another chat as sent, and leaves a reply under a single message on its own row", async () => {
+  it("hides an answer that went back to another chat and counts it as sent, and hides a reply that only sent a message under a single message", async () => {
     const back = new MessageDetail(0, DetailKind.Text, "It's done.", { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp);
     feed = new OtherChatsFeed().from("Bob", "One?", 0).replyWith(SendSteps.sent(0, "Dan"), 0).own("Go on.", 1)
       .from("Bob", "First.", 2).from("Alice", "Second?", 2).replyWith([back], 2);
     await feed.openAsync();
 
     expect([feed.messageIds(), feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent)])
-      .toEqual([["m1", "m2"], ["2 messages from Bob, Alice · 1 sent"]]);
+      .toEqual([["m2"], ["2 messages from Bob, Alice · 1 sent"]]);
   });
 
   it.each([
     { name: "says something", details: [...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Text, "Dan knows.")], status: MessageStatus.Completed },
-    { name: "still runs", details: SendSteps.sent(0, "Dan"), status: MessageStatus.Running },
     { name: "waits for the person", details: SendSteps.sent(0, "Dan"), status: MessageStatus.AwaitingApproval },
     { name: "failed", details: SendSteps.sent(0, "Dan"), status: MessageStatus.Failed },
-    { name: "couldn't send one", details: [...SendSteps.sent(0, "Dan"), SendSteps.call(2, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
-      new MessageDetail(3, DetailKind.Note, "No chat c9.", { toolUseId: "tu-2", isError: true }, SampleData.timestamp)], status: MessageStatus.Completed },
     { name: "shows an error", details: [...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Error, "The limit is reached.")],
-      status: MessageStatus.Completed },
-    { name: "ran a step but sent nothing", details: [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp)],
       status: MessageStatus.Completed }
   ])("never hides a reply that $name", async ({ details, status }) => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(details, 2, status);
@@ -203,45 +196,33 @@ describe("HistoryComponent with messages sent to other chats", () => {
     expect(feed.outline()[1]).toBe("From Alice | 12:02 PM");
   });
 
-  it("keeps a reply in sight while its background task runs, and hides it once the task ends", async () => {
-    const running = new BackgroundTask("b1", "c1", "m2", "codex", "npm test", BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2);
-    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.messageIds()).toEqual(["m2"]));
-    feed.context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
-
-    await Wait.until(() => expect(feed.messageIds()).toEqual([]));
-  });
-
-  it("keeps a reply in sight once a finished task's reply goes on under it", async () => {
+  it("shows only the reply a finished task started once it has something to say, under its own name, also with a TeamRun note before it", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2).claudeWake("The tests pass.", 3);
     await feed.openAsync();
 
-    await Wait.until(() => expect(feed.outline()).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM",
-      "no name | no time | The tests pass."]), MarkdownWait.coldImport);
-  });
-
-  it("keeps that reply in sight with a TeamRun note between the two", async () => {
+    const group = "2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM";
+    await Wait.until(() => expect(feed.outline()).toEqual([group, "Lead | 12:03 PM | The tests pass."]), MarkdownWait.coldImport);
+    feed.release();
+    TestBed.resetTestingModule();
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2)
       .noted("laterVersion", "The lake detour is marked.", 2).claudeWake("The tests pass.", 3);
     await feed.openAsync();
-
-    expect([feed.all(".group-line").map(t => t.querySelector(".sent-toggle")?.textContent), feed.messageIds()]).toEqual([["1 message from Bob"], ["m2", "m4"]]);
+    expect([feed.outline()[0], feed.messageIds()]).toEqual([group, ["m4"]]);
   });
 
-  it("opens the group when a reply whose steps were opened by hand joins it, and keeps them open when the group closes and opens again", async () => {
+  it("keeps a message a running reply sent open once it ends, and when its group closes and opens again", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).replyWith(SendSteps.sent(0, "Dan"), 2, MessageStatus.Running);
     await feed.openAsync();
+    await feed.clickAsync(".group-line");
     await feed.clickAsync(sentToggle);
     await Wait.until(() => expect(feed.all("nol-teamrun-sent-message .sent-text")).toHaveLength(1), MarkdownWait.coldImport);
     await feed.putAsync(2, "m1", SendSteps.sent(0, "Dan"), MessageStatus.Completed, 2);
-    const joined = [feed.all(".group-line")[0]?.getAttribute("aria-expanded"), feed.messageIds(), feed.all("nol-teamrun-sent-message .sent-text").length];
+    const ended = [feed.all(".group-line")[0]?.getAttribute("aria-expanded"), feed.messageIds(), feed.all("nol-teamrun-sent-message .sent-text").length];
     await feed.clickAsync(".group-line");
     const closed = feed.messageIds();
     await feed.clickAsync(".group-line");
 
-    expect([joined, closed]).toEqual([["true", ["m2"], 1], []]);
+    expect([ended, closed]).toEqual([["true", ["m2"], 1], []]);
     await Wait.until(() => expect(feed.all("nol-teamrun-sent-message .sent-text")).toHaveLength(1));
   });
 

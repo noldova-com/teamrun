@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
+import { LineSteps } from "../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../fixtures/other-chats-feed.fixture";
 import { Required } from "../fixtures/required.fixture";
@@ -35,8 +36,21 @@ describe("the messages page's docs shot of messages from and to other chats in g
     feed.view.element().style.zoom = "2";
     await feed.openAsync();
 
-    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob, Carol · 1 sent · 12:02 PM–12:03 PM", "From Alice | 12:03 PM",
+    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob, Carol · 1 sent · 12:02–12:03 PM", "From Alice | 12:03 PM",
       "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "From Bob | 12:05 PM | check"]), MarkdownWait.coldImport);
     await DocsShot.takeAsync("messages-grouped", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows what a reply to five messages does on their line, with its Stop, in light and dark", async () => {
+    feed = new OtherChatsFeed("560px", "Trail notes").own("Check the release notes.", 0).reply("I'll check the release notes with Bob and Carol.", 0)
+      .from("Bob", "I updated the links.", 2).from("Carol", "The screenshots are ready.", 2).replyWith(LineSteps.all, 2)
+      .from("Bob", "The Windows link is new.", 3).from("Carol", "The Mac link too.", 3).from("Bob", "Can you check them?", 3)
+      .replyWith(LineSteps.ran.slice(0, 2), 3, MessageStatus.Running);
+    feed.view.element().style.zoom = "2";
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.outline().at(-1)).toBe("5 messages from Bob, Carol · 1 sent · 12:02–12:03 PM"), MarkdownWait.coldImport);
+    expect(feed.shownTexts(".work-words")).toEqual(["Running a command…"]);
+    await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 });

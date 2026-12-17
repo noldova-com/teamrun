@@ -176,17 +176,19 @@ export class WakeTurns {
       const created = new Message(Guid.createVersion7().toString(), source.chatId, await this.messages.nextSequenceAsync(source.chatId, transaction),
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
-        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
-      await this.messages.insertAsync(created, transaction);
+        now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
+      let isAwaited = false;
       if (!wake.precedesReply)
-        await this.followLeadsAsync(source, created, now, transaction);
+        isAwaited = await this.followLeadsAsync(source, created, now, transaction);
       else
         for (const id of this.owedWakes.ownersOf(source.chatId, wake.taskId)) {
           const owner = await this.messages.findAsync(id, transaction);
-          if (!Object.isNull(owner))
-            await this.followLeadsAsync(owner, created, now, transaction);
+          if (!Object.isNull(owner) && await this.followLeadsAsync(owner, created, now, transaction))
+            isAwaited = true;
         }
-      return created;
+      const stored = isAwaited ? created.withAwaited() : created;
+      await this.messages.insertAsync(stored, transaction);
+      return stored;
     }).catch((error: unknown) => {
       activity.leave(lease);
       throw error;
@@ -260,7 +262,8 @@ export class WakeTurns {
     }
   }
 
-  private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<void> {
+  private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<boolean> {
+    let isAwaited = false;
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
       watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
@@ -274,7 +277,9 @@ export class WakeTurns {
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
           [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.turnsSoFar + 1, [new WakeLink(source.id, reply.id)]), transaction));
+      isAwaited ||= wake.chatId !== reply.chatId;
     }
+    return isAwaited;
   }
 
   private static ignore(): void { }

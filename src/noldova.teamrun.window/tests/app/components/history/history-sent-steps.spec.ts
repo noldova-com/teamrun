@@ -124,13 +124,13 @@ describe("HistoryComponent's steps that sent a message", () => {
       expect(feed.all(".calls > li")).toHaveLength(1);
     });
 
-    it("says no last step under a reply that ended with a sent message, but the failed send that ended one", async () => {
+    it("says no last step under a reply that ended with a sent message, and shows the failed send that ended one as an error instead", async () => {
       feed.put(1, "m0", [listed, ...sent], ended, 0).own("Again.", 1).put(3, "m2", [listed, ...failed], ended, 1);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(lines)).toHaveLength(1));
-      const outcomes = feed.all("p.activity-label").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]);
+      const outcomes = feed.all("p.activity-label, .reply-error-text").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]);
 
-      expect(outcomes).toEqual(["m3"]);
+      expect([outcomes, feed.all("p.activity-label")]).toEqual([["m3"], []]);
     });
 
     it.each([

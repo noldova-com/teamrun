@@ -298,6 +298,8 @@ export class HistoryMessageComponent implements OnInit {
     const returned = this.returned();
     return Object.isNull(returned) ? sent : [...sent, returned];
   });
+  protected readonly unsentMessages: Signal<readonly SentMessage[]> = computed(() =>
+    this.isActive() ? [] : this.formatter.unsentOf(this.message(), this.activitySegments().flatMap(t => t.entries)));
   private readonly ungroupedBlocks: Signal<readonly MessageBlock[]> = computed(() => this.replyBlocks());
   protected readonly sentGroups: Signal<readonly SentGroup[]> = computed(() => {
     if (!ChatDetails.groupsSent())
@@ -728,7 +730,7 @@ export class HistoryMessageComponent implements OnInit {
     return String.isNullOrWhitespace(title) ? null : title;
   });
   protected readonly outcome: Signal<string | null> = computed(() =>
-    this.fold().isLastTextOnly && !this.isActivityOpen() && !this.endsWithThought() ? this.lastStepTitle() : null);
+    this.fold().isLastTextOnly && !this.isActivityOpen() && !this.endsWithThought() && this.unsentMessages().length === 0 ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
   protected readonly sustainNotes: Signal<readonly { readonly sequence: number; readonly glyph: string; readonly text: string; readonly handover: SustainHandover | null }[]> =
     computed(() => this.message().details
@@ -1073,6 +1075,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected gapOf(slot: string): string | null {
     return this.afterOpenSent().has(slot) ? Resources.openSentAttachedGap : null;
+  }
+
+  protected unsentTextOf(unsent: SentMessage): string {
+    return Resources.formatUnsentMessage(unsent.unsentTo(this.store.teammates(), this.message().teammateId));
   }
 
   protected errorSlotOf(segment: ReplySegment): string {
@@ -1558,7 +1564,9 @@ export class HistoryMessageComponent implements OnInit {
       return [];
     if (segment.kind === SegmentKind.Activity)
       return [...this.fold().isLastTextOnly || String.isNullOrWhitespace(this.runSummaryOf(segment)) ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
-        ...this.formatter.sentOf(this.message(), segment.entries).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
+        ...this.formatter.sentOf(this.message(), segment.entries).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence))),
+        ...this.unsentMessages().filter(t => segment.entries.some(u => u.detail.sequence === t.sequence))
+          .map(t => new MessageSlot(Resources.formatUnsentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))

@@ -67,6 +67,10 @@ export class PageCardComponent {
     return PageStep.of(payload, text, result)?.title(isRunning, isFailed) ?? null;
   }
 
+  public static showsPage(payload: JsonValue, text: string, result: string | null): boolean {
+    return PageStep.shows(payload, text, result);
+  }
+
   protected metaOf(page: Page): string {
     return ChatPagesResources.formatMeta(page.version, page.madeBy.name, page.editedBy.name, PagesClock.formatSince(page.updatedAt, this.now()), true);
   }

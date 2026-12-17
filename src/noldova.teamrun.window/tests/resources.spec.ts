@@ -65,6 +65,15 @@ describe("Resources", () => {
     expect(Resources.formatOrganizationReach(count)).toBe(expected);
   });
 
+  it("names one, two or more teammates whose replies stop, and says how many stop", () => {
+    expect([["Ada"], ["Ada", "Bob"], ["Ada", "Bob", "Carol"]].map(t => [Resources.formatStopReplies(t.length), Resources.formatNames(t)]))
+      .toEqual([[Resources.cancelReplyLabel, "Ada"], ["Stop both replies", "Ada and Bob"], ["Stop all 3 replies", "Ada, Bob and Carol"]]);
+  });
+
+  it("ends the words for running work with one ellipsis", () => {
+    expect(["Running a command", "Reading a long file…"].map(t => Resources.formatOngoing(t))).toEqual(["Running a command…", "Reading a long file…"]);
+  });
+
   it("names an Organization chat after whom it talks to", () => {
     expect(Resources.formatOrganizationChat("Ada")).toBe("Chat with Ada");
   });

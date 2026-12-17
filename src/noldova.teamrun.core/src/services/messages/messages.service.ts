@@ -13,9 +13,10 @@ import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data"
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
-  type MessageContentReadParams, type MessageDetailsPageParams,
-  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
-  ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+  MessageAuthor, type MessageContentReadParams, type MessageDetailsPageParams,
+  type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel,
+  ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
+  TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -99,7 +100,16 @@ export class MessagesService implements IMessagesService {
     await StepPace.hearStopAsync(signal);
     const hasLater = !Object.isUndefined(last) && await this.existsAsync(new MessageQuery(Resources.selectLaterMessageExists, [params.chatId, last.sequence], MessageReach.none), transaction);
     await StepPace.hearStopAsync(signal);
-    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction));
+    return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction),
+      await this.listAskedAsync(messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id), transaction));
+  }
+
+  public async listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]> {
+    if (replyIds.length === 0)
+      return [];
+    const query = new SqlQuery(Resources.selectAskedReplies, [JSON.stringify(replyIds)]);
+    const records = await (transaction ?? this.context.database.connection).queryAsync(query);
+    return records.map(t => t.readString(ProtocolResources.messageIdField));
   }
 
   public async listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string,

@@ -11,24 +11,113 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
+.group-row {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
 .group-line {
-  max-width: 100%;
-  min-height: var(--nol-pointer-target);
+  position: relative;
+  flex: 0 1000000 auto;
+  min-width: calc(var(--nol-teamrun-group-least) * 0.8);
   padding: 0;
   border: 0;
   background: none;
-  font-family: inherit;
+  color: inherit;
+  font: inherit;
   text-align: start;
   cursor: pointer;
 }
 
-.group-line:hover :is(.sent-toggle, .sent-chevron) {
+.group-line::before {
+  position: absolute;
+  inset-block: calc((100% - var(--nol-pointer-target)) / 2);
+  inset-inline: 0;
+  content: "";
+}
+
+.group-line > .sent-toggle {
+  display: flex;
+}
+
+.group-row:has(:is(.group-line, .sent-chevron):hover) :is(.sent-toggle, .sent-chevron) {
   color: var(--nol-text);
+}
+
+.group-fixed {
+  flex: none;
+  white-space: pre;
+}
+
+.group-names {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-rest {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  gap: var(--nol-space-3) var(--nol-space-1);
+  min-width: calc(var(--nol-icon-button-target) + var(--nol-space-1));
+  height: var(--nol-line-label);
+  padding-inline-start: var(--nol-space-1);
+  overflow: clip;
+  overflow-clip-margin: var(--nol-space-2);
+}
+
+.working > .group-rest {
+  min-width: min-content;
 }
 
 .group-time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.group-live {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: var(--nol-space-1);
+  height: var(--nol-line-label);
+}
+
+@container (inline-size < max(38rem, 46.75em)) {
+  .working > .group-line {
+    min-width: 0;
+  }
+
+  .working > .group-rest > .group-time {
+    display: none;
+  }
+
+  .working > .group-line > .sent-toggle {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container (inline-size < max(20rem, 24.5em)) {
+  .group-line {
+    min-width: 0;
+  }
+
+  .group-line > .sent-toggle {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-rest > .group-time {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {

@@ -16,7 +16,7 @@ import {
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
-import type { StepRoster } from "./step-roster";
+import { StepRoster } from "./step-roster";
 
 export class SentMessage {
   public readonly sequence: number;
@@ -26,9 +26,10 @@ export class SentMessage {
   public readonly teammateIds: readonly string[];
   public readonly text: string;
   public readonly isReply: boolean;
+  public readonly destination: string;
 
   public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
-    text: string, isReply: boolean = false) {
+    text: string, isReply: boolean = false, destination: string = String.empty) {
     this.sequence = sequence;
     this.chatId = chatId;
     this.teammateId = teammateId;
@@ -36,6 +37,7 @@ export class SentMessage {
     this.teammateIds = teammateIds;
     this.text = text;
     this.isReply = isReply;
+    this.destination = destination;
   }
 
   public recipientsIn(teammates: readonly Teammate[]): readonly string[] {
@@ -47,6 +49,16 @@ export class SentMessage {
     const { teammates, senderId } = roster;
     const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);
     return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
+  }
+
+  public isSameAs(other: SentMessage): boolean {
+    return other.destination === this.destination && other.text === this.text;
+  }
+
+  public unsentTo(teammates: readonly Teammate[], senderId: string | null): readonly string[] {
+    const named = this.addressedIn(new StepRoster(teammates, senderId));
+    const written = Resources.leadingMentionPattern.exec(this.text)?.[1];
+    return named.length > 0 || Object.isUndefined(written) ? named : [written];
   }
 
   public static returnedBy(message: Message): SentMessage | null {
@@ -83,9 +95,13 @@ export class SentMessage {
     const result = SentMessage.resultOf(SentMessage.resultTextOf(entry));
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
+    const organizationId = SentMessage.fieldOf(input, Resources.sentOrganizationIdField);
+    const destination = tool === Resources.sentReportTool
+      ? Resources.formatSentReportDestination(String(teammateId), Object.isString(organizationId) ? organizationId : String.empty)
+      : Resources.formatSentChatDestination(String(chatId));
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
       Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
-      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text);
+      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text, false, destination);
   }
 
   private static namesOf(result: MessageSendResult): readonly string[] {
