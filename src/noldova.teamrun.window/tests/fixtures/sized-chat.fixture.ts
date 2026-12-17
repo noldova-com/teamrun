@@ -74,6 +74,10 @@ export class SizedChat {
     return this.isLastTextOnly ? ".step-body" : ".nol-tool-call-output";
   }
 
+  public get outputScale(): number {
+    return this.isLastTextOnly ? 1 : 11 / 12;
+  }
+
   public get output(): string {
     return this.isLastTextOnly ? "Passed." : "3 passed";
   }
