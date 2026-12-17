@@ -106,7 +106,6 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
-import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
 import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
@@ -3208,7 +3207,7 @@ describe("HistoryMessageComponent", () => {
     expect(shown()).not.toContain("c-gone");
   });
 
-  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its footer and work line in place, stats in its place",
+  it("leaves Copy out of a reply with no text, as one that failed before it wrote anything, its stats button in Copy's place on its name row and its work line in place",
     async () => {
       const command = detail(0, DetailKind.Command, "> npm test\nok", { tool: "Bash" });
       const replies = [
@@ -3216,31 +3215,24 @@ describe("HistoryMessageComponent", () => {
         SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [command])
       ];
       const copies: boolean[] = [];
-      const footers: number[][] = [];
       const works: number[][] = [];
       const firsts: number[][] = [];
-      const gaps: number[] = [];
       for (const reply of replies) {
         render(reply);
         await fixture.whenStable();
         fixture.detectChanges();
         const row = one("nol-message").getBoundingClientRect();
-        const footer = one(".nol-message-footer").getBoundingClientRect();
-        const work = one(".footer-work").getBoundingClientRect();
+        const work = one(".name-work").getBoundingClientRect();
         const first = one(".nol-message-footer button").getBoundingClientRect();
-        gaps.push(Number.parseFloat(getComputedStyle(one(".nol-message-actions")).marginInlineStart));
         copies.push(element().querySelector(".nol-message-copy") !== null);
-        footers.push([footer.height, footer.left - row.left]);
-        works.push([work.left - footer.left, work.top - footer.top, work.width]);
-        firsts.push([first.left - footer.left, first.top - footer.top]);
+        works.push([work.left - row.left, work.top - row.top]);
+        firsts.push([first.left - row.left, first.top - row.top]);
       }
 
       expect(copies).toEqual([true, false]);
       expect(one(".nol-message-footer button").classList.contains("stats-button")).toBe(true);
-      expect(footers[1]).toEqual(footers[0]);
       expect(works[1]).toEqual(works[0]);
       expect(firsts[1]).toEqual(firsts[0]);
-      expect([footers[0]?.[0], gaps[0]].map(t => (t ?? 0) > 0)).toEqual([true, true]);
     });
 
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
@@ -3466,7 +3458,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-author-unavailable")).not.toBeNull();
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip a header gap after it, in a header as tall as an unnamed reply's, in %s", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip after its time and the room Copy and the stats button keep there, in a header as tall as an unnamed reply's, in %s", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
     const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),
       new ProviderKind("cursor", "Cursor", true), new ProviderKind("grok", "Grok", true), new ProviderKind("opencode", "OpenCode", true),
@@ -3506,7 +3498,7 @@ describe("HistoryMessageComponent", () => {
     expect([textOf(".nol-message-author"), messageView().authorDescription()]).toEqual(["Alice", "Claude Code"]);
   });
 
-  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip a header gap after its name", async () => {
+  it("shows a reply's model and effort under its teammate's name in the kit's tooltip, a space-2 gap above the name or the avatar and centred on it, on hover over either and on the name's focus, its state chip after its time and the room Copy and the stats button keep there", async () => {
     const teammates = new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
     render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
@@ -3550,8 +3542,7 @@ describe("HistoryMessageComponent", () => {
     const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
     expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
       .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-time").left - box(".nol-message-header .nol-chip").right)))
-      .toBeLessThanOrEqual(1);
+    new ReplyHeader(element()).expectChipGap();
   });
 
   it("paints each teammate's avatar in the teammate's own colour, as the Explorer does, and no avatar beside the person's own message", async () => {
@@ -5322,7 +5313,8 @@ describe("HistoryMessageComponent", () => {
       expect(rect(underSecond).top).toBeGreaterThanOrEqual(rect(blocks()[1]).bottom);
       AppearanceFixture.expectPixels(rect(underSecond).left, rect(blocks()[1]).left);
       AppearanceFixture.expectPixels(rect(underSecond).right, rect(blocks()[1]).right);
-      AppearanceFixture.expectPixels(rect(underSecond).height, 48);
+      const edge = getComputedStyle(Required.of(underSecond?.querySelector(".live")));
+      AppearanceFixture.expectPixels(rect(underSecond).height, 48 + Number.parseFloat(edge.borderTopWidth) + Number.parseFloat(edge.borderBottomWidth));
 
       await click(Required.of(element().querySelectorAll<HTMLElement>(".nol-code-block-run")[0]));
       await Wait.until(() => expect(rect(hosts()[0]).bottom).toBeLessThanOrEqual(rect(blocks()[1]).top));
@@ -6078,17 +6070,18 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after its time, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
+      const time = one(".nol-message-header .nol-message-time");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
-        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - time.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
         expect(Math.abs(middleOf(place.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
         expect(getComputedStyle(place).color).toBe(getComputedStyle(probe).color);
         expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
@@ -6301,6 +6294,7 @@ describe("HistoryMessageComponent", () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2)));
       await frames(() => textOf(".activity-step-title") === "Here is the answer.");
+      await Wait.until(() => expect(textOf(".nol-message-author")).toBe("Codex · Work"));
       const line = (): DOMRect => box(".activity-line");
       const header = box(".nol-message-header");
       const content = box(".nol-message-content");
@@ -6628,107 +6622,74 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
     });
 
-    for (const flashed of [
-      new FlashCase("the person's message bubble, with the bubble's corners", (): Message => SampleData.userMessage, "nol-message.nol-message-bubble .nol-message-content", null,
-        "var(--nol-raised)"),
-      new FlashCase("a reply's row, with the row's corners", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)),
-        "nol-message.nol-message-guttered", null, "transparent")
-    ])
-      it(`flashes a found message from its start on ${flashed.shape}, from an accent tint, or a Highlight outline in forced colors, to nothing, painting nothing of its own`, async () => {
-        const layer = flashed.layer;
-        render(flashed.message());
+    for (const [shape, message] of [["the person's message bubble", (): Message => SampleData.userMessage],
+      ["a reply's row", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1))]] as const)
+      it(`marks a found message on ${shape} with the jump mark, an accent tint one space-3 out around its avatar, name line and content with the medium corners, fading from whole to nothing in the flash's time, or a Highlight outline in forced colors`, async () => {
+        render(message());
         const probe = document.createElement("div");
-        probe.style.backgroundColor = `color-mix(in srgb, var(--nol-accent) 18%, ${flashed.fill})`;
+        probe.style.backgroundColor = "color-mix(in srgb, var(--nol-accent) 18%, transparent)";
         probe.style.outline = "calc(var(--nol-border-width) * 2) solid Highlight";
         element().append(probe);
         const tint = getComputedStyle(probe).backgroundColor;
         const highlight = getComputedStyle(probe).outlineColor;
         probe.remove();
-        const paint = (color: string): number[] => {
-          const context = Required.of(document.createElement("canvas").getContext("2d"));
-          context.fillStyle = color;
-          context.fillRect(0, 0, 1, 1);
-          return Array.from(context.getImageData(0, 0, 1, 1).data);
-        };
-        const target = Required.of(element().querySelector<HTMLElement>(flashed.painted));
-        const row = Required.of(element().querySelector<HTMLElement>("nol-message"));
-        const drawn = (): CSSStyleDeclaration => getComputedStyle(target, layer);
-        const resting = paint(drawn().backgroundColor);
+        const row = one("nol-message");
+        fixture.componentRef.setInput("flashStart", new Date(Date.now()));
+        await fixture.whenStable();
+        const mark = await Wait.until(() => {
+          const found = row.getAnimations({ subtree: true }).filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.endsWith("nol-teamrun-jump-mark")
+            && t.effect instanceof KeyframeEffect && t.effect.target === row && t.effect.pseudoElement === "::after");
+          expect(found).toHaveLength(1);
+          return Required.of(found[0]);
+        });
+        mark.pause();
+        mark.effect?.updateTiming({ delay: 0 });
+        mark.currentTime = 0;
+        const drawn = getComputedStyle(row, "::after");
+        const out = AppearanceFixture.measureLook("space-3");
+        const rowBox = row.getBoundingClientRect();
+        const content = box(".nol-message-content");
+        const avatar = row.querySelector(".nol-message-avatar")?.getBoundingClientRect() ?? null;
+        const named = row.classList.contains("nol-message-bubble") ? null
+          : (row.querySelector(".nol-message-header .name-work") ?? row.querySelector(".nol-message-header .nol-message-time"))?.getBoundingClientRect() ?? null;
+        const marked = [rowBox.top + Number.parseFloat(drawn.top), rowBox.right - Number.parseFloat(drawn.right), rowBox.bottom - Number.parseFloat(drawn.bottom),
+          rowBox.left + Number.parseFloat(drawn.left)];
 
-        const flashFrom = async (back: number): Promise<CSSAnimation[]> => {
-          const held = document.createElement("style");
-          held.textContent = "*, *::before, *::after { animation-play-state: paused !important; }";
-          document.head.append(held);
-          vi.useFakeTimers({ toFake: ["Date"] });
-          try {
-            fixture.componentRef.setInput("flashStart", new Date(Date.now() - back));
-            await fixture.whenStable();
-            await new Promise(resolve => requestAnimationFrame(resolve));
-            const shown = target
-              .getAnimations({ subtree: true })
-              .filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.startsWith("nol-message-flash"));
-            for (const animation of shown)
-              animation.pause();
-            return shown;
-          }
-          finally {
-            vi.useRealTimers();
-            held.remove();
-          }
-        };
-        const went = (animation: CSSAnimation | undefined): number => {
-          const running = Required.of(animation);
-          return Number(running.currentTime) - Number(Required.of(running.effect).getTiming().delay ?? 0);
-        };
-        const earlier = await flashFrom(400);
-        const gone = went(earlier[0]);
-        const animations = await flashFrom(0);
-        const flash = Required.of(animations[0]);
-        flash.effect?.updateTiming({ delay: 0 });
-        flash.currentTime = 0;
-
-        expect([earlier.length, animations.length]).toEqual([1, 1]);
-        expect(gone).toBeCloseTo(400);
-        expect(flash.effect?.getComputedTiming().duration).toBe(Resources.flashMilliseconds);
-        expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle])
-          .toEqual([[], 0, "none"]);
-        expect(target === row || target.parentElement?.closest("nol-message") === row).toBe(true);
-        AppearanceFixture.expectPixels(Number.parseFloat(drawn().borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
+        expect([mark.effect?.getComputedTiming().duration, element().getAnimations(), getComputedStyle(element()).outlineStyle])
+          .toEqual([Resources.flashMilliseconds, [], "none"]);
+        AppearanceFixture.expectPixels(Required.of(marked[0]), Math.min(content.top, avatar?.top ?? content.top, named?.top ?? content.top) - out);
+        AppearanceFixture.expectPixels(Required.of(marked[1]), content.right + out);
+        expect(Required.of(marked[2])).toBeGreaterThanOrEqual(content.bottom + out - 0.5);
+        AppearanceFixture.expectPixels(Required.of(marked[3]), Math.min(content.left, avatar?.left ?? content.left) - out);
+        AppearanceFixture.expectPixels(Number.parseFloat(drawn.borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
+        expect(drawn.opacity).toBe("1");
         if (forcedColors === "active") {
-          const outline = getComputedStyle(target, layer ?? "::after");
-          expect([flash.animationName, outline.outlineStyle, outline.outlineColor, outline.opacity, outline.borderTopLeftRadius])
-            .toEqual(["nol-message-flash-outline", "solid", highlight, "1",
-            drawn().borderTopLeftRadius]);
-          AppearanceFixture.expectPixels(Number.parseFloat(outline.outlineWidth), AppearanceFixture.measureLook("border-width") * 2);
-          flash.currentTime = Resources.flashMilliseconds;
-          expect(getComputedStyle(target, layer ?? "::after").opacity).toBe("0");
-        } else {
-          expect(flash.animationName).toBe("nol-message-flash");
-          expect(Math.max(...paint(tint).map((channel, index) => Math.abs(channel - Required.of(paint(drawn().backgroundColor)[index])))))
-            .toBeLessThanOrEqual(1);
-          flash.currentTime = Resources.flashMilliseconds;
-          expect(paint(drawn().backgroundColor)).toEqual(resting);
-        }
+          expect([drawn.outlineStyle, drawn.outlineColor]).toEqual(["solid", highlight]);
+          AppearanceFixture.expectPixels(Number.parseFloat(drawn.outlineWidth), AppearanceFixture.measureLook("border-width") * 2);
+        } else
+          expect(drawn.backgroundColor).toBe(tint);
+        mark.currentTime = Resources.flashMilliseconds - 1;
+        expect(Number.parseFloat(getComputedStyle(row, "::after").opacity)).toBeLessThan(0.01);
       });
 
-    it("puts a working reply's Stop in its footer under its text, with no Copy while it works, at the row's end, on the footer's middle line, its time on its name line, and offers Copy in place of Stop once it ends", async () => {
+    it("puts a working reply's Stop at its name row's end above its text, with no Copy while it works, centred on its work line, its time on its name line, and offers Copy in place of Stop once it ends", async () => {
       const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2));
       render(running);
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
-      const stop = box(".nol-message-footer .cancel");
+      const stop = box(".nol-message-header .name-work .cancel");
       const time = box(".nol-message-header .nol-message-time");
       const content = box(".nol-message-content");
 
-      expect(element().querySelector(".nol-message-copy")).toBeNull();
+      expect([element().querySelector(".nol-message-copy"), element().querySelector(".nol-message-footer .cancel")]).toEqual([null, null]);
       AppearanceFixture.expectPixels(stop.right, content.right);
-      AppearanceFixture.expectPixels(middleOf(stop), middleOf(box(".nol-message-footer")));
-      expect([time.width > 0, stop.top >= content.bottom - 0.5, element().querySelectorAll(".nol-message-time").length]).toEqual([true, true, 1]);
+      AppearanceFixture.expectPixels(middleOf(stop), middleOf(box(".name-work")));
+      expect([time.width > 0, stop.bottom <= content.top + 0.5, element().querySelectorAll(".nol-message-time").length]).toEqual([true, true, 1]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
       expect([element().querySelector(".cancel"), footerEnd(), element().querySelectorAll(".nol-message-footer .nol-message-copy").length]).toEqual([null, ["stats"], 1]);
     });
 
-    it("keeps a finished reply's Stop at its tools' end after its stats button, on one middle line, while a sub-agent runs, cancels the reply, and drops it once that ends", async () => {
+    it("keeps a finished reply's Stop at its work line's end before its running chip, Copy and the stats button one space-1 after the line's words, all on one middle line, while a sub-agent runs, cancels the reply, and drops it once that ends", async () => {
       const agent = (status: SubAgentStatus): MessageDetail =>
         detail(1, DetailKind.SubAgent, "Explore", new SubAgent("t1", null, "Explore", null, status, true).toJson());
       const finished = measured(MessageStatus.Completed, everyFigure);
@@ -6739,32 +6700,42 @@ describe("HistoryMessageComponent", () => {
       const ends = [...element().querySelectorAll(".nol-message-footer-end > *")]
         .map(t => t.classList.contains("stats-button") ? "stats" : t.classList.contains("cancel") ? "cancel" : t.className);
       const stats = box(statsSelector);
-      const stop = box(".nol-message-footer .cancel");
+      const copy = box(".nol-message-footer .nol-message-copy");
+      const words = box(".name-work > :is(.activity-toggle, .activity-label)");
+      const stop = box(".nol-message-header .name-work .cancel");
+      const chip = box(".nol-message-header .nol-teamrun-running-tasks");
       const content = box(".nol-message-content");
 
-      expect(ends).toEqual(["stats", "cancel"]);
-      AppearanceFixture.expectPixels(stop.right, content.right);
-      expect(stats.right).toBeLessThanOrEqual(stop.left + 0.5);
+      expect(ends).toEqual(["stats"]);
+      AppearanceFixture.expectPixels(copy.left - words.right, AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(stats.left, copy.right);
+      AppearanceFixture.expectPixels(stop.right, box(".name-work").right);
+      expect([stats.right <= stop.left + 0.5, stop.right <= chip.left + 0.5, chip.right <= content.right + 0.5, stop.bottom <= content.top + 0.5])
+        .toEqual([true, true, true, true]);
       AppearanceFixture.expectPixels(middleOf(stats), middleOf(stop));
+      AppearanceFixture.expectPixels(middleOf(copy), middleOf(stop));
 
-      await click(one(".nol-message-footer .cancel"));
+      await click(one(".nol-message-header .name-work .cancel"));
       await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(running.id).toJson()));
       await show(SampleData.withStatus(finished, MessageStatus.Completed, [...finished.details, agent(SubAgentStatus.Stopped)]));
       expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
     });
 
-    it("puts Copy and the stats button in its footer on one middle line under the answer, and opens the panel under the button, across it, inside the window", async () => {
+    it("puts Copy and the stats button on its name row one space-1 after its time, centred on it, above the answer, and opens the panel under the button, across it, inside the window", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
       element().style.marginTop = "6rem";
       await fixture.whenStable();
       const copy = box(".nol-message-footer .nol-message-copy");
       const button = one(statsSelector).getBoundingClientRect();
       const answer = one(".nol-markdown-view p").getBoundingClientRect();
+      const time = box(".nol-message-header .nol-message-time");
 
       expect([copy.width > 0, button.width > 0]).toEqual([true, true]);
-      expect([copy.right <= button.left + 0.5, button.top >= answer.bottom - 0.5]).toEqual([true, true]);
+      expect([copy.right <= button.left + 0.5, button.bottom <= answer.top + 0.5]).toEqual([true, true]);
+      AppearanceFixture.expectPixels(copy.left - time.right, AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(button.left - copy.right, 0);
-      AppearanceFixture.expectPixels(middleOf(button), middleOf(copy));
+      AppearanceFixture.expectPixels(middleOf(button), middleOf(time));
+      AppearanceFixture.expectPixels(middleOf(copy), middleOf(time));
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const opened = async (): Promise<DOMRect> => {
         const view = await openStats();

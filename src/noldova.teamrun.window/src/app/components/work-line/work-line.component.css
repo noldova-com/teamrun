@@ -210,6 +210,23 @@
   cursor: pointer;
 }
 
+.work-entry:not(:has(> :is(.work-move, .work-remove))) > .work-row {
+  grid-column: 1 / -1;
+}
+
+.work-entry:not(:has(> :is(.work-move, .work-remove))) > .work-row > .work-said {
+  grid-column: 3 / -1;
+}
+
+.work-move {
+  grid-column: 4;
+  grid-row: 1;
+  align-self: center;
+  justify-self: end;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+}
+
 .work-remove {
   grid-column: 4;
   grid-row: 1;

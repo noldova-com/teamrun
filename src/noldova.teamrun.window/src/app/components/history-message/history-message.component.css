@@ -233,6 +233,12 @@
 .name-work.activity-line:has(> .cancel-on-line) {
   flex: 1 1 0;
   margin-inline-end: 0;
+  anchor-name: none;
+}
+
+.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .activity-label):not(:has(~ .line-waiting)),
+.name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
+  anchor-name: --nol-teamrun-name-time;
 }
 
 .name-work.activity-line > .line-waiting {

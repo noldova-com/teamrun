@@ -203,6 +203,35 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(moves).toEqual([new CommandMoveParams("m2", 1).toJson(), new CommandMoveParams("m3", 1).toJson()]);
     });
 
+    it("moves a woken reply's running command from its row on the opened line, and gives a row with no button the button's room", async () => {
+      const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+      const moved = new DeferredResponse();
+      feed.view.element().style.width = "26rem";
+      feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => moved.promise);
+      feed.put(1, "m0", [WorkingGroup.command("Run the tests")], running, 0).put(2, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0)
+        .put(3, "m0", [WorkingGroup.woke, WorkingGroup.command("Check the style")], running, 0);
+      await feed.openAsync();
+      feed.context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(feed.all(".step-move-live")).toHaveLength(1));
+      const opened = Required.of(feed.all(".work-open")[0]).getAttribute("aria-expanded");
+      await feed.clickAsync(".work-open");
+      await Wait.until(() => expect(feed.all(".work-move")).toHaveLength(1));
+      const entries = feed.all(".work-entry");
+      const plain = Required.of(entries.find(t => t.querySelector(".work-move") === null));
+      const movable = Required.of(entries.find(t => t.querySelector(".work-move") !== null));
+      const said = (entry: HTMLElement): DOMRect => Required.of(entry.querySelector(".work-said")).getBoundingClientRect();
+      const button = Required.of(movable.querySelector(".work-move")).getBoundingClientRect();
+      await feed.clickAsync(".work-move");
+      const pending = Required.of(feed.all(".work-move")[0]).getAttribute("aria-disabled");
+      moved.resolve(feed.messageAt(3).toJson());
+
+      expect(opened).toBe("false");
+      expect([entries.length, feed.shownTexts(".work-move"), movable.textContent?.includes("Check the style")]).toEqual([2, [Resources.moveToBackgroundLabel], true]);
+      expect(Math.abs(said(plain).right - plain.getBoundingClientRect().right)).toBeLessThan(0.5);
+      expect(said(movable).right).toBeLessThanOrEqual(button.left + 0.5);
+      expect([pending, feed.context.allParametersOf(MethodName.MessageCommandMove)]).toEqual(["true", [new CommandMoveParams("m3", 1).toJson()]]);
+    });
+
     it("keeps no shared choice for replies on their own as they scroll by", async () => {
       const shared = vi.spyOn(GroupActivityService.prototype, "of");
       try {
