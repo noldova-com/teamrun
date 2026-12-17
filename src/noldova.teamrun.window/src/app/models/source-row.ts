@@ -9,12 +9,11 @@
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
-import type { LineClaim } from "./line-claim";
 import type { SourceMember } from "./source-member";
 
 export class SourceRow {
   public constructor(public readonly message: Message, public readonly member: SourceMember | null, public readonly isTurnHidden: boolean,
-    public readonly answers: Message | null, public readonly sentCount: number, public readonly claim: LineClaim | null) {
+    public readonly answers: Message | null) {
   }
 
   public get hasOwnWake(): boolean {
@@ -23,9 +22,5 @@ export class SourceRow {
 
   public get isPassed(): boolean {
     return this.isTurnHidden || !Object.isNull(this.answers) && !this.hasOwnWake;
-  }
-
-  public get isFoldable(): boolean {
-    return !Object.isNull(this.member) && !this.member.hasNote;
   }
 }

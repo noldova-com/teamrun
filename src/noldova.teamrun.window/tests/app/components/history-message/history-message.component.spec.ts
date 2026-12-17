@@ -858,7 +858,8 @@ describe("HistoryMessageComponent", () => {
 
     it("keeps its newest text on its live line under the open block, folds it into the block in order with its steps once its next step comes, never as a block of its own while it works, moves the block only by a card that comes above it, and shows its answer under the block once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
-      const order = (): string[] => [...element().querySelectorAll("nol-teamrun-activity-block .step-title")].map(t => Required.of(t.textContent).trim());
+      const order = (): string[] => [...one("nol-teamrun-activity-block").querySelectorAll(".calls > li")].map(t => t.querySelector(".step-text")?.textContent.trim()
+        ?? [...t.querySelector(".call-title")?.childNodes ?? []].find(n => n.nodeType !== Node.COMMENT_NODE)?.textContent?.trim() ?? String.empty);
       const lineGap = (): number => Number.parseFloat(getComputedStyle(Required.of(one("nol-teamrun-activity-block").closest(".nol-message-part"))).marginTop);
       render(running(ls, narration));
       await frames(() => textOf(".activity-step-title") === "Now the edit.");
@@ -884,7 +885,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(after.top - before.top, card.height + lineGap() - gapBefore);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Done.")));
-      await Wait.until(() => expect(order()).toEqual(["Listed the folder", "Now the edit.", "Edited D:\\other\\a.ts"]));
+      await Wait.until(() => expect(order()).toEqual(["Listed the folder", "Now the edit.", "Edited a.ts"]));
       await frames(() => textOf(".activity-step-title") === "Done.");
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Done."]);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, after.top);
@@ -1379,8 +1380,8 @@ describe("HistoryMessageComponent", () => {
       await frames(() => stepTitle() === "Check the working folder");
       const [listed, tested, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
       AppearanceFixture.expectPixels(listed.top, first.top);
-      expect(rows.lookOf(StepRows.running)).toEqual(rows.lookOf(StepRows.listed));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".step-title")).fontSize), parseFloat(getComputedStyle(one(".activity-toggle")).fontSize));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".call-title")).fontSize), parseFloat(getComputedStyle(one(".activity-step-title")).fontSize));
+      AppearanceFixture.expectPixels(live.height, listed.height);
       AppearanceFixture.expectPixels(live.top - tested.bottom, tested.top - listed.bottom);
 
       await show(running(ls, test, pwd, make));
@@ -2288,7 +2289,7 @@ describe("HistoryMessageComponent", () => {
     const spinner = (): DOMRect => box(".activity-line .activity-dot");
     const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
-    expect([one(".activity-label").closest(".nol-message-header") === null, one(".activity-label").closest(".nol-message-footer")]).toEqual([false, null]);
+    expect([Object.isNull(one(".activity-label").closest(".nol-message-header")), one(".activity-label").closest(".nol-message-footer")]).toEqual([false, null]);
     expect(element().querySelector(".run-toggle")).toBeNull();
     expect(spinner().left).toBeGreaterThanOrEqual(box(".name-work .name-dot").right - 0.5);
     expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
@@ -5757,7 +5758,7 @@ describe("HistoryMessageComponent", () => {
       expect(getComputedStyle(line).borderTopWidth).toBe("0px");
       expect(box(".activity-step-glyph").left).toBeCloseTo(box(".nol-message-content").left, 1);
       expect(box(".activity-step-title").left).toBeGreaterThanOrEqual(box(".activity-step-glyph").right - 0.5);
-      expect([one(".activity-line").closest(".nol-message-header") === null, one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
+      expect([Object.isNull(one(".activity-line").closest(".nol-message-header")), one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
       expect((box(".nol-message-content").bottom - box(".activity-step").bottom) / rem).toBeGreaterThanOrEqual(-0.5 / rem);
     });
 
@@ -6342,7 +6343,7 @@ describe("HistoryMessageComponent", () => {
       expect(opened.top).toBeGreaterThanOrEqual(content.top - 0.5);
       expect(opened.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       AppearanceFixture.expectPixels(opened.left, content.left);
-      expect([...one("nol-teamrun-activity-block").querySelectorAll(".step-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);
+      expect(callTitles(one("nol-teamrun-activity-block"))).toEqual(["Listed the folder"]);
       expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
@@ -6366,7 +6367,7 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(run.top).toBeGreaterThanOrEqual(header.bottom - 0.5);
       expect(run.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
-      expect([one(".activity-line").closest(".nol-message-header") === null, one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
+      expect([Object.isNull(one(".activity-line").closest(".nol-message-header")), one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
       expect(start.bottom).toBeLessThanOrEqual(run.top + 0.5);
       expect(box(".activity-line .activity-dot").left).toBeGreaterThanOrEqual(box(".nol-message-author").right - 0.5);
       AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line .activity-dot").right, Number.parseFloat(getComputedStyle(one(".activity-line")).columnGap));
@@ -6387,13 +6388,13 @@ describe("HistoryMessageComponent", () => {
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 3)));
       AppearanceFixture.expectPixels(box(".activity-line").top, start.top);
-      expect([element().querySelector(".nol-message-footer .activity-line"), one(".activity-line").closest(".nol-message-header") === null]).toEqual([null, false]);
+      expect([element().querySelector(".nol-message-footer .activity-line"), Object.isNull(one(".activity-line").closest(".nol-message-header"))]).toEqual([null, false]);
       expect(textOf(".activity-label")).toBe("Worked for 1s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);
     });
 
-    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the label size behind a muted bar, from its start edge, outside the reply and its Activity", async () => {
+    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the label size set in by 0.75rem with no bar, from its start edge, outside the reply and its Activity", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Text, "@Bob yours"), detail(1, DetailKind.Note, note, { source: "handOff" })
       ]));
@@ -6409,7 +6410,8 @@ describe("HistoryMessageComponent", () => {
       const shownLine = Required.of(line);
       expect(shownLine.getBoundingClientRect().top).toBeGreaterThanOrEqual(reply.getBoundingClientRect().bottom);
       AppearanceFixture.expectPixels(shownLine.getBoundingClientRect().left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(shownLine) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
+      AppearanceFixture.expectPixels(textStart(shownLine) - textStart(answer), AppearanceFixture.measureLook("space-3"));
+      expect(getComputedStyle(shownLine).borderInlineStartWidth).toBe("0px");
       expect(getComputedStyle(shownLine).color).toBe(getComputedStyle(probe).color);
       const shownLook = noteLook(shownLine);
       expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
@@ -6417,7 +6419,7 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
     });
 
-    it("shows a resume note as the reply's first muted line, below its header and its Activity line, above its answer, in the label size behind a muted bar, from its start edge", async () => {
+    it("shows a resume note as the reply's first muted line, below its header and its Activity line, above its answer, in the label size set in by 0.75rem with no bar, from its start edge", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "The native session could not be resumed, so a fresh one was started: Invalid params", { source: "resume" }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
@@ -6439,7 +6441,8 @@ describe("HistoryMessageComponent", () => {
       expect(toggle.bottom).toBeLessThanOrEqual(mark.top + 0.5);
       expect(answer.getBoundingClientRect().top).toBeGreaterThan(mark.bottom);
       AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
+      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3"));
+      expect(getComputedStyle(line).borderInlineStartWidth).toBe("0px");
       expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
       const shownLook = noteLook(line);
       expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
@@ -6618,9 +6621,10 @@ describe("HistoryMessageComponent", () => {
       expect(rect(".wake-replies").right).toBeLessThanOrEqual(right + 0.5);
     });
 
-    for (const [shape, message] of [["the person's message bubble", (): Message => SampleData.userMessage],
-      ["a reply's row", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1))]] as const)
-      it(`marks a found message on ${shape} with the jump mark, an accent tint one space-3 out around its avatar, name line and content with the medium corners, fading from whole to nothing in the flash's time, or a Highlight outline in forced colors`, async () => {
+    it.each([{ shape: "the person's message bubble", message: (): Message => SampleData.userMessage },
+      { shape: "a reply's row", message: (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)) }])(
+      "marks a found message on $shape with the jump mark, an accent tint one space-3 out around its avatar, name line and content with the medium corners, fading from whole to nothing in the flash's time, or a Highlight outline in forced colors",
+      async ({ message }) => {
         render(message());
         const probe = document.createElement("div");
         probe.style.backgroundColor = "color-mix(in srgb, var(--nol-accent) 18%, transparent)";
@@ -6630,15 +6634,36 @@ describe("HistoryMessageComponent", () => {
         const highlight = getComputedStyle(probe).outlineColor;
         probe.remove();
         const row = one("nol-message");
-        fixture.componentRef.setInput("flashStart", new Date(Date.now()));
+        const markFrom = async (back: number): Promise<CSSAnimation[]> => {
+          const held = document.createElement("style");
+          held.textContent = "*, *::before, *::after { animation-play-state: paused !important; }";
+          document.head.append(held);
+          vi.useFakeTimers({ toFake: ["Date"] });
+          try {
+            fixture.componentRef.setInput("flashStart", new Date(Date.now() - back));
+            await fixture.whenStable();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const shown = row.getAnimations({ subtree: true }).filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.endsWith("nol-teamrun-jump-mark")
+              && t.effect instanceof KeyframeEffect && t.effect.target === row && t.effect.pseudoElement === "::after");
+            for (const animation of shown)
+              animation.pause();
+            return shown;
+          }
+          finally {
+            vi.useRealTimers();
+            held.remove();
+          }
+        };
+        const went = (animation: CSSAnimation | undefined): number => {
+          const running = Required.of(animation);
+          return Number(running.currentTime) - Number(Required.of(running.effect).getTiming().delay ?? 0);
+        };
+        const earlier = await markFrom(400);
+        const gone = went(earlier[0]);
+        fixture.componentRef.setInput("flashStart", null);
         await fixture.whenStable();
-        const mark = await Wait.until(() => {
-          const found = row.getAnimations({ subtree: true }).filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.endsWith("nol-teamrun-jump-mark")
-            && t.effect instanceof KeyframeEffect && t.effect.target === row && t.effect.pseudoElement === "::after");
-          expect(found).toHaveLength(1);
-          return Required.of(found[0]);
-        });
-        mark.pause();
+        const marks = await markFrom(0);
+        const mark = Required.of(marks[0]);
         mark.effect?.updateTiming({ delay: 0 });
         mark.currentTime = 0;
         const drawn = getComputedStyle(row, "::after");
@@ -6651,6 +6676,8 @@ describe("HistoryMessageComponent", () => {
         const marked = [rowBox.top + Number.parseFloat(drawn.top), rowBox.right - Number.parseFloat(drawn.right), rowBox.bottom - Number.parseFloat(drawn.bottom),
           rowBox.left + Number.parseFloat(drawn.left)];
 
+        expect([earlier.length, marks.length]).toEqual([1, 1]);
+        expect(gone).toBeCloseTo(400);
         expect([mark.effect?.getComputedTiming().duration, element().getAnimations(), getComputedStyle(element()).outlineStyle])
           .toEqual([Resources.flashMilliseconds, [], "none"]);
         AppearanceFixture.expectPixels(Required.of(marked[0]), Math.min(content.top, avatar?.top ?? content.top, named?.top ?? content.top) - out);

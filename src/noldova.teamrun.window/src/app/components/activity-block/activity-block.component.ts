@@ -369,7 +369,7 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static titlesIn(call: ToolCall, titles: ReadonlyMap<string, string>): ReadonlyMap<string, string> {

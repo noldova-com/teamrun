@@ -50,7 +50,7 @@ export class HeaderGroups {
   }
 
   public spans(run: WorkRun): boolean {
-    const { before } = this.rows.placeOf(run.first);
+    const before = this.rows.shownBefore(run.first);
     return !Object.isNull(before) && this.of(before).members.some(t => t.sequence > run.first.sequence);
   }
 
@@ -87,7 +87,7 @@ export class HeaderGroups {
   }
 
   private runBefore(message: Message): Message | null {
-    const { before } = this.rows.placeOf(message);
+    const before = this.rows.shownBefore(message);
     if (Object.isNull(before))
       return null;
     const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && HeaderGroups.isSameRun(before, message)

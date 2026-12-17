@@ -279,7 +279,7 @@ export class WorkLineComponent {
   }
 
   protected entryCheckOf(entry: WorkEntry): Message | null {
-    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && this.checked().includes(entry.message) ? entry.message : null;
+    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && Object.isNull(this.queuedOf(entry)) && this.checked().includes(entry.message) ? entry.message : null;
   }
 
   protected movableOf(entry: WorkEntry): number | null {
@@ -383,6 +383,6 @@ export class WorkLineComponent {
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }

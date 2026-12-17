@@ -11,6 +11,7 @@ import type { Message } from "@noldova/teamrun.protocol";
 import type { WorkRun } from "./work-run";
 
 export class FoundRuns {
-  public constructor(public readonly runs: ReadonlyMap<string, WorkRun>, public readonly followers: ReadonlyMap<WorkRun, Message>) {
+  public constructor(public readonly runs: ReadonlyMap<string, WorkRun>, public readonly followers: ReadonlyMap<WorkRun, Message>,
+    public readonly hosts: ReadonlyMap<string, Message>) {
   }
 }

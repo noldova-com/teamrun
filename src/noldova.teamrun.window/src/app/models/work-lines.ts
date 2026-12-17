@@ -33,6 +33,7 @@ import { WorkRun } from "./work-run";
 export class WorkLines {
   private readonly entriesHeld: WeakMap<Message, readonly WorkEntry[]> = new WeakMap();
   private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  private readonly heads: Set<string> = new Set();
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
   private readonly found: Signal<FoundRuns> = computed(() => {
@@ -65,6 +66,7 @@ export class WorkLines {
     groups.push(group);
     const runs = new Map<string, WorkRun>();
     const followers = new Map<WorkRun, Message>();
+    const hosts = new Map<string, Message>();
     for (const messages of groups) {
       const first = messages[0];
       if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
@@ -74,11 +76,14 @@ export class WorkLines {
         pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), this.workedIn(messages));
       for (const { id } of messages)
         runs.set(id, run);
+      const host = messages.find(t => this.heads.has(t.id)) ?? first;
+      hosts.set(run.id, host);
+      this.heads.add(host.id);
       const follower = followed.get(messages);
       if (!Object.isUndefined(follower) && WorkLines.endsWithStartOf(run, follower))
         followers.set(run, follower);
     }
-    return new FoundRuns(runs, followers);
+    return new FoundRuns(runs, followers, hosts);
   });
   private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() => this.found().runs);
   private readonly joined: Signal<ReadonlyMap<string, WorkRun>> = computed(() => {
@@ -147,6 +152,10 @@ export class WorkLines {
     return Object.isNull(run) ? null : this.joined().get(run.id) ?? run;
   }
 
+  public hostOf(run: WorkRun): Message {
+    return this.found().hosts.get(run.id) ?? run.first;
+  }
+
   public lineWith(message: Message): WorkRun | null {
     const line = this.joined().get(message.id);
     return line?.follower?.id === message.id ? line : null;
@@ -154,7 +163,7 @@ export class WorkLines {
 
   public hides(message: Message): boolean {
     const run = this.runOf(message);
-    return !Object.isNull(run) && (run.id !== message.id || this.isAway(run));
+    return !Object.isNull(run) && (this.hostOf(run).id !== message.id || this.isAway(run));
   }
 
   public isAfterRun(message: Message): boolean {
@@ -191,7 +200,8 @@ export class WorkLines {
 
   public isOpen(run: WorkRun): boolean {
     const choices = this.openRuns();
-    return run.messages.map(t => choices.get(t.id)).find(t => !Object.isUndefined(t)) ?? ChatDetails.otherChatsOpen();
+    const chosen = run.messages.flatMap(t => choices.get(t.id) ?? (this.heads.has(t.id) ? ChatDetails.otherChatsOpen() : []));
+    return chosen.length === 0 ? ChatDetails.otherChatsOpen() : chosen.includes(true);
   }
 
   public toggle(run: WorkRun): void {

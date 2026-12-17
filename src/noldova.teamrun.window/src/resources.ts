@@ -240,7 +240,6 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
-  public static readonly leastGroupedName: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly digitPattern: RegExp = /\d/gu;
   public static readonly widestDigit: string = "0";
@@ -299,8 +298,8 @@ export class Resources {
   public static readonly statsButtonSelector: string = ".stats-button";
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";
-  public static readonly groupLineSelector: string = "nol-teamrun-source-group-line";
   public static readonly sentTextSelector: string = ".sent-text";
+  public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > :is(.work-head, .work-live)";
   public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
@@ -765,8 +764,8 @@ export class Resources {
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
-  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - 2 * var(--nol-space-2))";
-  public static readonly firstListedStepGap: string = "calc(-2 * var(--nol-space-2))";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";

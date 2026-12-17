@@ -23,6 +23,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
@@ -955,7 +956,7 @@ describe("ActivityBlockComponent", () => {
       const row = element.querySelector<HTMLElement>(".calls > li > nol-tool-call")!;
       const [section, label, plan, usage, children] = [row.querySelector(".nol-tool-call-result")!, row.querySelector(".nol-tool-call-result .nol-tool-call-section-label")!,
         row.querySelector(".nol-tool-call-result nol-plan")!, row.querySelector(".nol-tool-call-result .sub-agent-output")!, row.querySelector(".nol-tool-call-children")!];
-      const [title, first] = [PartReads.one(element, ".call-title"), childrenOf(row)[0]!];
+      const [title, first] = [PartReads.one(element, ".call-title"), Required.of(childrenOf(row)[0])];
 
       AppearanceFixture.expectPixels(box(plan).left, box(label).left);
       AppearanceFixture.expectPixels(box(usage).left, box(label).left);

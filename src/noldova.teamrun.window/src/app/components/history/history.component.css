@@ -48,11 +48,11 @@ nol-virtual-list {
   margin-top: var(--nol-space-4);
 }
 
-nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-line:not(.nol-teamrun-reply-line-grouped) {
+nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-line {
   padding-block-start: var(--nol-space-1);
 }
 
-:is(nol-teamrun-source-group-line, nol-teamrun-reply-line):is(.after-folded, .under-group) {
+nol-teamrun-reply-line.after-folded {
   padding-block-start: calc(var(--nol-space-1) + var(--nol-message-sender-gap));
 }
 
@@ -60,19 +60,10 @@ nol-teamrun-history-message.after-line {
   padding-block-start: var(--nol-space-1);
 }
 
-nol-teamrun-history-message.after-source {
-  padding-block-start: var(--nol-space-1);
-}
-
-nol-teamrun-history-message.after-source.from-person {
-  padding-block-start: var(--nol-teamrun-message-end);
-}
-
-nol-teamrun-history-message.after-work.from-person:not(.after-source) {
+nol-teamrun-history-message.after-work.from-person {
   padding-block-start: calc(var(--nol-space-2) - var(--nol-space-half));
 }
 
-nol-teamrun-history-message.after-source.empty-reply-shown,
 nol-teamrun-wake-line + nol-teamrun-history-message.empty-reply-shown {
   padding-block-start: var(--nol-space-2);
 }

@@ -45,21 +45,12 @@ LICENSE file in the root directory of this source tree.
           [class.last-row]="item.id === lastRowId()" />
       } @else if (chatReplyOf(item); as received) {
         @let flashed = flashedRepliesOf(item, received);
-        @let run = rows.runOf(item);
-        @let isGroupShown = run !== null && run.id === item.id;
-        @if (run !== null && isGroupShown) {
-          <nol-teamrun-source-group-line [run]="run" [rows]="rows" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
-            [class.after-folded]="previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === lastRowId()" />
-        }
         @for (reply of received.replies; track $index) {
-          @if (rows.showsLine(item, $index)) {
-            <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
-              [labelId]="!isGroupShown && rows.isFirstShown(item, $index) ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
-              [class.after-folded]="$first && (run === null || run.followsReply(item.id)) && previousEnd === resources.foldedRowEnd"
-              [class.under-group]="rows.isUnderGroup(item, $index)" [class.last-row]="item.id === lastRowId()"
-              [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
-              (flashReady)="startFlash()" />
-          }
+          <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
+            [labelId]="$first ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
+            [class.after-folded]="$first && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === lastRowId()"
+            [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
+            (flashReady)="startFlash()" />
         }
       } @else if (otherNoteOf(item); as note) {
         <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"

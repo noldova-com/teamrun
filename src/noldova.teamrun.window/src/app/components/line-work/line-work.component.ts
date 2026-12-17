@@ -39,10 +39,7 @@ export class LineWorkComponent {
   public readonly waitingToggled: OutputEmitterRef<void> = output();
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly live: Signal<Message | null> = computed(() => {
-    const [first, ...rest] = this.replies();
-    return Object.isUndefined(first) ? null : this.formatter.liveOf(first, rest);
-  });
+  protected readonly live: Signal<Message | null> = computed(() => this.formatter.newestActiveIn(this.replies()));
   protected readonly working: Signal<TeammateStatus> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working);
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
@@ -75,6 +72,8 @@ export class LineWorkComponent {
       return Resources.savingCheckpointLabel;
     if (this.store.compactingReplies().has(live.id))
       return Resources.compactingLabel;
+    if (this.formatter.isWaitingForTurn(live))
+      return Resources.waitingForTurnLabel;
     return live.status === MessageStatus.AwaitingApproval ? Resources.workStepEndings[ToolCallStatus.AwaitingPermission] : null;
   }
 

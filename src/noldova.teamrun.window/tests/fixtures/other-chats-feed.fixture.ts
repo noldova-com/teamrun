@@ -394,10 +394,6 @@ export class OtherChatsFeed {
     return end;
   }
 
-  public tightness(): boolean[] {
-    return this.all("nol-teamrun-reply-line").map(t => t.classList.contains("nol-teamrun-reply-line-tight"));
-  }
-
   public lineTopsOf(selector: string): number[] {
     return this.all(selector).map(t => {
       const range = document.createRange();
@@ -432,10 +428,8 @@ export class OtherChatsFeed {
   }
 
   public outline(): string[] {
-    return this.all("nol-teamrun-source-group-line, nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
-      const time = t.querySelector(".group-time, .reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
-      if (t.matches("nol-teamrun-source-group-line"))
-        return `${t.querySelector(".sent-toggle")?.textContent} ${time}`;
+    return this.all("nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
+      const time = t.querySelector(".reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
       if (t.matches("nol-teamrun-reply-line"))
         return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
       return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");

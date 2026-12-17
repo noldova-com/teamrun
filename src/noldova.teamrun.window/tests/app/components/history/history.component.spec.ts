@@ -2024,6 +2024,28 @@ describe("HistoryComponent", () => {
       AppearanceFixture.expectPixels(note.getBoundingClientRect().left, text.getBoundingClientRect().left);
     });
 
+    it("leaves twice space-3 from a reply's hand-off note to the person's next message bubble", async () => {
+      const at = SampleData.timestamp;
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Update the guide.")], null, at, null, at),
+        new Message("r1", "c3", 1, MessageAuthor.Provider, "q0", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Next I'll update the guide's screenshots."),
+          new MessageDetail(1, DetailKind.Note, "Handed the guide to Dan.", { source: "handOff" }, at)], SampleData.provenance, at, at, at),
+        new Message("q2", "c3", 2, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Thanks, ship it.")], null, at, null, at)];
+      context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll(".hand-off-note")).toHaveLength(1));
+      await feed.settleAsync();
+      const note = Required.of(feed.element().querySelector<HTMLElement>(".hand-off-note")).getBoundingClientRect();
+      const bubble = Required.of([...feed.element().querySelectorAll<HTMLElement>(".nol-message-bubble .nol-message-content")].at(-1)).getBoundingClientRect();
+      const probe = Required.of(feed.element().querySelector<HTMLElement>(".end-notes")).appendChild(document.createElement("div"));
+      probe.style.width = "var(--nol-space-3)";
+      const space = probe.getBoundingClientRect().width;
+      probe.remove();
+
+      AppearanceFixture.expectPixels(bubble.top - note.bottom, space * 2);
+    });
+
     it("draws a reply that ran no turn at a usage limit as one muted line with its glyph in place of the reply, on the reply column's edges", async () => {
       const at = SampleData.timestamp;
       const handedOff = "Bob handed off to Rita: out of usage";
