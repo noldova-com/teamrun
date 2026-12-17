@@ -858,7 +858,8 @@ describe("HistoryMessageComponent", () => {
 
     it("keeps its newest text on its live line under the open block, folds it into the block in order with its steps once its next step comes, never as a block of its own while it works, moves the block only by a card that comes above it, and shows its answer under the block once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
-      const order = (): string[] => [...element().querySelectorAll("nol-teamrun-activity-block .step-title")].map(t => Required.of(t.textContent).trim());
+      const order = (): string[] => [...one("nol-teamrun-activity-block").querySelectorAll(".calls > li")].map(t => t.querySelector(".step-text")?.textContent.trim()
+        ?? [...t.querySelector(".call-title")?.childNodes ?? []].find(n => n.nodeType !== Node.COMMENT_NODE)?.textContent?.trim() ?? String.empty);
       const lineGap = (): number => Number.parseFloat(getComputedStyle(Required.of(one("nol-teamrun-activity-block").closest(".nol-message-part"))).marginTop);
       render(running(ls, narration));
       await frames(() => textOf(".activity-step-title") === "Now the edit.");
@@ -884,7 +885,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(after.top - before.top, card.height + lineGap() - gapBefore);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Done.")));
-      await Wait.until(() => expect(order()).toEqual(["Listed the folder", "Now the edit.", "Edited D:\\other\\a.ts"]));
+      await Wait.until(() => expect(order()).toEqual(["Listed the folder", "Now the edit.", "Edited a.ts"]));
       await frames(() => textOf(".activity-step-title") === "Done.");
       expect([shownTexts(), textOf(".activity-step-title")]).toEqual([[], "Done."]);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, after.top);
@@ -1379,8 +1380,8 @@ describe("HistoryMessageComponent", () => {
       await frames(() => stepTitle() === "Check the working folder");
       const [listed, tested, live] = [rows.boxOf(StepRows.listed), rows.boxOf(StepRows.listed, 1), rows.boxOf(StepRows.running)];
       AppearanceFixture.expectPixels(listed.top, first.top);
-      expect(rows.lookOf(StepRows.running)).toEqual(rows.lookOf(StepRows.listed));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".step-title")).fontSize), parseFloat(getComputedStyle(one(".activity-toggle")).fontSize));
+      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(one(".call-title")).fontSize), parseFloat(getComputedStyle(one(".activity-step-title")).fontSize));
+      AppearanceFixture.expectPixels(live.height, listed.height);
       AppearanceFixture.expectPixels(live.top - tested.bottom, tested.top - listed.bottom);
 
       await show(running(ls, test, pwd, make));
@@ -6342,7 +6343,7 @@ describe("HistoryMessageComponent", () => {
       expect(opened.top).toBeGreaterThanOrEqual(content.top - 0.5);
       expect(opened.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       AppearanceFixture.expectPixels(opened.left, content.left);
-      expect([...one("nol-teamrun-activity-block").querySelectorAll(".step-title")].map(t => t.textContent?.trim())).toEqual(["Listed the folder"]);
+      expect(callTitles(one("nol-teamrun-activity-block"))).toEqual(["Listed the folder"]);
       expect(new StepRows(element).isRunningUnderList()).toBe(true);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
@@ -6393,7 +6394,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);
     });
 
-    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the label size behind a muted bar, from its start edge, outside the reply and its Activity", async () => {
+    it("shows the note that a hand-off chain stopped as its own muted line after the reply, in the label size set in by 0.75rem with no bar, from its start edge, outside the reply and its Activity", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Text, "@Bob yours"), detail(1, DetailKind.Note, note, { source: "handOff" })
       ]));
@@ -6409,7 +6410,8 @@ describe("HistoryMessageComponent", () => {
       const shownLine = Required.of(line);
       expect(shownLine.getBoundingClientRect().top).toBeGreaterThanOrEqual(reply.getBoundingClientRect().bottom);
       AppearanceFixture.expectPixels(shownLine.getBoundingClientRect().left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(shownLine) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
+      AppearanceFixture.expectPixels(textStart(shownLine) - textStart(answer), AppearanceFixture.measureLook("space-3"));
+      expect(getComputedStyle(shownLine).borderInlineStartWidth).toBe("0px");
       expect(getComputedStyle(shownLine).color).toBe(getComputedStyle(probe).color);
       const shownLook = noteLook(shownLine);
       expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
@@ -6417,7 +6419,7 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
     });
 
-    it("shows a resume note as the reply's first muted line, below its header and its Activity line, above its answer, in the label size behind a muted bar, from its start edge", async () => {
+    it("shows a resume note as the reply's first muted line, below its header and its Activity line, above its answer, in the label size set in by 0.75rem with no bar, from its start edge", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "The native session could not be resumed, so a fresh one was started: Invalid params", { source: "resume" }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
@@ -6439,7 +6441,8 @@ describe("HistoryMessageComponent", () => {
       expect(toggle.bottom).toBeLessThanOrEqual(mark.top + 0.5);
       expect(answer.getBoundingClientRect().top).toBeGreaterThan(mark.bottom);
       AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
+      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3"));
+      expect(getComputedStyle(line).borderInlineStartWidth).toBe("0px");
       expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
       const shownLook = noteLook(line);
       expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));

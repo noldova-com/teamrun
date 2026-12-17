@@ -230,7 +230,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(opened).toBe("false");
       expect([entries.length, feed.shownTexts(".work-move"), movable.textContent?.includes("Check the style")]).toEqual([2, [Resources.moveToBackgroundLabel], true]);
       expect(Math.abs(said(plain).right - plain.getBoundingClientRect().right)).toBeLessThan(0.5);
-      expect(said(movable).right).toBeLessThanOrEqual(button.left + 0.5);
+      expect(Math.abs(said(movable).right - button.left)).toBeLessThan(0.5);
       expect([pending, feed.context.allParametersOf(MethodName.MessageCommandMove)]).toEqual(["true", [new CommandMoveParams("m3", 1).toJson()]]);
     });
 
@@ -391,5 +391,25 @@ describe("HistoryComponent's line of a group of replies", () => {
     await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("true"));
 
     expect([closed, opened]).toEqual([[0, true], true]);
+  });
+
+  it("shows a source's check once, on its own entry, and only Remove on the row of its reply that waits for its turn, with both lists open", async () => {
+    for (let index = 0; index < 5; index++)
+      feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
+    feed.put(11, "m9", [], MessageStatus.Pending, 5);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-waiting");
+    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
+    const queued = Required.of(feed.all(".work-remove")[0]?.closest(".work-entry"));
+    const beside = feed.all(".work-entry").filter(t => !Object.isNull(t.querySelector(".work-check"))).map(t => {
+      const row = Required.of(t.querySelector(".work-row")).getBoundingClientRect();
+      const check = Required.of(t.querySelector(".empty-reply")).getBoundingClientRect();
+      const said = Required.of(t.querySelector(".work-said")).getBoundingClientRect();
+      return Math.abs(check.top + check.height / 2 - row.top - row.height / 2) < 0.5 && said.right <= check.left + 0.5 && check.right <= row.right + 0.5;
+    });
+
+    expect([feed.all(".work-head .empty-reply").length, feed.all(".work-entry .work-check").length, queued.querySelectorAll(".work-check").length]).toEqual([0, 5, 0]);
+    expect(beside).toEqual([true, true, true, true, true]);
   });
 });

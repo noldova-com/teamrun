@@ -765,8 +765,8 @@ export class Resources {
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
-  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - 2 * var(--nol-space-2))";
-  public static readonly firstListedStepGap: string = "calc(-2 * var(--nol-space-2))";
+  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
+  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";

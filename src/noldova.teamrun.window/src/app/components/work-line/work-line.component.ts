@@ -279,7 +279,7 @@ export class WorkLineComponent {
   }
 
   protected entryCheckOf(entry: WorkEntry): Message | null {
-    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && this.checked().includes(entry.message) ? entry.message : null;
+    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && Object.isNull(this.queuedOf(entry)) && this.checked().includes(entry.message) ? entry.message : null;
   }
 
   protected movableOf(entry: WorkEntry): number | null {
