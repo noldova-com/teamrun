@@ -566,6 +566,14 @@ span.sender-place {
   display: none;
 }
 
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-image-missing, .pages, .written-images) {
+  margin-block-start: 0;
+}
+
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .reply-error:not(.reply-image-missing) {
+  margin-block-start: calc((1cap - 1lh) / 2);
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-message-block-gap);
 }

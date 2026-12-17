@@ -297,10 +297,11 @@ export class HistoryMessageComponent implements OnInit {
     : this.formatter.segments(this.message()).filter(t => t.key !== this.emptyText()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
   protected readonly isInLine: Signal<boolean> = computed(() => Object.isNull(this.replyRow()) && !Object.isNull(this.rows()?.work.lineWith(this.message()) ?? null));
+  private readonly isListedInLine: Signal<boolean> = computed(() => this.isInLine() && ChatDetails.lastTextOnly());
   private readonly returned: Signal<SentMessage | null> = computed(() => SentMessage.returnedBy(this.message()));
   protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => {
     const returned = this.returned();
-    return Object.isNull(returned) || this.isInLine() ? [] : [returned];
+    return Object.isNull(returned) || this.isListedInLine() ? [] : [returned];
   });
   protected readonly unsentMessages: Signal<readonly SentMessage[]> = computed(() =>
     this.isActive() ? [] : this.formatter.unsentOf(this.message(), this.activitySegments().flatMap(t => t.entries)));
@@ -1537,7 +1538,8 @@ export class HistoryMessageComponent implements OnInit {
 
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
-    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
+    const isInLine = this.isInLine() && !Object.isNull(received?.task ?? null);
+    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
@@ -1546,7 +1548,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private endBlocks(): readonly MessageBlock[] {
     const returned = this.returned();
-    return Object.isNull(returned) || this.isInLine() ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))];
+    return Object.isNull(returned) || this.isListedInLine() ? [] : [new MessageSlot(Resources.formatSentSlot(returned.sequence))];
   }
 
   private isOwnBlock(block: MessageBlock): boolean {
