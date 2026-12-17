@@ -32,7 +32,7 @@ import { WorkRun } from "./work-run";
 
 export class WorkLines {
   private readonly entriesHeld: WeakMap<Message, readonly WorkEntry[]> = new WeakMap();
-  private readonly openRuns: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
   private readonly found: Signal<FoundRuns> = computed(() => {
@@ -52,7 +52,12 @@ export class WorkLines {
       elsewhere.set(message.id, isElsewhere);
       if (this.isTurnHidden(message))
         continue;
-      if (WorkLines.isNote(message) || isElsewhere && (message.author === MessageAuthor.User || !this.reasons.leaves(message))) {
+      const isFrom = isElsewhere && message.author === MessageAuthor.User;
+      if (isFrom && WorkLines.endsRun(group, message)) {
+        groups.push(group);
+        group = [];
+      }
+      if (WorkLines.isNote(message) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
         group.push(message);
         continue;
       }
@@ -189,7 +194,8 @@ export class WorkLines {
   }
 
   public isOpen(run: WorkRun): boolean {
-    return run.messages.some(t => this.openRuns().has(t.id));
+    const choices = this.openRuns();
+    return run.messages.map(t => choices.get(t.id)).find(t => !Object.isUndefined(t)) ?? ChatDetails.otherChatsOpen();
   }
 
   public toggle(run: WorkRun): void {
@@ -215,7 +221,7 @@ export class WorkLines {
 
   private setOpen(run: WorkRun, isOpen: boolean): void {
     const ids = new Set(run.messages.map(t => t.id));
-    this.openRuns.update(t => new Set([...[...t].filter(u => !ids.has(u)), ...isOpen ? [run.id] : []]));
+    this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
   }
 
   private isAway(run: WorkRun): boolean {
@@ -408,6 +414,19 @@ export class WorkLines {
   private static isOnlyAwaited(message: Message, messages: readonly Message[], pending: readonly Message[]): boolean {
     return message.author === MessageAuthor.User && pending.some(t => t.inReplyTo === message.id)
       && messages.every(t => t.inReplyTo !== message.id || pending.includes(t));
+  }
+
+  private static hasNote(message: Message): boolean {
+    return message.details.some(t => t.kind === DetailKind.Note);
+  }
+
+  private static endsRun(group: readonly Message[], message: Message): boolean {
+    const last = group.findLast(t => t.author === MessageAuthor.User);
+    if (Object.isUndefined(last))
+      return false;
+    const start = new Date(last.createdAt);
+    const end = new Date(message.createdAt);
+    return start.toDateString() !== end.toDateString() || end.getTime() - start.getTime() >= ChatDetails.groupMinutes() * Resources.minuteLength;
   }
 
   private static isNote(message: Message): boolean {
