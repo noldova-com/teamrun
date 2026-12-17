@@ -97,9 +97,9 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply("r1")?.querySelector(".nol-message-copy")).toBeNull();
+      expect(shownReply("r1")?.querySelector(".nol-message-footer")?.getBoundingClientRect().height).toBe(0);
       expect(shownReply("r2")?.querySelector(".nol-message-copy")).toBeInstanceOf(HTMLElement);
-      expect(shownReply("r2")?.querySelector("nol-message.nol-message-continuation")).not.toBeNull();
+      expect(["time-row", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([true, true]);
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
     const rows = DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows");

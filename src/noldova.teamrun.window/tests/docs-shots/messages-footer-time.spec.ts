@@ -102,7 +102,7 @@ describe("the messages page's docs shot of a later reply's time on its footer's 
     await Wait.until(() => {
       fixture.detectChanges();
       expect(shot.copy()).toBeInstanceOf(HTMLElement);
-      expect(shot.row().querySelector("nol-message.nol-message-continuation")).not.toBeNull();
+      expect(["time-row", "follows-text"].map(t => shot.row().classList.contains(t))).toEqual([true, true]);
     }, MarkdownWait.coldImport);
     shot.copy().focus();
     await Wait.until(() => {

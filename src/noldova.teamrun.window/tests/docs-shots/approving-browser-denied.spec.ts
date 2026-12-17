@@ -35,7 +35,7 @@ describe("A denied Browser step and the same step tried again, on the Following 
   it("shows who decided each of the two steps, and the page and the button only on the one that ran", async () => {
     await step.expandAsync();
 
-    const titles = step.texts(".nol-tool-call-title");
+    const titles = step.texts(".call-title");
     expect(titles).toHaveLength(2);
     expect(titles[0]).toContain("you denied it");
     expect(titles[1]).toBe("Clicked \"Reserve a spot\" · you allowed it");
