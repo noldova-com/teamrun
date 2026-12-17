@@ -51,10 +51,6 @@ export class PageCardComponent {
     return Object.isNull(editor) || Object.isNull(page) ? null : ChatPagesResources.formatEditing(editor, page.version);
   });
   protected readonly editor: Signal<string | null> = computed(() => this.store.editorOf(this.pageId()));
-  protected readonly editorText: Signal<string | null> = computed(() => {
-    const editor = this.editor();
-    return Object.isNull(editor) ? null : ChatPagesResources.formatEditor(editor);
-  });
   protected readonly people: Signal<string | null> = computed(() => {
     const page = this.current();
     if (Object.isNull(page))
