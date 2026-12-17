@@ -382,7 +382,7 @@ describe("ConversationComponent", () => {
       shown.set(true);
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
       await settle();
-      const ends = (): number[] => {
+      const ends = (): readonly [number, number, number] => {
         const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
         const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
         const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();

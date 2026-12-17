@@ -684,7 +684,7 @@ describe("OrganizationChatComponent", () => {
       kept = [chatOf("alice")];
       await create(OrganizationTarget.teammate("alice"));
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
-      const ends = (): number[] => {
+      const ends = (): readonly [number, number, number] => {
         const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
         const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
         const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
