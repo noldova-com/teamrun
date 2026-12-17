@@ -300,8 +300,8 @@ describe("HistoryComponent with messages from other chats", () => {
   it("splits lines at a reply that leaves them, folds the answered message into the line above its reply, and draws a line per message with grouping off", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
     await feed.openAsync();
-    await Wait.until(() => expect([feed.lines(), feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM", "2 messages from Bob,
-      Alice · 12:03–12:04 PM"],
+    await Wait.until(() => expect([feed.lines(), feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM",
+      "2 messages from Bob, Alice · 12:03–12:04 PM"],
       ["Lead | 12:02 PM | Yes."]]), MarkdownWait.coldImport);
     feed.set(Resources.groupOtherChatMessagesSetting, false);
     await feed.view.settleAsync();
