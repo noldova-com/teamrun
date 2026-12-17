@@ -395,7 +395,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     ]);
   });
 
-  it("gives the reply above its own buttons back while a joined reply asks for permission under its own header, takes them away as it goes on, and moves no text above", async () => {
+  it("keeps a joined reply asking for permission under the one header, gives the reply above its buttons back once it fails, moves no text above", async () => {
     const asked = new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
     const seen = await playedAsync([
@@ -404,7 +404,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     ]);
 
     expect(seen).toEqual([
-      "running: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "asking: copy m0 m2, stats m2, stop m3, m1 0 px, m2 0 px",
+      "running: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "asking: copy m0, stats none, stop m3, m1 0 px, m2 0 px",
       "answered: copy m0, stats none, stop m3, m1 0 px, m2 0 px", "failed: copy m0 m2, stats m2 m3, stop none, m1 0 px, m2 0 px"
     ]);
   });
@@ -449,14 +449,14 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(focusedButton()).toBe("Show stats in m3");
   });
 
-  it("gives an open Show stats panel back to the reply that holds the footer of the replies it counts when the last one gets its own header", async () => {
+  it("keeps an open Show stats panel with a joined reply asking for permission, and gives it back to the reply above once it gets its own header", async () => {
     const asked = new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null);
     await feed.reply(texts[0], 1).reply(texts[1], 2).openAsync();
     await openStatsAsync("m2");
     for (const moment of [momentOf("running", [step], MessageStatus.Running), momentOf("asking", [step], MessageStatus.AwaitingApproval, asked),
       momentOf("answered", [step], MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp)), momentOf("failed", [step], MessageStatus.Failed)]) {
-      const owner = moment.status === MessageStatus.Running ? "m3" : "m2";
+      const owner = moment.status === MessageStatus.Failed ? "m2" : "m3";
       await feed.playAsync(moment);
       await Wait.until(() => expect(`${moment.name}: ${panelState()}`).toBe(`${moment.name}: 2 replies, opened in ${owner}, 1 open, focus in the panel`));
     }

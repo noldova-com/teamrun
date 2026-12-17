@@ -2139,7 +2139,7 @@ describe("HistoryComponent", () => {
       const texts = [".nol-teamrun-waiting-text", ".nol-teamrun-usage-hand-off-text"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
 
       const words = texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim());
-      expect([words[0]?.startsWith("Bob "), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]]).toEqual([true, true, "The lake detour is marked."]);
+      expect([words[0]?.startsWith("Bob"), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]]).toEqual([true, true, "The lake detour is marked."]);
       expect(texts.map(t => document.getElementById(Required.of(Required.of(t.closest("[role='article']")).getAttribute("aria-labelledby"))))).toEqual(texts);
       for (const glyph of [".nol-teamrun-waiting-glyph", ".nol-teamrun-usage-hand-off-glyph"])
         AppearanceFixture.expectPixels(Required.of(feed.element().querySelector(glyph)).getBoundingClientRect().left, reply.left);

@@ -15,6 +15,7 @@
 }
 
 .nol-teamrun-waiting-name {
+  margin-inline-end: var(--nol-space-1);
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
 }
