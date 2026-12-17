@@ -126,7 +126,6 @@ import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import type { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
-import type { SourcePlace } from "../../models/source-place";
 import type { SourceRows } from "../../models/source-rows";
 import type { StepRoster } from "../../models/step-roster";
 import { TimeSpan } from "../../models/time-span";
@@ -188,7 +187,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ClippedContentService.provider, ReplyLinksService],
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
-    "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
+    "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
     "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "(focusin)": "followApproval()"
   },
@@ -557,10 +556,8 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(groups) || !groups.continues(this.message()) ? null : groups.headOf(this.message());
   });
   protected readonly continued: Signal<boolean> = computed(() => !Object.isNull(this.head()));
-  private readonly place: Signal<SourcePlace | null> = computed(() => this.rows()?.placeOf(this.message()) ?? null);
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
   private readonly emptyText: Signal<number | null> = computed(() => this.unshownTextOf(this.message()));
-  protected readonly isAfterSource: Signal<boolean> = computed(() => (this.place()?.lineCount ?? 0) > 0);
   protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.isEmptyReply() || this.joinsRun());
   private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
   private readonly joinsRun: Signal<boolean> = computed(() => this.headerGroups()?.joinsRun(this.message()) === true);
@@ -641,7 +638,7 @@ export class HistoryMessageComponent implements OnInit {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, label, Resources.shortWorkOf(label)];
   });
-  private readonly hasWorkLine: Signal<boolean> = computed(() => !Object.isNull(this.replyRow()) && this.carriesLine() && !this.waitsForTurn()
+  private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
     && Object.isNull(this.groupLive()));
@@ -1678,7 +1675,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static statusOf(status: MessageStatus): Status {

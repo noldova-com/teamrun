@@ -383,6 +383,6 @@ export class WorkLineComponent {
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }

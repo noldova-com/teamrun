@@ -360,7 +360,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       feed.reply(`Reply ${at}.`, at);
     await feed.openAsync();
     const totals = vi.spyOn(UsageFormatterService.prototype, "groupStatsOf");
-    const places = vi.spyOn(SourceRows.prototype, "placeOf");
+    const places = vi.spyOn(SourceRows.prototype, "shownBefore");
     await feed.finishAsync(`m${count}`, "All done.");
     const calls = [totals.mock.calls.length, places.mock.calls.length];
     vi.restoreAllMocks();

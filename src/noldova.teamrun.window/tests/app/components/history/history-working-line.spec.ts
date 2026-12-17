@@ -219,8 +219,8 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.clickAsync(".work-open");
       await Wait.until(() => expect(feed.all(".work-move")).toHaveLength(1));
       const entries = feed.all(".work-entry");
-      const plain = Required.of(entries.find(t => t.querySelector(".work-move") === null));
-      const movable = Required.of(entries.find(t => t.querySelector(".work-move") !== null));
+      const plain = Required.of(entries.find(t => Object.isNull(t.querySelector(".work-move"))));
+      const movable = Required.of(entries.find(t => !Object.isNull(t.querySelector(".work-move"))));
       const said = (entry: HTMLElement): DOMRect => Required.of(entry.querySelector(".work-said")).getBoundingClientRect();
       const button = Required.of(movable.querySelector(".work-move")).getBoundingClientRect();
       await feed.clickAsync(".work-move");
@@ -234,8 +234,22 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect([pending, feed.context.allParametersOf(MethodName.MessageCommandMove)]).toEqual(["true", [new CommandMoveParams("m3", 1).toJson()]]);
     });
 
-    it.each([["newer", true], ["older", false]] as const)("offers Move on a woken reply's opened line only for the running command its row names, when the %s command can move",
-      async (_, isNewerMovable) => {
+    it("puts the arrow of a closed line right after its words when its time has no room beside the running step", async () => {
+      feed.view.element().style.width = "20rem";
+      feed.put(1, "m0", [WorkingGroup.command("Run the tests")], running, 0).put(2, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0)
+        .put(3, "m0", [WorkingGroup.woke, WorkingGroup.command("Check the style")], running, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".work-head .sent-chevron")).toHaveLength(1));
+      const words = Required.of(feed.all(".work-head .sent-toggle")[0]).getBoundingClientRect();
+      const time = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+      const chevron = Required.of(feed.all(".work-head .sent-chevron")[0]);
+      const arrowGap = chevron.getBoundingClientRect().left - words.right - Number.parseFloat(getComputedStyle(chevron).marginInlineStart);
+
+      expect([feed.all(".work-live").length, time.top > words.top, Math.abs(arrowGap) < 0.5]).toEqual([1, true, true]);
+    });
+
+    it.each([{ name: "newer", isNewerMovable: true }, { name: "older", isNewerMovable: false }])("offers Move on a woken reply's opened line only for the running command its row names, when the $name command can move",
+      async ({ isNewerMovable }) => {
         const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
         const moved = new DeferredResponse();
         const command = (sequence: number, title: string, isMovable: boolean): MessageDetail => new MessageDetail(sequence, DetailKind.Command, `> ${title}`,

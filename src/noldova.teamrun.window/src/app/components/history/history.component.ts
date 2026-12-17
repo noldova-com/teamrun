@@ -52,7 +52,6 @@ import { MemberSettingsLineComponent } from "../member-settings-line/member-sett
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
-import { SourceGroupLineComponent } from "../source-group-line/source-group-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
@@ -61,7 +60,7 @@ import { WorkLineComponent } from "../work-line/work-line.component";
 @Component({
   selector: "nol-teamrun-history",
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
-    SessionResetLineComponent, SourceGroupLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
+    SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
   providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
@@ -325,7 +324,7 @@ export class HistoryComponent implements IRowReveal {
   private start(source: ConversationHistorySource): void {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
-      t => this.tasks.runningCountOf(t.chatId, t.id) > 0, t => this.tasks.runningOf(t),
+      t => this.tasks.runningOf(t),
       t => this.groups()?.continues(t) === true || this.headerGroups()?.joinsRun(t) === true);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
@@ -343,10 +342,9 @@ export class HistoryComponent implements IRowReveal {
 
   private static staysShown(rows: SourceRows, message: Message, part: Element): boolean {
     const line = part.closest<HTMLElement>(Resources.replyLineSelector);
-    if (Object.isNull(line))
-      return Object.isNull(part.closest(Resources.groupLineSelector)) || rows.runOf(message)?.id === message.id;
-    const index = Number(line.dataset[Resources.lineField]);
-    return rows.showsLine(message, index) && (Object.isNull(part.closest(Resources.sentTextSelector)) || rows.isLineOpen(message, index));
+    if (!Object.isNull(part.closest(Resources.pinnedLineHeadSelector)))
+      return false;
+    return Object.isNull(line) || Object.isNull(part.closest(Resources.sentTextSelector)) || rows.isLineOpen(message, Number(line.dataset[Resources.lineField]));
   }
 
   private static partsInView(row: Element, view: DOMRect): readonly Element[] {
