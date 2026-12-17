@@ -108,6 +108,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly terminalOwner: InputSignal<string | null> = input<string | null>(null);
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
   public readonly movesCommands: InputSignal<boolean> = input(false);
+  public readonly bodyOnly: InputSignal<boolean> = input(false);
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
 

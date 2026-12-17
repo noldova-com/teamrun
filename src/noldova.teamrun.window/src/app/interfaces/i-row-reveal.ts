@@ -9,5 +9,6 @@
 export interface IRowReveal {
   revealPart(index: number, part: Element): void;
   revealAt(index: number, top: number): void;
+  placeAt(index: number, top: number): void;
   holdPart(index: number, part: Element): void;
 }

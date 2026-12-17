@@ -226,8 +226,9 @@ export class WorkLineComponent {
 
   private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {
     const line = this.host.getBoundingClientRect();
-    const top = end < viewport.getBoundingClientRect().bottom ? Math.max(pinnedAt, end - line.height) : pinnedAt;
-    viewport.scrollTop += line.top - top;
+    const lift = (this.host.querySelector(Resources.workHeadSelector)?.getBoundingClientRect().top ?? line.top) - line.top;
+    const top = end < viewport.getBoundingClientRect().bottom ? Math.max(pinnedAt - lift, end - line.height) : pinnedAt - lift;
+    this.rowReveal?.placeAt(this.lines().hostOf(this.run()).sequence, top - viewport.getBoundingClientRect().top);
   }
 
   protected toggleEntry(entry: WorkEntry): void {

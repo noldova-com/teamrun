@@ -340,6 +340,19 @@ describe("ActivityBlockComponent", () => {
     expect([...expansion.activity()]).toEqual([0, 1, 2]);
   });
 
+  it("draws only the open bodies of its steps under a line that already names them, with no row of their own, whatever the reply's expansion holds", () => {
+    TestBed.configureTestingModule({ imports: [ActivityBlockComponent] });
+    const fixture = TestBed.createComponent(ActivityBlockComponent);
+    fixture.componentRef.setInput("message", message);
+    fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(message).slice(0, 1));
+    fixture.componentRef.setInput("rootPath", "D:\\repo");
+    fixture.componentRef.setInput("bodyOnly", true);
+    fixture.detectChanges();
+    const element = PartReads.elementOf(fixture.nativeElement);
+
+    expect([element.querySelectorAll(".call-row").length, element.querySelectorAll(".call-body").length, element.querySelector(".call-title")]).toEqual([0, 1, null]);
+  });
+
   it("remembers in the reply's expansion which steps are open, and shows an open step's whole output with no Show more", async () => {
     const lines = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
     const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -432,7 +445,7 @@ describe("ActivityBlockComponent", () => {
         await new Promise(resolve => requestAnimationFrame(resolve));
     };
     const ask = (revealed: (readonly [number, string | null])[]): ComponentFixture<ActivityBlockComponent> => {
-      const rows: IRowReveal = { revealAt: () => undefined, revealPart: (index, part) => revealed.push([index, part.getAttribute("data-step")]), holdPart: () => undefined };
+      const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => revealed.push([index, part.getAttribute("data-step")]), holdPart: () => undefined };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       const fixture = render(new ReplyExpansion());
       fixture.componentRef.setInput("revealStep", 1);

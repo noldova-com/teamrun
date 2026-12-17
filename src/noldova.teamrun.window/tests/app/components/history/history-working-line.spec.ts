@@ -10,7 +10,6 @@ import type { JsonObject } from "@noldova/context.json";
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
-import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { GroupStateCase } from "../../../fixtures/group-state-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -173,14 +172,13 @@ describe("HistoryComponent's line of a group of replies", () => {
       const titles = feed.shownTexts("[data-message-id=m2] .activity-step-title");
       await feed.clickAsync("[data-message-id=m2] .step-move-live");
       await feed.clickAsync("[data-message-id=m2] .step-live-toggle");
-      const cards = [new CallRows(document, ".live-step-card").titles()];
+      const cards = [feed.all(".live-step-card .call-body").length];
       await feed.putAsync(3, "m1", [WorkingGroup.command("Build the app")], running, 0);
       await Wait.typed(() => feed.shownTexts("[data-message-id=m3] .activity-step-title").join(), "Build the app");
-      cards.push(new CallRows(document, "[data-message-id=m2] .live-step-card").titles(),
-        new CallRows(document, "[data-message-id=m3] .live-step-card").titles());
+      cards.push(feed.all("[data-message-id=m2] .live-step-card .call-body").length, feed.all("[data-message-id=m3] .live-step-card .call-body").length);
 
       expect(titles).toEqual(["Check the style"]);
-      expect(cards).toEqual([["Check the style"], ["Check the style"], []]);
+      expect(cards).toEqual([1, 1, 0]);
       expect(feed.context.parametersOf(MethodName.MessageCommandMove)).toEqual(new CommandMoveParams("m2", 1).toJson());
     });
 

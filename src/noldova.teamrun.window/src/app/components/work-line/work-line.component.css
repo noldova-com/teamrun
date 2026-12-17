@@ -184,7 +184,7 @@
 }
 
 .work-names {
-  flex: 0 100000 auto;
+  flex: 0 100000000 auto;
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;

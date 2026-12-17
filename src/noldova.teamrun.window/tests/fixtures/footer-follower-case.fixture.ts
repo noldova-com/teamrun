@@ -32,7 +32,7 @@ export class FooterFollowerCase {
     this.footerAlways = footerAlways;
     this.isTimeRow = isTimeRow;
     this.shown = footerAlways ? "Always" : "On hover";
-    this.place = isTimeRow ? "on a time row of its own under that reply's own buttons" : "the block gap below that reply's footer row and clear of its buttons";
+    this.place = isTimeRow ? "on a time row of its own that takes over that reply's buttons" : "the block gap below that reply's footer row and clear of its buttons";
   }
 
   private static note(): Message {

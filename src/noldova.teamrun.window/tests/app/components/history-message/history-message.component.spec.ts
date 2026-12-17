@@ -81,7 +81,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
 import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceAction, LinkReferenceColor, LinkReferenceImage,
-  LinkReferenceState, MessageComponent, ShellRun, ThemeMode, ToolCallStatus, TooltipDirective } from "@noldova/ui.components.angular";
+  LinkReferenceState, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -1226,7 +1226,7 @@ describe("HistoryMessageComponent", () => {
 
     it("holds nothing in the chat list as the line appears on a reply wholly above the view, where the list keeps the rows in view itself", async () => {
       const held: Element[] = [];
-      const rows: IRowReveal = { revealAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+      const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
       TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
       render(running());
       const view = document.body.appendChild(document.createElement("div"));
@@ -1248,7 +1248,7 @@ describe("HistoryMessageComponent", () => {
     it("holds the part a reader is on under a finished reply's Worked for line in the chat list as the reply works again while they read inside it, with only a reply's last text shown",
       async () => {
         const held: Element[] = [];
-        const rows: IRowReveal = { revealAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
+        const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: () => undefined, holdPart: (_index, part) => held.push(part) };
         TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const text = detail(2, DetailKind.Text, Array.from({ length: 12 }, (_, index) => `Paragraph ${index + 1}`).join("\n\n"));
@@ -1715,7 +1715,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".raw-output .nol-tool-call-error")?.getBoundingClientRect().height ?? 0).toBe(0);
   });
 
-  it("opens a lone running step's card from its live line, with its live status, under the line, and closes it again", async () => {
+  it("opens a lone running step's output from its live line, under the line with no second row for the step, keeps its live status on the line, and closes it again", async () => {
     const command = detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" });
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command]));
     await fixture.whenStable();
@@ -1723,8 +1723,9 @@ describe("HistoryMessageComponent", () => {
     expect([toggle.getAttribute("aria-expanded"), element().querySelector(".run-toggle")]).toEqual(["false", null]);
 
     await click(toggle);
-    await Wait.until(() => expect(textOf(".live-step-card .call-state")).toBe(Resources.workRunning));
-    expect([toggle.getAttribute("aria-expanded"), element().querySelectorAll(".calls > li").length, element().querySelector(".step-move")]).toEqual(["true", 1, null]);
+    await Wait.until(() => expect(element().querySelectorAll(".live-step-card .call-body")).toHaveLength(1));
+    expect([toggle.getAttribute("aria-expanded"), element().querySelectorAll(".calls > li").length, element().querySelectorAll(".live-step-card .call-row").length,
+      element().querySelector(".step-move"), one(".activity-step .step-live-state").getAttribute("aria-label")]).toEqual(["true", 1, 0, null, Resources.liveStepRunningLabel]);
     expect(box("nol-teamrun-activity-block").top).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
     await click(toggle);
@@ -1826,24 +1827,24 @@ describe("HistoryMessageComponent", () => {
     expect([ending.left >= row.left, ending.right <= row.right + 0.5, Math.abs(middleOf(ending) - middleOf(row)) <= 1]).toEqual([true, true, true]);
   });
 
-  it("says a command waits for permission on its live line, in the reply chip's words, and waits for you in its open row, then Running once allowed, and Failed once denied", async () => {
+  it("says a command waits for permission on its live line, in the reply chip's words, with its output open under it and no second row, then Running once allowed, and marks its open output failed once denied", async () => {
     const command = (status: string): MessageDetail => detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status });
     render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [command("inProgress")]));
     await fixture.whenStable();
     expect([textOf(".activity-step .step-live-waiting"), element().querySelector(".activity-step .step-live-state")]).toEqual(["Waiting for permission", null]);
     await click(element().querySelector(".activity-step .step-live-toggle"));
-    const rows = new CallRows(element(), ".live-step-card");
-    await Wait.until(() => expect(rows.endings()).toEqual([Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]));
+    await Wait.until(() => expect(element().querySelectorAll(".live-step-card .call-body")).toHaveLength(1));
 
     expect(textOf(".nol-message-header .nol-chip")).toBe(textOf(".activity-step .step-live-waiting"));
+    expect(element().querySelectorAll(".live-step-card .call-row")).toHaveLength(0);
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("inProgress")]));
-    await Wait.until(() => expect(textOf(".live-step-card .call-state")).toBe(Resources.workRunning));
-    expect([element().querySelector(".activity-step .step-live-waiting"), one(".activity-step .step-live-state").getAttribute("aria-label")])
-      .toEqual([null, Resources.liveStepRunningLabel]);
+    await Wait.until(() => expect(element().querySelector(".activity-step .step-live-waiting")).toBeNull());
+    expect([one(".activity-step .step-live-state").getAttribute("aria-label"), element().querySelectorAll(".live-step-card .call-body").length])
+      .toEqual([Resources.liveStepRunningLabel, 1]);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("failed")]));
-    await Wait.until(() => expect(rows.endings()).toEqual([Resources.workFailedWord]));
-    expect(element().querySelectorAll(".calls > li")).toHaveLength(1);
+    await Wait.until(() => expect(element().querySelectorAll(".live-step-card .call-body.titled-error")).toHaveLength(1));
+    expect(element().querySelectorAll(".live-step-card .call-row")).toHaveLength(0);
   });
 
   it("shows a cancelled reply's stop as its status and not as a step, with steps and without", async () => {
@@ -2081,7 +2082,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".name-work .cancel")).not.toBeNull();
   });
 
-  it("says an open step waits for your answer on its live line and in its open row once only questions wait, with no chip above the question that says it", async () => {
+  it("says an open step waits for your answer on its live line once only questions wait, with no second row under it and no chip above the question that says it", async () => {
     const command = detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" });
     await openConversation();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [command]));
@@ -2089,12 +2090,11 @@ describe("HistoryMessageComponent", () => {
     context.emit(EventName.ApprovalCreated, question().toJson());
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
 
-    const rows = new CallRows(element(), ".live-step-card");
-    expect([textOf(".activity-step .step-live-waiting"), rows.endings()]).toEqual(["Waiting for permission", [Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]]);
+    expect([textOf(".activity-step .step-live-waiting"), element().querySelectorAll(".live-step-card .call-row").length]).toEqual(["Waiting for permission", 0]);
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
     await Wait.until(() => expect(textOf(".activity-step .step-live-waiting")).toBe("Waiting for your answer"));
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
-    expect(rows.endings()).toEqual([Resources.workStepEndings[ToolCallStatus.AwaitingAnswer]]);
+    expect(element().querySelectorAll(".live-step-card .call-row")).toHaveLength(0);
   });
 
   it("says only the open step of the sub-agent whose question waits is waiting for your answer", async () => {

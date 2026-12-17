@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
       @if (waitingCount() > 0) {
         <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
       }
-      @if (canStop()) {
+      @if (stopsOnWorkLine() && canStop()) {
         <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
           [nolTooltip]="resources.cancelReplyLabel" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()"></button>
       }
@@ -445,7 +445,7 @@ LICENSE file in the root directory of this source tree.
         [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isLiveAsking()" [askers]="liveAskers()" [catalog]="catalog()" [asked]="liveAsked()"
         [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
         (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
-        [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" />
+        [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" [bodyOnly]="true" />
     }
   } @else {
     <p class="activity-step" aria-hidden="true"></p>

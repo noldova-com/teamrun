@@ -27,10 +27,18 @@ import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
 describe("HistoryComponent with the work of replies to other chats on their line", () => {
-  const words = ".work-words";
+  const words = "nol-teamrun-line-work .work-words";
   const stop = ".work-stop";
-  const group = "2 messages from Bob, Alice · 12:01–12:02 PM";
+  const at = (details: readonly MessageDetail[], minute: number): readonly MessageDetail[] => LineSteps.timed(details, minute);
+  const group = "2 messages from Bob, Alice · worked for 1s · 12:01–12:02 PM";
   let feed: OtherChatsFeed;
+  const outline = (): string[] => {
+    const messages = feed.outline();
+    let at = 0;
+    return feed.all("nol-teamrun-work-line .work-open, nol-teamrun-history-message").map(t => t.matches(".work-open")
+      ? `${t.querySelector(".sent-toggle")?.textContent?.trim() ?? String.empty} ${t.querySelector(".work-time")?.textContent?.trim() ?? String.empty}`.trim()
+      : messages[at++] ?? String.empty);
+  };
 
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
@@ -56,13 +64,13 @@ describe("HistoryComponent with the work of replies to other chats on their line
           await feed.receiveAsync();
         }
         await LineSteps.playAsync(feed, 13 + 2 * index, 10 + index);
-        shown.push(Required.of(feed.outline().at(-1)));
+        shown.push(Required.of(outline().at(-1)));
       }
     });
 
     expect(shifts).toEqual(["line 0 px", "last row 0 px", "answer 0 px", "composer 0 px", "composer's end 0 px"]);
-    expect([shown[0], shown[1], shown[9]]).toEqual(["From Bob | 12:10 PM", "2 messages from Bob, Carol · 2 sent · 12:10–12:11 PM",
-      "10 messages from Bob, Carol · 10 sent · 12:10–12:19 PM"]);
+    expect([shown[0], shown[1], shown[9]]).toEqual(["1 message from Bob · 1 sent · worked for 1s · 12:10 PM",
+      "2 messages from Bob, Carol · 2 sent · worked for 2s · 12:10–12:11 PM", "10 messages from Bob, Carol · 10 sent · worked for 10s · 12:10–12:19 PM"]);
   });
 
   it("says what the newest reply does on the line, and what still runs after it", async () => {
@@ -70,20 +78,20 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).put(2, "m1", [], MessageStatus.Pending, 2);
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
     await feed.openAsync();
-    const shown = [...feed.shownTexts(words)];
-    for (const details of [[], LineSteps.ran.slice(0, 1), LineSteps.ran.slice(0, 2), LineSteps.ran]) {
+    const shown = [...feed.shownTexts(".work-waiting")];
+    for (const details of [[], LineSteps.ran.slice(0, 1), LineSteps.ran.slice(0, 2), LineSteps.ran].map(t => at(t, 2))) {
       await feed.putAsync(2, "m1", details, MessageStatus.Running, 2);
       shown.push(...feed.shownTexts(words));
     }
     const live = [feed.all(".work-dot").length, feed.all(stop).length];
-    await feed.putAsync(2, "m1", LineSteps.ran, MessageStatus.Completed, 2);
+    await feed.putAsync(2, "m1", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
     await Wait.until(() => expect(feed.shownTexts(words)).toEqual(["1 task running"]));
     const resting = [feed.all(".work-dot").length, feed.all(stop).length];
     feed.context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
 
     await Wait.until(() => expect(feed.all(words)).toHaveLength(0));
-    expect(shown).toEqual(["Waiting for its turn", "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
-    expect([live, resting, feed.outline()]).toEqual([[1, 1], [0, 0], [group]]);
+    expect(shown).toEqual([Resources.formatTurnsWaiting(1), "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
+    expect([live, resting, outline()]).toEqual([[1, 1], [0, 0], [group]]);
   });
 
   it("says that a reply saves a checkpoint, makes its context smaller, tries again or stops", async () => {
@@ -109,8 +117,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
   });
 
   it("stops both replies that work at once, and says whose they are", async () => {
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.ran.slice(0, 1), 1, MessageStatus.Running)
-      .put(2, "m0", LineSteps.ran.slice(0, 2), MessageStatus.Running, 1);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.ran.slice(0, 1), 1), 1, MessageStatus.Running)
+      .put(2, "m0", at(LineSteps.ran.slice(0, 2), 1), MessageStatus.Running, 1);
     await feed.openAsync();
     feed.context.answer(MethodName.MessageCancel, () => new Promise(() => undefined));
     const tooltip = await EditedFilesFixture.tooltipOfAsync(Required.of(feed.all(stop)[0]));
@@ -132,20 +140,20 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith([], 2, MessageStatus.Running);
     await feed.openAsync();
     const rows: (readonly (string | undefined)[])[] = [feed.messageIds()];
-    for (const details of [LineSteps.ran, LineSteps.all]) {
+    for (const details of [LineSteps.ran, LineSteps.all].map(t => at(t, 2))) {
       await feed.putAsync(2, "m1", details, MessageStatus.Running, 2);
       rows.push(feed.messageIds());
     }
-    await feed.putAsync(2, "m1", [...LineSteps.all, ...added], status, 2);
-    feed.from("Carol", "Third.", 3).replyWith(LineSteps.all, 3);
+    await feed.putAsync(2, "m1", at([...LineSteps.all, ...added], 2), status, 2);
+    feed.from("Carol", "Third.", 3).replyWith(at(LineSteps.all, 3), 3);
     await feed.receiveAsync();
     rows.push(feed.messageIds());
-    const before = feed.outline();
+    const before = outline();
     await feed.reopenAsync();
 
     expect(rows).toEqual([[], [], [], ["m2"]]);
-    expect(before.slice(0, 2)).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM"]);
-    await Wait.until(() => expect(feed.outline()).toEqual(before), MarkdownWait.coldImport);
+    expect(before[0]).toBe("2 messages from Bob, Alice · 12:01–12:02 PM");
+    await Wait.until(() => expect(outline()).toEqual(before), MarkdownWait.coldImport);
   });
 
   it.each([
@@ -157,20 +165,20 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith([], 2, MessageStatus.Running);
     await feed.openAsync();
     const rows: (readonly (string | undefined)[])[] = [feed.messageIds()];
-    for (const details of [LineSteps.ran, LineSteps.all]) {
+    for (const details of [LineSteps.ran, LineSteps.all].map(t => at(t, 2))) {
       await feed.putAsync(2, "m1", details, MessageStatus.Running, 2);
       rows.push(feed.messageIds());
     }
-    await feed.putAsync(2, "m1", [...LineSteps.all, ...added], status, 2);
-    feed.from("Carol", "Third.", 3).replyWith(LineSteps.all, 3);
+    await feed.putAsync(2, "m1", at([...LineSteps.all, ...added], 2), status, 2);
+    feed.from("Carol", "Third.", 3).replyWith(at(LineSteps.all, 3), 3);
     await feed.receiveAsync();
     rows.push(feed.messageIds());
-    const before = feed.outline();
+    const before = outline();
     await feed.reopenAsync();
 
     expect(rows).toEqual([[], [], [], []]);
-    expect(before).toEqual(["3 messages from Bob, Alice, Carol · 2 sent · 12:01–12:03 PM"]);
-    await Wait.until(() => expect(feed.outline()).toEqual(before), MarkdownWait.coldImport);
+    expect(before).toEqual(["3 messages from Bob, Alice, Carol · 2 sent · worked for 2s · 12:01–12:03 PM"]);
+    await Wait.until(() => expect(outline()).toEqual(before), MarkdownWait.coldImport);
   });
 
   it("keeps an answer that another chat waits for on the line as it's written, once it's given back, and when the chat is opened again", async () => {
@@ -178,31 +186,31 @@ describe("HistoryComponent with the work of replies to other chats on their line
     await feed.openAsync();
     const rows = [feed.messageIds()];
     for (const text of ["All", "All three links work."]) {
-      await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, text)], MessageStatus.Running, 2);
+      await feed.putAsync(2, "m1", at([...LineSteps.ran, SampleData.detail(3, DetailKind.Text, text)], 2), MessageStatus.Running, 2);
       rows.push(feed.messageIds());
     }
-    await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "All three links work.")], MessageStatus.Completed, 2);
-    const ended = feed.outline();
-    await feed.putAsync(2, "m1", [...LineSteps.ran, new MessageDetail(3, DetailKind.Text, "All three links work.",
-      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], MessageStatus.Completed, 2);
-    const returned = feed.outline();
+    await feed.putAsync(2, "m1", at([...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "All three links work.")], 2), MessageStatus.Completed, 2);
+    const ended = outline();
+    await feed.putAsync(2, "m1", at([...LineSteps.ran, new MessageDetail(3, DetailKind.Text, "All three links work.",
+      { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], 2), MessageStatus.Completed, 2);
+    const returned = outline();
     await feed.reopenAsync();
 
-    expect([rows, ended, returned]).toEqual([[[], [], []], [group], ["2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM"]]);
-    expect(feed.outline()).toEqual(returned);
+    expect([rows, ended, returned]).toEqual([[[], [], []], [group], ["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM"]]);
+    expect(outline()).toEqual(returned);
   });
 
   it("gives a reply rows of its own with a permission, which it keeps once it's answered and when the chat is opened again", async () => {
     const asked = new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null);
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.ran, 1, MessageStatus.Running);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.ran, 1), 1, MessageStatus.Running);
     await feed.openAsync();
     const rows = [feed.messageIds()];
     feed.context.emit(EventName.ApprovalCreated, asked.toJson());
-    await feed.putAsync(1, "m0", LineSteps.ran, MessageStatus.AwaitingApproval, 1);
+    await feed.putAsync(1, "m0", at(LineSteps.ran, 1), MessageStatus.AwaitingApproval, 1);
     rows.push(feed.messageIds());
     feed.context.emit(EventName.ApprovalUpdated, asked.withDecision(Required.of(asked.options[0]).id, SampleData.timestamp).toJson());
-    await feed.putAsync(1, "m0", LineSteps.ran, MessageStatus.Completed, 1);
+    await feed.putAsync(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1);
     rows.push(feed.messageIds());
     feed.askedBefore("m1");
     await feed.reopenAsync();
@@ -217,18 +225,17 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(feed.messageIds()).toEqual(["m1"]);
   });
 
-  it("gives a finished task's reply rows of its own once the person wrote after its group, and leaves it out of the next group's Stop", async () => {
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1).own("Go on.", 2).reply("Going on.", 2)
-      .from("Alice", "Second.", 3).replyWith(LineSteps.ran.slice(0, 2), 3, MessageStatus.Running);
+  it("keeps a finished task's reply that comes after the person wrote on the newest line, and stops it with that line's Stop", async () => {
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1).own("Go on.", 2).reply("Going on.", 2)
+      .from("Alice", "Second.", 3).replyWith(at(LineSteps.ran.slice(0, 2), 3), 3, MessageStatus.Running);
     await feed.openAsync();
     const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
-    await feed.putAsync(6, "m1", [woke, LineSteps.command], MessageStatus.Running, 4);
+    await feed.putAsync(6, "m1", at([woke, LineSteps.command], 4), MessageStatus.Running, 4);
     feed.context.answer(MethodName.MessageCancel, () => new Promise(() => undefined));
     const shown = [feed.messageIds(), feed.shownTexts(words)];
     await feed.clickAsync(stop);
 
-    expect(shown).toEqual([["m2", "m3", "m6"], ["Running a command…"]]);
-    expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([{ messageId: "m5" }]);
+    expect([...shown, feed.context.allParametersOf(MethodName.MessageCancel)]).toEqual([["m2", "m3"], ["Running a command…"], [{ messageId: "m5" }, { messageId: "m6" }]]);
   });
 
   it("keeps a reply on the line while its text can still become a listed one", async () => {
@@ -236,73 +243,73 @@ describe("HistoryComponent with the work of replies to other chats on their line
     await feed.openAsync();
     const rows: number[] = [];
     for (const text of ["", "o", "ok"]) {
-      await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, text)], MessageStatus.Running, 2);
+      await feed.putAsync(2, "m1", at([...LineSteps.ran, SampleData.detail(3, DetailKind.Text, text)], 2), MessageStatus.Running, 2);
       rows.push(feed.messageIds().length);
     }
-    await feed.putAsync(2, "m1", [...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "ok")], MessageStatus.Completed, 2);
+    await feed.putAsync(2, "m1", at([...LineSteps.ran, SampleData.detail(3, DetailKind.Text, "ok")], 2), MessageStatus.Completed, 2);
 
-    expect([rows, feed.outline()]).toEqual([[0, 0, 0], [group]]);
+    expect([rows, outline()]).toEqual([[0, 0, 0], [group]]);
   });
 
   it("shows a single message's work on its From line, its steps once the line opens, and turns it into the group's line in place", async () => {
-    feed.own("Go.", 0).reply("Started.", 0).from("Bob", "First.", 1).replyWith(LineSteps.ran.slice(0, 2), 1, MessageStatus.Running);
+    feed.own("Go.", 0).reply("Started.", 0).from("Bob", "First.", 1).replyWith(at(LineSteps.ran.slice(0, 2), 1), 1, MessageStatus.Running);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.outline()[1]).toContain("Started."), MarkdownWait.coldImport);
-    const folded = [feed.outline().slice(2), feed.shownTexts(words)];
-    const line = Required.of(feed.all(".reply-line")[0]).getBoundingClientRect();
-    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
-    const opened = feed.messageIds();
-    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
-    const closed = feed.messageIds();
+    await Wait.until(() => expect(outline()[1]).toContain("Started."), MarkdownWait.coldImport);
+    const folded = [outline().slice(2), feed.shownTexts(words)];
+    const line = Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect();
+    await feed.clickAsync(".work-open");
+    const opened = [feed.messageIds(), feed.shownTexts(".work-entry").length > 0];
+    await feed.clickAsync(".work-open");
+    const closed = [feed.messageIds(), feed.all(".work-entry").length];
     feed.from("Alice", "Second.", 2);
     await feed.receiveAsync();
-    const grouped = Required.of(feed.all(".group-line")[0]).getBoundingClientRect();
+    const grouped = Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect();
 
-    expect([folded, opened, closed]).toEqual([[["From Bob | 12:01 PM"], ["Running a command…"]], ["m0", "m1", "m3"], ["m0", "m1"]]);
-    expect([feed.outline().slice(2), feed.shownTexts(words)]).toEqual([[group], ["Running a command…"]]);
+    expect([folded, opened, closed]).toEqual([[["1 message from Bob · 12:01 PM"], ["Running a command…"]], [["m0", "m1"], true], [["m0", "m1"], 0]]);
+    expect([outline().slice(2), feed.shownTexts(words)]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM"], ["Running a command…"]]);
     AppearanceFixture.expectPixels((grouped.top + grouped.bottom) / 2, (line.top + line.bottom) / 2);
   });
 
   it("opens a single message's line at its hidden reply that a search finds", async () => {
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1);
     await feed.openAsync();
     const hidden = feed.messageIds();
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Dan", feed.messageAt(1).createdAt, 1), "Dan");
 
-    await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
-    expect(hidden).toEqual([]);
+    await Wait.until(() => expect(feed.all(".work-open[aria-expanded=true]")).toHaveLength(1));
+    expect([hidden, feed.messageIds(), feed.all(".work-entry").length > 0]).toEqual([[], [], true]);
   });
 
   it("keeps a reply that a finished task starts on the line, with the text it writes, until it ends saying something, and leaves the first one there", async () => {
-    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(LineSteps.all, 2);
+    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(at(LineSteps.all, 2), 2);
     await feed.openAsync();
     const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
     const rows: (readonly (string | undefined)[])[] = [];
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     for (const details of [[woke], [woke, step], [woke, step, SampleData.detail(2, DetailKind.Text, "The tests pass.")]]) {
-      await feed.putAsync(3, "m2", details, MessageStatus.Running, 3);
+      await feed.putAsync(3, "m2", at(details, 3), MessageStatus.Running, 3);
       rows.push([...feed.messageIds(), ...feed.shownTexts(words)]);
     }
-    await feed.putAsync(3, "m2", [woke, step, SampleData.detail(2, DetailKind.Text, "The tests pass.")], MessageStatus.Completed, 3);
+    await feed.putAsync(3, "m2", at([woke, step, SampleData.detail(2, DetailKind.Text, "The tests pass.")], 3), MessageStatus.Completed, 3);
     rows.push(feed.messageIds());
 
     expect(rows).toEqual([["Thinking…"], ["Running a command…"], ["The tests pass."], ["m3"]]);
-    expect(feed.outline()[0]).toBe("2 messages from Bob, Alice · 1 sent · 12:01–12:02 PM");
+    expect(outline()[0]).toBe("2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM");
   });
 
-  it.each([["keeps", "", "12:03", []], ["shows", "Passed.", "12:02", ["m4"]]])("%s the reply to a finished task with the text \"%s\"", async (_, text, end, shown) => {
-    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(LineSteps.all, 2).taskWake(text, 3, "m2", LineSteps.ran);
+  it.each([["keeps", "", 2, "12:03", []], ["shows", "Passed.", 1, "12:02", ["m4"]]])("%s the reply to a finished task with the text \"%s\"", async (_, text, worked, end, shown) => {
+    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(at(LineSteps.all, 2), 2).taskWake(text, 3, "m2", at(LineSteps.ran, 3));
     await feed.openAsync();
 
     expect(feed.messageIds()).toEqual(shown);
-    expect(feed.outline()[0]).toBe(`2 messages from Bob, Alice · 1 sent · 12:01–${end} PM`);
+    expect(outline()[0]).toBe(`2 messages from Bob, Alice · 1 sent · worked for ${worked}s · 12:01–${end} PM`);
   });
 
   it("keeps a finished task's reply on the line when the page starts at it, before and after the earlier page comes", async () => {
     feed.holdEarlier();
     for (let index = 0; index < Resources.messagePageSize - 3; index++)
       feed.own("Before.", 0);
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1).taskWake("", 2, `m${Resources.messagePageSize - 2}`, LineSteps.ran);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1).taskWake("", 2, `m${Resources.messagePageSize - 2}`, at(LineSteps.ran, 2));
     for (let index = 0; index < 40; index++)
       feed.own("After.", 5);
     feed.view.element().style.height = "12000px";
@@ -312,33 +319,33 @@ describe("HistoryComponent with the work of replies to other chats on their line
     await feed.readEarlierAsync();
 
     expect([before.includes(`m${Resources.messagePageSize + 1}`), before.includes(reply), feed.messageIds().includes(reply)]).toEqual([true, false, false]);
-    expect(feed.outline()).toContain("From Bob | 12:01 PM");
+    expect(outline()).toContain("1 message from Bob · 1 sent · worked for 2s · 12:01–12:02 PM");
   });
 
-  it("gives a task's reply rows of its own when the one that started the task isn't loaded and a newer group stands before it, also once that one is", async () => {
-    feed.holdEarlier().from("Bob", "First.", 1).replyWith(LineSteps.all, 1);
+  it("keeps a task's reply on the newer line before it when the one that started the task isn't loaded, also once that one is", async () => {
+    feed.holdEarlier().from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1);
     for (let index = 0; index < Resources.messagePageSize; index++)
       feed.own("Go on.", 2);
-    feed.from("Carol", "Last.", 4).replyWith(LineSteps.all, 4);
+    feed.from("Carol", "Last.", 4).replyWith(at(LineSteps.all, 4), 4);
     feed.view.element().style.height = "12000px";
     await feed.openAsync();
     const sequence = 4 + Resources.messagePageSize;
     const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
-    await feed.putAsync(sequence, "m1", [woke, LineSteps.command], MessageStatus.Running, 5);
-    const shown = [[feed.messageIds().at(-1), feed.all(words).length]];
+    await feed.putAsync(sequence, "m1", at([woke, LineSteps.command], 5), MessageStatus.Running, 5);
+    const shown = [[feed.messageIds().includes(`m${sequence}`), feed.shownTexts(words)]];
     await feed.readEarlierAsync();
-    shown.push([feed.messageIds().at(-1), feed.all(words).length]);
+    shown.push([feed.messageIds().includes(`m${sequence}`), feed.shownTexts(words)]);
 
-    expect(shown).toEqual([[`m${sequence}`, 0], [`m${sequence}`, 0]]);
+    expect(shown).toEqual([[false, ["Running a command…"]], [false, ["Running a command…"]]]);
   });
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])("shows the same replies before and after an earlier page comes, cut %s rows into the group", async cut => {
     feed.holdEarlier();
     for (let index = 0; index < Resources.messagePageSize - cut; index++)
       feed.own("Before.", 0);
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1)
-      .from("Alice", "Second.", 2).replyWith([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "Done.")], 2)
-      .from("Bob", "Third.", 3).replyWith(LineSteps.ran, 3).from("Alice", "Fourth.", 4);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+      .from("Alice", "Second.", 2).replyWith(at([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "Done.")], 2), 2)
+      .from("Bob", "Third.", 3).replyWith(at(LineSteps.ran, 3), 3).from("Alice", "Fourth.", 4);
     for (let index = 0; index < 40; index++)
       feed.own("After.", 5);
     feed.view.element().style.height = "12000px";
@@ -349,38 +356,73 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
     expect(before).toEqual(cut > 3 ? [] : [replies[1]]);
     expect(feed.messageIds().filter(t => replies.includes(String(t)))).toEqual([replies[1]]);
-    expect(feed.outline().filter(t => /^(From|\d+ messages? from) /.test(t)))
-      .toEqual(["1 message from Bob · 1 sent · 12:01 PM", "From Alice | 12:02 PM", "2 messages from Bob, Alice · 12:03–12:04 PM"]);
+    expect(outline().filter(t => /^(From|\d+ messages? from) /.test(t)))
+      .toEqual(["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM", "2 messages from Bob, Alice · worked for 1s · 12:03–12:04 PM"]);
+  });
+
+  it("keeps a line's request for permission off the replies under the header above it, with every text shown", async () => {
+    feed.set(Resources.showLastTextOnlySetting, false).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "Please check the release link too.", 1)
+      .put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1)
+      .reply("The build passed.", 2).reply("Bob fixed the link.", 3).reply("Nothing is left, and the release can go out today.", 4);
+    await feed.openAsync();
+
+    expect(feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes(Resources.awaitingApprovalLabel)).map(t => t.dataset["messageId"])).toEqual(["m3"]);
+    expect(feed.all("nol-teamrun-history-message :is(.activity-step, .live-step-card)").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])
+      .filter(t => t !== "m3")).toEqual([]);
+  });
+
+  it.each([[30, true], [8, false]])("keeps the person's place as they close a line pinned at the top, %s entries down, with the next answer in sight: %s", async (entry, isAnswerShown) => {
+    feed.view.element().style.height = "600px";
+    for (let index = 0; index < 4; index++)
+      feed.own(`Earlier question ${String(index)}?`, 0).reply(`Earlier answer ${String(index)}.`, 0);
+    feed.own("Collect the team's updates.", 0);
+    for (let index = 0; index < 40; index++)
+      feed.from(index % 2 === 0 ? "Bob" : "Alice", `Update ${String(index + 1)}: the part ${String(index + 1)} is done and checked.`, 1 + index);
+    feed.reply("Here is the summary: all 40 parts are done, and the release can go out.", 62);
+    for (let index = 0; index < 8; index++)
+      feed.own(`Later question ${String(index)}?`, 63 + index).reply(`Later answer ${String(index)}.`, 63 + index);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.readAsync(".work-entry", entry, 0);
+    const viewport = Required.of(feed.view.viewport()).getBoundingClientRect();
+    const summary = (): DOMRect | undefined => feed.all("[data-message-id=m49]")[0]?.getBoundingClientRect();
+    const head = (): DOMRect => Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect();
+    const pressedAt = head().top;
+    const answerAt = summary()?.top ?? Number.POSITIVE_INFINITY;
+    await feed.clickAsync(".work-open");
+    const answer = Required.of(summary());
+
+    expect([answerAt < viewport.bottom, head().top >= viewport.top - 1, answer.top < viewport.bottom]).toEqual([isAnswerShown, true, true]);
+    expect(Math.abs(isAnswerShown ? answer.top - answerAt : head().top - pressedAt)).toBeLessThan(1);
   });
 
   describe.each([12, 13, 18])("with Message text size %d", size => {
-    it.each([60, 40, 38, 37, 33, 31, 30, 29.5, 22])("keeps the words whole and the line as high in a chat %s rem wide, cuts the names first and leaves out the time last", async width => {
+    it.each([60, 40, 38, 37, 33, 31, 30, 29.5, 22])("keeps the words whole and the line as high in a chat %s rem wide, cuts the names before the sent count and puts the arrow after what shows", async width => {
       SizedChat.paint(TextSizeCase.default.withMessage(size));
       feed.view.element().style.width = `${width * Math.max(1, size / 13)}rem`;
-      feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(LineSteps.all, 1)
-        .from("Alexandria of the second team", "Second.", 2).replyWith(LineSteps.ran.slice(0, 2), 2, MessageStatus.Running);
+      feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+        .from("Alexandria of the second team", "Second.", 2).replyWith(at(LineSteps.ran.slice(0, 2), 2), 2, MessageStatus.Running);
       await feed.openAsync();
-      const line = Required.of(feed.all("nol-teamrun-source-group-line")[0]);
+      const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
       const shown = Required.of(feed.all(words)[0]);
-      const chevron = Required.of(feed.all(".group-live > .sent-chevron")[0]).getBoundingClientRect();
+      const chevron = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
       const working = line.getBoundingClientRect().height;
       expect([shown.scrollWidth > shown.clientWidth, line.scrollWidth > line.clientWidth]).toEqual([false, false]);
       expect(shown.getBoundingClientRect().left).toBeGreaterThan(chevron.right);
-      const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
+      const label = Required.of(feed.all(".work-head .sent-toggle")[0]);
       expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
-      const sent = Required.of(feed.all(".group-line .group-fixed")[1]).getBoundingClientRect();
-      expect(sent.right <= label.getBoundingClientRect().right + 1).toBe(width >= 38);
+      const sent = Required.of(feed.all(".work-head .work-fixed")[1]);
+      expect(sent.getBoundingClientRect().right).toBeLessThanOrEqual(label.getBoundingClientRect().right + 1);
       expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
-      const names = Required.of(feed.all(".group-names")[0]).getBoundingClientRect();
-      expect(names.width > 12 || width < 38).toBe(true);
-      const times = Required.of(feed.all(".group-time")[0]).getBoundingClientRect();
-      const showsTime = times.height > 0 && times.bottom > line.getBoundingClientRect().top;
-      expect(showsTime).toBe(width >= 38);
+      const names = Required.of(feed.all(".work-names")[0]).getBoundingClientRect();
+      expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width < 1).toBe(true);
+      const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+      const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;
       expect(chevron.left - (showsTime ? times : label.getBoundingClientRect()).right).toBeLessThan(6);
       AppearanceFixture.expectPixels(Required.of(feed.all(stop)[0]).getBoundingClientRect().right, line.getBoundingClientRect().right);
-      await feed.putAsync(3, "m2", LineSteps.ran, MessageStatus.Completed, 2);
+      await feed.putAsync(3, "m2", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
 
-      AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-source-group-line")[0]).getBoundingClientRect().height, working);
+      AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect().height, working);
     });
   });
 
@@ -389,15 +431,15 @@ describe("HistoryComponent with the work of replies to other chats on their line
       { tool: "Bash", toolUseId: "b1", [Resources.titleField]: "Take every documentation picture again in light and dark at twice the size" },
       SampleData.timestamp);
     feed.view.element().style.width = "32rem";
-    feed.from("Bob", "First.", 1).replyWith(LineSteps.all, 1)
-      .from("Alice", "Second.", 2).replyWith([LineSteps.thought, long], 2, MessageStatus.Running);
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+      .from("Alice", "Second.", 2).replyWith(at([LineSteps.thought, long], 2), 2, MessageStatus.Running);
     await feed.openAsync();
     const shown = Required.of(feed.all(words)[0]);
-    const line = Required.of(feed.all("nol-teamrun-source-group-line")[0]);
-    const label = Required.of(feed.all(".group-line .sent-toggle")[0]);
-    const chevron = Required.of(feed.all(".group-live > .sent-chevron")[0]).getBoundingClientRect();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const label = Required.of(feed.all(".work-head .sent-toggle")[0]);
+    const chevron = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
 
-    expect([label.scrollWidth > label.clientWidth, getComputedStyle(label).textOverflow]).toEqual([true, "ellipsis"]);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
     expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
     expect([shown.scrollWidth > shown.clientWidth, getComputedStyle(shown).textOverflow, line.scrollWidth > line.clientWidth])
       .toEqual([true, "ellipsis", false]);

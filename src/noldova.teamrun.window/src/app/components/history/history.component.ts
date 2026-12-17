@@ -212,6 +212,10 @@ export class HistoryComponent implements IRowReveal {
     this.list()?.reveal(index, VirtualListAlign.Start, top - Resources.jumpMarkRoom);
   }
 
+  public placeAt(index: number, top: number): void {
+    this.list()?.reveal(index, VirtualListAlign.Start, -top);
+  }
+
   public holdPart(index: number, part: Element): void {
     this.list()?.hold(index, part);
   }

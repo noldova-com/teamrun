@@ -8,7 +8,7 @@
 
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
-import type { OtherChatsFeed } from "./other-chats-feed.fixture";
+import { OtherChatsFeed } from "./other-chats-feed.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { SendSteps } from "./send-steps.fixture";
 
@@ -24,10 +24,15 @@ export class LineSteps {
     return details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, at, t.parentSequence));
   }
 
+  public static timed(details: readonly MessageDetail[], minute: number): readonly MessageDetail[] {
+    return LineSteps.at(details, OtherChatsFeed.at(minute));
+  }
+
   public static async playAsync(feed: OtherChatsFeed, sequence: number, minute: number): Promise<void> {
     const origin = `m${sequence - 1}`;
-    for (let count = 0; count <= LineSteps.all.length; count++)
-      await feed.putAsync(sequence, origin, LineSteps.all.slice(0, count), MessageStatus.Running, minute);
-    await feed.putAsync(sequence, origin, LineSteps.all, MessageStatus.Completed, minute);
+    const steps = LineSteps.timed(LineSteps.all, minute);
+    for (let count = 0; count <= steps.length; count++)
+      await feed.putAsync(sequence, origin, steps.slice(0, count), MessageStatus.Running, minute);
+    await feed.putAsync(sequence, origin, steps, MessageStatus.Completed, minute);
   }
 }

@@ -2586,10 +2586,12 @@ describe("HistoryComponent", () => {
       const buttonsOf = (row: HTMLElement | undefined): DOMRect[] => [...row?.querySelectorAll(".nol-message-footer .nol-icon-button-glyph") ?? []].map(t => t.getBoundingClientRect());
       const buttons = buttonsOf(earlier);
 
-      expect([earlier?.contains(first), buttons.length > 0, !isTimeRow || rows.lastRow()?.classList.contains("time-row") === true])
-        .toEqual([false, true, true]);
-      if (isTimeRow)
+      if (isTimeRow) {
+        expect([earlier?.contains(first), buttons.length, buttonsOf(rows.lastRow()).length > 0, rows.lastRow()?.classList.contains("time-row")])
+          .toEqual([false, 0, true, true]);
         return;
+      }
+      expect([earlier?.contains(first), buttons.length > 0]).toEqual([false, true]);
       const probe = feed.element().appendChild(document.createElement("div"));
       probe.style.paddingBlockStart = "calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) - var(--nol-space-half) - var(--nol-line-label) / 2)";
       const gap = Number.parseFloat(getComputedStyle(probe).paddingBlockStart);

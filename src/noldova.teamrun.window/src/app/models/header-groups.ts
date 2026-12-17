@@ -24,6 +24,7 @@ export class HeaderGroups {
     this.rows.source.revision();
     const runs: Message[][] = [];
     const runOf = new Map<string, Message[]>();
+    const breaks = new Set<string>();
     for (const message of this.rows.source.held) {
       if (MessageHeaders.isOwnWords(message) || this.isPassed(message))
         continue;
@@ -32,11 +33,13 @@ export class HeaderGroups {
       const run = known ?? [];
       if (Object.isUndefined(known))
         runs.push(run);
+      else if (!Object.isNull(before) && this.followsLine(before, message))
+        breaks.add(message.id);
       run.push(message);
       runOf.set(message.id, run);
     }
     return new Map(runs.flatMap(run => {
-      const group = this.groupOf(run);
+      const group = this.groupOf(run, breaks);
       return run.map((t): [string, HeaderGroup] => [t.id, group]);
     }));
   });
@@ -58,13 +61,23 @@ export class HeaderGroups {
     return this.found().get(message.id) ?? this.groupOf([message]);
   }
 
-  private groupOf(members: readonly Message[]): HeaderGroup {
+  private groupOf(members: readonly Message[], breaks: ReadonlySet<string> = new Set()): HeaderGroup {
     const workers = new Map(members.map((t): [string, Message] => [t.id, t]));
     for (const member of members)
       if (!this.groups.continues(member))
         this.groups.workersAfter(member).forEach(t => workers.set(t.id, t));
     const first = members.reduce(earliest => earliest);
-    return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence), this.unreadBefore(first));
+    return new HeaderGroup(members, [...workers.values()].toSorted((a, b) => a.sequence - b.sequence), this.unreadBefore(first),
+      new Set(members.filter(t => breaks.has(t.id)).map(t => t.id)));
+  }
+
+  private followsLine(before: Message, message: Message): boolean {
+    for (let sequence = before.sequence + 1; sequence < message.sequence; sequence++) {
+      const row = this.rows.source.heldAt(sequence);
+      if (!Object.isNull(row) && row.author === MessageAuthor.User && !Object.isNull(row.sender) && this.rows.isWork(row) && !this.isHidden(row))
+        return true;
+    }
+    return false;
   }
 
   private unreadBefore(first: Message): number | null {
