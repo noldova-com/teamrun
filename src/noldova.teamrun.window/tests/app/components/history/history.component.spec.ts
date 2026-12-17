@@ -969,7 +969,8 @@ describe("HistoryComponent", () => {
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const id = "left-step-later";
         await steps.workOnAsync(id, [StepLine.text], "Paragraph 0");
-        const inside = await steps.readAsync(() => feed.slotOf(3) ?? undefined);
+        const inside = await steps.readAsync(() => feed.slotOf(1) ?? undefined);
+        expect(feed.fromEnd()).toBeGreaterThan(120);
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         expect(moved).toEqual([0]);
@@ -984,7 +985,8 @@ describe("HistoryComponent", () => {
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         const id = "left-step-ended";
         await steps.workOnAsync(id, [StepLine.text], "Paragraph 0");
-        const inside = await steps.readAsync(() => feed.slotOf(3) ?? undefined);
+        const inside = await steps.readAsync(() => feed.slotOf(1) ?? undefined);
+        expect(feed.fromEnd()).toBeGreaterThan(120);
         await steps.appearAsync(id);
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.finishAsync(id));
@@ -2615,7 +2617,7 @@ describe("HistoryComponent", () => {
       });
 
     it.each([["after a reply with no steps", 0], ["after a reply with steps, before its own first one", 1]])(
-      "lists a running wake reply's own commands %s in order on its opened line, the running one last, each staying in its place as it ends, with only a reply's last text shown",
+      "lists a running wake reply's own commands %s in order in its one steps entry on its opened line, named by the newest, each staying in its place as it ends, with only a reply's last text shown",
       async (_, earlier) => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.",
@@ -2641,22 +2643,27 @@ describe("HistoryComponent", () => {
       Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-open")).click();
       await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line .work-entry").length).toBeGreaterThan(0));
       await feed.settleAsync();
-      const commands = (): readonly Element[] => [...feed.element().querySelectorAll("nol-teamrun-work-line .work-entry:has(button.work-row)")];
+      const calls = (): readonly Element[] => [...feed.element().querySelectorAll("nol-teamrun-work-line .work-body li.call")];
       const titles: (readonly string[])[] = [];
       const places: number[] = [];
       const ended: number[] = [];
       for (const [details, title] of [[first, "Build the app"], [second, "Lint the code"]] as const) {
-        places.push(commands().at(-1)?.getBoundingClientRect().top ?? Number.NaN);
+        places.push(calls().at(-1)?.getBoundingClientRect().top ?? Number.NaN);
         context.emit(EventName.MessageUpdated, WakeChat.woken(details).toJson());
-        await Wait.until(() => expect(commands().at(-1)?.querySelector(".work-text > span:first-child")?.textContent?.trim()).toBe(title));
+        await Wait.until(() => expect(ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-entry:last-child") ?? undefined,
+          ".work-text > span:first-child")).toEqual([title]));
+        const steps = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-entry:last-child button.work-row"));
+        if (steps.getAttribute("aria-expanded") === "false")
+          steps.click();
+        await Wait.until(() => expect(calls().at(-1)?.querySelector(".nol-tool-call-title")?.textContent?.trim()).toBe(title));
         await feed.settleAsync();
-        titles.push(commands().map(t => t.querySelector(".work-text > span:first-child")?.textContent?.trim() ?? ""));
-        ended.push(commands().at(-2)?.getBoundingClientRect().top ?? Number.NaN);
+        titles.push(calls().map(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() ?? ""));
+        ended.push(calls().at(-2)?.getBoundingClientRect().top ?? Number.NaN);
       }
 
       const own = earlier === 0 ? ["Run the tests"] : [];
-      expect(titles).toEqual([[...own, "Build the app"], [...own, "Build the app", "Lint the code"]]);
-      expect(feed.element().querySelectorAll(".work-entry:last-child .work-mark.running")).toHaveLength(1);
+      expect([feed.element().querySelectorAll("nol-teamrun-work-line .work-entry").length, titles])
+        .toEqual([3, [[...own, "Build the app"], [...own, "Build the app", "Lint the code"]]]);
       AppearanceFixture.expectPixels(Required.of(ended[1]), Required.of(places[1]));
     });
 
