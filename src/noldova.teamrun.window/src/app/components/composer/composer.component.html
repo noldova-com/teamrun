@@ -342,7 +342,7 @@ LICENSE file in the root directory of this source tree.
     }
     @for (choice of providers(); track choice.key) {
       <button type="button" nol-menu-item [label]="choice.label" [tag]="usedUpOf(choice.providerId)" [checked]="choice.key === pickedProvider()?.key"
-        (triggered)="selectProvider(choice)"></button>
+        [disabled]="locked()" (triggered)="selectProvider(choice)"></button>
     } @empty {
       <button type="button" nol-menu-item class="nol-teamrun-add-provider" [label]="resources.addProviderLabel" (triggered)="addProvider()"></button>
     }

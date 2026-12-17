@@ -849,6 +849,15 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
     await click(picker());
     const recipients = [document.querySelector("nol-menu")?.getAttribute("aria-label"), menuLabels()];
+    await click(item("@Bob"));
+    await Wait.until(() => expect(menuLabels()).toContain(Resources.formatEditTeammate("@Bob")));
+    await click(providerRow());
+    await Wait.until(() => expect(document.querySelectorAll("nol-menu")).toHaveLength(3));
+    const providers = [...Required.of(document.querySelectorAll("nol-menu").item(2)).querySelectorAll("button[nol-menu-item]")]
+      .map(t => t.getAttribute("aria-disabled"));
+    await close();
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+    await click(picker());
     await click(item("@Alice"));
     await Wait.until(() => expect(menuLabels()).toContain(Resources.formatEditTeammate("@Alice")));
     await close();
@@ -856,40 +865,65 @@ describe("ComposerComponent", () => {
 
     await Wait.until(() => expect(buttonLabel()).toBe(remembered));
     expect(several).toEqual([Resources.formatPicker("@Bob, @Alice"), undefined, null, Resources.unrestrictedModeGlyph]);
-    expect([permissions, locked, recipients])
-      .toEqual([[Resources.recipientPermissionsLabel, ["@Bob", "@Alice"]], "true", [Resources.recipientsLabel, ["@Bob", "@Alice"]]]);
+    expect([permissions, locked, recipients, providers])
+      .toEqual([[Resources.recipientPermissionsLabel, ["@Bob", "@Alice"]], "true", [Resources.recipientsLabel, ["@Bob", "@Alice"]], ["true"]]);
     expect([box().value, choice()?.responderTeammateId, chatSettings()]).toEqual(["have a look", "alice", []]);
   });
 
-  it("names each recipient's own mode, Plan first only where the chat asks it and the mode isn't read-only, and Permissions until their catalog comes", async () => {
+  it("names each recipient's own mode, Plan first only where the chat asks it and the mode isn't read-only, with no chat-wide Plan first in their own menus",
+    async () => {
+      const data = new TeammateFixture(context);
+      data.members = [new ChatMember("c1", "alice", "t", null, false, "plan")];
+      data.teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t", null, "gone"), data.alice];
+      let planFirst = true;
+      const catalogs = new DeferredResponse();
+      context.answer(MethodName.ProviderModelCatalog, () => catalogs.promise);
+      listPlanFirst(() => planFirst);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      await type("@Bob and @Alice, have a look");
+      await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.permissionsLabel));
+      catalogs.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
+        [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)], "auto", false, "plan"));
+      await Wait.until(() => expect(modeLabel()).toBe(Resources.mixedPermissionsLabel));
+      await click(access());
+      const first = [menuLabels(), [...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim())];
+      await click(item("@Bob"));
+      await Wait.until(() => expect(document.querySelectorAll("nol-menu")).toHaveLength(2));
+      const ownMenu = [menuLabels().includes("Plan"), planFirstRow()];
+      await click(access());
+      await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+      planFirst = false;
+      context.emit(EventName.StateInvalidated, null);
+      await click(access());
+
+      await Wait.until(() => expect([...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim()))
+        .toEqual([Resources.formatUnlisted("gone"), "Plan"]));
+      expect([first, ownMenu]).toEqual([[["@Bob", "@Alice"], [Resources.planFirstLabel, "Plan"]], [true, null]]);
+    });
+
+  it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking", async () => {
     const data = new TeammateFixture(context);
-    data.members = [new ChatMember("c1", "alice", "t", null, false, "plan")];
-    data.teammates = [new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t", null, "gone"), data.alice];
-    let planFirst = true;
-    const catalogs = new DeferredResponse();
-    context.answer(MethodName.ProviderModelCatalog, () => catalogs.promise);
-    listPlanFirst(() => planFirst);
+    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
+    const later = new DeferredResponse();
+    const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? later.promise : catalog);
     await prepare();
-    remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+    remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
     await render();
-    await type("@Bob and @Alice, have a look");
-    await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+    await ready();
+    await type("@Alice and @Bob, have a look");
+    await Wait.until(() => expect(buttonLabel()).toBe("@Alice, @Bob"));
+    const held = [Required.of(sendButton()).disabled, risky()];
 
-    await Wait.until(() => expect(modeLabel()).toBe(Resources.permissionsLabel));
-    catalogs.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
-      [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)], "auto", false, "plan"));
-    await Wait.until(() => expect(modeLabel()).toBe(Resources.mixedPermissionsLabel));
-    await click(access());
-    const first = [menuLabels(), [...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim())];
-    await click(access());
-    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
-    planFirst = false;
-    context.emit(EventName.StateInvalidated, null);
-    await click(access());
-
-    await Wait.until(() => expect([...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim()))
-      .toEqual([Resources.formatUnlisted("gone"), "Plan"]));
-    expect(first).toEqual([["@Bob", "@Alice"], [Resources.planFirstLabel, "Plan"]]);
+    later.resolve(catalog);
+    await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
+    expect([held, Required.of(sendButton()).disabled]).toEqual([[true, null], false]);
   });
 
   it("tells apart providers of one kind by name beside the button and on the picker's provider row, and names a provider called as its kind once", async () => {
@@ -4268,6 +4302,22 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       await escape();
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
+    });
+
+    it("saves /reset or /logout typed in an edit as the waiting message's text with its files, by Save or Enter, and runs neither", async () => {
+      await running();
+      await listed(waiting("w1", "first", [new AttachmentInput("notes.txt", "text/plain", "YQ==", null)]));
+
+      await key("ArrowUp");
+      await type("/reset");
+      await click(present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit")));
+      await Wait.until(() => expect(edited()).toEqual(["w1:/reset:1"]));
+      await key("ArrowUp");
+      await write("/logout");
+      await Wait.until(() => expect(edited()).toEqual(["w1:/reset:1", "w1:/logout:1"]));
+
+      expect([SessionResets.teammatesOf(context), context.count(MethodName.ProviderSignOut), document.querySelector("nol-teamrun-confirm-dialog"), added()])
+        .toEqual([[], 0, null, []]);
     });
 
     it("sends the answered flag with a message that waits, and keeps it through an edit while the quote stays", async () => {

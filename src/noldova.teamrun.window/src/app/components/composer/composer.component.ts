@@ -273,6 +273,7 @@ export class ComposerComponent {
   protected readonly locked: Signal<boolean>;
   protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
   protected readonly warns: Signal<boolean>;
+  private readonly recipientsLoading: Signal<boolean>;
   private readonly openedId: WritableSignal<string | null> = signal(null);
   private readonly settingsId: Signal<string | null>;
   protected readonly responder: Signal<Teammate | null>;
@@ -476,7 +477,7 @@ export class ComposerComponent {
     });
     this.canCompose = computed(() => !this.preparing() && !this.restoring());
     this.canSend = computed(() => this.canCompose() && !store.isActing() && !Object.isNull(this.kind())
-      && (!Object.isNull(this.editing()) || (!this.modelsLoading() && !this.imagesUnsupported() && !this.needsProvider()))
+      && (!Object.isNull(this.editing()) || (!this.modelsLoading() && !this.recipientsLoading() && !this.imagesUnsupported() && !this.needsProvider()))
       && (!String.isNullOrWhitespace(this.text()) || this.attachments().length > 0 || (this.editing()?.message.attachments.length ?? 0) > 0));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
@@ -546,9 +547,9 @@ export class ComposerComponent {
       return Object.isNull(responder) ? Resources.defaultModeTag : Resources.formatOwnDefaultMode(responder.name);
     });
     this.unrestricted = computed(() => this.selectedMode()?.unrestricted === true);
-    this.planFirstOffered = computed(() => !Object.isNull(this.catalog().planMode) && this.selectedMode()?.readOnly !== true);
+    this.planFirstOffered = computed(() => !this.several() && !Object.isNull(this.catalog().planMode) && this.selectedMode()?.readOnly !== true);
     this.refusedModes = computed(() => RefusedMode.of(this.chosenDescriptor(), this.catalog().modes));
-    this.planFirstRefusal = computed(() => this.selectedMode()?.readOnly === true ? null
+    this.planFirstRefusal = computed(() => this.several() || this.selectedMode()?.readOnly === true ? null
       : AbilityRefusal.of(this.chosenDescriptor(), ProviderAbility.PlanMode, Resources.planFirstAction));
     this.planFirst = computed(() => this.planFirstOffered() && store.conversation(this.conversationId())?.plansFirst(this.responder()?.id ?? null) === true);
     this.recipientModes = computed(() => {
@@ -557,6 +558,8 @@ export class ComposerComponent {
         modes.set(teammate.id, this.modeOf(teammate));
       return modes;
     });
+    this.recipientsLoading = computed(() => this.addressed()
+      .some(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
     this.accessName = computed(() => {
       if (!this.several())
@@ -1670,7 +1673,7 @@ export class ComposerComponent {
       rest += text.slice(last, span.start);
       last = span.end;
     }
-    return this.attachments().length > 0 || (rest + text.slice(last)).trim().toLowerCase() !== command ? null : spans;
+    return !Object.isNull(this.editing()) || this.attachments().length > 0 || (rest + text.slice(last)).trim().toLowerCase() !== command ? null : spans;
   }
 
   private resetTargetsOf(): readonly (string | null)[] | null {
