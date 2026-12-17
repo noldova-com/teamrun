@@ -374,7 +374,7 @@ describe("ConversationComponent", () => {
     it.each([
       { reply: "a finished reply's footer row", status: MessageStatus.Completed },
       { reply: "a running reply's row with Stop", status: MessageStatus.Running }
-    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+    ])("keeps $reply whole in the history, its last row space-3 of room under it, and a space step between the history and the composer's top edge", async ({ status }) => {
       const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
       replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
@@ -382,13 +382,20 @@ describe("ConversationComponent", () => {
       shown.set(true);
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
       await settle();
-      const gap = (): number => {
-        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
-        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+      const ends = (): number[] => {
+        const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
+        const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
+        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
+        return [Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom,
+          Number.parseFloat(getComputedStyle(last).paddingBlockEnd),
+          viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")))];
       };
 
-      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+      await Wait.until(() => {
+        const [gap, room, under] = ends();
+        expect([Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0])
+          .toEqual([true, true, true]);
+      });
     });
 
     it("starts the history right under the teammate row, with no line between them", async () => {
