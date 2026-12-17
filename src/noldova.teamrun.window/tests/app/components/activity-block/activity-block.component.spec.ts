@@ -17,6 +17,7 @@ import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldo
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
@@ -120,10 +121,14 @@ describe("ActivityBlockComponent", () => {
   beforeEach(() => provideContent());
 
   it("gives a step the same call while it stays as it was, also when another step comes or ends, and a new one once its result comes", () => {
-    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [...message.details,
+    const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [
+      new MessageDetail(0, DetailKind.Command, `> ls\n${output}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> pwd", { tool: "Bash", toolUseId: "t2" }, SampleData.timestamp),
       new MessageDetail(2, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t3" }, SampleData.timestamp),
       new MessageDetail(3, DetailKind.Command, "made", { toolUseId: "t1" }, SampleData.timestamp)]);
-    const fixture = render(new ReplyExpansion(), running);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0, 1, 2, 5]));
+    const fixture = render(expansion, running);
     const before = StepCalls.shownIn(fixture);
     const next = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [...running.details,
       new MessageDetail(4, DetailKind.Command, "built", { toolUseId: "t3" }, SampleData.timestamp),
@@ -138,18 +143,20 @@ describe("ActivityBlockComponent", () => {
     expect(StepCalls.shownIn(fixture).map(t => before.includes(t))).toEqual([true, true, false, false]);
   });
 
-  it("sums the steps and shows each as the kit's tool call, titled relative to the project", () => {
+  it("sums the steps and shows each as a plain row titled relative to the project, with no card, which opens only when it has more to show", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;
+    const rows = new CallRows(element);
 
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
-    expect([...element.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Ran a command", "Read .\\a.ts"]);
-    expect([...element.querySelectorAll(".nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", null]);
+    expect(rows.titles()).toEqual(["Ran a command", "Read .\\a.ts"]);
+    expect(rows.rows().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["button", "false"], ["div", null]]);
+    expect(element.querySelectorAll("nol-tool-call")).toHaveLength(0);
   });
 
   it("shows a step TeamRun can't read as a line with the info icon and no state, in its place among the steps", () => {
     const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
 
-    expect(rows.map(t => t.querySelectorAll("nol-tool-call").length)).toEqual([1, 1, 0]);
+    expect(rows.map(t => t.querySelectorAll(".call-row").length)).toEqual([1, 1, 0]);
     expect([...rows[2]?.querySelector(".step-unreadable")?.children ?? []].map(t => t.textContent)).toEqual(["info", unread]);
   });
 
@@ -160,10 +167,10 @@ describe("ActivityBlockComponent", () => {
     const element = PartReads.elementOf(fixture.nativeElement);
 
     expect(element.querySelector(".summary")).toBeNull();
-    expect(element.querySelectorAll(".nol-tool-call-title")).toHaveLength(2);
+    expect(new CallRows(element).titles()).toHaveLength(2);
   });
 
-  it("shows the text between steps in its place among them, muted with a bar at its start, leaves it out of the summary, and passes on its links and files", async () => {
+  it("shows the text between steps in its place among them, muted with no bar at its start, leaves it out of the summary, and passes on its links and files", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const fixture = render(new ReplyExpansion());
     const element = fixture.nativeElement as HTMLElement;
@@ -187,11 +194,11 @@ describe("ActivityBlockComponent", () => {
     const [first, between, last] = rows().map(t => t.getBoundingClientRect());
 
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
-    expect(rows().map(t => t.querySelector(".nol-tool-call-title")?.textContent ?? ShownText.of(t.querySelector(".step-text") ?? t)))
+    expect(rows().map(t => [...t.querySelector(".call-title")?.childNodes ?? []].find(u => u.nodeType !== Node.COMMENT_NODE)?.textContent ?? ShownText.of(t.querySelector(".step-text") ?? t)))
       .toEqual(["Ran a command", "See the docs and the code.", "Read .\\a.ts"]);
     expect(anchors().map(t => t.querySelector("nol-file-badge") !== null)).toEqual([false, true]);
     AppearanceFixture.expectPixels(shown.getBoundingClientRect().left, first!.left);
-    AppearanceFixture.expectPixels(parseFloat(style.borderInlineStartWidth), AppearanceFixture.measureLook("border-width") * 2);
+    expect(parseFloat(style.borderInlineStartWidth)).toBe(0);
     AppearanceFixture.expectPixels(parseFloat(style.paddingInlineStart), AppearanceFixture.measureLook("space-3"));
     expect(style.color).toBe(muted);
     AppearanceFixture.expectPixels(between!.top - first!.bottom, AppearanceFixture.measureLook("space-1"));
@@ -201,7 +208,7 @@ describe("ActivityBlockComponent", () => {
     expect([links, files]).toEqual([["https://example.com/docs"], ["src/a.ts"]]);
   });
 
-  it("draws no twistie for a step whose title shows all it has, a thought no longer than its title or a call with no input or output, and opens one that has more", async () => {
+  it("draws no arrow for a step whose title shows all it has, a thought no longer than its title or a call with no input or output, and opens one that has more", async () => {
     const plain = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Reasoning, "Weighing a temporary project.", null, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, "ToolSearch (query, max_results)", { tool: "ToolSearch", input: { query: "select:Read", max_results: 1 }, toolUseId: "t2" },
@@ -210,62 +217,49 @@ describe("ActivityBlockComponent", () => {
       new MessageDetail(3, DetailKind.Command, "> ls\nREADME.md", { tool: "Bash", toolUseId: "t3" }, SampleData.timestamp)
     ]);
     const fixture = render(new ReplyExpansion(), plain);
-    const element = fixture.nativeElement as HTMLElement;
-    const cards = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("nol-tool-call")];
-    const toggles = (): HTMLElement[] => cards().map(t => t.querySelector<HTMLElement>(".nol-tool-call-toggle") as HTMLElement);
+    const element = PartReads.elementOf(fixture.nativeElement);
+    const rows = new CallRows(element);
 
-    expect(cards().map(t => t.querySelector(".nol-tool-call-title")?.textContent))
-      .toEqual(["Weighing a temporary project.", "Used ToolSearch", "Ran a command"]);
-    expect(cards().map(t => t.classList.contains("nol-tool-call-static"))).toEqual([true, true, false]);
-    expect(cards().map(t => getComputedStyle(t.querySelector(".nol-tool-call-twistie") as Element).visibility)).toEqual(["hidden", "hidden", "visible"]);
-    expect(toggles().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["span", null], ["span", null], ["button", "false"]]);
+    expect(rows.titles()).toEqual(["Weighing a temporary project.", "Used ToolSearch", "Ran a command"]);
+    expect(rows.rows().map(t => [t.localName, t.getAttribute("aria-expanded"), t.querySelectorAll(".call-arrow").length]))
+      .toEqual([["div", null, 0], ["div", null, 0], ["button", "false", 1]]);
 
-    for (const toggle of toggles())
-      toggle.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await click(fixture, rows.toggle(2));
 
-    expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual([null, null, "true"]);
-    expect(cards().map(t => t.querySelector(".nol-tool-call-output")?.textContent ?? null)).toEqual([null, null, "README.md"]);
+    expect(rows.opened()).toEqual([null, null, "true"]);
+    expect(PartReads.texts(element, ".calls > li > .call-body .nol-tool-call-output")).toEqual(["README.md"]);
   });
 
-  it("opens a step whose cut title is all it has to its whole title, wrapped, with nothing below it", async () => {
+  it("draws no arrow for a step whose cut title is all it has, and keeps its whole title for the pointer's tooltip", async () => {
     const description = "Build the application for production ".repeat(4).trim();
     const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: description, toolUseId: "t1" }, SampleData.timestamp)
     ]);
     const fixture = render(new ReplyExpansion(), long);
-    const element = fixture.nativeElement as HTMLElement;
+    const element = PartReads.elementOf(fixture.nativeElement);
     element.style.width = "16rem";
     await fixture.whenStable();
-    await Wait.until(() => expect(element.querySelector(".nol-tool-call-toggle")?.localName).toBe("button"));
-    const title = element.querySelector<HTMLElement>(".nol-tool-call-title") as HTMLElement;
-    const line = title.getBoundingClientRect().height;
+    const title = PartReads.one(element, ".call-title");
 
-    await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
-
-    expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
-    expect(title.textContent).toBe(description);
-    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
-    expect(title.getBoundingClientRect().height).toBeGreaterThan(line * 1.5);
-    expect(element.querySelector(".nol-tool-call-output")).toBeNull();
+    expect(new CallRows(element).rows().map(t => t.localName)).toEqual(["div"]);
+    expect([new CallRows(element).titles(), title.getAttribute("title")]).toEqual([[description], description]);
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    expect(element.querySelector(".call-arrow, .call-body")).toBeNull();
   });
 
-  it("shows no tooltip for a step's cut title, which would cover the steps below it", async () => {
+  it("shows no tooltip of the kit for a step's cut title, which would cover the steps below it", async () => {
     const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: "Build the application for production ".repeat(4), toolUseId: "t1" }, SampleData.timestamp),
       ...message.details.map(t => new MessageDetail(t.sequence + 1, t.kind, t.text, t.payload, t.createdAt))
     ]);
     const fixture = render(new ReplyExpansion(), long);
-    const element = fixture.nativeElement as HTMLElement;
+    const element = PartReads.elementOf(fixture.nativeElement);
     element.style.width = "16rem";
     await fixture.whenStable();
-    await Wait.until(() => expect(element.querySelector(".nol-tool-call-toggle")?.localName).toBe("button"));
-    const title = element.querySelector<HTMLElement>(".nol-tool-call-title") as HTMLElement;
-    const toggle = element.querySelector<HTMLElement>(".nol-tool-call-toggle") as HTMLElement;
+    const title = PartReads.one(element, ".call-title");
 
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
-    await userEvent.hover(toggle);
+    await userEvent.hover(title);
     try {
       for (let frame = 0; frame < 3; frame++)
         await new Promise(resolve => requestAnimationFrame(resolve));
@@ -273,7 +267,7 @@ describe("ActivityBlockComponent", () => {
       expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull();
     }
     finally {
-      await userEvent.unhover(toggle);
+      await userEvent.unhover(title);
     }
   });
 
@@ -345,22 +339,24 @@ describe("ActivityBlockComponent", () => {
     expect([...expansion.activity()]).toEqual([0, 1, 2]);
   });
 
-  it("remembers in the reply's expansion which steps are open and which show all their lines", async () => {
+  it("remembers in the reply's expansion which steps are open, and shows an open step's whole output with no Show more", async () => {
+    const lines = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+    const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, `> ls\n${lines}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp)
+    ]);
     const expansion = new ReplyExpansion();
-    const fixture = render(expansion);
-    const element = fixture.nativeElement as HTMLElement;
+    const fixture = render(expansion, long);
+    const element = PartReads.elementOf(fixture.nativeElement);
+    const rows = new CallRows(element);
 
-    await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
+    await click(fixture, rows.toggle(0));
+    const shown = PartReads.one(element, ".call-body .nol-tool-call-output");
     expect([...expansion.activity()]).toEqual([0]);
-    expect(element.querySelector(".nol-tool-call-output")?.textContent?.split("\n")).toHaveLength(10);
+    expect([shown.textContent, element.querySelector(".nol-tool-call-more")]).toEqual([lines, null]);
 
-    await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-more"));
-    expect([...expansion.activityBodies()]).toEqual([0]);
-    expect(element.querySelector(".nol-tool-call-output")?.textContent).toBe(output);
-
-    await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
+    await click(fixture, rows.toggle(0));
     expect([...expansion.activity()]).toEqual([]);
-    expect(element.querySelector(".nol-tool-call-output")).toBeNull();
+    expect(element.querySelector(".call-body")).toBeNull();
   });
 
   it("highlights a command as shell and a printed .ts file as TypeScript, shows a command's ANSI colors without their escapes, and leaves other output plain", async () => {
@@ -397,28 +393,26 @@ describe("ActivityBlockComponent", () => {
   it("folds a sub-agent into one row that opens onto its plan, its usage and its own steps, and remembers which of them are open and how many show", async () => {
     const expansion = new ReplyExpansion();
     const fixture = render(expansion, explore(25));
-    const element = fixture.nativeElement as HTMLElement;
-    const row = element.querySelector<HTMLElement>(".calls > li > nol-tool-call")!;
+    const element = PartReads.elementOf(fixture.nativeElement);
+    const rows = new CallRows(element);
 
-    expect([...element.querySelectorAll(".calls > li > nol-tool-call > .nol-tool-call-header .nol-tool-call-title")].map(t => t.textContent))
-      .toEqual(["Explore · Explore the parser", "Running a command"]);
-    expect(row.querySelector(".nol-tool-call-title")?.textContent).toBe("Explore · Explore the parser");
-    expect(row.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("false");
-    expect(row.querySelector(".nol-tool-call-nested")).not.toBeNull();
-    expect(row.querySelector("nol-plan")).toBeNull();
+    expect(rows.titles()).toEqual(["Explore · Explore the parser", "Running a command"]);
+    expect(rows.opened()).toEqual(["false", "false"]);
+    expect(element.querySelector("nol-tool-call, nol-plan")).toBeNull();
 
-    await click(fixture, row.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
+    await click(fixture, rows.toggle(0));
+    const row = PartReads.one(element, ".calls > li > nol-tool-call.call-body");
     expect([...expansion.activity()]).toEqual([0]);
     expect(row.querySelector(".nol-tool-call-result nol-plan")?.textContent).toContain("Reading the parser");
     expect(row.querySelector(".nol-tool-call-result .sub-agent-output")?.textContent).toBe("claude-haiku-5 · 3 tool uses · 1,200 tokens");
     expect(childrenOf(row)).toHaveLength(Resources.activityChildrenStep);
 
-    await click(fixture, childrenOf(row)[0]!.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
+    await click(fixture, childrenOf(row)[0]?.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
     expect([...expansion.activity()]).toEqual([0, 2]);
     await click(fixture, row.querySelector<HTMLButtonElement>(".nol-tool-call-children > .nol-tool-call-more"));
     expect([...expansion.activityChildren()]).toEqual([[0, 25]]);
     expect(childrenOf(row)).toHaveLength(25);
-    expect(childrenOf(row)[0]!.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(childrenOf(row)[0]?.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("opens a sub-agent's row, its steps and how many of them show as the reply's expansion already holds them", () => {
@@ -479,7 +473,7 @@ describe("ActivityBlockComponent", () => {
     expansion.activityBodies.set(new Set([0]));
     const element = render(expansion).nativeElement as HTMLElement;
 
-    expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(new CallRows(element).opened()).toEqual(["true", null]);
     expect(element.querySelector(".nol-tool-call-output")?.textContent).toBe(output);
     expect(element.querySelector(".nol-tool-call-more")).toBeNull();
   });
@@ -491,7 +485,7 @@ describe("ActivityBlockComponent", () => {
     const expansion = new ReplyExpansion();
     const fixture = render(expansion, steps);
     const failedToggle = (shown: ComponentFixture<ActivityBlockComponent>): HTMLButtonElement | undefined =>
-      [...(shown.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>("button.nol-tool-call-toggle")].at(-1);
+      new CallRows(PartReads.elementOf(shown.nativeElement)).toggles().at(-1);
     const untouched = failedToggle(fixture)?.getAttribute("aria-expanded");
 
     await click(fixture, failedToggle(fixture));
@@ -527,10 +521,12 @@ describe("ActivityBlockComponent", () => {
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([2]));
     const fixture = render(expansion, failed);
-    const element = fixture.nativeElement as HTMLElement;
-    const expanded = (): (string | null)[] => [...element.querySelectorAll("button.nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"));
+    const element = PartReads.elementOf(fixture.nativeElement);
+    const rows = new CallRows(element);
+    const expanded = (): (string | null)[] => [...rows.opened(),
+      ...[...element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))];
     const off = expanded();
-    const glyphs = element.querySelectorAll(".nol-tool-call-state.nol-tool-call-failed").length;
+    const marks = [rows.endings(), element.querySelectorAll(".nol-tool-call-children .nol-tool-call-state.nol-tool-call-failed").length];
 
     context.changeSetting(Resources.openFailedStepsSetting, true);
     await fixture.whenStable();
@@ -538,7 +534,7 @@ describe("ActivityBlockComponent", () => {
     const on = expanded();
     ChatDetails.release(context);
 
-    expect([off, glyphs]).toEqual([["false", "true", "false"], 2]);
+    expect([off, marks]).toEqual([["false", "true", "false"], [["Failed", ""], 1]]);
     expect(on).toEqual(["true", "true", "true"]);
   });
 
@@ -584,7 +580,7 @@ describe("ActivityBlockComponent", () => {
     ]);
     const agent = render(new ReplyExpansion(), exploring);
     const root = agent.nativeElement as HTMLElement;
-    await click(agent, root.querySelector<HTMLButtonElement>(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+    await click(agent, new CallRows(root).toggle(0));
     await Wait.until(() => expect(root.querySelector(".sub-agent-output strong")).not.toBeNull(), MarkdownWait.coldImport);
 
     expect([PartReads.texts(root, ".sub-agent-output p"), PartReads.texts(root, ".sub-agent-output code"), PartReads.texts(root, ".sub-agent-output").some(t => t.includes("**"))])
@@ -601,7 +597,7 @@ describe("ActivityBlockComponent", () => {
     ]);
     const agent = render(new ReplyExpansion(), exploring);
     const root = agent.nativeElement as HTMLElement;
-    await click(agent, root.querySelector<HTMLButtonElement>(".calls > li > nol-tool-call .nol-tool-call-toggle"));
+    await click(agent, new CallRows(root).toggle(0));
     await Wait.until(() => expect(root.querySelector(".sub-agent-output li")).not.toBeNull(), MarkdownWait.coldImport);
     const more = PartReads.buttonOf(root.querySelector(".nol-tool-call-result .step-more"));
     const cut = [PartReads.texts(root, ".sub-agent-output li"), more.textContent?.trim(), more.getAttribute("aria-expanded")];
@@ -718,8 +714,7 @@ describe("ActivityBlockComponent", () => {
       show(fixture, shown);
       return fixture;
     };
-    const titles = (fixture: ComponentFixture<ActivityBlockComponent>): readonly (string | null)[] =>
-      [...(fixture.nativeElement as HTMLElement).querySelectorAll(".nol-tool-call-title")].map(t => t.textContent);
+    const titles = (fixture: ComponentFixture<ActivityBlockComponent>): readonly string[] => new CallRows(PartReads.elementOf(fixture.nativeElement)).titles();
     const stepFrames = (): void => {
       vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
     };
@@ -781,12 +776,11 @@ describe("ActivityBlockComponent", () => {
       const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
       const done = new MessageDetail(3, DetailKind.Note, "", { toolUseId: "t8", isError: false }, SampleData.timestamp);
       const expansion = new ReplyExpansion();
-      expansion.activity.set(new Set([1]));
+      expansion.activity.set(new Set([1, 2]));
       const fixture = live(working(make), true, true, expansion);
       const before = StepCalls.inputsIn(fixture)[0];
       const kept: StepInputs[] = [];
-      const element: HTMLElement = fixture.nativeElement;
-      expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
+      expect(new CallRows(PartReads.elementOf(fixture.nativeElement)).opened()).toEqual(["true"]);
 
       show(fixture, working(make, ls));
       kept.push(...StepCalls.inputsIn(fixture).slice(0, 1));
@@ -961,7 +955,7 @@ describe("ActivityBlockComponent", () => {
       const row = element.querySelector<HTMLElement>(".calls > li > nol-tool-call")!;
       const [section, label, plan, usage, children] = [row.querySelector(".nol-tool-call-result")!, row.querySelector(".nol-tool-call-result .nol-tool-call-section-label")!,
         row.querySelector(".nol-tool-call-result nol-plan")!, row.querySelector(".nol-tool-call-result .sub-agent-output")!, row.querySelector(".nol-tool-call-children")!];
-      const [title, first] = [row.querySelector(".nol-tool-call-title")!, childrenOf(row)[0]!];
+      const [title, first] = [PartReads.one(element, ".call-title"), childrenOf(row)[0]!];
 
       AppearanceFixture.expectPixels(box(plan).left, box(label).left);
       AppearanceFixture.expectPixels(box(usage).left, box(label).left);
@@ -994,7 +988,7 @@ describe("ActivityBlockComponent", () => {
         const activated: number[] = [];
         fixture.componentInstance.pageActivate.subscribe(() => activated.push(1));
 
-        expect(element.querySelector(".nol-tool-call-title")?.textContent).toBe("Took a screenshot of shop.test/cart");
+        expect(new CallRows(element).titles()).toEqual(["Took a screenshot of shop.test/cart"]);
         expect([page.textContent?.trim(), page.getAttribute("aria-label")]).toEqual(["shop.test/cart", "Bring shop.test/cart forward in the chat's page"]);
         AppearanceFixture.expectPixels(box(page).left + parseFloat(getComputedStyle(page).paddingInlineStart), box(label).left);
         expect(getComputedStyle(page).borderInlineStartWidth).toBe("0px");
@@ -1028,14 +1022,14 @@ describe("ActivityBlockComponent", () => {
       element.style.display = "block";
       element.style.width = "30rem";
       await fixture.whenStable();
-      const rows = [...element.querySelectorAll<HTMLElement>("nol-tool-call")].map(row => {
-        const title = row.querySelector<HTMLElement>(".nol-tool-call-title");
+      const rows = new CallRows(element).rows().map(row => {
+        const title = row.querySelector<HTMLElement>(".call-title");
         if (Object.isNull(title))
           throw new Error("The step shows no title.");
         return { row, title };
       });
 
-      expect(rows.map(t => t.title.textContent)).toEqual(["Clicked \"Pay\" · you allowed it", "Didn't click \"Pay\" · nobody answered"]);
+      expect(rows.map(t => t.title.textContent)).toEqual(["Clicked \"Pay\" · you allowed it", "Didn't click \"Pay\" · nobody answered · Denied"]);
       const first = box(rows[0]?.title ?? element);
       const line = first.height;
       for (const { row, title } of rows) {
@@ -1088,44 +1082,52 @@ describe("ActivityBlockComponent", () => {
       element.style.width = "16rem";
       fixture.detectChanges();
       await fixture.whenStable();
-      const [thought, command, live] = [...element.querySelectorAll<HTMLElement>(".nol-tool-call-title")];
+      const [thought, command, live] = [...element.querySelectorAll<HTMLElement>(".call-title")];
 
-      expect(live!.textContent).toBe(latest);
+      expect([...live?.childNodes ?? []].find(t => t.nodeType !== Node.COMMENT_NODE)?.textContent).toBe(latest);
       expect(live!.scrollWidth).toBeGreaterThan(live!.clientWidth);
       AppearanceFixture.expectPixels(box(live!).height, box(thought!).height);
       AppearanceFixture.expectPixels(box(live!).left, box(command!).left);
       expect(box(live!).right).toBeLessThanOrEqual(box(element).right);
     });
 
-    it("opens a one-line session-tools step onto its whole line once, wrapped in its header, with no body, above the next step", async () => {
+    it("caps an open step's output at ten lines of its code type and scrolls the rest", async () => {
+      const lines = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+      const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.Command, `> ls\n${lines}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp)
+      ]);
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([0]));
+      const fixture = render(expansion, long);
+      await fixture.whenStable();
+      const shown = PartReads.one(PartReads.elementOf(fixture.nativeElement), ".call-body .nol-tool-call-output");
+      const line = parseFloat(getComputedStyle(shown).lineHeight);
+
+      expect(shown.scrollHeight).toBeGreaterThan(shown.clientHeight);
+      expect(shown.clientHeight).toBeGreaterThanOrEqual(line * 10 - 0.5);
+      expect(shown.clientHeight).toBeLessThanOrEqual(line * 10 + space(2) * 2 + 0.5);
+    });
+
+    it("shows a one-line session-tools step on one row cut at its end, with no arrow and its whole line for the pointer's tooltip, above the next step", async () => {
       const tools = "Session tools: Task, AskUserQuestion, Bash, Glob, Grep, Read, Edit, Write, WebFetch, WebSearch. MCP servers: none. Permission mode: default.";
       const shown = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         new MessageDetail(0, DetailKind.Note, tools, null, SampleData.timestamp),
         ...message.details.map(t => new MessageDetail(t.sequence + 1, t.kind, t.text, t.payload, t.createdAt))
       ]);
       const fixture = render(new ReplyExpansion(), shown);
-      const element = fixture.nativeElement as HTMLElement;
+      const element = PartReads.elementOf(fixture.nativeElement);
       element.style.width = "20rem";
       await fixture.whenStable();
-      const [row, next] = [...element.querySelectorAll<HTMLElement>("nol-tool-call")];
-      const part = (selector: string): HTMLElement => row!.querySelector<HTMLElement>(selector)!;
-      await Wait.until(() => expect(row!.querySelector("button.nol-tool-call-toggle")).not.toBeNull());
+      const [row, next] = new CallRows(element).rows();
+      const title = PartReads.one(element, ".call-title");
 
-      await click(fixture, row!.querySelector<HTMLButtonElement>("button.nol-tool-call-toggle"));
-      const [header, title, body] = [part(".nol-tool-call-header"), part(".nol-tool-call-title"), part(".nol-tool-call-body")];
-      expect(part(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("true");
-      const shownText = [...row!.querySelectorAll<HTMLElement>("*")].filter(t => t.children.length === 0 && t.closest("[aria-hidden='true']") === null)
-        .map(t => t.textContent).join("");
-      expect(shownText.split(tools)).toHaveLength(2);
-      expect(title.textContent).toBe(tools);
-      expect(body.hidden).toBe(true);
-      expect(row!.querySelector(".nol-tool-call-output")).toBeNull();
-      expect(box(title).height).toBeGreaterThan(parseFloat(getComputedStyle(title).lineHeight) * 2);
-      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
-      expect(box(title).left).toBeGreaterThanOrEqual(box(row!).left);
-      expect(box(title).right).toBeLessThanOrEqual(box(row!).right);
-      expect(box(next!).top).toBeGreaterThanOrEqual(box(header).bottom);
+      expect([row?.localName, row?.querySelector(".call-arrow"), title.textContent, title.getAttribute("title")]).toEqual(["div", null, tools, tools]);
+      expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+      expect(box(title).height).toBeLessThan(parseFloat(getComputedStyle(title).lineHeight) * 1.5);
+      expect(box(title).right).toBeLessThanOrEqual(box(row ?? element).right);
+      expect(box(next ?? element).top).toBeGreaterThanOrEqual(box(row ?? element).bottom);
     });
+
 
     it("marks a step's file link with the file's type mark, an icon-sized box centred on the path's first line, space-1 before it", async () => {
       TestBed.configureTestingModule({ providers: [provideMarkdown()] });
@@ -1183,17 +1185,17 @@ describe("ActivityBlockComponent", () => {
       try {
         const fixture = await renderScreenshotAsync(context);
         const element = fixture.nativeElement as HTMLElement;
-        const names = ["nol-tool-call-toggle", "step-page", "nol-teamrun-image-frame"];
+        const names = ["call-row", "step-page", "nol-teamrun-image-frame"];
         const focused = (): string => names.find(t => document.activeElement?.classList.contains(t) === true) ?? String(document.activeElement?.localName);
         const reached: string[] = [];
-        element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle")?.focus();
+        element.querySelector<HTMLButtonElement>("button.call-row")?.focus();
         reached.push(focused());
         for (const shift of [false, false, true, true]) {
           await userEvent.tab({ shift });
           reached.push(focused());
         }
 
-        expect(reached).toEqual(["nol-tool-call-toggle", "step-page", "nol-teamrun-image-frame", "step-page", "nol-tool-call-toggle"]);
+        expect(reached).toEqual(["call-row", "step-page", "nol-teamrun-image-frame", "step-page", "call-row"]);
       }
       finally {
         ImageViewerService.release(context);
@@ -1211,7 +1213,7 @@ describe("ActivityBlockComponent", () => {
           fixture.detectChanges();
           await AccessibilityFixture.framesAsync(1);
         };
-        const toggle = element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle");
+        const toggle = element.querySelector<HTMLButtonElement>("button.call-row");
         const expanded: (string | null | undefined)[] = [toggle?.getAttribute("aria-expanded")];
         toggle?.focus();
         await userEvent.keyboard("{Enter}");
@@ -1252,7 +1254,7 @@ describe("ActivityBlockComponent", () => {
         };
         const read = async (): Promise<[string[], string[]]> => [[
           getComputedStyle(part(".summary")).color,
-          getComputedStyle(part(".nol-tool-call-title")).color,
+          getComputedStyle(part(".call-title")).color,
           getComputedStyle(part(".step-page")).color,
           getComputedStyle(part(".nol-teamrun-image-frame")).borderTopColor
         ], ["CanvasText", "ButtonText", "ButtonBorder", "LinkText"].map(t => FocusRing.colorOf(element, t))];
@@ -1300,7 +1302,7 @@ describe("ActivityBlockComponent", () => {
       try {
         const fixture = await renderScreenshotAsync(context);
         const element = fixture.nativeElement as HTMLElement;
-        const offsets: Readonly<Record<string, number>> = { "nol-tool-call-toggle": -1, "step-page": -1, "nol-teamrun-image-frame": 2 };
+        const offsets: Readonly<Record<string, number>> = { "call-row": -1, "step-page": -1, "nol-teamrun-image-frame": 2 };
         const read = async (): Promise<[FocusRing[], string]> =>
           [await AccessibilityFixture.focusRingsAsync(element), FocusRing.colorOf(element, isForced ? "Highlight" : "var(--nol-accent)")];
         const [rings, color] = isForced ? await AccessibilityFixture.forcedAsync(read) : await read();
@@ -1329,14 +1331,14 @@ describe("ActivityBlockComponent", () => {
         };
         const parts = await AccessibilityFixture.zoomedAsync(async () => {
           await settleAsync();
-          return [...element.querySelectorAll(".nol-tool-call-toggle, .step-page, .nol-teamrun-image-frame")].map(t => {
+          return [...element.querySelectorAll(".call-row, .step-page, .nol-teamrun-image-frame")].map(t => {
             const box = t.getBoundingClientRect();
-            return [["nol-tool-call-toggle", "step-page", "nol-teamrun-image-frame"].find(u => t.classList.contains(u)), box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= window.innerWidth];
+            return [["call-row", "step-page", "nol-teamrun-image-frame"].find(u => t.classList.contains(u)), box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= window.innerWidth];
           });
         });
 
         expect(parts.filter(([, inside]) => !inside)).toEqual([]);
-        expect(new Set(parts.map(([name]) => name))).toEqual(new Set(["nol-tool-call-toggle", "step-page", "nol-teamrun-image-frame"]));
+        expect(new Set(parts.map(([name]) => name))).toEqual(new Set(["call-row", "step-page", "nol-teamrun-image-frame"]));
         await AccessibilityFixture.expectFitsZoomedAsync(element, settleAsync);
       }
       finally {
