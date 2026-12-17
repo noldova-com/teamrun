@@ -55,7 +55,6 @@ export class Resources {
   public static readonly sentRowSelector: string = "[data-sent]";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
-  public static readonly workSeparator: string = " · ";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
@@ -68,11 +67,6 @@ export class Resources {
     [ToolCallStatus.Denied]: "Denied"
   };
   public static readonly stepEndedKeyPrefix: string = "nol-tool-call-ended-";
-  public static readonly workStopped: string = "Stopped";
-  public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
-  public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
-  public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
-  public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
@@ -1053,7 +1047,6 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
-  public static readonly waitingTurnWord: string = "Waiting";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
@@ -4511,24 +4504,6 @@ export class Resources {
 
   public static formatWorkTasks(count: number): string {
     return `${count} tasks`;
-  }
-
-  public static formatWorkEnding(ending: string | null): string {
-    if (Object.isNull(ending))
-      return Resources.workStopped;
-    const code = Resources.workExitPattern.exec(ending)?.[1];
-    if (!Object.isUndefined(code))
-      return code === "0" ? String.empty : `Failed (exit code ${code})`;
-    const signal = Resources.workSignalPattern.exec(ending)?.[1];
-    if (!Object.isUndefined(signal))
-      return `${Resources.workStopped} (${signal})`;
-    if (Resources.workUnstartedPattern.test(ending))
-      return `Failed: ${ending.replace(Resources.workUnstartedPattern, String.empty)}`;
-    const task = Resources.workTaskPattern.exec(ending)?.[1];
-    if (task === "completed")
-      return String.empty;
-    const words = task ?? ending;
-    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
   public static formatWorkFailed(count: number): string {

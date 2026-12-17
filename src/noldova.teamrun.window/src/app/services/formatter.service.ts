@@ -1200,6 +1200,12 @@ export class FormatterService {
     return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
   }
 
+  private wakeTextOf(message: Message, field: string): string | null {
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const text = payload?.[field];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
+  }
+
   public isFolderNotice(detail: MessageDetail): boolean {
     return this.isWorkingTreeEvidence(detail) && (detail.kind === DetailKind.FileChange && !this.isOwnFolderEvidence(detail)
       || !Object.isUndefined(FormatterService.payloadOf(detail)?.[Resources.foldersField]));
