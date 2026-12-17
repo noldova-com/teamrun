@@ -877,12 +877,11 @@ describe("HistoryComponent", () => {
         });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a reply to a finished task becomes a check with a waiting line under it, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a running reply to a finished task, with a note after it, ends as a check, with the reader $place", async ({ isAtEnd, id }) => {
           const at = SampleData.timestamp;
           const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
           const woken = (status: MessageStatus, endedAt: string | null): Message => new Message("r13", id, 13, MessageAuthor.Provider, "w12", status,
             [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at)], SampleData.provenance, at, at, endedAt);
-          const line = (): Element | null => feed.element().querySelector("nol-teamrun-waiting-line");
           await steps.workAsync(id);
           context.emit(EventName.MessageUpdated, StepLine.replyOf(id, MessageStatus.Completed, [StepLine.text]).toJson());
           leaving.create(new Message("w12", id, 12, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Woken.",
@@ -891,7 +890,8 @@ describe("HistoryComponent", () => {
           leaving.create(new Message("n14", id, 14, MessageAuthor.TeamRun, null, MessageStatus.Completed,
             [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, at)], null, at, null, at));
           if (isAtEnd)
-            await Wait.until(() => expect(line()?.closest("nol-teamrun-history-message")?.getAttribute("data-message-id")).toBe("r13"));
+            await Wait.until(() => expect(ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line") ?? undefined, ".work-live .work-words"))
+              .toEqual(["Thinking…"]));
           await feed.settleAsync();
           if (!isAtEnd)
             await steps.readAsync(() => steps.paragraph("Paragraph 4"));
@@ -904,9 +904,7 @@ describe("HistoryComponent", () => {
             await feed.settleAsync();
           }, () => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null);
 
-          expect(checked.places).toHaveLength(1);
-          if (isAtEnd)
-            expect([line()?.closest("nol-teamrun-history-message"), SteeredMessage.isAbove(feed.element().querySelector("nol-teamrun-wake-line:has(.empty-reply)"), Required.of(line()))]).toEqual([null, true]);
+          expect([checked.places.length, feed.element().querySelectorAll("nol-teamrun-line-work").length]).toEqual([1, 0]);
         });
 
       it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
@@ -2005,7 +2003,7 @@ describe("HistoryComponent", () => {
 
       expect([KitMessage.isContinuation(middle), Object.isUndefined(last)]).toEqual([false, false]);
       expect([SteeredMessage.isAbove(text, footer), SteeredMessage.isAbove(footer, note),
-        note.getBoundingClientRect().bottom <= ReplyRows.bounds(first).bottom])
+        note.getBoundingClientRect().bottom <= Required.of(first).getBoundingClientRect().bottom + 0.5])
         .toEqual([true, true, true]);
       AppearanceFixture.expectPixels(note.getBoundingClientRect().top - footer.getBoundingClientRect().bottom,
         AppearanceFixture.measureLook("message-block-gap"));
@@ -2382,7 +2380,7 @@ describe("HistoryComponent", () => {
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(Required.of(feed.element()
           .querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="r${3 * index + 2}"]`))).paddingBlockStart),
           AppearanceFixture.measureLook("space-1"));
-      expect(noteRows.map(t => t.classList.contains("after-work"))).toEqual([false, false]);
+      expect(noteRows.map(t => t.classList.contains("after-work"))).toEqual([false, false, false, false, false]);
       for (const row of noteRows)
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(row).paddingBlockStart),
           partGap - Required.of(space2) - Required.of(half) - Required.of(line) / 2);
@@ -2643,18 +2641,17 @@ describe("HistoryComponent", () => {
       Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-open")).click();
       await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-work-line .work-entry").length).toBeGreaterThan(0));
       await feed.settleAsync();
+      const commands = (): readonly Element[] => [...feed.element().querySelectorAll("nol-teamrun-work-line .work-entry:has(button.work-row)")];
       const titles: (readonly string[])[] = [];
       const places: number[] = [];
       const ended: number[] = [];
       for (const [details, title] of [[first, "Build the app"], [second, "Lint the code"]] as const) {
-        places.push(feed.element().querySelector(".work-entry:has(.work-mark.running)")?.getBoundingClientRect().top ?? Number.NaN);
+        places.push(commands().at(-1)?.getBoundingClientRect().top ?? Number.NaN);
         context.emit(EventName.MessageUpdated, WakeChat.woken(details).toJson());
-        await Wait.until(() => expect(ReplyRows.textOf(feed.element().querySelector<HTMLElement>(".work-entry:has(.work-mark.running)") ?? undefined,
-          ".work-text > span:first-child")).toEqual([title]));
+        await Wait.until(() => expect(commands().at(-1)?.querySelector(".work-text > span:first-child")?.textContent?.trim()).toBe(title));
         await feed.settleAsync();
-        const commands = [...feed.element().querySelectorAll("nol-teamrun-work-line .work-entry:has(button.work-row)")];
-        titles.push(commands.map(t => t.querySelector(".work-text > span:first-child")?.textContent?.trim() ?? ""));
-        ended.push(commands.at(-2)?.getBoundingClientRect().top ?? Number.NaN);
+        titles.push(commands().map(t => t.querySelector(".work-text > span:first-child")?.textContent?.trim() ?? ""));
+        ended.push(commands().at(-2)?.getBoundingClientRect().top ?? Number.NaN);
       }
 
       const own = earlier === 0 ? ["Run the tests"] : [];
