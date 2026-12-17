@@ -18,6 +18,7 @@ import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-na
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
 import { ChatTitlesMigration } from "../../models/migrations/chat-titles-migration.js";
 import { ChatWakesMigration } from "../../models/migrations/chat-wakes-migration.js";
+import { DraftWritesMigration } from "../../models/migrations/draft-writes-migration.js";
 import { DraftsMigration } from "../../models/migrations/drafts-migration.js";
 import { ForgottenSessionsMigration } from "../../models/migrations/forgotten-sessions-migration.js";
 import { InitialMigration } from "../../models/migrations/initial-migration.js";
@@ -55,6 +56,7 @@ import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-ap
 import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
 import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { HistoryIndexesMigration } from "../../models/migrations/history-indexes-migration.js";
+import { MessageChangeIdsMigration } from "../../models/migrations/message-change-ids-migration.js";
 import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-steps-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PersonFlagsMigration } from "../../models/migrations/person-flags-migration.js";
@@ -77,5 +79,5 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new PersonFlagsMigration(), new BranchPushesMigration()];
+    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration()];
 }

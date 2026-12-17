@@ -12,6 +12,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
+import { ListenerWait } from "./listener-wait.fixture.js";
 import { TextWait } from "./text-wait.fixture.js";
 
 export class RecordingTurnListener implements ITurnListener {
@@ -62,6 +63,7 @@ export class RecordingTurnListener implements ITurnListener {
   public refusedDetail: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
   private readonly textWaits: TextWait[] = [];
+  private readonly waits: ListenerWait[] = [];
 
   public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null) => void;
 
@@ -78,12 +80,17 @@ export class RecordingTurnListener implements ITurnListener {
     return this.texts.includes(text) ? Promise.resolve() : new Promise<void>(resolve => this.textWaits.push(new TextWait(text, resolve)));
   }
 
+  public untilAsync(condition: () => boolean): Promise<void> {
+    return condition() ? Promise.resolve() : new Promise<void>(resolve => this.waits.push(new ListenerWait(condition, resolve)));
+  }
+
   public get lastObserved(): ObservedSettings | undefined {
     return this.observations.at(-1);
   }
 
   public onStartedAsync(start: TurnStart): Promise<void> {
     this.starts.push(start);
+    this.settle();
     return Promise.resolve();
   }
 
@@ -94,6 +101,7 @@ export class RecordingTurnListener implements ITurnListener {
     this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
       wait.resolve();
+    this.settle();
     const held = Object.isNull(this.heldDetailText) || detail.text.includes(this.heldDetailText) ? this.heldDetail : null;
     if (!Object.isNull(held)) {
       this.heldDetail = null;
@@ -104,6 +112,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onThinking(): void {
     this.thinking += 1;
+    this.settle();
   }
 
   public onCompacting(compacting: boolean): void {
@@ -185,6 +194,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     this.taskEnds.push(end);
+    this.settle();
     return Promise.resolve();
   }
 
@@ -208,6 +218,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     this.wakes.push(wake);
+    this.settle();
     const failure = this.wakeTurns.length === 0 ? this.wakeFailures.shift() : undefined;
     if (!Object.isUndefined(failure))
       return Promise.reject(failure);
@@ -219,5 +230,12 @@ export class RecordingTurnListener implements ITurnListener {
       return Promise.reject(this.sharedFailureError);
     this.sharedFailures.push(failure);
     return Promise.resolve();
+  }
+
+  private settle(): void {
+    for (const wait of this.waits.filter(t => t.condition())) {
+      this.waits.splice(this.waits.indexOf(wait), 1);
+      wait.resolve();
+    }
   }
 }

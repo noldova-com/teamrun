@@ -1767,6 +1767,26 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  @TestData("exhausted", "hello", false)
+  @TestData("", "exhausted", true)
+  public async endsATurnStoppedWhileItReadsThePlanUseAfterAUsageLimitAsStoppedAndSentOnlyOnceItsPromptWent(newSession: string, prompt: string,
+    sent: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const controller = new AbortController();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_NEW: newSession, TEAMRUN_FAKE_ACP_BILLING: "hang" });
+
+    const turn = adapter.runTurn(host.request(prompt), new RecordingTurnListener(), controller.signal);
+    await Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0 && GrokAdapterTests.usageRequests(host).includes("billing"),
+      "The agent did not read the plan use.", 20_000);
+    controller.abort();
+    const result = await turn;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null, null, sent]), JSON.stringify([result.outcome, result.error, result.limit, result.isSent]));
+    await host.programs.endedAt(host.programs.started.length);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
   public async readsThePlanUseAfterEachReplySoASecondReplyMovesItAndNothingWhenGrokCannotSay(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter(host.environment);

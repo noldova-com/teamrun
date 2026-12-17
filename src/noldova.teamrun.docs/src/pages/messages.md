@@ -12,6 +12,13 @@ Shift+Enter starts a new line.
 If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a message with** in [Settings](settings.md#composer).
 
 What you type stays in the box as a draft, per chat, also across a restart.
+You can type as soon as a chat opens: if its draft is still loading, the draft goes above what you typed, after an empty line.
+You can send once it's there.
+
+When you close the window, unsent text is saved first, also the changed words of a waiting message you're editing.
+If a save fails, for example because TeamRun is offline or the disk is full, the window stays open and one error names the chat and the reason.
+Copy the text if you need it, then close again: the second close tries once more and then quits without it.
+If you type again after the error, the next close starts over.
 
 ## Who answers
 
@@ -37,6 +44,10 @@ Choose it to change them:
 - **Effort:** the provider's own levels; its default carries **Recommended**.
   With none chosen, the provider's own default applies.
 - **Speed:** only for a model with speeds, such as Standard and Fast.
+
+The picker follows what you write: once you mention a teammate, it shows that teammate, and when you take the mention out, it shows the one before.
+With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model and permissions on its own.
+The permissions button then shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
 
 For a named teammate, what you choose applies to that teammate in this chat only.
 **Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
@@ -169,7 +180,7 @@ A reply with none of these stays in the line too, and the line counts what it se
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
 A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.
-What the reply does takes up to half of the chat's width.
+A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
@@ -189,7 +200,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
-**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
+**Messages from other chats** also sets whether groups start folded or open.
 
 ## Write while a reply runs
 
@@ -205,7 +216,9 @@ A message you send then goes one of three ways:
 Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
 These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
-While a reply runs, the Send button turns into a split button, and its menu, **Other ways to send**, lists each way with its key.
+While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
+Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop** stops the reply without sending what you wrote.
 
 Codex, Grok and Pi take a steered message into the running reply.
 fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
@@ -213,7 +226,10 @@ On other providers, a steered message waits as a queued one, and the list says w
 
 ### Waiting messages
 
-Messages waiting their turn show above the box, under **Waiting** with their count.
+Messages waiting their turn show above the box, each as your message with **Waiting** under it.
+A message with files also shows how many beside it, and one with only files shows the count as its text.
+Point at **Waiting** to see how it goes: queued, steered, or why a steered message waits for the reply to end.
+A message that couldn't be sent shows why in its place.
 
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
@@ -221,11 +237,13 @@ A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
 
-Each one's menu has:
+Each one's menu, which shows when you point at the message, has:
 
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
-  Enter saves; Escape or **Cancel** leaves it as it was.
+  While you edit, **Cancel** and **Save** take the place of the buttons under the box.
+  Enter or **Save** saves; Escape or **Cancel** leaves it as it was.
+  If you close the tab or open another chat first, your changed text goes into the message box as a draft.
   You can't add files to a waiting message.
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
@@ -235,10 +253,9 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
-### A message with a red label
+### A message with a red note
 
-A red label means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then.
-Point at the label to read which.
+A red note in place of **Waiting** means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then; the note says which.
 TeamRun never sends such a message again by itself, so the reply can't get it twice without you knowing.
 
 If TeamRun couldn't tell, check the reply first:
@@ -249,9 +266,9 @@ If TeamRun couldn't tell, check the reply first:
 
 While the disk is too full to save what happened to a message, TeamRun refuses all three; free some space and try again.
 
-![Two waiting messages above the message box: the first one's Steer label is red, since TeamRun couldn't tell whether the reply got it, and the second one waits as Queue](/screenshots/messages-waiting-uncertain.png)
+![Two waiting messages above the message box: under the first one a red note says TeamRun couldn't tell whether the reply got it, and the second one shows Waiting](/screenshots/messages-waiting-uncertain.png)
 
-![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
+![Two waiting messages above the message box, each with Waiting under it, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
 ## Flags for you
 
@@ -272,7 +289,9 @@ The line shows above the message box:
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
   The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
-  It answers with the settings and permissions last chosen for it in the chat; when there are none, its flag stays until you choose **Answer without a teammate** and answer it.
+  An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
+  An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
+  When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
@@ -360,6 +379,8 @@ You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB p
 Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
+Your message lists each attached file on its own line, in order: its icon, its name and its size.
+A long name ends in "…" and the size stays; hover over the line for the file's full path.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
 TeamRun checks links on its attachments folder and on the folders and files inside it.
@@ -371,6 +392,12 @@ If this blocks an attachment, the message box or draft notice explains how to fi
 
 An image you attach, or one a teammate's reply links or writes with its own file tools, shows in the message, up to 4 written ones under a reply.
 Images a reply's commands changed, such as a branch switch, a build or a script, show only in its list of changed files.
+A reply's images sit side by side when the chat is wide enough, and wrap to the next line otherwise.
+An image's name shows under it, except for a reply's only image when its last paragraph already links that image.
+If that image can't be loaded, the reply says only that the preview could not be loaded.
+
+![A message with two attached files, each on its own line with its size, and Builder's reply with its plan, the page it showed as one line, and two charts side by side](/screenshots/messages-results.png)
+
 A picture a reply shows in its text can be in the chat's folder, in one of its [extra folders](projects.md#extra-folders) or in its [scratch folder](projects.md#scratch-folders).
 For a picture anywhere else, the reply names the file and says that it's outside the chat's folders; TeamRun doesn't read it.
 

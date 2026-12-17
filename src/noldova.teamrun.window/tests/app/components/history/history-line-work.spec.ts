@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatSearchHit, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus,
   MethodName
@@ -125,7 +124,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
   it.each([
     new LineReason("a text", [SampleData.detail(5, DetailKind.Text, "All three links work.")], MessageStatus.Completed),
     new LineReason("a page", [new MessageDetail(5, DetailKind.Note, "mcp__teamrun__teamrun_show_page",
-      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-5" }, SampleData.timestamp)], MessageStatus.Completed),
+      { tool: "mcp__teamrun__teamrun_show_page", toolUseId: "tu-5" }, SampleData.timestamp),
+    new MessageDetail(6, DetailKind.Note, "{}", { toolUseId: "tu-5", isError: false }, SampleData.timestamp)], MessageStatus.Completed),
     new LineReason("an error", [SampleData.detail(5, DetailKind.Error, "The limit is reached.")], MessageStatus.Completed),
     new LineReason("a failure", [], MessageStatus.Failed)
   ])("gives a reply rows of its own with $name, once and for good, also when the chat is opened again", async ({ added, status }) => {
@@ -402,13 +402,5 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect([shown.scrollWidth > shown.clientWidth, getComputedStyle(shown).textOverflow, line.scrollWidth > line.clientWidth])
       .toEqual([true, "ellipsis", false]);
     AppearanceFixture.expectPixels(shown.getBoundingClientRect().width, feed.view.element().getBoundingClientRect().width / 2);
-  });
-
-  it("draws every reply as before with grouping off", async () => {
-    feed.set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "First.", 1).replyWith(LineSteps.ran.slice(0, 2), 1, MessageStatus.Running);
-    await feed.openAsync();
-    TestBed.tick();
-
-    expect([feed.messageIds(), feed.all("nol-teamrun-line-work").length]).toEqual([["m1"], 0]);
   });
 });

@@ -272,11 +272,13 @@ export class SourceRows {
   }
 
   public show(message: Message): void {
+    const source = this.arrangement().answeredBy(message.id);
     if (this.isWork(message)) {
       this.work.show(message);
+      if (!Object.isNull(source) && source.id !== message.id)
+        this.showReply(message);
       return;
     }
-    const source = this.arrangement().answeredBy(message.id);
     const line = Object.isNull(source) ? message : source;
     const run = this.runOf(line);
     if (!Object.isNull(run) && this.isFolded(line))
@@ -284,10 +286,13 @@ export class SourceRows {
     const single = this.lineOf(message);
     if (Object.isNull(run) && single?.replies.includes(message) === true)
       this.openSingle(single);
-    if (Object.isNull(source))
-      return;
-    this.leaveClosed([message.id]);
-    this.choices.replies.update(t => new Set([...t, message.id]));
+    if (!Object.isNull(source))
+      this.showReply(message);
+  }
+
+  private showReply(reply: Message): void {
+    this.leaveClosed([reply.id]);
+    this.choices.replies.update(t => new Set([...t, reply.id]));
   }
 
   private showsReplies(line: SourceRun): boolean {
@@ -373,7 +378,7 @@ export class SourceRows {
     if (!Object.isUndefined(source))
       return source;
     const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
-    return isQuiet && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    return isQuiet || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {

@@ -4494,6 +4494,32 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async countsATurnStoppedWhileItWaitsForAnotherTurnOnItsThreadAsUnsent(): Promise<void> {
+    await using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const holding = new AbortController();
+    const waiting = new AbortController();
+    const listener = new RecordingTurnListener();
+    const stoppedListener = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal)).nativeSessionId);
+      const held = adapter.runTurn(host.createRequest("hold", null, threadId), listener, holding.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, held);
+      const stopping = adapter.runTurn(host.createRequest("echo", null, threadId), stoppedListener, waiting.signal);
+      await Wait.until(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(threadId))), "The log did not say the stopped turn awaits the thread.");
+      waiting.abort();
+      const stopped = await stopping;
+      holding.abort();
+      await held;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, false, 0]),
+        JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent, stoppedListener.starts.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async startsATurnThatWaitedOnTheThreadWithItsNewModelAndEffortOnlyOnceTheTurnRunningThereWithItsOwnEnds(): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();

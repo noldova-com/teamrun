@@ -24,7 +24,8 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
   A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
-A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
+A reply's header shows its time right after the teammate's name, then a status such as **Interrupted**, or a count such as `2 tasks running`.
+It leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
 
@@ -116,6 +117,7 @@ The **Edited files** panel, beside it, lists the files each reply's tools change
 A teammate keeps work of several steps in its own plan.
 TeamRun shows it in the reply as one block, with the plan's title and its progress, such as "1 of 3".
 Opening the block shows the plan and its checklist, and the **Plans** panel lists the chat's plans.
+A plan that waits for you to approve it opens by itself; you can fold it and open it again without approving it.
 
 In the Plans panel, each plan folds to its header, which shows who wrote it, when, how many steps are done, and **Copy**.
 Choose the header, or press Enter or Space on it, to open or fold the plan.
@@ -280,6 +282,8 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+Its buttons, such as **Allow once** and **Deny**, start at the card's left edge, under its details.
+
 When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
 If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
 
@@ -295,12 +299,19 @@ A value of several lines has its name on a line of its own, and each of its line
 In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
 When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
 It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+When an ACP agent sends a step's input or changes before it asks about that step, and the request leaves them out, the card shows them from the step; what the request says itself comes first.
+The card's title is the request's own when it has one, and a TeamRun tool you approved runs without asking only when the request itself names it, never when only its step does.
+A request from a sub-agent takes only that sub-agent's step, even before TeamRun knows the sub-agent, and never a step of the main chat with the same id.
+The files an ACP agent's request names as its locations show on the card unless a path in its inputs or diffs is each of them, whole and the same.
+When neither the request nor its step says what the agent will do, the card says so, so you don't allow something you can't see.
 Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
 An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
 On a Stage or Unstage card, each file gets the same bar when a name after the first starts with a space, which could look like the rest of the name above it; one file alone never gets it.
 A secret keeps its label and shows as hidden.
+
+![A Grok card to write release-notes.md that says Grok didn't say what it will do, as the request has no input and no changes, above Allow and Deny](/screenshots/approving-unsaid-request.png)
 
 A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
@@ -311,6 +322,7 @@ An ACP agent may not name the tool it calls, so TeamRun recognizes its own typin
 When another server's call with those fields fails, it stays hidden too.
 A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
 After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+A request about such a step hides its input too, since TeamRun no longer knows whether it types.
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
@@ -341,7 +353,7 @@ Only **Allow once** lets the reply start.
 If you deny, the reply says the teammate didn't start, and why.
 A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
-While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
+While a request waits, its chat in the Explorer says **Waiting for permission**; the reply shows the card.
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
 It closes as denied, or as cancelled when the new mode stops the reply first.
@@ -383,9 +395,11 @@ The page, the button's name and the screenshot show on the step that ran.
 ## Questions
 
 A teammate can stop to ask you questions.
-The reply shows a card, "*name* asks you", with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The reply shows a card under the teammate's name with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The name above says who asks, so the card doesn't say it again; a sub-agent's card still names the sub-agent.
+**Answer** and **Skip** start at the card's left edge.
 **Answer** waits until every question has an answer; **Skip** answers none.
-While only questions wait, the reply says **Waiting for your answer**.
+While only questions wait, the reply's open step says **Waiting for your answer**.
 
 Other teammates in the same chat can start their queued replies while you decide.
 If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
@@ -428,7 +442,8 @@ The new reply then starts with a row that says what came back; open it to see mo
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
-- **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+  A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
 When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
@@ -438,8 +453,9 @@ The teammate's session ends with it, and your next message starts the teammate a
 ## When a reply fails
 
 A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
+The red error says it once: the reply's header doesn't add **Failed**.
 
-- When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
+- When the provider doesn't offer the chosen model, the error says so; choose another model in the message box or in the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.

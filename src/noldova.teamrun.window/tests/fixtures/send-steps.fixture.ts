@@ -28,6 +28,13 @@ export class SendSteps {
     return new MessageDetail(sequence, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${sequence}`, ...served }, at);
   }
 
+  public static page(details: readonly MessageDetail[], tool: string, result: string | null): readonly MessageDetail[] {
+    const at = details.length;
+    const call = new MessageDetail(at, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: "tu-page" }, SampleData.timestamp);
+    return Object.isNull(result) ? [...details, call]
+      : [...details, call, new MessageDetail(at + 1, DetailKind.Note, result, { toolUseId: "tu-page", isError: false }, SampleData.timestamp)];
+  }
+
   public static note(payload: JsonValue): MessageDetail {
     return new MessageDetail(0, DetailKind.Note, "Note", payload, SampleData.timestamp);
   }

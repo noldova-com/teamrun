@@ -523,8 +523,8 @@ describe("OrganizationChatComponent", () => {
 
   it.each([MessageDelivery.Steer, MessageDelivery.StopAndSend])("queues a message to a replying teammate behind its reply, by Enter and by the send button, and marks Enter on Queue in the send menu, while replying is set to %s",
     async setting => {
-      const main = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-deliver .nol-split-button-main");
-      const arrow = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-deliver .nol-split-button-arrow");
+      const main = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-deliver .nol-split-text-button-main");
+      const arrow = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-deliver .nol-split-text-button-arrow");
       const offered = (): (string | null)[][] => [...document.querySelectorAll<HTMLElement>("button.nol-teamrun-deliver")]
         .map(t => [t.dataset["delivery"] ?? null, t.querySelector(".nol-menu-item-shortcut")?.textContent?.trim() ?? null]);
       vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
@@ -532,14 +532,14 @@ describe("OrganizationChatComponent", () => {
       running = [reply("org-alice", MessageStatus.Running)];
       await create(OrganizationTarget.teammate("alice"));
       context.changeSetting(Resources.whileReplyingSetting, setting);
-      await Wait.until(() => expect(main()?.getAttribute("aria-label")).toBe(Resources.deliveryLabels[MessageDelivery.Queue]));
+      await Wait.until(() => expect(main()?.textContent?.trim()).toBe(Resources.deliveryLabels[MessageDelivery.Queue]));
+      await type("By Enter");
       arrow()?.click();
       await Wait.until(() => expect(offered()).toHaveLength(3));
       const shortcuts = offered();
       arrow()?.click();
       await Wait.until(() => expect(offered()).toHaveLength(0));
 
-      await type("By Enter");
       box()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
       await Wait.until(() => expect(queued()).toHaveLength(1));
       await Wait.until(() => expect(box()?.value).toBe(""));
@@ -765,6 +765,7 @@ describe("OrganizationChatComponent", () => {
     fixture.autoDetectChanges();
 
     await Wait.until(() => expect(element().querySelector<HTMLTextAreaElement>("nol-teamrun-composer textarea")?.value).toBe("Draft for both"));
+    await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled).toBe(false));
     element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.click();
     await Wait.until(() => expect(sent()).toHaveLength(2));
     await Wait.until(() => expect(globalThis.localStorage.getItem(Resources.keptComposerDraftsStorageKey)).toBe("{}"));

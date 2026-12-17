@@ -230,11 +230,11 @@
   cursor: pointer;
 }
 
-.work-entry:not(:has(> :is(.work-move, .work-remove))) > .work-row {
+.work-entry:not(:has(> :is(.work-move, .work-remove, .work-check))) > .work-row {
   grid-column: 1 / -1;
 }
 
-.work-entry:not(:has(> :is(.work-move, .work-remove))) > .work-row > .work-said {
+.work-entry:not(:has(> :is(.work-move, .work-remove, .work-check))) > .work-row > .work-said {
   grid-column: 3 / -1;
 }
 
@@ -247,7 +247,8 @@
   font-size: var(--nol-text-label);
 }
 
-.work-remove {
+.work-remove,
+.work-check {
   grid-column: 4;
   grid-row: 1;
   align-self: center;

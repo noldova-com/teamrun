@@ -97,8 +97,9 @@ export class WorkLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly checked: Signal<readonly Message[]> = computed(() => {
     const rows = this.rows();
-    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).length > 0);
+    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
   });
+  protected readonly headChecks: Signal<readonly Message[]> = computed(() => this.checked().length > Resources.workChecksShown ? [] : this.checked());
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -277,15 +278,20 @@ export class WorkLineComponent {
     return `${entry.lead}, ${this.timeOf(entry)}`;
   }
 
+  protected entryCheckOf(entry: WorkEntry): Message | null {
+    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && this.checked().includes(entry.message) ? entry.message : null;
+  }
+
   protected movableOf(entry: WorkEntry): number | null {
-    if (!entry.isRunning || entry.kind !== WorkEntryKind.Command)
+    const sequence = entry.runningCall;
+    if (Object.isNull(sequence) || entry.kind !== WorkEntryKind.Command)
       return null;
     const reply = entry.message;
     const kind = this.store.kinds().find(t => t.id === reply.provenance?.requested.kind);
     if (kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer !== AbilityAnswer.Works)
       return null;
-    const command = reply.details.findLast(t => t.kind === DetailKind.Command && WorkLineComponent.isJsonObject(t.payload) && t.payload[Resources.movableField] === true);
-    return command?.sequence ?? null;
+    const command = reply.details.find(t => t.sequence === sequence);
+    return command?.kind === DetailKind.Command && WorkLineComponent.isJsonObject(command.payload) && command.payload[Resources.movableField] === true ? sequence : null;
   }
 
   protected isMoving(entry: WorkEntry, sequence: number): boolean {

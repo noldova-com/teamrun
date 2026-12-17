@@ -69,6 +69,7 @@ import { ClaudeSessionFile } from "./claude-session-file.js";
 import { ClaudeStopWait } from "./claude-stop-wait.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeTasks } from "./claude-tasks.js";
+import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
@@ -755,7 +756,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (signal.aborted)
         return ClaudeAdapter.endStopped(open);
       if (isPrepared && !open.isClosed) {
-        if (open.adopts(request.tools)) {
+        const isServed = open.adopts(request.tools) || !Object.isNull(request.tools) && await open.renewAsync(request.tools, signal);
+        if (signal.aborted)
+          return ClaudeAdapter.endStopped(open);
+        if (isServed) {
           await this.keys.keepStoredMasksAsync();
           const mode = ClaudeModes.of(request.requested.mode);
           const refusal = request.requested.planFirst ? null : await open.ensureMode(mode, listener, signal);
@@ -790,18 +794,15 @@ export class ClaudeAdapter implements IProviderAdapter {
     const base = await this.readBeforeStartAsync(shutdowns);
     let handoff = ClaudeKeyHandoff.none;
     let served: { url: string; token: string } | null = null;
-    let revoke = (): void => undefined;
-    if (!Object.isNull(endpoint)) {
-      const token = endpoint.issueKept();
-      revoke = () => endpoint.revoke(token);
-      served = { url: endpoint.url, token };
-    }
+    if (!Object.isNull(endpoint))
+      served = { url: endpoint.url, token: endpoint.issueKept() };
     let passed: readonly string[] = [];
     const withheld = Object.isNull(served) && ClaudeAdapter.startsOwnServers(request);
     const fromProject = withheld ? await this.projectServerNamesOf(request) : [];
     const chat = new ClaudeChat(key, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
       this.chats.delete(t);
-      revoke();
+      if (!Object.isNull(endpoint))
+        t.revokeToken(endpoint);
       void this.keys.revokeAsync(handoff);
     }, () => this.keys.keepStoredMasksAsync(), new ClaudeTasks(this.timer, this.timings.taskOutputInterval),
       (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
@@ -1185,8 +1186,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const servers: Record<string, McpServerConfig> = Object.fromEntries(request.sharedServers.map(t => [t.name,
       ClaudeAdapter.sharedServerOf(t, (variable: string) => request.sharedValues.valueOf(t.name, variable) ?? environment[variable])]));
     if (!Object.isNull(served))
-      servers[ProtocolResources.mcpServerName] = { type: Resources.claudeHttpServerType, url: served.url,
-        headers: { [Resources.authorizationHeader]: Resources.formatBearerValue(served.token) }, timeout: Resources.claudeToolTimeout };
+      servers[ProtocolResources.mcpServerName] = ClaudeToolServer.of(served.url, served.token);
     return servers;
   }
 

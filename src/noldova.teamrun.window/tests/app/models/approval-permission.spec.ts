@@ -33,6 +33,16 @@ describe("ApprovalPermission", () => {
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
 
+  it("heads a request by the words that say its keys are hidden, and leaves their own row out then", () => {
+    const own = asking("Send keys to a terminal", new PermissionPayload("terminal", null, RequestRisk.High,
+      [new PermissionDetail("Terminal", PermissionDetailKind.Text, "Build"), new PermissionDetail("Keys", PermissionDetailKind.Secret, null)]));
+    const requests = [own, SampleData.approval].flatMap(t => [null, "Keys hidden"].map(words =>
+      ApprovalPermission.toRequest(t, "Alice", null, null, null, words)));
+
+    expect(requests.map(t => [t.heading, t.details])).toEqual([["Send keys to a terminal", "Terminal: Build\nKeys: hidden"], ["Keys hidden", "Terminal: Build"],
+      ["Run a command", "run tests\nKind: exec"], ["Run a command", "Keys hidden\nKind: exec"]]);
+  });
+
   it("asks for what the provider wants to do, in the teammate's name, with each option", () => {
     const request = ApprovalPermission.toRequest(SampleData.approval, "Alice", null, "Codex");
 
@@ -288,6 +298,19 @@ describe("ApprovalPermission", () => {
       SampleData.timestamp, null, [], null, false, [clip]);
 
     expect([cut, whole].map(t => ApprovalPermission.toRequest(t, "Alice", null).description)).toEqual([Resources.approvalPartialNote, null]);
+  });
+
+  it("says that the provider didn't say what it will do when the request's step has neither an input nor changes", () => {
+    const ask = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Tool, "other", "summary", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const unsaid = [{ toolCall: { toolCallId: "t1" } }, { toolCall: { rawInput: {}, content: [] } }, { toolCall: { rawInput: " ", content: null } }];
+    const said = [{ toolCall: { rawInput: { path: "a.txt" } } }, { toolCall: { content: [{ type: "diff", path: "a.txt", newText: "b" }] } },
+      { toolCall: "t1" }, { other: 1 }, null];
+
+    expect(unsaid.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description))
+      .toEqual(unsaid.map(() => Resources.formatApprovalUnsaid("Gemini")));
+    expect(ApprovalPermission.toRequest(ask(unsaid[0] ?? null), "Alice", null).description).toBe(Resources.formatApprovalUnsaid(Resources.approvalUnnamedProvider));
+    expect(said.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description)).toEqual(said.map(() => null));
   });
 
   it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {

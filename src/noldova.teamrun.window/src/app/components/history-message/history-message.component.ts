@@ -33,7 +33,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
-  type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
+  type Message, type MessageAttachment, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
@@ -45,6 +45,7 @@ import {
   ChipKind,
   ContextMenuTriggerDirective,
   DialogService,
+  FileBadgeComponent,
   IconButtonComponent,
   type ILinkReferenceSource,
   type LinkReference,
@@ -56,7 +57,6 @@ import {
   MenuComponent,
   MenuItemComponent,
   MessageActionDirective,
-  MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
   type MessageBlock,
   MessageBlockKind,
@@ -144,7 +144,6 @@ import { ShownCardReferences } from "../../services/shown-card-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
-import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -169,7 +168,6 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
-import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
@@ -179,6 +177,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history-message",
   imports: [
+    FileBadgeComponent,
     ActivityBlockComponent, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
@@ -320,7 +319,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => this.formatter.foldedTextsIn(this.message(), this.segments()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
     source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
-    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id ? source.fold
+    computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
+      || previous.source.fold.isLastTextOnly !== source.fold.isLastTextOnly ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
@@ -471,7 +471,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly plan: Signal<ReplyPlan | null> = computed(() => this.formatter.planOf(this.message()));
   protected readonly planSegment: Signal<ReplySegment | undefined> = computed(() => this.segments().find(t => t.kind === SegmentKind.Plan));
-  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan());
+  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan() ?? this.awaitsPlanApproval());
   protected readonly approvalGroups: Signal<readonly ApprovalGroup[]> = computed(() => {
     const timed = this.timedSegments();
     const groups = new Map<number, string[]>();
@@ -737,8 +737,6 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly activityLabel: Signal<string> = computed(() =>
     this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
-  protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
-  protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
@@ -1330,6 +1328,16 @@ export class HistoryMessageComponent implements OnInit {
     this.links.showChatPage(this.message().chatId);
   }
 
+  protected attachedFiles(): readonly MessageAttachment[] {
+    return this.message().attachments.filter(t => !t.isImage);
+  }
+
+  protected isNamedAbove(image: ViewedImage): boolean {
+    const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
+    const reader = new WrittenImageReader();
+    return this.writtenImages().length === 1 && Resources.fileTargetsIn(above).some(t => reader.isSameFile(t, image.path, this.rootPath()));
+  }
+
   protected openAttachment(path: string): void {
     const name = this.message().attachments.find(t => t.path === path)?.name;
     void this.context.openFileAsync(path).catch(() => this.showInFolderAsync(path, name, true));
@@ -1368,10 +1376,6 @@ export class HistoryMessageComponent implements OnInit {
       void this.store.cancel(reply.id);
   }
 
-  protected offersModelChoice(segment: ReplySegment): boolean {
-    return !Object.isNull(segment.detail) && this.formatter.offersModelChoice(segment.detail);
-  }
-
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
@@ -1389,19 +1393,6 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
     return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
-  }
-
-  protected chooseModel(): void {
-    const message = this.message();
-    const teammate = this.store.teammates().find(t => t.id === message.teammateId);
-    if (Object.isUndefined(teammate)) {
-      CommandTargetsService.of(this.context).openComposerSettings(message.chatId);
-      return;
-    }
-    const dialog = this.dialogs.open(TeammateDialogComponent, ".nol-teamrun-teammate-name");
-    dialog.componentRef?.setInput("store", this.store);
-    dialog.componentRef?.setInput("teammate", teammate);
-    dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
   protected rewind(): void {
@@ -1503,8 +1494,7 @@ export class HistoryMessageComponent implements OnInit {
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
     const isInLine = this.isInLine() && !Object.isNull(received?.task ?? null);
-    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
-      ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
+    const wake = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
     return [...wake, ...resume, ...sustain];
@@ -1607,7 +1597,9 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private ownBlocks(): readonly MessageBlock[] {
-    return [...this.attachmentBlocks(), ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)])];
+    const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
+    const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
+    return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
   }
 
   private copiedOf(message: Message): readonly MessageDetail[] {
@@ -1677,7 +1669,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private attachmentBlocks(): readonly MessageBlock[] {
-    const files = this.message().attachments.filter(t => !t.isImage).map(t => new AttachmentBlock(t.path, t.name, t.size, t.mediaType, null, t.path));
+    const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot), ...files] : files;
   }
 

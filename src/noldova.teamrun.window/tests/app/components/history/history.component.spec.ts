@@ -796,7 +796,7 @@ describe("HistoryComponent", () => {
       });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a waiting line comes under a reply's text, says waited, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
           const ask = SampleData.approval;
           const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
             new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
@@ -816,13 +816,13 @@ describe("HistoryComponent", () => {
             leaving.create(new Message("n12", id, 12, MessageAuthor.TeamRun, null, MessageStatus.Completed,
               [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, SampleData.timestamp)],
               null, SampleData.timestamp, null, SampleData.timestamp));
-            await says("Bob is waiting");
+            await says(`${Resources.waitingGlyph}Bob${Resources.waitingLineWaits}`);
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
-            await says("Bob waited");
+            await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
             await feed.settleAsync();
             for (const words of isAtEnd ? ["Paragraph 28", "Paragraph 29"] : ["Paragraph 5", "Paragraph 4"])
               await userEvent.hover(Required.of(steps.paragraph(words)));
@@ -946,8 +946,8 @@ describe("HistoryComponent", () => {
         const id = "left-step-goes";
         await steps.workOnAsync(id, StepLine.edits, "Edited");
         feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.header")?.click();
-        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-edited-files .more button")).not.toBeNull());
-        feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files .more button")?.click();
+        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-edited-files button.more")).not.toBeNull());
+        feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.more")?.click();
         await Wait.until(() => expect(feed.slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path")).toHaveLength(60));
         await feed.settleAsync();
         const inside = await steps.readAsync(() => steps.editedFile("file-30.ts"));
@@ -1007,27 +1007,30 @@ describe("HistoryComponent", () => {
           .toEqual([true, false, true]);
       });
 
-      it("keeps a finished reply as it was, and the paragraph a reader is on where it was in every painted frame, when only a reply's last text is turned on while they are scrolled up, and folds its text once they are back at the end", async () => {
+      it("folds and unfolds a finished reply at once while the reader is scrolled up, and keeps the reply's top exactly where it was, when only a reply's last text is turned on and off", async () => {
         const id = "left-step-ended";
+        const at = SampleData.timestamp;
         await steps.workAsync(id);
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
         await steps.appearAsync(id);
         await steps.finishAsync(id);
-
-        const moved = await steps.paintedAsync(() => inside.onScreen(), async () => {
-          context.changeSetting(Resources.showLastTextOnlySetting, true);
-          await feed.settleAsync();
-        });
-        expect(moved).toEqual([0]);
-        expect([Object.isUndefined(steps.paragraph("Paragraph 4")), feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")])
-          .toEqual([false, 1, null]);
-
-        await steps.backToEndAsync();
-        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeUndefined());
+        context.changeSetting(Resources.showLastTextOnlySetting, false);
+        await Wait.until(() => expect(steps.paragraph("Paragraph 4")).toBeDefined());
+        const reply = await steps.readAsync(() => feed.slotOf(11) ?? undefined);
+        leaving.create(new Message("u12", id, 12, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Go on.")], null, at, null, at));
+        leaving.create(new Message("r13", id, 13, MessageAuthor.Provider, "u12", MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, LeftChat.paragraphs(100))],
+          SampleData.provenance, at, at, at));
+        await Wait.until(() => expect(feed.fromEnd()).toBeGreaterThan(Required.of(feed.viewport()).clientHeight));
         await feed.settleAsync();
-        expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
-          Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([0, "false", false]);
-        expect(feed.fromEnd()).toBeLessThanOrEqual(1);
+        expect(Math.round(reply.read() - 40) || 0).toBe(0);
+
+        for (const isOn of [true, false, true]) {
+          expect(feed.fromEnd()).toBeGreaterThan(1);
+          context.changeSetting(Resources.showLastTextOnlySetting, isOn);
+          await Wait.until(() => expect(Object.isUndefined(steps.paragraph("Paragraph 4"))).toBe(isOn));
+          await feed.settleAsync();
+          expect([feed.slotOf(11)?.querySelectorAll(".run-toggle").length, feed.slotOf(11)?.querySelector(".activity-toggle")?.getAttribute("aria-expanded"),
+            Math.round(reply.read() - 40) || 0]).toEqual(isOn ? [0, "false", 0] : [1, undefined, 0]);
+        }
       });
 
       it("keeps a working reply's text shown and the paragraph a reader is on where it was in every painted frame as its next step starts while they are scrolled up, and draws no run for the step still running, only its live step line, once they are back", async () => {
@@ -2142,7 +2145,9 @@ describe("HistoryComponent", () => {
       const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
       const texts = [".nol-teamrun-waiting-text", ".nol-teamrun-usage-hand-off-text"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
 
-      expect(texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim().split(" · ")[0])).toEqual(["Bob waited for your answer in Second", "The lake detour is marked."]);
+      const words = texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim());
+      expect([words[0]?.startsWith(`Bob${Resources.waitingLineWaited}`), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]])
+        .toEqual([true, true, "The lake detour is marked."]);
       expect(texts.map(t => document.getElementById(Required.of(Required.of(t.closest("[role='article']")).getAttribute("aria-labelledby"))))).toEqual(texts);
       for (const glyph of [".nol-teamrun-waiting-glyph", ".nol-teamrun-usage-hand-off-glyph"])
         AppearanceFixture.expectPixels(Required.of(feed.element().querySelector(glyph)).getBoundingClientRect().left, reply.left);

@@ -35,6 +35,12 @@ Ask, for example:
 
 > @Reviewer show the comparison as a page.
 
+The reply shows the page as one line: its icon, its title as a link, then its version, who made or edited it and how long ago.
+Click the title, or press Enter or Space on it, to open the page, or to bring its tab forward when it's already open.
+The line leaves out a maker or editor the reply's name already gives.
+When the line is narrow, it hides the maker or editor first, then the age, and keeps the version; a long title ends in "…".
+Hover over the title for the full title and details.
+
 ![A page's toolbar: Reload, its title with version and maker, Open in the system browser, Save as file, Print or save as PDF, and More](/screenshots/browser-page-tab.png)
 
 The page's toolbar has:

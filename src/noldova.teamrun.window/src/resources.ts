@@ -55,7 +55,6 @@ export class Resources {
   public static readonly sentRowSelector: string = "[data-sent]";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
-  public static readonly workSeparator: string = " · ";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
@@ -68,14 +67,10 @@ export class Resources {
     [ToolCallStatus.Denied]: "Denied"
   };
   public static readonly stepEndedKeyPrefix: string = "nol-tool-call-ended-";
-  public static readonly workStopped: string = "Stopped";
-  public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
-  public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
-  public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
-  public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
   public static readonly moduleId: string = "teamrun";
   public static readonly nameSeparator: string = ".";
   public static readonly lineSeparator: string = "\n";
+  public static readonly leadingLineSeparators: RegExp = /^\n+/u;
   public static readonly flagQuoteStart: string = "> ";
   public static readonly ellipsis: string = "…";
   public static readonly recentCount: number = 5;
@@ -105,6 +100,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly draftCloseTimeout: number = 1000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -164,11 +160,15 @@ export class Resources {
   public static readonly attachmentLinkRefused: string = "The attachment can't be kept: the attachments folder, or a folder or file in it, is reached through a link to a network share or a device, or one TeamRun can't read. Replace that link with a folder on this computer, then send again.";
   public static readonly draftNotSaved: string = "The unsent message could not be saved.";
   public static readonly draftStale: string = "Another window changed the unsent message since this one read it.";
+  public static readonly draftStillLoading: string = "It is still loading.";
+  public static readonly draftStillSaving: string = "Saving takes longer than usual.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
+  public static readonly previewLoadFailed: string = "The preview could not be loaded.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
+  public static readonly chatPlanFirstLabel: string = "Plan first for this chat";
   public static readonly planFirstDescription: string = "Plans for your approval before it changes anything";
   public static readonly pickerLabel: string = "Model and effort";
   public static readonly permissionsAndPickerLabel: string = "Permissions, model and effort";
@@ -232,16 +232,12 @@ export class Resources {
   public static readonly imageOpenModeSetting: string = "teamrun.imageOpenMode";
   public static readonly organizationMessageFlowSetting: string = "teamrun.organizationMessageFlow";
   public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
-  public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
   public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
   public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly openFailedStepsSetting: string = "teamrun.openFailedSteps";
   public static readonly defaultShowLiveStep: boolean = true;
-  public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
-  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
-  public static readonly defaultGroupOtherChatMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly leastGroupedName: number = 2;
@@ -597,8 +593,13 @@ export class Resources {
   public static readonly deliveryMenuLabel: string = "Other ways to send";
   public static readonly saveWaitingLabel: string = "Save the waiting message";
   public static readonly cancelEditingLabel: string = "Cancel";
-  public static readonly editingWaitingNote: string = "Editing a waiting message. Its files stay as they are.";
-  public static readonly editingFilesRefused: string = "Files can't be added to a waiting message. Send them in a new message once the edit is saved.";
+  public static readonly editingWaitingNote: string = "Editing a waiting message";
+  public static readonly editingFilesNote: string = "Files stay attached";
+  public static readonly editingFilesRefused: string = "Save your edit, then send new files in a separate message.";
+  public static readonly saveEditLabel: string = "Save";
+  public static readonly recipientsLabel: string = "Recipients";
+  public static readonly recipientPermissionsLabel: string = "Each recipient's permissions";
+  public static readonly mixedPermissionsLabel: string = "Mixed permissions";
   public static readonly deliveryGlyphs: Readonly<Record<MessageDelivery, IconName>> = {
     [MessageDelivery.Steer]: "subdirectory_arrow_right",
     [MessageDelivery.Queue]: "library_add",
@@ -751,6 +752,7 @@ export class Resources {
   public static readonly questionHiddenAnswer: string = "Hidden";
   public static readonly questionAnswerSeparator: string = ", ";
   public static readonly questionIdPrefix: string = "nol-teamrun-question-";
+  public static readonly questionActionsSelector: string = ".nol-teamrun-question-text :is(a, button)";
   public static readonly questionSendingKeyPrefix: string = "nol-teamrun-question-sending-";
   public static readonly replyEndedKeyPrefix: string = "nol-teamrun-reply-ended-";
   public static readonly approvalAskedKeyPrefix: string = "nol-teamrun-approval-asked-";
@@ -778,8 +780,7 @@ export class Resources {
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
   public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
-  public static readonly wakeNoteSlot: string = "wakeNote";
-  public static readonly codeMark: string = "`";
+  public static readonly attachedFilesSlot: string = "attachedFiles";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
@@ -867,7 +868,6 @@ export class Resources {
   public static readonly unsentMessageTitle: string = "Couldn't send a message";
   public static readonly leadingMentionPattern: RegExp = /^@([^\s,:;]+)/u;
   public static readonly cancelReplyLabel: string = "Stop";
-  public static readonly chooseModelLabel: string = "Choose a model";
   public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
@@ -878,6 +878,7 @@ export class Resources {
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
+  public static readonly workChecksShown: number = 3;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly tooManyRepliesNote: string = "There are more replies under this name than TeamRun reads at once. Only these are counted, and Copy takes only these.";
   public static readonly historyReadAhead: number = 8_000;
@@ -923,6 +924,7 @@ export class Resources {
   public static readonly sentOrganizationIdField: string = "organization_id";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
+  public static readonly backgroundStepTool: string = "teamrun_run_in_background";
   public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
     ["teamrun_list_projects", new ToolStepWords("Listing the projects", "Listed the projects", "list the projects")],
     ["teamrun_list_chats", new ToolStepWords("Listing the chats", "Listed the chats", "list the chats")],
@@ -962,7 +964,7 @@ export class Resources {
     ["teamrun_start_sub_agent", new ToolStepWords("Starting a sub-agent", "Started a sub-agent", "start a sub-agent")],
     ["teamrun_wait_sub_agents", new ToolStepWords("Waiting for sub-agents", "Waited for sub-agents", "wait for sub-agents")],
     ["teamrun_stop_sub_agent", new ToolStepWords("Stopping a sub-agent", "Stopped a sub-agent", "stop a sub-agent")],
-    ["teamrun_run_in_background", new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
+    [Resources.backgroundStepTool, new ToolStepWords("Starting a background command", "Started a background command", "start a background command")],
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
@@ -1024,6 +1026,15 @@ export class Resources {
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
   public static readonly wakeCommandLostText: string = "TeamRun restarted before it ended, so it was stopped.";
+  public static readonly workSeparator: string = " · ";
+  public static readonly workStopped: string = "Stopped";
+  public static readonly workFailed: string = "Failed";
+  public static readonly workDidNotComeBack: string = "Didn't come back";
+  public static readonly workCompletedTask: string = "completed";
+  public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
+  public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
+  public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
+  public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
   public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
@@ -1034,8 +1045,8 @@ export class Resources {
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
-  public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly waitingTurnWord: string = "Waiting";
+  public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
@@ -1123,6 +1134,16 @@ export class Resources {
   public static readonly approvalTypedLabel: string = "Text";
   public static readonly approvalTerminalIdField: string = "terminal_id";
   public static readonly approvalKeysField: string = "keys";
+  public static readonly approvalSendKeysTool: RegExp = /(?:^|[^A-Za-z0-9])terminal_write(?![A-Za-z0-9_])/u;
+  public static readonly approvalRoutingTool: string = "mcp";
+  public static readonly approvalRoutingInputs: ReadonlyMap<string, string> = new Map([["tool", "args"]]);
+  public static readonly approvalRoutedInputs: ReadonlyMap<string, string> = new Map([["tool_name", "tool_input"], ["ToolName", "Arguments"]]);
+  public static readonly terminalModule: string = "terminal";
+  public static readonly terminalNameLabel: string = "Terminal";
+  public static readonly terminalKeysLabel: string = "Keys";
+  public static readonly stepTerminalIdField: string = "terminalId";
+  public static readonly stepTerminalTitleField: string = "terminalTitle";
+  public static readonly unnamedTerminal: string = "a terminal";
   public static readonly approvalTimeLimitTools: readonly string[] = [Resources.approvalBashTool, "PowerShell"];
   public static readonly approvalTimeLimitField: string = "timeout";
   public static readonly approvalTimeLimitLabel: string = "Time limit";
@@ -1193,6 +1214,7 @@ export class Resources {
   public static readonly markdownFencePattern: RegExp = /^ {0,3}(`{3,}|~{3,})/;
   public static readonly markdownIndentedCodePattern: RegExp = /^(?: {4}|\t)/;
   public static readonly markdownLiteralPattern: RegExp = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|!?\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^<>\s]+>|\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi;
+  public static readonly fileTargetPattern: RegExp = /`([^`\n]+)`|\]\(([^)\s]+)\)/gu;
   public static readonly markdownOpenLiteralPattern: RegExp = /`|\[[^\]]*(?:\]|\]\([^)]*|\]\[[^\]]*)?$|<[^<>\s]*$/;
   public static readonly markdownPunctuationPattern: RegExp = /[!-/:-@[-`{-~]/g;
   public static readonly markdownPunctuationEscape: string = "\\$&";
@@ -1294,6 +1316,8 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
   public static readonly waitingChatGone: string = "a deleted chat";
+  public static readonly waitingLineWaits: string = " is waiting for your answer, ";
+  public static readonly waitingLineWaited: string = " waited for your answer, ";
   public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
   public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
     [ApprovalKind.Command]: "Run a command",
@@ -1315,7 +1339,6 @@ export class Resources {
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
   public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
-  public static readonly answerLineHide: string = "Hide the request";
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
@@ -1783,6 +1806,7 @@ export class Resources {
   public static readonly whileReplyingSetting: string = "teamrun.whileReplying";
   public static readonly escapeKey: string = "Escape";
   public static readonly terminalEscape: string = "\u001b";
+  public static readonly keyUpEvent: string = "keyup";
   public static readonly arrowUpKey: string = "ArrowUp";
   public static readonly ctrlModifierKey: string = "Ctrl";
   public static readonly macModifierKey: string = "Cmd";
@@ -1993,7 +2017,6 @@ export class Resources {
   public static readonly insertTextCommand: string = "insertText";
   public static readonly selectionEnd: SelectionMode = "end";
   public static readonly inputEvent: string = "input";
-  public static readonly keyUpEvent: string = "keyup";
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
   public static readonly codeProbeName: string = "end";
@@ -2765,7 +2788,7 @@ export class Resources {
     return Object.isNull(note) ? `${platform}: ${answer}` : `${platform}: ${answer}. ${note}`;
   }
 
-  public static formatAbilityReason(reason: string): string {
+  public static formatReason(reason: string): string {
     const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
     return Resources.sentenceEnds.includes(sentence.slice(-1)) ? sentence : `${sentence}.`;
   }
@@ -2812,6 +2835,10 @@ export class Resources {
 
   public static formatApprovalToolName(tool: string): string {
     return `tool "${tool}"`;
+  }
+
+  public static formatApprovalUnsaid(provider: string): string {
+    return `${provider} didn't say what it will do: the request has no input and no changes.`;
   }
 
   public static formatApprovalFilesUnnamed(provider: string): string {
@@ -2881,7 +2908,26 @@ export class Resources {
   public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
     const command = kind === ProtocolResources.wakeCommandTask;
     const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
-    return `${work} ${ending ?? (command ? "was stopped" : "didn't come back")}`;
+    const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
+    return words.length === 0 ? work : `${work}${Resources.workSeparator}${words}`;
+  }
+
+  public static formatWorkEnding(ending: string | null): string {
+    if (Object.isNull(ending))
+      return Resources.workStopped;
+    const code = Resources.workExitPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(code))
+      return code === "0" ? String.empty : `${Resources.workFailed} (exit code ${code})`;
+    const signal = Resources.workSignalPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(signal))
+      return `${Resources.workStopped} (${signal})`;
+    if (Resources.workUnstartedPattern.test(ending))
+      return `${Resources.workFailed}: ${ending.replace(Resources.workUnstartedPattern, String.empty)}`;
+    const task = Resources.workTaskPattern.exec(ending)?.[1];
+    if (task === Resources.workCompletedTask)
+      return String.empty;
+    const words = task ?? ending;
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
   public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null): string {
@@ -2922,6 +2968,10 @@ export class Resources {
 
   public static formatSentNames(names: readonly string[], reply: boolean = false): string {
     return `${reply ? Resources.replyToWords : Resources.sentToWord} ${names.length === 0 ? Resources.sentTeammateName : names.join(Resources.wakeNamesSeparator)}`;
+  }
+
+  public static backgroundStepWordsOf(title: string): ToolStepWords {
+    return new ToolStepWords(`Starting in the background: ${title}`, `Started in the background: ${title}`, `start in the background: ${title}`);
   }
 
   public static formatSendStep(title: string, names: readonly string[]): string {
@@ -3005,12 +3055,12 @@ export class Resources {
     return `Use ${teammate}'s own model and effort`;
   }
 
-  public static formatWaitingLine(teammate: string, waiting: boolean): string {
-    return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
-  }
-
   public static formatAnswerLineNext(heading: string | null): string {
     return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
+  }
+
+  public static formatKeysHidden(terminal: string | null): string {
+    return `Keys hidden${Resources.titleSeparator}Send keys to ${terminal ?? Resources.unnamedTerminal}`;
   }
 
   public static formatAnswerLineRisk(risk: PermissionRisk): string {
@@ -3019,10 +3069,6 @@ export class Resources {
 
   public static formatAnswerLineDecidedBy(time: string): string {
     return `${Resources.approvalDecidedBy}, ${time}`;
-  }
-
-  public static formatNoteLineTime(time: string): string {
-    return `\u00b7 ${time}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
@@ -3086,6 +3132,17 @@ export class Resources {
 
   public static formatQualifiedName(name: string): string {
     return `${Resources.moduleId}${Resources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  }
+
+  public static formatDraftsNotSaved(titles: readonly string[], reasons: readonly string[]): string {
+    const named = new Intl.ListFormat("en-US").format(titles.map(t => `“${t}”`));
+    const why = reasons.map(t => Resources.formatReason(t)).join(Resources.hintSeparator);
+    return titles.length === 1 ? `Your unsent message in ${named} couldn't be saved. ${why} Copy its text if you need it, then close again to quit without it.`
+      : `Your unsent messages in ${named} couldn't be saved. ${why} Copy their text if you need it, then close again to quit without them.`;
+  }
+
+  public static formatClosedUnsaved(failure: string): string {
+    return `TeamRun closed a window although saving an unsent message failed: ${failure}`;
   }
 
   public static formatDraftNotSaved(error: string): string {
@@ -3193,6 +3250,32 @@ export class Resources {
     return Resources.imageExtensionPattern.test(name) ? name : `${name}${Resources.imageExtensions[mediaType] ?? String.empty}`;
   }
 
+  public static fileTargetsIn(text: string): readonly string[] {
+    return [...text.matchAll(Resources.fileTargetPattern)].flatMap(t => t.slice(1).filter(Object.isString));
+  }
+
+  public static fileExtensionOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(dot) : String.empty;
+  }
+
+  public static fileStemOf(name: string): string {
+    return name.slice(0, name.length - Resources.fileExtensionOf(name).length);
+  }
+
+  public static formatAttachedFileTip(name: string, path: string): string {
+    return `${name}, saved as ${path}`;
+  }
+
+  public static formatFileSize(bytes: number): string {
+    const kilobyte = 1024;
+    if (bytes < kilobyte)
+      return `${bytes} B`;
+    const isKilobytes = bytes < kilobyte * kilobyte;
+    const value = bytes / (isKilobytes ? kilobyte : kilobyte * kilobyte);
+    return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${isKilobytes ? "KB" : "MB"}`;
+  }
+
   public static formatImageLoadFailed(name: string): string {
     return `${name} could not be loaded.`;
   }
@@ -3273,6 +3356,14 @@ export class Resources {
 
   public static formatProviderChoice(kind: string, label: string): string {
     return kind === label ? kind : `${kind}${Resources.titleSeparator}${label}`;
+  }
+
+  public static formatEditingNote(files: number): string {
+    return files === 0 ? Resources.editingWaitingNote : `${Resources.editingWaitingNote}${Resources.titleSeparator}${Resources.editingFilesNote}`;
+  }
+
+  public static formatDeliverHint(label: string, shortcut: string): string {
+    return `${label} (${shortcut})`;
   }
 
   public static formatRemoveAttachment(name: string): string {
@@ -3928,10 +4019,6 @@ export class Resources {
     return keys.join("+");
   }
 
-  public static formatWaitingCount(count: number): string {
-    return `Waiting (${count})`;
-  }
-
   public static formatWaitingMenu(text: string): string {
     return `More actions for "${text}"`;
   }
@@ -4417,24 +4504,6 @@ export class Resources {
 
   public static formatWorkTasks(count: number): string {
     return `${count} tasks`;
-  }
-
-  public static formatWorkEnding(ending: string | null): string {
-    if (Object.isNull(ending))
-      return Resources.workStopped;
-    const code = Resources.workExitPattern.exec(ending)?.[1];
-    if (!Object.isUndefined(code))
-      return code === "0" ? String.empty : `Failed (exit code ${code})`;
-    const signal = Resources.workSignalPattern.exec(ending)?.[1];
-    if (!Object.isUndefined(signal))
-      return `${Resources.workStopped} (${signal})`;
-    if (Resources.workUnstartedPattern.test(ending))
-      return `Failed: ${ending.replace(Resources.workUnstartedPattern, String.empty)}`;
-    const task = Resources.workTaskPattern.exec(ending)?.[1];
-    if (task === "completed")
-      return String.empty;
-    const words = task ?? ending;
-    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
   public static formatWorkFailed(count: number): string {
