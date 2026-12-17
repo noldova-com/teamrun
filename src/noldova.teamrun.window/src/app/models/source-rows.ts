@@ -32,6 +32,7 @@ import { WorkLines } from "./work-lines";
 
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
+
   private readonly sending: SendingReplies;
   private readonly reasons: ReplyReasons;
   public readonly work: WorkLines;
@@ -85,8 +86,7 @@ export class SourceRows {
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null,
-    private readonly hasTask: (message: Message) => boolean, runningOf: (chatId: string) => readonly BackgroundTask[] = () => [],
-    hasTimeRow: (message: Message) => boolean = () => false) {
+    private readonly hasTask: (message: Message) => boolean, runningOf: (chatId: string) => readonly BackgroundTask[], hasTimeRow: (message: Message) => boolean) {
     this.sending = new SendingReplies(formatter);
     this.reasons = new ReplyReasons(store, formatter);
     this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, hasTimeRow);
@@ -105,15 +105,17 @@ export class SourceRows {
   }
 
   public leavesLine(message: Message): boolean {
-    const origin = this.originOf(message);
-    return ChatDetails.groupsOtherChats() && !Object.isNull(origin) && !Object.isNull(this.arrangement().lineOf(origin))
-      && Object.isNull(this.arrangement().lineOf(message.id));
+    const origin = FormatterService.wakeOriginOf(message, t => this.source.find(t));
+    const started = Object.isNull(origin) ? null : this.source.find(origin);
+    return !Object.isNull(started) && this.isWork(started);
   }
 
   public placeOf(message: Message): SourcePlace {
-    const place = this.arrangement().placeOf(message.id);
-    const run = ChatDetails.groupsOtherChats() ? this.arrangement().lineBefore(message.id) : null;
-    return Object.isNull(run) || run.replies.length === 0 || this.showsReplies(run) ? place : new SourcePlace(run.lineCount, null);
+    this.source.revision();
+    let before = this.source.heldAt(message.sequence - 1);
+    while (!Object.isNull(before) && (this.isTurnHidden(before) || this.isWork(before) || this.hides(before)))
+      before = this.source.heldAt(before.sequence - 1);
+    return new SourcePlace(0, before);
   }
 
   public isOpen(run: SourceRun): boolean {

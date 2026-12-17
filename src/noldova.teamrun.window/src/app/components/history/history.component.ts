@@ -93,19 +93,6 @@ export class HistoryComponent implements IRowReveal {
   protected readonly position: WritableSignal<VirtualListPosition | null> = signal(null);
   protected readonly flashId: WritableSignal<string | null> = signal(null);
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
-  protected readonly flashedEntryOf: (run: WorkRun) => string | null = (run: WorkRun): string | null =>
-    run.entryHolding([this.flashId(), this.flashRowId()], this.flashStep(), this.flashText())?.key ?? null;
-  protected readonly flashedLine: Signal<WorkRun | null> = computed(() => {
-    const id = this.flashRowId();
-    const source = this.source();
-    const rows = this.rows();
-    if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows))
-      return null;
-    source.revision();
-    const message = source.find(id);
-    const line = Object.isNull(message) ? null : rows.work.lineWith(message);
-    return Object.isNull(line) || Object.isNull(this.flashedEntryOf(line)) ? null : line;
-  });
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);
   protected readonly flashStep: WritableSignal<number | null> = signal(null);
   protected readonly flashText: WritableSignal<string | null> = signal(null);
@@ -128,6 +115,19 @@ export class HistoryComponent implements IRowReveal {
   };
   protected readonly flashedRepliesOf: (item: Message, received: WakeReceived) => readonly number[] = (item: Message, received: WakeReceived): readonly number[] =>
     item.id === this.flashRowId() ? received.repliesHolding(this.flashText()) : [];
+  protected readonly flashedEntryOf: (run: WorkRun) => string | null = (run: WorkRun): string | null =>
+    run.entryHolding([this.flashId(), this.flashRowId()], this.flashStep(), this.flashText())?.key ?? null;
+  protected readonly flashedLine: Signal<WorkRun | null> = computed(() => {
+    const id = this.flashRowId();
+    const source = this.source();
+    const rows = this.rows();
+    if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows))
+      return null;
+    source.revision();
+    const message = source.find(id);
+    const line = Object.isNull(message) ? null : rows.work.lineWith(message);
+    return Object.isNull(line) || Object.isNull(this.flashedEntryOf(line)) ? null : line;
+  });
   protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);
@@ -194,23 +194,23 @@ export class HistoryComponent implements IRowReveal {
       if (!Object.isNull(message) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
-          this.list()?.reveal(rows.work.runOf(message)?.first.sequence ?? message.sequence, VirtualListAlign.Start);
+          this.revealAt(rows.work.runOf(message)?.first.sequence ?? message.sequence, 0);
         });
       const line = this.flashedLine();
       if (!Object.isNull(line) && !rows.work.isOpen(line))
         untracked(() => {
           rows.work.toggle(line);
-          this.list()?.reveal(line.first.sequence, VirtualListAlign.Start);
+          this.revealAt(line.first.sequence, 0);
         });
     });
   }
 
-  public revealAt(index: number, top: number): void {
-    this.list()?.reveal(index, VirtualListAlign.Start, top);
-  }
-
   public revealPart(index: number, part: Element): void {
     this.list()?.reveal(index, VirtualListAlign.Nearest, part);
+  }
+
+  public revealAt(index: number, top: number): void {
+    this.list()?.reveal(index, VirtualListAlign.Start, top - Resources.jumpMarkRoom);
   }
 
   public holdPart(index: number, part: Element): void {
@@ -267,7 +267,7 @@ export class HistoryComponent implements IRowReveal {
     const shown = this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
     const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
     const run = Object.isNull(row) ? null : this.rows()?.work.runOf(row) ?? null;
-    list.reveal(run?.first.sequence ?? row?.sequence ?? focus.sequence, VirtualListAlign.Start);
+    list.reveal(run?.first.sequence ?? row?.sequence ?? focus.sequence, VirtualListAlign.Start, -Resources.jumpMarkRoom);
     this.endFlash();
     this.isAtReveal = true;
     this.flashId.set(focus.messageId);
@@ -325,7 +325,8 @@ export class HistoryComponent implements IRowReveal {
   private start(source: ConversationHistorySource): void {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
-      t => this.tasks.runningCountOf(t.chatId, t.id) > 0, t => this.tasks.runningOf(t));
+      t => this.tasks.runningCountOf(t.chatId, t.id) > 0, t => this.tasks.runningOf(t),
+      t => this.groups()?.continues(t) === true || this.headerGroups()?.joinsRun(t) === true);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());

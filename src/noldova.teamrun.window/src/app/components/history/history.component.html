@@ -23,10 +23,10 @@ LICENSE file in the root directory of this source tree.
     (focusin)="approach(groupActivity.focusedId, $event.target)" (focusout)="approach(groupActivity.focusedId, $event.relatedTarget)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (rows.work.lineOf(item); as run) {
-        <nol-teamrun-work-line [run]="run" [lines]="rows.work" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()"
+        <nol-teamrun-work-line [run]="run" [lines]="rows.work" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (usageHandOffOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (sessionResetOf(item); as reset) {
         <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -38,7 +38,7 @@ LICENSE file in the root directory of this source tree.
         <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (waitingOf(item); as waiting) {
-        <nol-teamrun-waiting-line [note]="waiting" [historyChatId]="chatId()" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-waiting-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="waiting" [historyChatId]="chatId()" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -62,7 +62,7 @@ LICENSE file in the root directory of this source tree.
           }
         }
       } @else if (otherNoteOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === rows.lastShownId()" />
       } @else {
         @let emptyWake = rows.emptyWakeOf(item);
@@ -72,12 +72,12 @@ LICENSE file in the root directory of this source tree.
         }
         @if (emptyWake === null || rows.areRepliesOpen(item)) {
           <nol-teamrun-history-message [message]="shownOf(item)" [groups]="rows.isEmptyWake(item) ? null : groups()" [headerGroups]="headerGroups()" [rows]="rows" [noteRows]="noteRows()"
-            [labelId]="emptyWake === null ? labelId : null" [class.after-line]="previousEnd !== null"
-            [flashStart]="item.id === flashRowId() ? flashStart() : null"
+            [labelId]="emptyWake === null ? labelId : null" [class.last-row]="item.id === rows.lastShownId()" [class.after-line]="previousEnd !== null" [class.after-work]="rows.work.isAfterRun(item)" [class.before-work]="rows.work.isBeforeRun(item)"
+            [flashStart]="item.id === flashRowId() && flashedLine() === null ? flashStart() : null"
             [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
             [revealsText]="item.id === flashRowId() ? flashText() : null"
             [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
-            [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
+            [awaitsFlash]="item.id === flashRowId() && flashedLine() === null && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
         }
       }
     </ng-template>

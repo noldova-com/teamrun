@@ -14,6 +14,7 @@ import type { FooterFocus } from "../models/footer-focus";
 import { GroupChoice } from "../models/group-choice";
 import type { OpenStats } from "../models/open-stats";
 import type { ReplyFold } from "../models/reply-fold";
+import type { ReplyTools } from "../models/reply-tools";
 
 @Injectable()
 export class GroupActivityService {
@@ -22,6 +23,8 @@ export class GroupActivityService {
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   private readonly folds: WritableSignal<ReadonlyMap<string, Signal<ReplyFold>>> = signal(new Map());
+
+  private readonly tools: WritableSignal<ReadonlyMap<string, ReplyTools>> = signal(new Map());
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
@@ -59,6 +62,18 @@ export class GroupActivityService {
     return () => untracked(() => {
       if (this.folds().get(id) === fold)
         this.folds.update(t => new Map([...t].filter(([key]) => key !== id)));
+    });
+  }
+
+  public toolsOf(id: string): ReplyTools | null {
+    return this.tools().get(id) ?? null;
+  }
+
+  public holdTools(id: string, tools: ReplyTools): () => void {
+    this.tools.update(t => new Map([...t, [id, tools]]));
+    return () => untracked(() => {
+      if (this.tools().get(id) === tools)
+        this.tools.update(t => new Map([...t].filter(([key]) => key !== id)));
     });
   }
 
