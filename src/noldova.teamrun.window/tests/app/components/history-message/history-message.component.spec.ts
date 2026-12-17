@@ -248,6 +248,22 @@ describe("HistoryMessageComponent", () => {
   const textGap = (): number => Number.parseFloat(getComputedStyle(one(".nol-message-content")).getPropertyValue("--nol-message-text-gap"));
   const lineTrim = (): number => (AppearanceFixture.measureLook("line-label") - labelCap()) / 2;
   const footerGap = (): number => textGap() - lineTrim();
+  const lengthIn = (within: Element, length: string): number => {
+    const probe = within.appendChild(document.createElement("span"));
+    probe.style.cssText = `display: block; margin-block-start: ${length}`;
+    const margin = Number.parseFloat(getComputedStyle(probe).marginBlockStart);
+    probe.remove();
+    return margin;
+  };
+  const capIn = (within: Element): number => {
+    const probe = within.appendChild(document.createElement("span"));
+    probe.style.cssText = "display: block; text-box: trim-both cap alphabetic";
+    probe.textContent = "H";
+    const cap = probe.getBoundingClientRect().height;
+    probe.remove();
+    return cap;
+  };
+  const partGap = (): number => lengthIn(one(".nol-message-content"), "var(--nol-teamrun-part-gap)");
   const awaitingPlan = (approved: boolean = false): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [detail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, approved).toJson())],
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -4121,7 +4137,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-copy")).not.toBeNull();
   });
 
-  it("shows one card per page a reply showed or edited, after its text, the latest step's page for each, and none for a failed show", async () => {
+  it("shows one card per page a reply showed or edited, one part gap after its text, the latest step's page for each, and none for a failed show", async () => {
     const first = SamplePages.page("p1", "Onboarding options");
     const second = SamplePages.page("p1", "Onboarding options", 2);
     const checklist = SamplePages.page("p2", "Launch checklist");
@@ -4147,7 +4163,7 @@ describe("HistoryMessageComponent", () => {
     expect(cards.map(t => Object.isUndefined(text) ? null : text.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING))
       .toEqual([Node.DOCUMENT_POSITION_FOLLOWING, Node.DOCUMENT_POSITION_FOLLOWING]);
     const firstCard = Required.of(cards[0]).getBoundingClientRect();
-    AppearanceFixture.expectPixels(firstCard.top - Required.of(text).getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-2"));
+    AppearanceFixture.expectPixels(firstCard.top - Required.of(text).getBoundingClientRect().bottom, partGap());
     AppearanceFixture.expectPixels(Required.of(cards[1]).getBoundingClientRect().top - firstCard.bottom, AppearanceFixture.measureLook("space-2"));
   });
 
@@ -6191,7 +6207,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(Required.of(lines()[2]).getBoundingClientRect().top - opened.bottom, AppearanceFixture.measureLook("space-2"));
     });
 
-    it("starts a To line's and a Reply to line's opened text one paragraph gap below its line", async () => {
+    it("starts a To line's and a Reply to line's opened text one block gap below its line, its paragraphs a reply's own gap apart, moved by the difference in cap height", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       const text = "First.\n\nSecond.";
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -6216,9 +6232,19 @@ describe("HistoryMessageComponent", () => {
       await click(Required.of(toggles()[1]));
       const reply = await gaps(Required.of(toggles()[1]), 1);
 
-      for (const [lineGap, paragraphGap] of [sent, reply])
-        AppearanceFixture.expectPixels(Number(lineGap), Number(paragraphGap));
-      AppearanceFixture.expectPixels(Number(sent[1]), AppearanceFixture.measureLook("space-2"));
+      const sentCap = capIn(Required.of(element().querySelector(".sent-text .nol-markdown-view p")));
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]));
+      const [own, ownCap] = await Wait.until(() => {
+        const shown = [...element().querySelectorAll<HTMLElement>(".nol-markdown-view p")];
+        expect(shown).toHaveLength(2);
+        const [first, second] = shown.map(t => t.getBoundingClientRect());
+        return [Required.of(second).top - Required.of(first).bottom, capIn(Required.of(shown[0]))];
+      }, MarkdownWait.coldImport);
+      expect(own).not.toBe(AppearanceFixture.measureLook("space-2"));
+      for (const [lineGap, paragraphGap] of [sent, reply]) {
+        AppearanceFixture.expectPixels(Number(lineGap), AppearanceFixture.measureLook("space-2"));
+        AppearanceFixture.expectPixels(Number(paragraphGap), own + sentCap - ownCap);
+      }
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
     });
 
@@ -6305,7 +6331,7 @@ describe("HistoryMessageComponent", () => {
       expect([sent.gap, sent.nameSize, sent.linkSize, sent.linkColor, sent.nameColor]).toEqual([Math.round(AppearanceFixture.measureLook("space-1")), size, size, link, sent.chevronColor]);
     });
 
-    it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
+    it("puts a waiting reply's approval one part gap after the files it edited and above its footer, at the reply's full width, the files' header and rows across their card", async () => {
       await openConversation();
       render(awaiting());
       await Wait.until(() => expect(cards()).toHaveLength(1));
@@ -6316,7 +6342,7 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(approvals.height).toBeGreaterThan(0);
       expect(approvals.top - files.bottom).toBeGreaterThan(0);
-      AppearanceFixture.expectPixels(approvals.top - files.bottom, AppearanceFixture.measureLook("space-2"));
+      AppearanceFixture.expectPixels(approvals.top - files.bottom, partGap());
       expect(approvals.bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom + 0.5);
       AppearanceFixture.expectPixels(approvals.left, content.left);
       AppearanceFixture.expectPixels(approvals.width, content.width);
