@@ -270,15 +270,25 @@
 
 .reply-image,
 .markdown-image {
-  margin: var(--nol-space-3) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0;
 }
 
-.reply-plan {
-  margin: var(--nol-space-2) 0;
-}
-
+.reply-plan,
+.reply-files,
 .link-card {
-  margin: var(--nol-space-2) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0;
+}
+
+:host ::ng-deep .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-error)) + .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .reply-image, .written-images, .pages) {
+  margin-block-start: 0;
+}
+
+:host ::ng-deep .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-error)) + .nol-message-part > .reply-error {
+  margin-block-start: calc((1cap - 1lh) / 2);
+}
+
+:host ::ng-deep .nol-message-part-last-shown > :is(.reply-plan, .reply-files, .link-card, .reply-image, .markdown-image) {
+  margin-block-end: 0;
 }
 
 @media not (forced-colors: active) {
@@ -337,7 +347,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-2);
-  margin: 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0 0;
 }
 
 .written-images {
@@ -345,7 +355,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--nol-space-3);
-  margin: var(--nol-space-3) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0 calc((1cap - 1lh) / 2);
 }
 
 .attached-images {
@@ -359,7 +369,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--nol-space-2);
-  margin: var(--nol-space-2) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) + (1cap - 1lh) / 2) 0;
   color: var(--nol-error);
 }
 
@@ -373,7 +383,7 @@
 }
 
 .reply-image-missing {
-  margin: var(--nol-space-3) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0;
 }
 
 .image-outside {
@@ -629,4 +639,13 @@ span.sender-place {
 
 :host(.nol-teamrun-column:is(.after-source, .empty-reply-shown)) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
   display: none;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view {
+  --nol-teamrun-text-step: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2) - var(--nol-text-message) * var(--nol-line-message) + 1cap);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view :is(:is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote) + :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote), .nol-markdown-item + .nol-markdown-item),
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view .nol-markdown-block-run:has(> :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):last-child) + .nol-markdown-block-run > :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):first-child {
+  margin-block-start: var(--nol-teamrun-text-step);
 }

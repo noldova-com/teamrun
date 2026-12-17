@@ -313,7 +313,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
+      <nol-teamrun-edited-files class="reply-files" [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
