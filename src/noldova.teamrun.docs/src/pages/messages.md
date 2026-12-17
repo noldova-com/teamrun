@@ -179,7 +179,7 @@ A reply that only changed files stays in the line too, wherever the files are, a
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and **To** lines, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
-A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.
+A single **From** line is the same line: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
@@ -197,8 +197,8 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 
 ![Two messages from Bob and Carol and one sent message folded into one line, the reply to Alice with its two messages to Bob and Carol in one line, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
 
-When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
-They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
+One teammate's replies in a row stand under one avatar and name, also with a line between them, and a later reply under the same name has its own time.
+The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open.
 
