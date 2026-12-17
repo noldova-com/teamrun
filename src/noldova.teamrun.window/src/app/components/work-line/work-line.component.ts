@@ -97,7 +97,7 @@ export class WorkLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly checked: Signal<readonly Message[]> = computed(() => {
     const rows = this.rows();
-    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).length > 0);
+    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
   });
   protected readonly headChecks: Signal<readonly Message[]> = computed(() => this.checked().length > Resources.workChecksShown ? [] : this.checked());
   protected readonly flashDelay: Signal<number | null> = computed(() => {
