@@ -361,7 +361,7 @@ export class WorkLines {
     const step = steps[0];
     if (!Object.isUndefined(step)) {
       const calls = this.formatter.callsOf(reply, tools, this.store.folderOf(reply.chatId));
-      const call = calls.find(t => t.status === ToolCallStatus.Running) ?? calls[0];
+      const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
       const isRunning = calls.some(t => t.status === ToolCallStatus.Running);
       const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
       const lead = !Object.isUndefined(call) && (steps.length === 1 || isRunning) ? call.title : this.formatter.activitySummary(steps);
