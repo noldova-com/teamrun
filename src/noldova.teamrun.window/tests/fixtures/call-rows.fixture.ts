@@ -25,7 +25,8 @@ export class CallRows {
   }
 
   public titles(): readonly string[] {
-    return this.rows().map(t => [...t.querySelector(CallRows.titleSelector)?.childNodes ?? []].find(n => n.nodeType !== Node.COMMENT_NODE)?.textContent?.trim() ?? String.empty);
+    return this.rows().map(t =>
+      [...t.querySelector(CallRows.titleSelector)?.childNodes ?? []].find(n => n.nodeType !== Node.COMMENT_NODE)?.textContent?.trim() ?? String.empty);
   }
 
   public toggles(): readonly HTMLButtonElement[] {
