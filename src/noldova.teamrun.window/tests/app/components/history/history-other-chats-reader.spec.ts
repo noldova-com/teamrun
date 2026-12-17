@@ -134,7 +134,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(feed.topOf("m3")).toBeLessThan(600);
   });
 
-  it("brings a search hit in a page still loading to the top, and keeps it there when a message joins a group", async () => {
+  it("brings a search hit in a page still loading to the jump mark's room under the top, and keeps it there when a message joins a group", async () => {
     feed = new OtherChatsFeed().holdEarlier();
     for (let index = 0; index < 48; index++)
       feed.own(`Before ${index}.`, 0);
@@ -146,11 +146,11 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     const showing = feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m20", "Before 20.", feed.messageAt(20).createdAt, 20), "before 20");
     await feed.readEarlierAsync();
     await showing;
-    await Wait.until(() => expect(Math.abs(feed.topOf("m20"))).toBeLessThan(1));
+    await Wait.until(() => expect(Math.abs(feed.topOf("m20") - Resources.jumpMarkRoom)).toBeLessThan(1));
     feed.from("Alice", "Fourth.", 6);
     await feed.receiveAsync();
 
-    expect(Math.abs(feed.topOf("m20"))).toBeLessThan(1);
+    expect(Math.abs(feed.topOf("m20") - Resources.jumpMarkRoom)).toBeLessThan(1);
   });
 
   it.each([["opened by a click", "Folded"], ["open by the setting", "Open"]])("keeps a line %s open when a text newly listed as empty joins it to a line closed by hand",

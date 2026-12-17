@@ -376,6 +376,8 @@ export class OtherChatsFeed {
       const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row, .work-head"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
         return [];
+      if (t.matches(".work-time") && box.top >= Required.of(t.closest(".work-words")).getBoundingClientRect().bottom - 0.5)
+        return [];
       const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
         .flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
