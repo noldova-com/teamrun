@@ -343,6 +343,11 @@
   inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1) + var(--nol-icon-button-target));
 }
 
+:host(.nol-teamrun-column.time-row) ::ng-deep nol-message > .nol-message-gutter > .nol-message-avatar,
+:host(.nol-teamrun-column.time-row) ::ng-deep nol-message .nol-message-header > .nol-message-author {
+  display: none;
+}
+
 :host(.nol-teamrun-column.holds-tools-only) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   height: 0;
   margin-block: 0;
@@ -506,6 +511,10 @@ span.sender-place {
 
 .activity-line:not(.footer-work) > .activity-dot {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
+}
+
+:host(.nol-teamrun-column.time-row) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
+  padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
