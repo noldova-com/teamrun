@@ -213,3 +213,8 @@
     color: LinkText;
   }
 }
+
+:host ::ng-deep .nol-teamrun-answer-card .nol-permission-card-options {
+  justify-content: flex-start;
+  margin-inline-start: 0;
+}

@@ -716,6 +716,7 @@ export class Resources {
   public static readonly questionHiddenAnswer: string = "Hidden";
   public static readonly questionAnswerSeparator: string = ", ";
   public static readonly questionIdPrefix: string = "nol-teamrun-question-";
+  public static readonly questionActionsSelector: string = ".nol-teamrun-question-text :is(a, button)";
   public static readonly questionSendingKeyPrefix: string = "nol-teamrun-question-sending-";
   public static readonly replyEndedKeyPrefix: string = "nol-teamrun-reply-ended-";
   public static readonly approvalAskedKeyPrefix: string = "nol-teamrun-approval-asked-";

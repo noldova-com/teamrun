@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OutputEmitterRef, type Signal, computed, effect, inject, input, output, untracked } from "@angular/core";
+import { Component, ElementRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, afterEveryRender, computed, effect, inject, input,
+  output, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Approval, type ApprovalQuestion, ApprovalStatus, QuestionAnswer } from "@noldova/teamrun.protocol";
@@ -39,6 +40,8 @@ export class QuestionCardComponent {
   private static count: number = 0;
 
   private readonly announcer: Announcer = inject(Announcer);
+  private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly hasActions: WritableSignal<boolean> = signal(false);
   private readonly picks: Signal<ReadonlyMap<string, readonly string[]>> = computed(() => this.controls().draftOf(this.approval().id)?.picks() ?? new Map());
   private readonly texts: Signal<ReadonlyMap<string, string>> = computed(() => this.controls().draftOf(this.approval().id)?.texts() ?? new Map());
 
@@ -68,7 +71,7 @@ export class QuestionCardComponent {
   protected readonly isAskedAbove: Signal<boolean> = computed(() => {
     const asked = this.askedAbove();
     const { questions } = this.approval();
-    return !Object.isNull(asked) && questions.length === 1
+    return !Object.isNull(asked) && questions.length === 1 && !this.hasActions()
       && questions.every(t => UnseenCharacters.escape(t.text).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText).trim() === asked.trim());
   });
   protected readonly isSending: Signal<boolean> = computed(() => this.answer()?.isSending === true);
@@ -93,6 +96,11 @@ export class QuestionCardComponent {
   protected readonly summaries: Signal<readonly QuestionSummary[]> = computed(() => QuestionSummary.of(this.approval()));
 
   public constructor() {
+    afterEveryRender(() => {
+      const found = this.host.nativeElement.querySelector(Resources.questionActionsSelector) !== null;
+      if (found !== untracked(() => this.hasActions()))
+        this.hasActions.set(found);
+    });
     effect(() => {
       if (!this.isOpen())
         untracked(() => this.controls().dropDraft(this.approval().id));

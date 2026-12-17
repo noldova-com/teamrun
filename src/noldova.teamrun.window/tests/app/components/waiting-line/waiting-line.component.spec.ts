@@ -619,6 +619,40 @@ describe("WaitingLineComponent", () => {
       .toEqual(["Like chat Release plan, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read the notes.", release.id, []]);
   });
 
+  it("keeps a question's file and chat links seen and reachable by keyboard in its card when the row above says the same words", async () => {
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", at, at);
+    const text = `Read [the notes](src/notes.md) for chat ${release.id}?`;
+    const question = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", text, null, asking(text).options, ApprovalStatus.Pending, null, at,
+      null, [new ApprovalQuestion("notes", "", text, [], false, true, false)]);
+    part = await WaitingLinePart.createAsync(new WaitingNote("c1", "m2", "Bob", at), [question], [release]);
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(part.root.querySelectorAll(".nol-teamrun-question-text a").length).toBe(2), MarkdownWait.coldImport);
+    const shown = PartReads.one(part.root, ".nol-teamrun-question-text");
+    await Wait.until(() => expect(shown.classList.contains("unseen")).toBe(false));
+    const links = [...shown.querySelectorAll<HTMLElement>("a")];
+    for (const link of links) {
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+    }
+    await Wait.until(() => expect(part.context.openedFiles).toEqual(["D:\\repo\\src/notes.md"]));
+
+    expect([links.map(t => t.getBoundingClientRect().width > 1 && t.getBoundingClientRect().height > 1), part.context.openedDocuments.at(-1)?.instance])
+      .toEqual([[true, true], release.id]);
+  });
+
+  it("puts an opened permission card's decisions at its start edge, as in the teammate's own chat", async () => {
+    part = await WaitingLinePart.createAsync(note, [command]);
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-toggle").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-answer-card .nol-permission-card-options button")).not.toBeNull());
+    const options = PartReads.one(part.root, ".nol-teamrun-answer-card .nol-permission-card-options");
+    const style = getComputedStyle(options);
+    const start = PartReads.one(options, "button").getBoundingClientRect().left - options.getBoundingClientRect().left;
+
+    expect([style.justifyContent, style.marginInlineStart, start]).toEqual(["flex-start", "0px", 0]);
+  });
+
   it("opens a question by its own words, with the arrow after them and Answer on their left, and starts its card with the field", async () => {
     part = await WaitingLinePart.createAsync(note, [asking("Which unit?")]);
     await part.showAsync(1);
