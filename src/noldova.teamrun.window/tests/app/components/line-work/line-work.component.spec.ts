@@ -54,6 +54,7 @@ describe("LineWorkComponent", () => {
       [LineReplies.of("Ann", MessageStatus.Completed, LineSteps.ran), LineReplies.of("Bob", MessageStatus.Pending)]]) {
       fixture.componentRef.setInput("replies", replies);
       await fixture.whenStable();
+      fixture.detectChanges();
       shown.push(PartReads.text(root, ".work-words"));
     }
 
