@@ -17,6 +17,7 @@ import { HeaderGroup } from "./header-group";
 import { MessageHeaders } from "./message-headers";
 import type { ReplyGroups } from "./reply-groups";
 import type { SourceRows } from "./source-rows";
+import type { WorkRun } from "./work-run";
 
 export class HeaderGroups {
   private readonly found: Signal<ReadonlyMap<string, HeaderGroup>> = computed(() => {
@@ -48,6 +49,11 @@ export class HeaderGroups {
     return !Object.isNull(this.runBefore(message));
   }
 
+  public spans(run: WorkRun): boolean {
+    const { before } = this.rows.placeOf(run.first);
+    return !Object.isNull(before) && this.of(before).members.some(t => t.sequence > run.first.sequence);
+  }
+
   public of(message: Message): HeaderGroup {
     return this.found().get(message.id) ?? this.groupOf([message]);
   }
@@ -72,17 +78,17 @@ export class HeaderGroups {
   }
 
   private earlierOf(message: Message): Message | null {
-    const before = this.groups.earlierOf(message) ?? (this.rows.placeOf(message).lineCount === 0 ? this.runBefore(message) : null);
+    const before = this.groups.earlierOf(message) ?? this.runBefore(message);
     return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
   }
 
   private isPassed(row: Message): boolean {
-    return this.isHidden(row) || this.rows.isEmptyReply(row) || this.rows.isSource(row);
+    return this.rows.isWork(row) || this.isHidden(row) || this.rows.isEmptyReply(row) || this.rows.isSource(row);
   }
 
   private runBefore(message: Message): Message | null {
-    const { lineCount, before } = this.rows.placeOf(message);
-    if (Object.isNull(before) || lineCount > 1 || lineCount === 1 && message.author === MessageAuthor.User)
+    const { before } = this.rows.placeOf(message);
+    if (Object.isNull(before))
       return null;
     const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && HeaderGroups.isSameRun(before, message)
       && this.headers.authorOf(before).id === this.headers.authorOf(message).id && !this.hasOwnHeader(message);
@@ -94,14 +100,15 @@ export class HeaderGroups {
       || message.author !== MessageAuthor.User && this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]).length > 0;
   }
 
-  private static endsAlone(message: Message): boolean {
-    return message.author === MessageAuthor.User && !Object.isNull(FormatterService.wakeReceivedOf(message));
-  }
-
   private static isSameRun(before: Message, message: Message): boolean {
     const start = new Date(before.createdAt);
     const end = new Date(message.createdAt);
     return before.sender?.chatId === message.sender?.chatId && start.toDateString() === end.toDateString()
       && end.getTime() - start.getTime() < ChatDetails.groupMinutes() * Resources.minuteLength;
   }
+
+  private static endsAlone(message: Message): boolean {
+    return message.author === MessageAuthor.User && !Object.isNull(FormatterService.wakeReceivedOf(message));
+  }
+
 }
