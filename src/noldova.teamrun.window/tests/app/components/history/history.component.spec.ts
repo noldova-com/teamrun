@@ -2276,7 +2276,6 @@ describe("HistoryComponent", () => {
     });
 
     it("opens and flashes only the From line whose reply holds a search hit's words, among a wake's several replies, until the flash ends", async () => {
-      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
         HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." },
@@ -2286,6 +2285,9 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelector(".group-line")).not.toBeNull());
+      Required.of(feed.element().querySelector<HTMLElement>(".group-line")).click();
+      await feed.settleAsync();
       await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line")).toHaveLength(3));
       await feed.settleAsync();
       const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line")];
@@ -2310,7 +2312,6 @@ describe("HistoryComponent", () => {
     });
 
     it("sets a wake's consecutive folded From lines a space-1 apart, and the line after an opened one a block gap below", async () => {
-      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
       const at = SampleData.timestamp;
       const messages = [
         new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
@@ -2323,6 +2324,9 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelector(".group-line")).not.toBeNull());
+      Required.of(feed.element().querySelector<HTMLElement>(".group-line")).click();
+      await feed.settleAsync();
       await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-reply-line")).toHaveLength(3));
       await feed.settleAsync();
       const lines = (): HTMLElement[] => [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-reply-line .sent-line")];
@@ -3086,7 +3090,7 @@ describe("HistoryComponent", () => {
     });
 
     it("draws a wake that started no turn, a lost or deleted chat's wake, a chat's replies as From lines, and an old wake, never with an ID", async () => {
-      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -3108,9 +3112,6 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect(rows.wakeLines().length).toBe(6);
       const opened = [0, 1, 4, 5].map(t => rows.wakeLines()[t]);
-      for (const line of opened)
-        line?.querySelector<HTMLButtonElement>(".wake-toggle")?.click();
-      await feed.settleAsync();
 
       expect(rows.wakeLines().map(t => [...ReplyRows.textOf(t, ".wake-toggle, .wake-label"), ...ReplyRows.textOf(t, ".wake-chat, .wake-chat-gone")])).toEqual([
         ["No reply", "from Second"], ["No reply", "from a deleted chat"], ["Bob", "from Second"], ["A sub-agent or background command of this chat ended"],
@@ -3127,8 +3128,6 @@ describe("HistoryComponent", () => {
       expect([[...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")),
         received().map(t => [...ReplyRows.textOf(t, ".sent-toggle"), ...ReplyRows.textOf(t, ".sent-chat, .sent-chat-gone")])]).toEqual([["q0"],
         [["From Bob", "in Second"], ["From Bob", "in Second"], ["From Bob", Resources.sentChatGone]]]);
-      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-      await feed.settleAsync();
       await Wait.until(() => expect(received().map(t => ReplyRows.textOf(t, ".nol-markdown-view"))).toEqual([["Done."], ["Done."], ["Done."]]),
         MarkdownWait.coldImport);
       expect(feed.element().textContent)
@@ -3136,7 +3135,7 @@ describe("HistoryComponent", () => {
     });
 
     it("keeps a chat's wake's notes under the From lines it brought back, and a reply from a deleted chat as a From line naming no chat", async () => {
-      context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";

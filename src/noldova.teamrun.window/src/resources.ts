@@ -199,18 +199,12 @@ export class Resources {
   public static readonly imageOpenModeSetting: string = "teamrun.imageOpenMode";
   public static readonly organizationMessageFlowSetting: string = "teamrun.organizationMessageFlow";
   public static readonly showLiveStepSetting: string = "teamrun.showLiveStep";
-  public static readonly showWakeReasonSetting: string = "teamrun.showWakeReason";
   public static readonly showTokenCountsSetting: string = "teamrun.showTokenCounts";
   public static readonly showLastTextOnlySetting: string = "teamrun.showLastTextOnly";
   public static readonly openFailedStepsSetting: string = "teamrun.openFailedSteps";
   public static readonly defaultShowLiveStep: boolean = true;
-  public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
-  public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
-  public static readonly defaultGroupOtherChatMessages: boolean = true;
-  public static readonly groupSentMessagesSetting: string = "teamrun.groupSentMessages";
-  public static readonly defaultGroupSentMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly leastGroupedName: number = 2;
@@ -753,8 +747,6 @@ export class Resources {
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
   public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
-  public static readonly wakeNoteSlot: string = "wakeNote";
-  public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
@@ -1015,6 +1007,7 @@ export class Resources {
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
+  public static readonly waitingTurnWord: string = "Waiting";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
@@ -3946,10 +3939,6 @@ export class Resources {
 
   public static formatShortcut(...keys: readonly string[]): string {
     return keys.join("+");
-  }
-
-  public static formatWaitingCount(count: number): string {
-    return `Waiting (${count})`;
   }
 
   public static formatWaitingMenu(text: string): string {
