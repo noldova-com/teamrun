@@ -29,6 +29,7 @@ import { SourceRow } from "./source-row";
 import type { SourceRun } from "./source-run";
 import type { WakeReceived } from "./wake-received";
 import { WorkLines } from "./work-lines";
+import type { WorkRun } from "./work-run";
 
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
@@ -239,9 +240,13 @@ export class SourceRows {
     return message?.id;
   }
 
+  public workLineOf(message: Message): WorkRun | null {
+    return this.isShownEmptyReply(message) ? null : this.work.lineOf(message);
+  }
+
   public hides(message: Message): boolean {
     if (this.isWork(message))
-      return this.work.hides(message);
+      return this.work.hides(message) && !this.isShownEmptyReply(message);
     const run = this.runOf(message);
     if (!Object.isNull(run))
       return run.id !== message.id && this.isFoldedAway(run, message);
@@ -308,6 +313,11 @@ export class SourceRows {
     this.setOpen(run, true);
     this.leaveClosed([...run.members.flatMap(t => [...SourceRows.keysOf(t), ...this.emptyRepliesTo(t.message).map(u => u.id)]),
       ...run.replies.map(t => t.id)]);
+  }
+
+  private isShownEmptyReply(message: Message): boolean {
+    const source = this.arrangement().answeredBy(message.id);
+    return !Object.isNull(source) && source.id !== message.id && this.isReplyOpen(message);
   }
 
   private isReplyOpen(reply: Message): boolean {

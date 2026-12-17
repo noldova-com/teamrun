@@ -86,6 +86,24 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     expect(feed.context.count(MethodName.MessageContentRead)).toBe(2);
   });
 
+  it("loads the rest of a long message from another chat opened on its line, says when that failed, and loads it once Retry is pressed", async () => {
+    const first = new DeferredResponse();
+    answerWith(first, whole);
+    await feed.own("Go on.", 8).reply("On it.", 8).fromWith("Bob", [cutText], 9).openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-row");
+    await Wait.until(() => expect(shownText(".work-body .clipped-note")).toBe(Resources.loadingRestLabel));
+
+    first.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m3"));
+    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    const failed = [shownText(".work-body .clipped-note").replace(Resources.retryLabel, String.empty).trim(), shownText(".work-message").includes("Paragraph 39")];
+    await feed.clickAsync(".work-body .clipped-retry");
+    await Wait.until(() => expect(shownText(".work-message")).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+
+    expect(failed).toEqual([Resources.formatOutputShown(Required.of(cutText).text.length, whole.length), false]);
+    expect(feed.all(".work-body .clipped-note, .work-body .clipped-retry")).toEqual([]);
+  });
+
   it("shows a cut picture whole once its data has loaded, and no broken picture before", async () => {
     const first = new DeferredResponse();
     answerWith(first, picture);

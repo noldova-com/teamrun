@@ -327,4 +327,22 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect([before, feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))]).toEqual([["false", "false"], ["true", "true"]]);
     });
   });
+
+  it("keeps the check after a line's time for a message's empty reply, closed or opened, and shows the reply as its own row under the line", async () => {
+    await feed.from("Bob", "Any news?", 9).reply(".", 9).openAsync();
+    const before = feed.messageIds();
+    const check = (): HTMLElement => Required.of(feed.all(".empty-reply")[0]);
+    const seen = (): readonly (string | number | null)[] => [feed.all("nol-teamrun-work-line").length, feed.all(".work-head .empty-reply").length,
+      check().getAttribute("aria-expanded"), feed.messageIds().length - before.length];
+
+    const closed = seen();
+    await feed.clickAsync(".empty-reply");
+    await Wait.until(() => expect(check().getAttribute("aria-expanded")).toBe("true"));
+    const shown = seen();
+    await feed.clickAsync(".empty-reply");
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".work-open")[0]?.getAttribute("aria-expanded")).toBe("true"));
+
+    expect([closed, shown, seen()]).toEqual([[1, 1, "false", 0], [1, 1, "true", 1], [1, 1, "false", 0]]);
+  });
 });

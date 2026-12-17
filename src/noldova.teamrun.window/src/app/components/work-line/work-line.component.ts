@@ -12,9 +12,9 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityAnswer, DetailKind, type Message, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, ContentClip, DetailKind, type Message, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus,
+  ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
   ToolCallViews, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -22,11 +22,13 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 import { Resources } from "../../../resources";
 import { WorkEntryKind } from "../../enums/work-entry-kind";
 import { ChatLinks } from "../../models/chat-links";
+import { ClippedNote } from "../../models/clipped-note";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import type { ReplyTools } from "../../models/reply-tools";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import type { SourceRows } from "../../models/source-rows";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
@@ -44,13 +46,14 @@ import { TimeFormatService } from "../../services/time-format.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
 import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
+import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
@@ -70,6 +73,9 @@ export class WorkLineComponent {
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly start: OverlayAlignment = OverlayAlignment.Start;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
+  protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
@@ -78,6 +84,7 @@ export class WorkLineComponent {
 
   public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
   public readonly lines: InputSignal<WorkLines> = input.required<WorkLines>();
+  public readonly rows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly flashedEntry: InputSignal<string | null> = input<string | null>(null);
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
@@ -88,6 +95,10 @@ export class WorkLineComponent {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
+  protected readonly checked: Signal<readonly Message[]> = computed(() => {
+    const rows = this.rows();
+    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).length > 0);
+  });
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -139,7 +150,6 @@ export class WorkLineComponent {
   private readonly cut: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 
   public constructor() {
-    const clipped = inject(ClippedContentService);
     const unread = computed(() => this.lines().unreadAround(this.run()));
     effect(onCleanup => {
       if (unread() === String.empty)
@@ -149,8 +159,12 @@ export class WorkLineComponent {
       untracked(() => void this.lines().readAroundAsync(this.run(), left.signal).catch(() => undefined));
     });
     inject(DestroyRef).onDestroy(() => {
-      clipped.release(this);
+      this.clipped.release(this);
       this.copied.dispose();
+    });
+    effect(() => {
+      for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
+        untracked(() => this.clipped.loadShown(this, entry.message, false));
     });
     afterRenderEffect(() => {
       this.shown();
@@ -217,6 +231,34 @@ export class WorkLineComponent {
 
   protected toggleEntry(entry: WorkEntry): void {
     this.lines().toggleEntry(entry);
+  }
+
+  protected bodyOf(entry: WorkEntry, text: string): string {
+    const loaded = this.clipped.withLoaded(entry.message);
+    if (entry.kind !== WorkEntryKind.From || loaded === entry.message)
+      return text;
+    const wake = FormatterService.wakeReceivedOf(loaded);
+    return Object.isNull(wake) ? loaded.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator)
+      : wake.replies[Number(entry.key.split(":").at(-1))]?.text ?? text;
+  }
+
+  protected clipOf(entry: WorkEntry): ClippedNote | null {
+    if (entry.kind !== WorkEntryKind.From)
+      return null;
+    for (const detail of this.clipped.withLoaded(entry.message).details) {
+      const clip = detail.kind === DetailKind.Text ? detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
+      if (!Object.isUndefined(clip))
+        return new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, clip.length));
+    }
+    return null;
+  }
+
+  protected clipStateOf(entry: WorkEntry, clip: ClippedNote): ToolCallOutputState {
+    return this.clipped.stateOf(entry.message.id, [clip.sequence]);
+  }
+
+  protected retryClip(entry: WorkEntry, clip: ClippedNote): void {
+    void this.clipped.loadAsync(entry.message, [clip.sequence]);
   }
 
   protected isEntryOpen(entry: WorkEntry): boolean {
