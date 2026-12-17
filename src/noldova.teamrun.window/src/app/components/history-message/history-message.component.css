@@ -310,7 +310,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--nol-space-2);
-  margin: var(--nol-space-2) 0;
+  margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) + (1cap - 1lh) / 2) 0;
   color: var(--nol-error);
 }
 

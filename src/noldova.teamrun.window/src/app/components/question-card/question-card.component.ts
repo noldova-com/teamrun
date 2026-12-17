@@ -20,6 +20,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { MessageControlState } from "../../models/message-control-state";
 import type { QuestionDraft } from "../../models/question-draft";
 import { QuestionSummary } from "../../models/question-summary";
+import { UnseenCharacters } from "../../models/unseen-characters";
 import { Resources } from "../../../resources";
 
 @Component({
@@ -65,9 +66,10 @@ export class QuestionCardComponent {
   protected readonly asker: Signal<string | null> = computed(() => ApprovalPermission.subAgentOf(this.approval()));
   protected readonly isOpen: Signal<boolean> = computed(() => this.approval().status === ApprovalStatus.Pending);
   protected readonly isAskedAbove: Signal<boolean> = computed(() => {
-    const [question, ...others] = this.approval().questions;
-    const above = this.askedAbove();
-    return others.length === 0 && !Object.isUndefined(question) && !Object.isNull(above) && question.text.trim() === above.trim();
+    const asked = this.askedAbove();
+    const { questions } = this.approval();
+    return !Object.isNull(asked) && questions.length === 1
+      && questions.every(t => UnseenCharacters.escape(t.text).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText).trim() === asked.trim());
   });
   protected readonly isSending: Signal<boolean> = computed(() => this.answer()?.isSending === true);
   protected readonly isLocked: Signal<boolean> = computed(() => this.isSending() || this.readOnly());

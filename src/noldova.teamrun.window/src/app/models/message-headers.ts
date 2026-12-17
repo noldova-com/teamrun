@@ -31,7 +31,8 @@ export class MessageHeaders {
   }
 
   public statusLabelOf(message: Message): string | null {
-    const showsOwnReason = this.formatter.waitsOn(message, this.askersOf(message))
+    const askers = this.askersOf(message);
+    const showsOwnReason = !Object.isNull(askers) && this.formatter.waitsOn(message, askers)
       || message.status === MessageStatus.Failed && message.details.some(t => t.kind === DetailKind.Error);
     return showsOwnReason ? null : Resources.messageStatusLabels[message.status];
   }
