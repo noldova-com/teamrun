@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div class="work-head" [class.has-tools]="run().follower !== null">
+  <div class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="checked().length > 0" [style.--nol-teamrun-work-checks]="checked().length">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
@@ -15,6 +15,15 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
+  @if (rows(); as rows) {
+    @if (checked().length > 0) {
+      <span class="work-checks">
+        @for (source of checked(); track source.id) {
+          <nol-teamrun-empty-reply-check [message]="source" [rows]="rows" />
+        }
+      </span>
+    }
+  }
   @if (tools(); as tools) {
     <span class="work-tools" [class.shown]="showsTools()">
       @if (tools.isCopyable()) {
@@ -71,8 +80,16 @@ LICENSE file in the root directory of this source tree.
         @if (opened) {
           <div class="work-body" role="region" [attr.aria-label]="entry.lead">
             @if (entry.text; as text) {
-              <nol-markdown-view class="work-message" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+              <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+            }
+            @if (clipOf(entry); as clip) {
+              <p class="clipped-note nol-teamrun-note-line" role="status">
+                <span class="nol-teamrun-note-line-text">{{ clipStateOf(entry, clip) === loading ? resources.loadingRestLabel : clip.text }}</span>
+                @if (clipStateOf(entry, clip) === failed) {
+                  <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="compact" (click)="retryClip(entry, clip)">{{ resources.retryLabel }}</button>
+                }
+              </p>
             }
             @if (entry.output; as output) {
               @let call = outputOf(entry, output);
