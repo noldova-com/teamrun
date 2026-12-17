@@ -97,7 +97,9 @@ describe("HistoryComponent's steps that sent a message", () => {
       await feed.putAsync(17, "m16", [listed, ...sent, new MessageDetail(4, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b4" },
         SampleData.timestamp)], running, 0);
 
-      expect([before, after, summary]).toEqual([[1, 1], [1, 1],
+      const shown = isLastTextOnly ? 0 : 1;
+
+      expect([before, after, summary]).toEqual([[shown, 1], [shown, 1],
         isLastTextOnly ? `${Resources.formatWorkingFor("1s")} · 1 message to a teammate` : "Ran 1 command, sent 1 message to a teammate"]);
       expect(shifts).toEqual(parts.map(t => `${t.name} 0 px`));
       expect(feed.all(".activity-step")).toHaveLength(1);
@@ -153,10 +155,10 @@ describe("HistoryComponent's steps that sent a message", () => {
     });
 
     it.each([
-      new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Lead | 12:00 PM | Sending it on."]),
+      new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Sending it on."]),
       new SentStepsCase("an answer sent back to its chat", [new MessageDetail(4, DetailKind.Text, "Sending it on.",
-        { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], ["Lead | 12:00 PM"])
-    ])("shows a group's first reply that ended with $name while the reader was scrolled up on its own row, with its work", async ({ details, work }) => {
+        { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], [])
+    ])("shows a group's first reply that ended with $name while the reader was scrolled up on its own row, with its work", async ({ details, work: folded }) => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       feed.put(17, "m16", sent, running, 0).put(18, "m17", [WorkingGroup.woke, ...sent], running, 0);
@@ -169,7 +171,13 @@ describe("HistoryComponent's steps that sent a message", () => {
       await feed.putAsync(18, "m17", [WorkingGroup.woke, ...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
 
-      expect([feed.outline().slice(-2, -1), feed.shownTexts(summaries).slice(-2)]).toEqual([work, [workedAndSent, workedAndSent]]);
+      const row = feed.outline().slice(-2, -1);
+      const work = feed.shownTexts(summaries).slice(-2);
+      await feed.clickAsync("[data-message-id=m16] .activity-toggle");
+
+      await Wait.until(() => expect(feed.shownTexts("[data-message-id=m16] nol-teamrun-activity-block .nol-markdown-view")).toEqual(folded),
+        MarkdownWait.coldImport);
+      expect([row, work]).toEqual([["Lead | 12:00 PM"], [workedAndSent, workedAndSent]]);
     });
   });
 });
