@@ -102,6 +102,7 @@ export class HistoryComponent implements IRowReveal {
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
   });
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
+  protected readonly lastRowId: Signal<string | undefined> = computed(() => this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t)));
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
     || this.rows()?.hides(item) === true || !Object.isNull(this.replyBefore(item));

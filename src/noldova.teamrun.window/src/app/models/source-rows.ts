@@ -63,14 +63,7 @@ export class SourceRows {
     }
     return new SourceArrangement(rows);
   });
-  public readonly lastShownId: Signal<string | undefined> = computed(() => {
-    this.source.revision();
-    let sequence = this.source.length() - 1;
-    let message = this.source.heldAt(sequence);
-    while (!Object.isNull(message) && (this.isTurnHidden(message) || this.hides(message)))
-      message = this.source.heldAt(--sequence);
-    return message?.id;
-  });
+  public readonly lastShownId: Signal<string | undefined> = computed(() => this.lastShownWhere(() => false));
   public readonly shape: Signal<string> = computed(() => `${this.arrangement().shape}${Resources.lineSeparator}${this.work.shape()}`);
   public readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => {
     const labels = new Map<string, SourceLabel>();
@@ -235,6 +228,15 @@ export class SourceRows {
 
   public isWork(message: Message): boolean {
     return !Object.isNull(this.work.runOf(message));
+  }
+
+  public lastShownWhere(isBlank: (id: string) => boolean): string | undefined {
+    this.source.revision();
+    let sequence = this.source.length() - 1;
+    let message = this.source.heldAt(sequence);
+    while (!Object.isNull(message) && (this.isTurnHidden(message) || this.hides(message) || isBlank(message.id)))
+      message = this.source.heldAt(--sequence);
+    return message?.id;
   }
 
   public hides(message: Message): boolean {
