@@ -562,6 +562,10 @@ span.sender-place {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-header {
+  display: none;
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-message-block-gap);
 }

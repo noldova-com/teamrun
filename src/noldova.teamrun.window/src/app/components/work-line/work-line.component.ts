@@ -13,8 +13,8 @@ import {
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 import {
-  IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus, ToolCallViews,
-  TooltipDirective
+  ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus,
+  ToolCallViews, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -22,15 +22,19 @@ import { Resources } from "../../../resources";
 import { WorkEntryKind } from "../../enums/work-entry-kind";
 import { ChatLinks } from "../../models/chat-links";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
+import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
+import type { ReplyTools } from "../../models/reply-tools";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
+import { GroupActivityService } from "../../services/group-activity.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
@@ -39,10 +43,11 @@ import { ActivityBlockComponent } from "../activity-block/activity-block.compone
 import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { LineWorkComponent } from "../line-work/line-work.component";
+import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./work-line.component.css"],
@@ -56,6 +61,13 @@ export class WorkLineComponent {
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
+  private readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
+  protected readonly copied: CopiedMoment<boolean> = new CopiedMoment<boolean>(this.clock);
+  protected readonly below: OverlaySide = OverlaySide.below;
+  protected readonly start: OverlayAlignment = OverlayAlignment.Start;
+  protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
   private readonly outputs: Map<string, ToolCall> = new Map();
@@ -103,6 +115,14 @@ export class WorkLineComponent {
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  protected readonly tools: Signal<ReplyTools | null> = computed(() => {
+    const follower = this.run().follower;
+    return Object.isNull(follower) ? null : this.groupActivity?.toolsOf(follower.id) ?? null;
+  });
+  protected readonly showsTools: Signal<boolean> = computed(() => {
+    const follower = this.run().follower;
+    return ChatDetails.footerAlways() || !Object.isNull(follower) && this.groupActivity?.isApproached([follower]) === true;
+  });
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
   protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting()}`);
@@ -120,6 +140,7 @@ export class WorkLineComponent {
     });
     inject(DestroyRef).onDestroy(() => {
       clipped.release(this);
+      this.copied.dispose();
     });
     afterRenderEffect(() => {
       this.shown();
@@ -151,6 +172,13 @@ export class WorkLineComponent {
     const top = entry.getBoundingClientRect().top - this.host.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(row).scrollMarginBlockStart);
     this.rowReveal?.revealAt(this.run().first.sequence, Math.max(0, top));
     this.flashReady.emit();
+  }
+
+  protected async copy(tools: ReplyTools): Promise<void> {
+    const source = tools.copySource();
+    const text = Object.isNull(source) ? tools.copyText() : await source();
+    if (!Object.isNull(text) && await this.clipboard?.writeTextAsync(text) === true)
+      this.copied.show(true);
   }
 
   protected toggle(): void {

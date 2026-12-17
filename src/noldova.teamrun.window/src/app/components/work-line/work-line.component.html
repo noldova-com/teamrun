@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div class="work-head">
+  <div class="work-head" [class.has-tools]="run().follower !== null">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
@@ -15,6 +15,24 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
+  @if (tools(); as tools) {
+    <span class="work-tools" [class.shown]="showsTools()">
+      @if (tools.isCopyable()) {
+        <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
+          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(tools)"></button>
+      }
+      @if (tools.stats(); as stats) {
+        @if (tools.label(); as label) {
+          <button type="button" nol-button class="work-stats" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+            [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
+        } @else {
+          <button type="button" nol-icon-button class="work-stats" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
+            [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
+        }
+        <ng-template #statsPanel><nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="stats" /></ng-template>
+      }
+    </span>
+  }
   </div>
 }
 @if (working().length > 0) {

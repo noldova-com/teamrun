@@ -810,6 +810,9 @@ export class Resources {
   public static readonly compactCountOptions: Intl.NumberFormatOptions = { notation: "compact" };
   public static readonly newInputKinds: readonly string[] = ["claude", "codex"];
   public static readonly statsGlyph: IconName = "query_stats";
+  public static readonly copyGlyph: IconName = "content_copy";
+  public static readonly copiedGlyph: IconName = "check";
+  public static readonly copyMessageLabel: string = "Copy message";
   public static readonly showStatsLabel: string = "Show stats";
   public static readonly replyStatsLabel: string = "Reply stats";
   public static readonly tokensInLabel: string = "Tokens in";
