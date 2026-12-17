@@ -192,7 +192,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()",
+    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.name-active]": "isNameActive()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -889,6 +889,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter()
     && (this.isSharing() || !this.endsFolded() || this.noteLines().length > 0));
+  protected readonly endsWithoutFooter: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && !this.hasFooter());
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);

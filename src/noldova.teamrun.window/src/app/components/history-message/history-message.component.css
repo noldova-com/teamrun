@@ -558,12 +558,17 @@ span.sender-place {
   margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
+  --nol-message-text-gap: var(--nol-teamrun-text-gap);
+  --nol-message-sender-gap: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-3));
+}
+
 :host(.nol-teamrun-column.time-row) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
-:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-header {
-  display: none;
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
+  padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2);
 }
 
 :host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-image-missing, .pages, .written-images) {
@@ -574,8 +579,59 @@ span.sender-place {
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-header {
+  display: none;
+}
+
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble:not(.nol-message-continuation) {
+  padding-top: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-3) - var(--nol-space-half));
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered .nol-message-footer {
+  margin-bottom: calc(var(--nol-space-3) + var(--nol-space-half));
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - 0.5cap);
+  margin-bottom: 0;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered .nol-message-content:has(> .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2);
+}
+
+:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part-last-shown)) {
+  min-height: 1cap;
+  font-size: var(--nol-text-message);
+}
+
+:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) {
+  margin-block: calc((1cap - var(--nol-pointer-target)) / 2);
+  font-size: var(--nol-text-message);
+}
+
+:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) > .nol-message-part-last-shown {
+  justify-content: center;
+  min-height: var(--nol-pointer-target);
+  margin-block: 0;
+}
+
+:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - 0.5cap);
+}
+
+:host(.nol-teamrun-column.ends-folded:not(.blank)) ::ng-deep nol-message.nol-message-guttered .nol-message-content {
+  padding-bottom: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 1cap);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble .nol-message-footer {
+  margin-top: 0;
+  margin-bottom: calc((var(--nol-space-2) + var(--nol-space-half)) * -1);
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
-  padding-top: var(--nol-message-block-gap);
+  padding-top: var(--nol-space-1);
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
@@ -584,6 +640,10 @@ span.sender-place {
 
 :host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
   padding-top: var(--nol-message-text-gap);
+}
+
+:host(.nol-teamrun-column.follows-text.after-work) ::ng-deep nol-message.nol-message-guttered.nol-message-continuation {
+  padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
 :host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
