@@ -11,7 +11,8 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import type { Message } from "@noldova/teamrun.protocol";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { AbilityAnswer, DetailKind, type Message, ProviderAbility } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus,
   ToolCallViews, TooltipDirective
@@ -71,6 +72,7 @@ export class WorkLineComponent {
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
+  private readonly moving: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly outputs: Map<string, ToolCall> = new Map();
 
   public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
@@ -227,6 +229,34 @@ export class WorkLineComponent {
     return `${entry.lead}, ${this.timeOf(entry)}`;
   }
 
+  protected movableOf(entry: WorkEntry): number | null {
+    if (!entry.isRunning || entry.kind !== WorkEntryKind.Command)
+      return null;
+    const reply = entry.message;
+    const kind = this.store.kinds().find(t => t.id === reply.provenance?.requested.kind);
+    if (kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer !== AbilityAnswer.Works)
+      return null;
+    const command = reply.details.findLast(t => t.kind === DetailKind.Command && WorkLineComponent.isJsonObject(t.payload) && t.payload[Resources.movableField] === true);
+    return command?.sequence ?? null;
+  }
+
+  protected isMoving(entry: WorkEntry, sequence: number): boolean {
+    return this.moving().has(`${entry.message.id}:${String(sequence)}`);
+  }
+
+  protected async moveCommand(entry: WorkEntry, sequence: number): Promise<void> {
+    const key = `${entry.message.id}:${String(sequence)}`;
+    if (this.moving().has(key))
+      return;
+    this.moving.update(t => new Set([...t, key]));
+    try {
+      await this.store.moveCommand(entry.message, sequence);
+    }
+    finally {
+      this.moving.update(t => new Set([...t].filter(u => u !== key)));
+    }
+  }
+
   protected removeFromQueue(reply: Message): void {
     if (this.run().waiting.some(t => t.reply.id === reply.id))
       void this.store.cancel(reply.id);
@@ -296,5 +326,9 @@ export class WorkLineComponent {
 
   protected openFile(target: string, entry: WorkEntry): void {
     this.links.openFile(target, entry.message, this.folder());
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 }

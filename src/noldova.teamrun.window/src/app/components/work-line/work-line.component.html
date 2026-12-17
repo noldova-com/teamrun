@@ -59,6 +59,11 @@ LICENSE file in the root directory of this source tree.
         } @else {
           <div class="work-row plain"><ng-container [ngTemplateOutlet]="words" /></div>
         }
+        @let movable = movableOf(entry);
+        @if (movable !== null) {
+          <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
+            (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
+        }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
             [attr.aria-description]="describe(entry)" [attr.aria-disabled]="store.isCancelling(queued.id) ? 'true' : null" (click)="removeFromQueue(queued)"></button>
