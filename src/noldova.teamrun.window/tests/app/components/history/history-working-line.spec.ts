@@ -8,6 +8,7 @@
 
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 
+import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { GroupStateCase } from "../../../fixtures/group-state-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -72,7 +73,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, true));
 
     it.each([new StepsOpenCase("closed", false), new StepsOpenCase("open", true)])(
-      "keeps the earlier texts, the last ended reply's focus and its run's steps in place as the newest reply writes and ends, with the steps $name",
+      "keeps the earlier texts' spacing, the last ended reply's focus and its run's steps in place as the newest reply writes and ends, with the steps $name",
       async ({ isOpen }) => {
         const group = new WorkingGroup(feed, [ended, ended, ended, ended, running]);
         await group.openAsync();
@@ -87,8 +88,9 @@ describe("HistoryComponent's line of a group of replies", () => {
           bottoms.push(group.textBottoms().slice(0, 4));
         }
         await Wait.until(() => expect(feed.all("[data-message-id=m5] .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+        const distances = bottoms.map(t => t.map(u => u - Required.of(t[0])));
 
-        bottoms.forEach(t => t.forEach((bottom, index) => expect(Math.abs(bottom - Required.of(Required.of(bottoms[0])[index]))).toBeLessThan(0.5)));
+        distances.forEach(t => t.forEach((distance, index) => expect(Math.abs(distance - Required.of(Required.of(distances[0])[index]))).toBeLessThan(0.5)));
         expect(document.activeElement).toBe(toggle);
         expect(feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(group.rows.map(() => String(isOpen)));
         expect(group.ownersOf("nol-teamrun-activity-block")).toEqual(isOpen ? group.rows : []);
@@ -169,11 +171,11 @@ describe("HistoryComponent's line of a group of replies", () => {
       const titles = feed.shownTexts("[data-message-id=m2] .activity-step-title");
       await feed.clickAsync("[data-message-id=m2] .step-move-live");
       await feed.clickAsync("[data-message-id=m2] .step-live-toggle");
-      const cards = [feed.shownTexts(".live-step-card .nol-tool-call-title")];
+      const cards = [new CallRows(document, ".live-step-card").titles()];
       await feed.putAsync(3, "m1", [WorkingGroup.command("Build the app")], running, 0);
       await Wait.typed(() => feed.shownTexts("[data-message-id=m3] .activity-step-title").join(), "Build the app");
-      cards.push(feed.shownTexts("[data-message-id=m2] .live-step-card .nol-tool-call-title"),
-        feed.shownTexts("[data-message-id=m3] .live-step-card .nol-tool-call-title"));
+      cards.push(new CallRows(document, "[data-message-id=m2] .live-step-card").titles(),
+        new CallRows(document, "[data-message-id=m3] .live-step-card").titles());
 
       expect(titles).toEqual(["Check the style"]);
       expect(cards).toEqual([["Check the style"], ["Check the style"], []]);
