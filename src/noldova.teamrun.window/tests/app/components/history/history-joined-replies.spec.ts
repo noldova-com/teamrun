@@ -209,21 +209,21 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(document.querySelectorAll("nol-teamrun-reply-stats .stats-replies .stats-row")).toHaveLength(3);
   });
 
-  it("counts a background task's reply that had nothing to say in both how long the replies worked and their totals, and leaves it out of Copy", async () => {
+  it("leaves a background task's reply that had nothing to say on its own line, out of how long the joined replies worked, their totals and Copy", async () => {
     await feed.reply(texts[0], 1).openAsync();
     await feed.putAsync(2, "m1", [woke], MessageStatus.Completed, 2);
     await feed.putAsync(3, "m1", [woke, new MessageDetail(1, DetailKind.Command, step.text, step.payload, SampleData.timestamp),
       SampleData.detail(2, DetailKind.Text, texts[1])], MessageStatus.Completed, 3);
-    const worked = footerOf("m3").textContent;
+    const worked = rowOf("m3").querySelector(".nol-message-header")?.textContent;
     Required.of(footerOf("m3").querySelector<HTMLElement>(".stats-button")).click();
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats .stats-replies-title")?.textContent).toBe("3 replies"));
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats .stats-replies-title")?.textContent).toBe("2 replies"));
     const figures = document.querySelector("nol-teamrun-reply-stats")?.textContent;
     const quiet = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-replies dd")].map(t => t.textContent.startsWith(Resources.quietReplyLabel));
 
     expect(rowOf("m1").querySelector(".nol-message-footer")).toBeNull();
-    expect(worked).toContain("Worked for 3s");
-    expect(figures).toContain("Time worked3s");
-    expect(quiet).toEqual([false, true, false]);
+    expect(worked).toContain("Worked for 1s");
+    expect(figures).toContain("Time worked2s");
+    expect(quiet).toEqual([false, false]);
     expect(await copiedAsync("m3")).toEqual([`${texts[0]}\n\n${texts[1]}`]);
   });
 

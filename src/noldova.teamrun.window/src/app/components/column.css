@@ -7,9 +7,9 @@
  */
 
 :host {
-  --nol-teamrun-text-gap: calc(var(--nol-space-4) * var(--nol-message-scale));
-  --nol-teamrun-part-gap: calc((var(--nol-space-4) + var(--nol-space-1)) * var(--nol-message-scale));
-  --nol-teamrun-turn-gap: calc(var(--nol-space-6) * var(--nol-message-scale));
+  --nol-teamrun-text-gap: var(--nol-space-4);
+  --nol-teamrun-part-gap: calc(var(--nol-space-4) + var(--nol-space-1));
+  --nol-teamrun-turn-gap: var(--nol-space-6);
   --nol-teamrun-avatar-gap: var(--nol-space-3);
   --nol-teamrun-column-min-side: calc(var(--nol-teamrun-avatar-gap) + var(--nol-avatar) + var(--nol-teamrun-avatar-gap));
   --nol-teamrun-column-side: max(var(--nol-teamrun-column-min-side), calc((100cqw - var(--nol-teamrun-column-width)) / 2));

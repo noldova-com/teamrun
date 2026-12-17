@@ -159,10 +159,12 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 
 .call-mark {
   position: absolute;
-  inset-block-start: calc(50% - 3px);
-  inset-inline-start: calc(var(--nol-space-3) * -1 - 3px);
-  width: 6px;
-  height: 6px;
+  --call-mark: calc(6px * var(--nol-type-scale));
+
+  inset-block-start: calc(50% - var(--call-mark) / 2);
+  inset-inline-start: calc(var(--nol-space-3) * -1 - var(--call-mark) / 2);
+  width: var(--call-mark);
+  height: var(--call-mark);
   border-radius: 50%;
 }
 

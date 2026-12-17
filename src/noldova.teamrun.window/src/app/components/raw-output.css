@@ -30,7 +30,8 @@
 }
 
 :host ::ng-deep .raw-output :is(.nol-tool-call-code, .nol-tool-call-output) {
-  max-height: calc(var(--nol-text-code) * 11 / 12 * 1.45 * 10 + var(--nol-space-2) * 2);
+  box-sizing: content-box;
+  max-height: calc(var(--nol-text-code) * 11 / 12 * 1.45 * 10);
   font-size: calc(var(--nol-text-code) * 11 / 12);
   line-height: 1.45;
   overflow-y: auto;
