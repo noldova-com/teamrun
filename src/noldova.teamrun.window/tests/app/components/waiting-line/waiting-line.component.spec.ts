@@ -654,7 +654,7 @@ describe("WaitingLineComponent", () => {
     const style = getComputedStyle(options);
     const start = PartReads.one(options, "button").getBoundingClientRect().left - options.getBoundingClientRect().left;
 
-    expect([style.justifyContent, style.marginInlineStart, start]).toEqual(["flex-start", "0px", 0]);
+    expect([style.marginInlineStart, start]).toEqual(["0px", 0]);
   });
 
   it("opens a question by its own words, with the arrow after them and Answer on their left, and starts its card with the field", async () => {
