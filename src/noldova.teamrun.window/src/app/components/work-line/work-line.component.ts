@@ -43,14 +43,15 @@ import { ActivityBlockComponent } from "../activity-block/activity-block.compone
 import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { LineWorkComponent } from "../line-work/line-work.component";
+import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
-  styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./work-line.component.css"],
+  styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
   host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
@@ -92,6 +93,7 @@ export class WorkLineComponent {
   protected readonly waiting: Signal<number> = computed(() => this.lines().waitingIn(this.run()));
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen() ? this.run().waiting.map(t => t.entry) : []]);
+  protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && this.run().entries.some(t => t.isRunning));
   protected readonly count: Signal<string> = computed(() => {
     const { received, sent, commands, entries, worked } = this.run();
     if (received > 0)
@@ -240,6 +242,10 @@ export class WorkLineComponent {
 
   protected isNote(entry: WorkEntry): boolean {
     return entry.kind === WorkEntryKind.Note || this.isNotice(entry);
+  }
+
+  protected hasFailed(entry: WorkEntry): boolean {
+    return entry.rest.startsWith(Resources.workFailedWord);
   }
 
   protected timeOf(entry: WorkEntry): string {

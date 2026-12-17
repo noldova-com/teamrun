@@ -35,8 +35,9 @@ LICENSE file in the root directory of this source tree.
   }
   </div>
 }
-@if (working().length > 0) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" />
+@if (working().length > 0 || waiting() > 0) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen()" [isListed]="isListed()"
+    (waitingToggled)="lines().toggleWaiting()" />
 }
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
@@ -70,7 +71,7 @@ LICENSE file in the root directory of this source tree.
             }
             @if (entry.output; as output) {
               @let call = outputOf(entry, output);
-              <nol-tool-call [call]="call" [views]="viewsOf(entry, call)" [titleTooltip]="null" (viewsChange)="remember(entry, $event)" />
+              <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(entry, call)" [titleTooltip]="null" (viewsChange)="remember(entry, $event)" />
             }
             @if (entry.files.length > 0) {
               <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />

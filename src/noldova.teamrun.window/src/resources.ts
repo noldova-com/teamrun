@@ -1031,6 +1031,7 @@ export class Resources {
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
+  public static readonly waitingTurnWord: string = "Waiting";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
@@ -4386,6 +4387,10 @@ export class Resources {
 
   public static formatGroupedWork(duration: string): string {
     return ` · worked for ${duration}`;
+  }
+
+  public static formatTurnsWaiting(count: number): string {
+    return `${count} waiting`;
   }
 
   public static formatNamesTo(sender: string, names: readonly string[]): string {

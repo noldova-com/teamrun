@@ -192,7 +192,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.name-active]": "isNameActive()",
+    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -637,7 +637,11 @@ export class HistoryMessageComponent implements OnInit {
   private readonly carriesLine: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     ? this.lineRow().id === this.message().id : this.holdsFooter());
 
-  private readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
+  protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
+  protected readonly waitingCount: Signal<number> = computed(() => {
+    const live = this.groupLive();
+    return Object.isNull(live) || this.isInLine() ? 0 : this.rows()?.work.waitingOn(live) ?? 0;
+  });
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
     const members = [this.lineHead(), ...this.lineFollowers()];
     const place = members.findIndex(t => t.id === this.message().id);

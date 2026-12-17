@@ -48,5 +48,27 @@
 .work-stop {
   flex: none;
   margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);
+}
+
+.work-waiting {
+  flex: none;
+  box-sizing: border-box;
+  min-height: var(--nol-pointer-target);
+  margin-block: calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.work-waiting:hover,
+.work-waiting[aria-expanded="true"] {
+  color: var(--nol-text);
+}
+
+.work-stop {
   margin-inline-start: auto;
 }

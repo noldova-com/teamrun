@@ -36,7 +36,43 @@
 
 .cancel-on-line {
   flex: none;
+}
+
+.line-waiting {
+  flex: none;
+  box-sizing: border-box;
+  min-height: var(--nol-pointer-target);
+  margin-block: calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.line-waiting:hover,
+.line-waiting[aria-expanded="true"] {
+  color: var(--nol-text);
+}
+
+.activity-line > :nth-child(1 of .line-waiting, .cancel-on-line) {
   margin-inline-start: auto;
+}
+
+[nolMessageHeader] {
+  order: 1;
+}
+
+.turn-waiting {
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+}
+
+:host(.waits-for-turn) ::ng-deep .nol-message-header .nol-message-time {
+  display: none;
 }
 
 .footer-work .activity-label {
@@ -194,8 +230,17 @@
   white-space: nowrap;
 }
 
-.name-work.activity-line > :nth-child(1 of .line-waiting, .cancel-on-line) {
-  margin-inline-start: 0;
+.name-work.activity-line:has(> .cancel-on-line) {
+  flex: 1 1 0;
+  margin-inline-end: 0;
+}
+
+.name-work.activity-line > .line-waiting {
+  margin-inline: var(--nol-space-1) var(--nol-space-2);
+}
+
+.name-work.activity-line > .cancel-on-line {
+  margin-inline-start: auto;
 }
 
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) {
@@ -601,23 +646,23 @@ span.sender-place {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2);
 }
 
-:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part-last-shown)) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part-last-shown)) {
   min-height: 1cap;
   font-size: var(--nol-text-message);
 }
 
-:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) {
   margin-block: calc((1cap - var(--nol-pointer-target)) / 2);
   font-size: var(--nol-text-message);
 }
 
-:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) > .nol-message-part-last-shown {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) > .nol-message-part-last-shown {
   justify-content: center;
   min-height: var(--nol-pointer-target);
   margin-block: 0;
 }
 
-:host(.nol-teamrun-column.name-active) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - 0.5cap);
 }
 
