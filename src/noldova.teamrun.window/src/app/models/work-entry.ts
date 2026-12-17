@@ -16,7 +16,7 @@ export class WorkEntry {
     public readonly lead: string, public readonly rest: string, public readonly text: string | null = null, public readonly output: string | null = null,
     public readonly steps: readonly ActivityEntry[] = [], public readonly names: readonly string[] = [], public readonly isRunning: boolean = false,
     public readonly isWhole: boolean = false,
-    public readonly files: readonly (FileEdit | FileChangeSummary)[] = []) {
+    public readonly files: readonly (FileEdit | FileChangeSummary)[] = [], public readonly runningCall: number | null = null) {
   }
 
   public get isOpenable(): boolean {

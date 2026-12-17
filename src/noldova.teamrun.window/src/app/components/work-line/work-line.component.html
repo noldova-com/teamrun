@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="checked().length > 0" [style.--nol-teamrun-work-checks]="checked().length">
+  <div class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="headChecks().length > 0" [style.--nol-teamrun-work-checks]="headChecks().length">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
@@ -16,9 +16,9 @@ LICENSE file in the root directory of this source tree.
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
   @if (rows(); as rows) {
-    @if (checked().length > 0) {
+    @if (headChecks().length > 0) {
       <span class="work-checks">
-        @for (source of checked(); track source.id) {
+        @for (source of headChecks(); track source.id) {
           <nol-teamrun-empty-reply-check [message]="source" [rows]="rows" />
         }
       </span>
@@ -72,6 +72,11 @@ LICENSE file in the root directory of this source tree.
         @if (movable !== null) {
           <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
             (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
+        }
+        @if (rows(); as rows) {
+          @if (entryCheckOf(entry); as source) {
+            <nol-teamrun-empty-reply-check class="work-check" [message]="source" [rows]="rows" />
+          }
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"

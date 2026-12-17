@@ -8,6 +8,7 @@
 
 import type { JsonObject } from "@noldova/context.json";
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
+import { userEvent } from "vitest/browser";
 
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -233,6 +234,29 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect([pending, feed.context.allParametersOf(MethodName.MessageCommandMove)]).toEqual(["true", [new CommandMoveParams("m3", 1).toJson()]]);
     });
 
+    it.each([["newer", true], ["older", false]] as const)("offers Move on a woken reply's opened line only for the running command its row names, when the %s command can move",
+      async (_, isNewerMovable) => {
+        const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+        const moved = new DeferredResponse();
+        const command = (sequence: number, title: string, isMovable: boolean): MessageDetail => new MessageDetail(sequence, DetailKind.Command, `> ${title}`,
+          { tool: "Bash", toolUseId: title, title, ...isMovable ? { movable: true } : {} }, SampleData.timestamp);
+        feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => moved.promise);
+        feed.put(1, "m0", [WorkingGroup.command("Run the tests")], running, 0)
+          .put(2, "m0", [WorkingGroup.woke, command(1, "Serve the app", !isNewerMovable), command(2, "Check the style", isNewerMovable)], running, 0);
+        await feed.openAsync();
+        feed.context.emit(EventName.ProviderKindsChanged, null);
+        await Wait.until(() => expect(feed.all(".step-move-live")).toHaveLength(1));
+        await feed.clickAsync(".work-open");
+        await Wait.until(() => expect(feed.all(".work-entry").some(t => t.textContent.includes("Check the style"))).toBe(true));
+        const offered = feed.all(".work-move").length;
+        if (offered > 0)
+          await feed.clickAsync(".work-move");
+        const moves = feed.context.allParametersOf(MethodName.MessageCommandMove);
+        moved.resolve(feed.messageAt(2).toJson());
+
+        expect([offered, moves]).toEqual(isNewerMovable ? [1, [new CommandMoveParams("m2", 2).toJson()]] : [0, []]);
+      });
+
     it("says on the line's entries why no reply came back and when a reply didn't complete, never with an ID", async () => {
       const replied = (name: string, status: MessageStatus, text: string | null): JsonObject => ({ wakeReplies: [{ name, status, ...Object.isNull(text) ? {} : { text } }] });
       feed.woken(["Bob"], 1, [], { wakeReplies: [], wakeEnd: "lost" }).woken(["Bob"], 1, [], { wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" })
@@ -344,5 +368,28 @@ describe("HistoryComponent's line of a group of replies", () => {
     await Wait.until(() => expect(feed.all(".work-open")[0]?.getAttribute("aria-expanded")).toBe("true"));
 
     expect([closed, shown, seen()]).toEqual([[1, 1, "false", 0], [1, 1, "true", 1], [1, 1, "false", 0]]);
+  });
+
+  it("keeps a long run of checks for empty replies inside the line at 26rem, and opens the last reply from its entry by pointer and keyboard", async () => {
+    feed.view.element().style.width = "26rem";
+    for (let index = 0; index < 20; index++)
+      feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
+    await feed.openAsync();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const inside = (): boolean => [...line.querySelectorAll("*")].every(t => t.getBoundingClientRect().right <= feed.view.element().getBoundingClientRect().right + 0.5);
+    const closed = [feed.all(".work-head .empty-reply").length, inside()];
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".work-entry .empty-reply")).toHaveLength(20));
+    const last = (): HTMLElement => Required.of(feed.all(".work-entry .empty-reply").at(-1));
+    const opened = inside();
+    last().click();
+    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("true"));
+    last().click();
+    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("false"));
+    last().focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("true"));
+
+    expect([closed, opened]).toEqual([[0, true], true]);
   });
 });

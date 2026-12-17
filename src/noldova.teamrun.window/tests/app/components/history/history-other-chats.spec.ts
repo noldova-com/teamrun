@@ -294,6 +294,13 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(closed).toEqual(["2 messages from Bob, Alice · 12:01–12:02 PM"]);
   });
 
+  it.each([10, 0])("keeps two messages from other chats ten minutes apart, with only quiet work between them, on one line with Group messages within at %i", async minutes => {
+    feed = new OtherChatsFeed().set(Resources.groupMinutesSetting, minutes).from("Bob", "First.", 1).replyWith(SendSteps.sent(0, "Dan"), 1).from("Alice", "Second.", 11);
+    await feed.openAsync();
+
+    expect([feed.lines(), feed.messageIds()]).toEqual([["2 messages from Bob, Alice · 1 sent · 12:01–12:11 PM"], []]);
+  });
+
   it("splits lines at a reply that leaves them, folds the answered message into the line above its reply, and keeps them under an old saved off value of the removed grouping setting", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
     await feed.openAsync();

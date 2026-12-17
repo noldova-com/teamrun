@@ -53,10 +53,6 @@ export class WorkLines {
       if (this.isTurnHidden(message))
         continue;
       const isFrom = isElsewhere && message.author === MessageAuthor.User;
-      if (isFrom && WorkLines.endsRun(group, message)) {
-        groups.push(group);
-        group = [];
-      }
       if (WorkLines.isNote(message) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
         group.push(message);
         continue;
@@ -363,13 +359,14 @@ export class WorkLines {
       const calls = this.formatter.callsOf(reply, tools, this.store.folderOf(reply.chatId));
       const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
       const isRunning = calls.some(t => t.status === ToolCallStatus.Running);
+      const runningCall = call?.status === ToolCallStatus.Running ? tools[calls.indexOf(call)]?.detail.sequence ?? null : null;
       const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
       const lead = !Object.isUndefined(call) && (steps.length === 1 || isRunning) ? call.title : this.formatter.activitySummary(steps);
       const ending = isRunning ? String.empty
         : steps.length > 1 || tools.length === 0 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
         : Resources.formatStepEnding(call?.status ?? ToolCallStatus.Succeeded, call?.error ?? null);
       entries.push(new WorkEntry(`${reply.id}:steps`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
-        steps.length === 1 && !Object.isUndefined(call) && !FormatterService.hasBody(call) ? [] : steps, [], isRunning));
+        steps.length === 1 && !Object.isUndefined(call) && !FormatterService.hasBody(call) ? [] : steps, [], isRunning, false, [], runningCall));
     }
     const returned = SentMessage.returnedBy(reply);
     if (!Object.isNull(returned))
@@ -429,15 +426,6 @@ export class WorkLines {
 
   private static hasNote(message: Message): boolean {
     return message.details.some(t => t.kind === DetailKind.Note);
-  }
-
-  private static endsRun(group: readonly Message[], message: Message): boolean {
-    const last = group.findLast(t => t.author === MessageAuthor.User);
-    if (Object.isUndefined(last))
-      return false;
-    const start = new Date(last.createdAt);
-    const end = new Date(message.createdAt);
-    return start.toDateString() !== end.toDateString() || end.getTime() - start.getTime() >= ChatDetails.groupMinutes() * Resources.minuteLength;
   }
 
   private static isNote(message: Message): boolean {
