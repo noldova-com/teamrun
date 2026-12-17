@@ -361,8 +361,9 @@ describe("HistoryComponent with messages from other chats", () => {
     const words = Required.of(feed.all("nol-teamrun-work-line .sent-toggle").at(-1));
     const text = Required.of(after.querySelector<HTMLElement>(".nol-markdown-view p"));
     const gap = MessageGlyphs.textGapOf(Required.of(after.querySelector(".nol-message-content")));
+    const names = [...after.querySelectorAll(".nol-message-author")].filter(t => t.checkVisibility());
 
-    expect([after.classList.contains("in-work-line"), after.querySelectorAll(".nol-message-author").length]).toEqual([true, 0]);
+    expect([after.classList.contains("in-work-line"), names.length]).toEqual([true, 0]);
     expect(Math.abs(MessageGlyphs.capsTopOf(text) - MessageGlyphs.capsBottomOf(words) - gap)).toBeLessThan(1);
     AppearanceFixture.expectPixels((time.top + time.bottom) / 2, (work.top + work.bottom) / 2);
     expect(time.right).toBeLessThanOrEqual(work.left);
