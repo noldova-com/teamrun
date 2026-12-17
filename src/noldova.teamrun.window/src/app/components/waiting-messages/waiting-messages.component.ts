@@ -64,9 +64,8 @@ export class WaitingMessagesComponent {
   }
 
   protected blocksOf(waiting: WaitingMessage): readonly MessageBlock[] {
-    if (!String.isNullOrWhitespace(waiting.message.text))
-      return [new MessageText(waiting.message.text)];
-    return waiting.message.attachments.length > 0 ? [new MessageText(Resources.formatFileCount(waiting.message.attachments.length))] : [];
+    const text = waiting.message.text;
+    return [new MessageText(String.isNullOrWhitespace(text) ? Resources.formatFileCount(waiting.message.attachments.length) : text)];
   }
 
   protected countsFilesBelow(waiting: WaitingMessage): boolean {

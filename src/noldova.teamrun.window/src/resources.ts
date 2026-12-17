@@ -3864,10 +3864,6 @@ export class Resources {
     return keys.join("+");
   }
 
-  public static formatWaitingCount(count: number): string {
-    return `Waiting (${count})`;
-  }
-
   public static formatWaitingMenu(text: string): string {
     return `More actions for "${text}"`;
   }
