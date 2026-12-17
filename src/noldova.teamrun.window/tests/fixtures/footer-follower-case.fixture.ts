@@ -13,26 +13,26 @@ import { WakeChat } from "./wake-chat.fixture";
 
 export class FooterFollowerCase {
   public static readonly every: readonly FooterFollowerCase[] = [true, false].flatMap(always => [
-    new FooterFollowerCase("the note that its reply went to the message that was waiting", FooterFollowerCase.note(), true, always),
-    new FooterFollowerCase("its text", WakeChat.reply("r2", 2, "q0", "And the list is tidy.", 12, 1, []), true, always),
-    new FooterFollowerCase("the wake that started it", FooterFollowerCase.wake(), true, always),
-    new FooterFollowerCase("a background command's wake row", FooterFollowerCase.wakeRow(), false, always)
+    new FooterFollowerCase("the note that its reply went to the message that was waiting", FooterFollowerCase.note(), always, true),
+    new FooterFollowerCase("its text", WakeChat.reply("r2", 2, "q0", "And the list is tidy.", 12, 1, []), always, true),
+    new FooterFollowerCase("the wake that started it", FooterFollowerCase.wake(), always, true),
+    new FooterFollowerCase("a background command's wake row", FooterFollowerCase.wakeRow(), always, false)
   ]);
 
   public readonly first: string;
   public readonly next: Message;
-  public readonly joined: boolean;
   public readonly footerAlways: boolean;
+  public readonly isTimeRow: boolean;
   public readonly shown: string;
   public readonly place: string;
 
-  public constructor(first: string, next: Message, joined: boolean, footerAlways: boolean) {
+  public constructor(first: string, next: Message, footerAlways: boolean, isTimeRow: boolean) {
     this.first = first;
     this.next = next;
-    this.joined = joined;
     this.footerAlways = footerAlways;
+    this.isTimeRow = isTimeRow;
     this.shown = footerAlways ? "Always" : "On hover";
-    this.place = joined ? "one text gap below that reply's text, with the one row of buttons under its own text" : "the block gap below that reply's footer row and clear of its buttons";
+    this.place = isTimeRow ? "on a time row of its own under that reply's own buttons" : "the block gap below that reply's footer row and clear of its buttons";
   }
 
   private static note(): Message {
