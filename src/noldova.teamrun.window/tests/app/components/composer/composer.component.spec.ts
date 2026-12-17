@@ -8637,6 +8637,26 @@ describe("ComposerComponent", () => {
           expect([document.querySelector("nol-menu")?.getAttribute("aria-label"), labels()[0]]).toEqual([Resources.chatPermissionsLabel, "Default"]);
         });
 
+        it("ends the picker's list of recipients with Plan first for this chat once a running reply folds the permissions into it", async () => {
+          new TeammateFixture(context);
+          context.answer(MethodName.MessageSend, () => new MessageSendResult(SampleData.userMessage, [SampleData.reply]).toJson());
+          answerPlanFirst();
+          await open(100, null, true);
+          await type("ship it");
+          await send();
+          await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-deliver")).not.toBeNull());
+          await type("@Bob and @Alice, have a look");
+          await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+
+          root().style.width = "13.75rem";
+          await Wait.until(() => expect(access().classList.contains("nol-teamrun-composer-in-menu")).toBe(true));
+          await click(picker());
+          const folded = [menuLabels(), item(Resources.chatPlanFirstLabel).getAttribute("aria-checked")];
+          await click(item(Resources.chatPlanFirstLabel));
+          await Wait.until(() => expect(plansFirst()).toEqual([["c1", false]]));
+          expect(folded).toEqual([["@Bob", "@Alice", Resources.chatPlanFirstLabel], "true"]);
+        });
+
         it("folds the permissions into the picker's menu just below the width where the bar's parts fit, keeping every part inside the bar, the picker's expand glyph inside it and Send at its end there and at 13.75rem", async ({ signal }) => {
           await open(100, "full-access");
           await resize(64, signal);
