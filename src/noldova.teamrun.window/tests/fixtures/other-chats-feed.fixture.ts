@@ -480,7 +480,8 @@ export class OtherChatsFeed {
 
   private outlineOf(row: HTMLElement): string {
     if (row.matches("nol-teamrun-work-line"))
-      return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(), row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
+      return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(),
+        row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
         ...row.querySelector(".work-head .empty-reply") ? ["check"] : []].join(" | ");
     const time = row.querySelector(".nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
     return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
