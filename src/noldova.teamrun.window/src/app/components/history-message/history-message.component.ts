@@ -1317,7 +1317,8 @@ export class HistoryMessageComponent implements OnInit {
 
   protected isNamedAbove(image: ViewedImage): boolean {
     const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
-    return this.writtenImages().length === 1 && Resources.namesFile(above, image.name);
+    const reader = new WrittenImageReader();
+    return this.writtenImages().length === 1 && Resources.fileTargetsIn(above).some(t => reader.isSameFile(t, image.path, this.rootPath()));
   }
 
   protected openAttachment(path: string): void {

@@ -1169,6 +1169,7 @@ export class Resources {
   public static readonly markdownFencePattern: RegExp = /^ {0,3}(`{3,}|~{3,})/;
   public static readonly markdownIndentedCodePattern: RegExp = /^(?: {4}|\t)/;
   public static readonly markdownLiteralPattern: RegExp = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|!?\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^<>\s]+>|\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi;
+  public static readonly fileTargetPattern: RegExp = /`([^`\n]+)`|\]\(([^)\s]+)\)/gu;
   public static readonly markdownOpenLiteralPattern: RegExp = /`|\[[^\]]*(?:\]|\]\([^)]*|\]\[[^\]]*)?$|<[^<>\s]*$/;
   public static readonly markdownPunctuationPattern: RegExp = /[!-/:-@[-`{-~]/g;
   public static readonly markdownPunctuationEscape: string = "\\$&";
@@ -3171,8 +3172,21 @@ export class Resources {
     return Resources.imageExtensionPattern.test(name) ? name : `${name}${Resources.imageExtensions[mediaType] ?? String.empty}`;
   }
 
-  public static namesFile(text: string, name: string): boolean {
-    return text.includes(`\`${name}\``) || text.includes(`/${name}\``) || text.includes(`/${name})`) || text.includes(`(${name})`);
+  public static fileTargetsIn(text: string): readonly string[] {
+    return [...text.matchAll(Resources.fileTargetPattern)].map(t => t[1] ?? t[2]!);
+  }
+
+  public static fileExtensionOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(dot) : String.empty;
+  }
+
+  public static fileStemOf(name: string): string {
+    return name.slice(0, name.length - Resources.fileExtensionOf(name).length);
+  }
+
+  public static formatAttachedFileTip(name: string, path: string): string {
+    return `${name}, saved as ${path}`;
   }
 
   public static formatFileSize(bytes: number): string {

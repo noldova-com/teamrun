@@ -11,7 +11,8 @@ LICENSE file in the root directory of this source tree.
   <button type="button" class="title" data-truncates [nolTooltip]="labelOf(page)" [attr.aria-label]="labelOf(page)" [attr.aria-current]="isOpen() ? 'true' : null" (click)="openPage(page)">{{ page.title }}</button>
   @if (editing(); as editing) {
     <nol-spinner class="spinner" [label]="editing" />
-    <span class="meta editing" aria-hidden="true">{{ editing }}</span>
+    <span class="meta editing" aria-hidden="true">{{ resources.formatEditor(editor()!) }}</span>
+    <span class="meta version" aria-hidden="true">{{ resources.formatVersion(page.version) }}</span>
   } @else {
     <span class="meta version" aria-hidden="true">{{ resources.formatVersion(page.version) }}</span>
     @if (people(); as people) {

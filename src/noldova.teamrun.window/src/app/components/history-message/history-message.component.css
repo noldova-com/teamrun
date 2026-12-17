@@ -326,11 +326,20 @@
 }
 
 .attached-file-name {
+  display: flex;
+  min-width: 0;
+  color: var(--nol-link);
+  white-space: nowrap;
+}
+
+.attached-file-stem {
   min-width: 0;
   overflow: hidden;
-  color: var(--nol-link);
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.attached-file-extension {
+  flex: none;
 }
 
 .attached-file:hover .attached-file-name {

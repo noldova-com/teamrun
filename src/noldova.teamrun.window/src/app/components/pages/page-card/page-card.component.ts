@@ -46,10 +46,11 @@ export class PageCardComponent {
   });
   protected readonly isOpen: Signal<boolean> = computed(() => this.store.isOpen(this.pageId()));
   protected readonly editing: Signal<string | null> = computed(() => {
-    const editor = this.store.editorOf(this.pageId());
+    const editor = this.editor();
     const page = this.current();
     return Object.isNull(editor) || Object.isNull(page) ? null : ChatPagesResources.formatEditing(editor, page.version);
   });
+  protected readonly editor: Signal<string | null> = computed(() => this.store.editorOf(this.pageId()));
   protected readonly people: Signal<string | null> = computed(() => {
     const page = this.current();
     if (Object.isNull(page))

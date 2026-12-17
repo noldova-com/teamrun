@@ -148,7 +148,7 @@ describe("PageCardComponent", () => {
     other.autoDetectChanges();
     await other.whenStable();
 
-    expect([meta(), (other.nativeElement as HTMLElement).querySelector(".meta")?.textContent?.trim(), element().querySelectorAll("nol-spinner").length])
+    expect([meta(), [...(other.nativeElement as HTMLElement).querySelectorAll(".meta")].map(t => t.textContent?.trim()).join(" · "), element().querySelectorAll("nol-spinner").length])
       .toEqual(["Sol is editing · v1", "Sol is editing · v1", 1]);
 
     editors.set(new Map());
@@ -252,6 +252,24 @@ describe("PageCardComponent", () => {
       AppearanceFixture.expectTruncates(title());
       expect([element().scrollWidth <= element().clientWidth + 1, title().getAttribute("aria-label")])
         .toEqual([true, "Onboarding options, v2 · Made by Opus · Edited by Sol · just now"]);
+    });
+
+    it("keeps its version whole while the page is edited, at 26rem and narrower, shortening who edits it before the title", async () => {
+      await create({ editor: "Alexandra Montgomery-Whitfield" });
+      const part = (selector: string): HTMLElement => element().querySelector(selector) as HTMLElement;
+      const isWhole = (shown: HTMLElement): boolean => shown.scrollWidth <= shown.clientWidth && shown.getBoundingClientRect().right <= element().getBoundingClientRect().right + 1;
+      const widths: boolean[][] = [];
+
+      for (const width of [26, 8]) {
+        element().style.width = `${width}rem`;
+        await Wait.until(() => expect(element().clientWidth).toBe(AppearanceFixture.toPixels(width)));
+        await fixture.whenStable();
+        await AccessibilityFixture.framesAsync(2);
+        widths.push([isWhole(part(".meta.version")), isWhole(title()), part(".meta.editing").scrollWidth > part(".meta.editing").clientWidth]);
+      }
+
+      expect([meta(), widths]).toEqual(["Alexandra Montgomery-Whitfield is editing · v1", [[true, true, true], [true, false, true]]]);
+      expect(title().getAttribute("aria-label")).toBe("Onboarding options, Alexandra Montgomery-Whitfield is editing · v1");
     });
 
     it("keeps its maker and age in a wide row of a zoomed part, measuring every part in the same units", async () => {

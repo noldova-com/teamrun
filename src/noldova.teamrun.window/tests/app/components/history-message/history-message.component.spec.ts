@@ -4298,7 +4298,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-image-viewer")).toBeNull());
   });
 
-  it("leaves out a written picture's caption only when the reply's last paragraph links that one picture, and keeps it for another name or a second picture", async () => {
+  it("leaves out a written picture's caption only when the reply's last paragraph links that one picture, and keeps it for another file, the same name elsewhere or a second picture", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 30;
     canvas.height = 20;
@@ -4316,12 +4316,36 @@ describe("HistoryMessageComponent", () => {
     for (const [message, shown] of [
       [wrote("Here is [the chart](out/chart.png).", chart), [undefined]],
       [wrote("Here is [the graph](out/graph.png).", chart), ["chart.png"]],
+      [wrote("Here is [the old chart](old/chart.png).", chart), ["chart.png"]],
+      [wrote("Here is `chart.png`, next to (chart.png).", chart), ["chart.png"]],
+      [wrote("Here is `out/chart.png`.", chart), [undefined]],
       [wrote("Here is [the chart](out/chart.png).", chart, { path: "D:\\repo\\out\\graph.png", kind: "add" }), ["chart.png", "graph.png"]]
     ] as const) {
       render(message);
       await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(shown.length), MarkdownWait.coldImport);
       expect(captions()).toEqual(shown);
     }
+  });
+
+  it("says only that a written picture's preview failed when the last paragraph links that picture, and names it and where it was looked for when it links another with its name", async () => {
+    context.refuse(MethodName.WrittenImageRead, ErrorCode.NotFound, "No image file.", "D:\\repo\\out\\chart.png");
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const wrote = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.FileChange, "Wrote the chart", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }] }), detail(1, DetailKind.Text, `I drew it.\n\n${text}`)]);
+    const failures: (string | undefined)[] = [];
+
+    for (const [text, failure] of [
+      ["Here is [the chart](out/chart.png).", Resources.previewLoadFailed],
+      ["Here is [the old chart](old/chart.png).", Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"])]
+    ] as const) {
+      render(wrote(text));
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-image-failed")?.textContent?.trim()).toBe(failure), MarkdownWait.coldImport);
+      failures.push(element().querySelector(".nol-teamrun-image-caption")?.textContent);
+    }
+
+    expect(failures).toEqual([undefined, undefined]);
   });
 
   it("shows each image a reply generated in its place among the answers, column-wide up to 24rem, each opening in the viewer among them", async () => {
@@ -4819,15 +4843,16 @@ describe("HistoryMessageComponent", () => {
     expect(context.shownNotices()).toEqual([]);
   });
 
-  it("shows an attached file's full path in its tooltip and as its description, keeping its name as the button's name", async () => {
+  it("shows an attached file's name and the full path it was saved at in its tooltip and as its description, keeping its name as the button's name", async () => {
     const button = await attached("notes.txt", stored);
+    const tip = Resources.formatAttachedFileTip("notes.txt", stored);
 
     await userEvent.hover(button);
-    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(stored));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(tip));
     const described = Required.of(button.getAttribute("aria-describedby")).split(" ").map(t => document.getElementById(t)?.textContent?.trim());
     await userEvent.unhover(button);
 
-    expect(described).toContain(stored);
+    expect(described).toContain(tip);
     expect(button.getAttribute("aria-label")).toBeNull();
     expect(button.querySelector(".attached-file-name")?.textContent?.trim()).toBe("notes.txt");
     expect(button.textContent).not.toContain(stored);
@@ -4846,7 +4871,7 @@ describe("HistoryMessageComponent", () => {
     expect(context.shownNotices()).toEqual([]);
   });
 
-  it("stacks a message's attached files one per line in order, each its own button with its size, a long name cut with an ellipsis that leaves the size whole", async () => {
+  it("stacks a message's attached files one per line in order, each its own button with its size, a long name cut with an ellipsis that leaves its extension and the size whole, and named in full on hover and focus", async () => {
     const long = `${"a-very-long-report-name-".repeat(12)}final.txt`;
     const saved = "D:/data/attachments/c1/0192f3a4-7b1c-7cde-8f00-5d6e7f809a1d.txt";
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the files.")], null,
@@ -4854,17 +4879,26 @@ describe("HistoryMessageComponent", () => {
         new MessageAttachment(long, "text/plain", 1536, saved)]));
     await Wait.until(() => expect(element().querySelectorAll(".attached-file")).toHaveLength(2), MarkdownWait.coldImport);
     const [first, second] = [...element().querySelectorAll<HTMLButtonElement>(".attached-file")].map(t => Required.of(t));
-    const name = Required.of(second?.querySelector<HTMLElement>(".attached-file-name"));
+    const stem = Required.of(second?.querySelector<HTMLElement>(".attached-file-stem"));
+    const extension = Required.of(second?.querySelector<HTMLElement>(".attached-file-extension"));
     const size = Required.of(second?.querySelector<HTMLElement>(".attached-file-size"));
+    const tip = (): string | undefined => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
 
     expect([first, second].map(t => [t?.querySelector(".attached-file-name")?.textContent?.trim(), t?.querySelector(".attached-file-size")?.textContent?.trim()]))
       .toEqual([["notes.txt", "2 KB"], [long, "1.5 KB"]]);
     expect(Required.of(second).getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(first).getBoundingClientRect().bottom - 1);
-    expect([getComputedStyle(name).textOverflow, name.scrollWidth > name.clientWidth, size.scrollWidth <= size.clientWidth]).toEqual(["ellipsis", true, true]);
+    expect([getComputedStyle(stem).textOverflow, stem.scrollWidth > stem.clientWidth, extension.textContent, extension.scrollWidth <= extension.clientWidth,
+      size.scrollWidth <= size.clientWidth]).toEqual(["ellipsis", true, ".txt", true, true]);
+    expect(extension.getBoundingClientRect().right).toBeLessThanOrEqual(size.getBoundingClientRect().left);
+    await userEvent.hover(Required.of(second));
+    await Wait.until(() => expect(tip()).toBe(Resources.formatAttachedFileTip(long, saved)));
+    await userEvent.unhover(Required.of(second));
+    await Wait.until(() => expect(tip()).toBeUndefined());
     expect(size.getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(second).getBoundingClientRect().right + 1);
     Required.of(first).focus();
     await userEvent.tab();
     expect(document.activeElement).toBe(second);
+    await Wait.until(() => expect(tip()).toBe(Resources.formatAttachedFileTip(long, saved)));
     await userEvent.keyboard("{Enter}");
     await Wait.until(() => expect(context.openedFiles).toEqual([saved]));
   });

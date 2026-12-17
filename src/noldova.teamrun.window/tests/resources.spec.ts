@@ -385,8 +385,14 @@ describe("Resources", () => {
       .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB"]);
   });
 
-  it("finds a picture named by a text only as a code span or a link to it, never as a bare word or a longer name", () => {
-    expect(["See `chart.png`.", "In `out/chart.png`.", "[The chart](out/chart.png)", "[chart](chart.png)", "Saved chart.png.", "See `old-chart.png`.", "[x](out/old-chart.png)"]
-      .map(t => Resources.namesFile(t, "chart.png"))).toEqual([true, true, true, true, false, false, false]);
+  it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {
+    expect(["report.final.pdf", "notes", ".env", "a."].map(t => [Resources.fileStemOf(t), Resources.fileExtensionOf(t)]))
+      .toEqual([["report.final", ".pdf"], ["notes", ""], [".env", ""], ["a", "."]]);
+    expect(Resources.formatAttachedFileTip("notes.txt", "D:/data/a1.txt")).toBe("notes.txt, saved as D:/data/a1.txt");
+  });
+
+  it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
+    expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
+      .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);
   });
 });
