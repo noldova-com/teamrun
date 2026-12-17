@@ -877,7 +877,8 @@ describe("HistoryComponent", () => {
         });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a running reply to a finished task, with a note after it, ends as a check, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as an empty running reply to a finished task ends on its closed line, the note after it on its own row, with the reader $place",
+        async ({ isAtEnd, id }) => {
           const at = SampleData.timestamp;
           const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
           const woken = (status: MessageStatus, endedAt: string | null): Message => new Message("r13", id, 13, MessageAuthor.Provider, "w12", status,
@@ -900,11 +901,19 @@ describe("HistoryComponent", () => {
             context.emit(EventName.MessageUpdated, woken(MessageStatus.Completed, at).toJson());
             await Wait.until(() => expect(feed.store().isWorking(id)).toBe(false));
             if (isAtEnd)
-              await Wait.until(() => expect(feed.element().querySelectorAll(".empty-reply")).toHaveLength(1));
+              await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-line-work")).toHaveLength(0));
             await feed.settleAsync();
           }, () => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null);
 
-          expect([checked.places.length, feed.element().querySelectorAll("nol-teamrun-line-work").length]).toEqual([1, 0]);
+          expect([checked.places.length, feed.element().querySelectorAll("nol-teamrun-line-work, .empty-reply").length]).toEqual([1, 0]);
+          if (!isAtEnd)
+            return;
+          const line = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line"));
+          const note = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-waiting-line.note-row")].find(t => t.textContent.includes("Bob waited"));
+          const holder = note?.closest("nol-teamrun-work-line, nol-teamrun-history-message") ?? null;
+          expect([SteeredMessage.isAbove(line, Required.of(note)), holder]).toEqual([true, null]);
+          Required.of(line.querySelector<HTMLElement>(".work-open")).click();
+          await Wait.until(() => expect(ReplyRows.textOf(line, ".work-text > span:first-child")).toContain("Run the tests"));
         });
 
       it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
@@ -2655,9 +2664,9 @@ describe("HistoryComponent", () => {
         const steps = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-entry:last-child button.work-row"));
         if (steps.getAttribute("aria-expanded") === "false")
           steps.click();
-        await Wait.until(() => expect(calls().at(-1)?.querySelector(".nol-tool-call-title")?.textContent?.trim()).toBe(title));
+        await Wait.until(() => expect(calls().at(-1)?.querySelector(".call-title")?.getAttribute("title")).toBe(title));
         await feed.settleAsync();
-        titles.push(calls().map(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() ?? ""));
+        titles.push(calls().map(t => t.querySelector(".call-title")?.getAttribute("title") ?? ""));
         ended.push(calls().at(-2)?.getBoundingClientRect().top ?? Number.NaN);
       }
 
