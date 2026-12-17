@@ -169,7 +169,11 @@ LICENSE file in the root directory of this source tree.
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-            <span class="activity-text">{{ activityLabel() }}</span>
+            @if (sentCount(); as count) {
+              <span class="activity-text with-names"><span class="activity-count">{{ activityLabel() }}{{ count }}</span><span class="activity-names" [nolTeamrunCutNames]="sentNames()" [beside]="activityLabel() + count"></span></span>
+            } @else {
+              <span class="activity-text">{{ activityLabel() }}</span>
+            }
             <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
           </button>
         } @else {

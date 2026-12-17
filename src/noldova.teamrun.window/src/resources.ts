@@ -2919,6 +2919,14 @@ export class Resources {
     return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
   }
 
+  public static formatSentCount(count: number): string {
+    return `${count === 1 ? "1 message" : `${count} messages`} to `;
+  }
+
+  public static formatSentPart(count: number, names: readonly string[]): string {
+    return `sent ${Resources.formatSentCount(count)}${names.join(Resources.wakeNamesSeparator)}`;
+  }
+
   public static formatSentGroup(count: number, names: readonly string[]): string {
     return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
   }
