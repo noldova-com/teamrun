@@ -436,15 +436,6 @@ export class FormatterService {
       ? new MissingImage(Resources.imageNotShown) : null;
   }
 
-  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
-    const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
-    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
-      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
-
-    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
-  }
-
   public activity(message: Message): readonly ActivityEntry[] {
     const segments = this.segments(message);
     const held = this.activityHeld.get(segments) ?? segments.flatMap(t => t.entries);

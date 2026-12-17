@@ -51,6 +51,7 @@ export class Resources {
   public static readonly workSubAgent: string = "Sub-agent";
   public static readonly workWordsRead: number = 600;
   public static readonly workWordsShown: number = 220;
+  public static readonly workDurationPattern: RegExp = / for (.+)$/u;
   public static readonly cutNamesMark: string = "…";
   public static readonly workSeparator: string = " · ";
   public static readonly nameWorkDot: string = "·";
