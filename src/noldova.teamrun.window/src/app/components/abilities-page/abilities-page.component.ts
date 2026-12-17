@@ -69,6 +69,6 @@ export class AbilitiesPageComponent {
 
   private static noteOf(cell: AbilityCell, displayName: string): string | null {
     const reason = cell.reasonFor(displayName);
-    return cell.answer === AbilityAnswer.Works || Object.isNull(reason) ? cell.sourceNote : Resources.formatAbilityReason(reason);
+    return cell.answer === AbilityAnswer.Works || Object.isNull(reason) ? cell.sourceNote : Resources.formatReason(reason);
   }
 }

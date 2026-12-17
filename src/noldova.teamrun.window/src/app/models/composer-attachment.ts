@@ -19,6 +19,7 @@ export abstract class ComposerAttachment {
   private readonly preview: WritableSignal<string | null>;
   private share: FileShare | null = null;
   private disposed: boolean = false;
+  private loading: Promise<void> | null = null;
 
   public readonly key: string = crypto.randomUUID();
   public readonly name: string;
@@ -42,6 +43,8 @@ export abstract class ComposerAttachment {
 
   public abstract get sharedPath(): string | null;
 
+  public abstract get savedPath(): string | null;
+
   protected get isShared(): boolean {
     return !Object.isNull(this.share);
   }
@@ -58,21 +61,12 @@ export abstract class ComposerAttachment {
 
   public abstract markSaved(file: MessageAttachment): void;
 
-  public async loadPreview(share: (path: string) => Promise<FileShare>): Promise<void> {
+  public loadPreview(share: (path: string) => Promise<FileShare>): Promise<void> {
     if (!this.isImage)
-      return;
-    let url: string;
-    try {
-      url = await this.readPreview(share);
-    }
-    catch (error) {
-      if (ComposerAttachment.isReadFailure(error))
-        return;
-      throw error;
-    }
-    if (this.disposed)
-      return;
-    this.preview.set(url);
+      return Promise.resolve();
+    this.disposed = false;
+    this.loading ??= this.load(share).finally(() => this.loading = null);
+    return this.loading;
   }
 
   public previewFailed(): void {
@@ -91,11 +85,25 @@ export abstract class ComposerAttachment {
   protected abstract readPreview(share: (path: string) => Promise<FileShare>): Promise<string>;
 
   protected keep(share: FileShare): string {
-    if (this.disposed)
-      share.release();
-    else
-      this.share = share;
+    this.release();
+    this.share = share;
     return share.address;
+  }
+
+  private async load(share: (path: string) => Promise<FileShare>): Promise<void> {
+    let url: string;
+    try {
+      url = await this.readPreview(share);
+    }
+    catch (error) {
+      if (ComposerAttachment.isReadFailure(error))
+        return;
+      throw error;
+    }
+    if (this.disposed)
+      this.release();
+    else
+      this.preview.set(url);
   }
 
   private release(): void {

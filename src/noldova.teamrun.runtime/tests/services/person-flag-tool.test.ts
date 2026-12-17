@@ -36,6 +36,19 @@ export class PersonFlagToolTests {
   }
 
   @TestMethod
+  public async givesTheSuggestedAnswerToTheEngineAndRefusesABlankOne(): Promise<void> {
+    const handler = RecordingMethod.answering({ id: "f1" });
+    const tool = PersonFlagToolTests.toolOf(handler);
+
+    await tool.handleAsync(PersonFlagToolTests.callOf({ line: "Release today?", suggested_answer: "Yes, release it." }));
+    const thrown = await Assert.throwsAsync(() => tool.handleAsync(PersonFlagToolTests.callOf({ line: "Release today?", suggested_answer: " " })), ToolFailureException);
+
+    Assert.areEqual(JSON.stringify([{ senderToken: "token-1", line: "Release today?", suggestedAnswer: "Yes, release it." }]), JSON.stringify(handler.payloads));
+    Assert.isTrue(thrown.failure.message.includes("suggested_answer"), thrown.failure.message);
+    Assert.areEqual(JSON.stringify(["line"]), JSON.stringify(TeamRunChanges.flag.inputSchema["required"]));
+  }
+
+  @TestMethod
   public async refusesABlankArgumentAnEndedTurnAndWhatTheEngineRefuses(): Promise<void> {
     const handler = RecordingMethod.answering(null);
     const refusing = RecordingMethod.refusing(new MethodFailureException(new Failure(FailureCode.Conflict, "You already have 5 open flags.")));
@@ -53,7 +66,8 @@ export class PersonFlagToolTests {
   }
 
   private static toolOf(handler: RecordingMethod, token: string | null = "token-1"): PersonFlagTool {
-    return new PersonFlagTool("teamrun", TeamRunChanges.flag, handler, PersonFlagToolTests.sendersOf(token), "line", "line");
+    return new PersonFlagTool("teamrun", TeamRunChanges.flag, handler, PersonFlagToolTests.sendersOf(token), "line", "line",
+      new Map([["suggested_answer", "suggestedAnswer"]]));
   }
 
   private static removerOf(handler: RecordingMethod): PersonFlagTool {

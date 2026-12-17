@@ -21,7 +21,8 @@ export class DraftSaveParamsTests {
       { name: "new.txt", mediaType: "text/plain", data: "aGk=", path: null },
       { name: "kept.txt", mediaType: "text/plain", data: null, path: "/kept.txt" }
     ],
-    revision: 2
+    revision: 2,
+    write: { windowKey: "main", id: "write-1" }
   };
 
   @TestMethod
@@ -32,9 +33,12 @@ export class DraftSaveParamsTests {
   }
 
   @TestMethod
-  public readsAPayloadWithNoRevisionAsReplacingWhateverTheDraftHolds(): void {
-    Assert.isNull(DraftSaveParams.fromJson({ chatId: "conv-1", text: "", attachments: [] }).revision);
-    Assert.isNull(new DraftSaveParams("conv-1", "").revision);
+  public readsAPayloadWithNoRevisionAndNoWriteAsReplacingWhateverTheDraftHoldsUnnamed(): void {
+    for (const value of [DraftSaveParams.fromJson({ chatId: "conv-1", text: "", attachments: [] }), new DraftSaveParams("conv-1", "")]) {
+      Assert.isNull(value.revision);
+      Assert.isNull(value.write);
+      Assert.isNull(value.toJson()["write"]);
+    }
   }
 
   @TestMethod
@@ -54,5 +58,7 @@ export class DraftSaveParamsTests {
     const exception = Assert.throws(() => DraftSaveParams.fromJson({ ...DraftSaveParamsTests.json, chatId: String.empty }), JsonException);
 
     Assert.areEqual("$.chatId", exception.path);
+    Assert.areEqual("$.write.id", Assert.throws(() =>
+      DraftSaveParams.fromJson({ ...DraftSaveParamsTests.json, write: { windowKey: "main", id: String.empty } }), JsonException).path);
   }
 }

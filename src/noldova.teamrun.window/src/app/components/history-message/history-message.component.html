@@ -239,6 +239,18 @@ LICENSE file in the root directory of this source tree.
       }
     </ng-template>
   }
+  @for (unsent of unsentMessages(); track unsent.sequence) {
+    <ng-template [nolMessageSlot]="resources.formatUnsentSlot(unsent.sequence)">
+      @if (areSlotsShown()) {
+        <div class="reply-error">
+          <span class="reply-error-glyph material-symbols-rounded" aria-hidden="true">{{ resources.replyErrorGlyph }}</span>
+          <div class="reply-error-body">
+            <p class="reply-error-text">{{ unsentTextOf(unsent) }}</p>
+          </div>
+        </div>
+      }
+    </ng-template>
+  }
   @for (entry of generatedImageEntries(); track entry.key) {
     <ng-template [nolMessageSlot]="imageSlotOf(entry.key)">
       @if (areSlotsShown()) {

@@ -7,6 +7,146 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.30
+
+### Added
+
+- **A chat keeps the pull requests of the branches its teammates pushed:** they stay in the Explorer and the Changes view after the clone moves to another branch (#1453).
+  TeamRun finds the open ones on GitHub, also for pushes from your earlier chats.
+- **Answer a waiting teammate from its manager's chat:** under the line saying a teammate waits for you, each of its requests has a row (#1469).
+  **Allow** shows only when the row holds the whole request; anything else has **Review** or **Answer** to open its card.
+  An answer goes through the same checks as the card's, and the rows show how each request ended, also after a restart.
+- **A step names whom it writes to:** while it sends a message, a step says "Sending a message to Bob" (#1479).
+  It names up to three teammates and counts the others.
+- **The tray menu says who waits for you:** in the Windows notification area, the macOS menu bar or the Linux tray, the menu now starts with the replies that wait for your answer, such as *Builder waits for you in Trail notes*, and choosing one opens its chat (#1491).
+  The oldest comes first and at most five show; one more row says how many others wait.
+  One greyed row counts the commands, replies and sub-agents that run, and goes away when nothing does.
+- **A teammate can suggest the answer to its flag:** **Answer** then puts the suggested answer into the message box, under the quoted flag and selected (#1570).
+  Enter sends it, typing replaces it, and nothing is sent by itself.
+  Text you already wrote stays as it is.
+- **Answer** on a flag also names the teammate who raised it when that teammate answers the chat but the text names someone else, so the answer reaches them (#1570).
+- An answer to a flag now always goes to the teammate who raised it, also to the default teammate while a named one answers the chat (#1570).
+  The default teammate then answers with the settings and permissions chosen for it in the chat now.
+- An answer to a flag of another teammate than the one whose reply is running now waits for that reply instead of steering it (#1570).
+- A teammate can't raise a flag whose line holds control or invisible characters (#1570).
+
+### Changed
+
+- **A long reply with its steps open updates faster while it runs:** a new step no longer makes TeamRun draw the steps before it again, only those that changed (#1374).
+  With hundreds of steps open, each new one now takes a little over half the time it did.
+- **TeamRun's database is smaller:** TeamRun no longer keeps a second copy of every message (#1421).
+  After this update it removes the copies it already had in the background, then gives the space back to your disk.
+  With a very large database this can take hours: a test database of 13.7 GB took between 1 hour 40 minutes and 2 hours 10 minutes on two test machines and ended at 7.2 GB.
+  You can keep working meanwhile, and you can close TeamRun at any time: it carries on at the next start.
+- **Message text size grows the whole chat:** steps, names, times, notes, cards, icons, buttons and gaps, and the message box, grow and shrink with the messages' text, and inline code follows the text around it (#1457).
+  At the default size nothing changes, and code blocks, diffs and a command's output keep **Code text size**.
+- **One card of edited files for replies under one name:** when several replies of a teammate stand under one name, such as after background work, one card under the last of them lists the files they all edited (#1459).
+  A file that several of them edited is listed once, with its added and removed lines added up, and opens to each reply's change in order.
+  What you opened in the card stays open when another reply joins.
+- **Rewind says how many replies go:** the Rewind the chat dialog names how many of the replies you see it removes (#1459).
+- **The edited files' summary line** lines up with the files' names and arrows under it (#1459).
+- **The edited files' card stands clear of the text above it:** the gap between a reply's text and the card is now as large as the gap under the card (#1459).
+- **A file's arrow points the same way as the other arrows:** in the edited files' card and the Edited files panel, it points right while the file's changes are closed and down while they're open (#1459).
+- **A request's card shows all the tool gets:** every input by its name, the folder a command runs in and the provider's reason, with a long input in full (#1512).
+  The card says so when a part can't be shown.
+- Claude Code's request to use one of TeamRun's tools starts with what the tool does, such as "Send keys to a terminal", with the tool's name below (#1512).
+- A Codex command waiting in a manager's chat can have **Allow** on its line, which names the command's folder when it isn't the chat's own (#1512).
+- **Stop stops only the replies that run:** Stop beside Send, Escape and **Stop the running reply** used to stop the teammates still waiting for their turn too.
+  Now those keep their place and the next one starts, also when the running reply ends just as you choose Stop (#1568).
+  A reply that waits for your answer stays open: answer it, or use its own Stop.
+  A reply that TeamRun still prepares, such as `/compact` with a local model, now shows as running, so Stop ends it too.
+- **Terminal 0.0.25:** TeamRun ships Terminal 0.0.25 (#1587).
+  The tray menu counts the commands that run in terminals as commands, such as "2 commands running", and no longer as tasks.
+- **A wrapped line in a permission card is indented:** the rest of a long line can no longer be read as a line of its own (#1620).
+  The bar beside a quote now also shows in message bubbles and in selected messages.
+
+### Removed
+
+- **Providers tab:** the long text about Codex's app server no longer stands above your Codex accounts (#1606).
+  TeamRun still downloads the app server, at the same times.
+
+### Fixed
+
+- **Stop while Codex starts:** a reply you stop while Codex is still opening its session no longer begins its turn, so it changes no files, and neither does one that was about to start on its own after a sub-agent ended (#1217).
+- **A thought no longer looks like a reply's answer:** with Show only a reply's last text on, a reply that ended on a thought, without a text, now shows only its **Worked for** line and the messages it sent (#1368).
+  The thought is still among its steps once you open that line.
+- **Steps say what they do:** a step that uses one of TeamRun's own tools, or the Terminal's, Git's or computer use's, shows words such as "Listed the chats", and not the tool's internal name (#1369).
+  While it runs it says "Listing the chats", and "Couldn't list the chats" when it failed or was refused.
+- **Type as soon as a chat opens:** the message box takes text at once, also while a long chat and its unsent message still load (#1405).
+  The unsent message then appears above what you typed, with an empty line between them.
+- **No unsent message is lost:** what you typed stays when you close a tab and open it again at once, when you leave a chat and come back, and when a save fails (#1441).
+  When an unsent message can't be saved as you close, the window stays open and one error names the chat and the reason.
+  Close again to quit without it.
+- **Two windows can change the same unsent message:** when another window saved a newer one, yours no longer loses what you typed.
+  Lines only you changed stay changed, and the rest of what you typed goes below the other window's text.
+  Files you removed stay removed, and the other window's files are never taken for yours.
+- **A changed waiting message isn't lost with its tab:** when you close the tab or the window, or open another chat, while you edit a waiting message, your changed text goes into the chat's message box as an unsent message.
+  Escape and Cancel still drop the change.
+- **A late answer no longer marks a request withdrawn:** when an answer is refused because the request was already answered, the request keeps the answer it got instead of turning into **Withdrawn** (#1469).
+- **A fast scroll through a long chat shows its messages:** the view was empty for a moment after nearly every fast step, and now almost never is (#1476).
+  Very long replies can still take a moment to load after a very fast scroll.
+- **Claude Code** now answers a message sent after a restart that cut its background tasks (#1496).
+  Before, its reply could end empty while Claude Code was still about to read the message.
+  If Claude Code didn't take the message, the reply says so and asks you to send it again.
+- **Stop** on a Claude Code reply now stops only that reply's own turn, and the reply says "Stopping…" until it has ended (#1496).
+  If the reply hasn't ended within 8 seconds of your press, TeamRun closes Claude Code, which also ends the background tasks it was running.
+  It doesn't do that while Claude Code works on another reply that you haven't stopped.
+- **Steps from Pi and model servers say what they did:** a step that uses one of TeamRun's own tools names the teammate a message went to, shows what the Browser did to the page, and shows a Terminal command with its output (#1522).
+- **Stop** now also works while Claude Code prepares for a new message and doesn't answer (#1529).
+  Before, the reply stayed on "Stopping…" until Claude Code answered.
+  Now TeamRun closes Claude Code 8 seconds after your press, which also ends the background tasks it was running, and the message isn't sent.
+- A message to **Claude Code** that you stop before Claude Code got it is never sent to it (#1529).
+  It stays in the chat with a cancelled reply, so you can send it again.
+  Before, TeamRun could still send it and then stop the reply.
+  Your next message also brings Claude Code what it missed, after going back in a chat and in a chat with several teammates too.
+- **Terminal steps that wait for you:** when Claude Code or Codex asks to run a command or send keys in a terminal, the step now says "waiting for your answer", as Browser steps do (#1536).
+- **Browser steps after a denial:** when you deny a Browser step and the teammate tries the same one again, the page, the element and the screenshot show on the step that ran, not on the one you denied (#1537).
+- **Messages show sooner after a fast scroll:** in a chat with large replies on a slow disk, the messages where the scroll stopped could stay without content for several seconds, waiting behind the ones scrolled past (#1547).
+  TeamRun now stops reading the ones you have left.
+- **A busy chat keeps its tools:** a chat that stayed open for more than 12 hours, with one background task after another, lost TeamRun's tools, such as sending a message to another chat, and its next message stopped its background tasks (#1550).
+  It now keeps both for as long as it's used: the 12 hours start again after each reply, and a reply that itself runs longer keeps its tools.
+- **A Claude chat left alone keeps its background tasks:** your next message after 12 quiet hours no longer stops them (#1551).
+  A reply that one of them starts by then can use TeamRun's tools again.
+- **The welcome page no longer waits to show the providers on your computer:** each one it finds shows at once with **Add**, and its sign-in follows once TeamRun knows it (#1557).
+  Before, on a slow computer, the list could stay empty for up to a minute.
+- **The blue dot above the message box is in line with the chat:** the dot of a note for you, and its text, now stand where a running reply's dot and text do (#1559).
+  When a note doesn't fit beside its buttons, they stand under it.
+  In a teammate's card details, **Status** is now level with its value.
+- **Long Codex chats go on:** a teammate on Codex no longer loses its reply and its session when the session's history has grown past 16 MB (#1573).
+  When Codex stops while it opens the session, the teammate answers in a fresh one, and a note says so.
+- **Your messages go first:** a message you write while a teammate replies is answered right after that reply, before waiting messages from other chats and finished background work, also those that came earlier (#1574).
+  Several of yours keep their order, and a steered message that can't go into the running reply gets the same place.
+- **Approving:** a permission card for an ACP agent shows the input and changes the agent sent in the step before it asked, when the request itself leaves them out (#1576).
+  When neither says what the agent will do, the card says so.
+  The files the request names show on the card unless its inputs or diffs name the same paths.
+- **Each file has its own line when staging:** on Git's Stage and Unstage cards, a file whose name starts with spaces no longer looks like the rest of the name above it (#1590).
+- **No more "No text" in a chat:** a reply with steps but nothing to read shows its "Worked for …" line alone, also when it's joined with the reply after it (#1596).
+- **A plan's header fits a narrow Plans panel:** in a narrow Plans panel, the copy button stood on top of the count of finished steps, and the arrow was cut (#1602).
+  As the panel narrows, the time now goes first, then the teammate's name and then the avatar, and the copy button and the arrow always keep their place.
+  Only "Not approved" can still be too long for the narrowest panel: it ends in "…", and its tooltip shows it whole.
+- **Codex plans and credits:** a Codex account shows its plan as words, such as "Pro Lite", and its credits as a whole number (#1608).
+  The credits' hover text, which only repeated them, is gone.
+- **Stop while Codex waits:** a message whose reply you stop while it waits for another turn on the same Codex session, or before Codex is ready, is no longer counted as sent, so the next reply brings it to Codex (#1619).
+- **Show only a reply's last text applies at once:** turning it on or off now folds or unfolds the replies in view right away, also while the chat is scrolled up, instead of after scrolling back to its end (#1629).
+- **Stop before an ACP provider or Pi gets the message:** a message whose reply you stop before it reaches Copilot, Grok, Cursor, OpenCode, Antigravity, another ACP provider or Pi is no longer counted as sent, so the next reply brings it, and after a command the next reply still sends the whole chat.
+  A new session stopped before its first message is no longer resumed, so the next reply starts again with the whole chat and the teammate's instructions, and a stop while Grok's plan use is read after a usage limit also counts as not sent (#1632).
+
+### Security
+
+- **Lowering a mode closes the requests it refuses:** a permission request still waiting when you turn a teammate's mode down, turn Plan first on, or make the chat's own mode read-only now closes at once, so a late Allow can't grant it (#1125).
+  It closes as denied, or as cancelled when the new mode stops the reply.
+  In a chat with its own settings, that covers every request of TeamRun's tools that changes something: TeamRun's own changes, the Browser, terminals and messages to other chats.
+- **Plan first** now also stops a reply that was starting as you turned it on, when its provider doesn't confirm the reply switched to planning (#1217).
+  The same holds for a reply that starts on its own after a background task or a sub-agent ends.
+  The reply says why in its steps, and the teammate's next reply starts in a new session.
+- **Keys typed into a terminal stay out of the history:** what Pi, a model on a model server, or an ACP agent that names the tool it calls, or sends the terminal's own fields, types into a terminal is stored hidden, so a password among it can't be read in the chat later (#1519).
+- **Text in a request stays only while it waits:** once a request to send keys to a terminal or type into an app has ended, TeamRun keeps it without the typed text (#1525).
+  In a manager's chat, an ended request to send keys says **Keys hidden** with the terminal's name.
+  This covers the calls TeamRun can recognize: an ACP agent's call that leaves out a required field can still keep its text.
+  Requests stored before this version stay as they are.
+- **Text typed on the computer stays out of the history:** what a teammate types into an app, on its own or among several steps at once, is stored hidden, so a password among it can't be read in the chat later (#1526).
+- **More typed text from ACP agents stays out of the history:** text a teammate types into a page, a terminal or an app is now also stored hidden when its ACP agent doesn't name the tool but shows the call's whole input unchanged (#1528).
+
 ## 0.0.29
 
 ### Added

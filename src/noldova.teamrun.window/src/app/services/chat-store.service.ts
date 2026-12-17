@@ -73,7 +73,10 @@ import {
   type DiscoveredProfile,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   type DraftSaveParams,
+  DraftState,
+  DraftWriteId,
   Event,
   ErrorCode,
   EventName,
@@ -185,6 +188,7 @@ import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
 import { ConversationWindow } from "../models/conversation-window";
 import { FileShare } from "../models/file-share";
+import { HiddenKeys } from "../models/hidden-keys";
 import { MessageControlState } from "../models/message-control-state";
 import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
@@ -197,6 +201,7 @@ import { SessionResetNote } from "../models/session-reset-note";
 import { SourceChoices } from "../models/source-choices";
 import { TeammateColor } from "../models/teammate-color";
 import { TeammateModelSettings } from "../models/teammate-model-settings";
+import type { TerminalName } from "../models/terminal-name";
 import { UnsentMessage } from "../models/unsent-message";
 import type { ProviderAction } from "../types/provider-action";
 import { BackgroundTaskStoreService } from "./background-task-store.service";
@@ -338,6 +343,9 @@ export class ChatStoreService {
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly readReplies: Set<string> = new Set();
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly terminalNamesSignal: WritableSignal<ReadonlyMap<string, ReadonlyMap<string, TerminalName>>> = signal(new Map());
+  private readonly namedReplies: Map<string, string> = new Map();
+  private readonly terminalRevisions: Map<string, number> = new Map();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
   private dataFolderRead: Promise<void> | null = null;
   private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
@@ -671,38 +679,32 @@ export class ChatStoreService {
     return Object.isNull(scratch) ? extras : [...extras, scratch];
   }
 
-  public async readDraft(conversationId: string): Promise<Draft | null> {
-    const payload = await this.request(MethodName.DraftRead, new ChatIdParams(conversationId).toJson());
-    return Object.isNull(payload) ? null : Draft.fromJson(payload);
+  public createDraftWriteId(): DraftWriteId {
+    return new DraftWriteId(this.context.windowKey, crypto.randomUUID());
   }
 
-  public async saveDraft(conversationId: string, params: () => Promise<DraftSaveParams>): Promise<Draft | null> {
-    let draft: Draft | null = null;
-    let stale = false;
-    await this.attempt(async () => {
-      const saving = await params();
-      try {
-        draft = Draft.fromJson(await this.request(MethodName.DraftSave, saving.toJson()));
-      }
-      catch (error) {
-        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, saving.chatId);
-        if (stale)
-          return;
-        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, saving.chatId))
-          throw error;
-        this.applyDeleted(saving.chatId);
-      }
-    }, (t, error) => this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(
-      Resources.formatDraftNotSaved(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t)));
-    if (stale)
-      throw new DraftStaleException();
-    return draft;
+  public async readDraft(conversationId: string, unansweredId: string | null): Promise<DraftState> {
+    return DraftState.fromJson(await this.request(MethodName.DraftRead, new DraftReadParams(conversationId, this.context.windowKey, unansweredId).toJson()));
   }
 
-  public discardDraft(conversationId: string, revision: number): Promise<boolean> {
-    return this.attempt(async () => {
-      await this.request(MethodName.DraftDiscard, new DraftDiscardParams(conversationId, revision).toJson());
-    }, this.actionFailed(ChatAction.DiscardDraft, conversationId, conversationId));
+  public async saveDraft(params: () => Promise<DraftSaveParams>, report: (reason: string) => void): Promise<Draft | null> {
+    const answer = await this.writeDraft(MethodName.DraftSave, params,
+      (t, error) => report(ChatStoreService.refusesAttachmentLink(error) ? Resources.attachmentLinkRefused : t));
+    return Object.isNull(answer) ? null : Draft.fromJson(answer);
+  }
+
+  public reportDraftNotSaved(conversationId: string, reason: string): void {
+    this.actionFailed(ChatAction.SaveDraft, conversationId, conversationId)(Resources.formatDraftNotSaved(reason));
+  }
+
+  public dismissDraftNotSaved(conversationId: string): void {
+    this.notices.dismiss(Resources.chatActionFailedNotice, t => t === Resources.formatNoticeKey(ChatAction.SaveDraft, conversationId));
+  }
+
+  public async discardDraft(params: DraftDiscardParams): Promise<DraftState | null> {
+    const answer = await this.writeDraft(MethodName.DraftDiscard, () => Promise.resolve(params),
+      this.actionFailed(ChatAction.DiscardDraft, params.chatId, params.chatId));
+    return Object.isNull(answer) ? null : DraftState.fromJson(answer);
   }
 
   public isDeleted(conversationId: string): boolean {
@@ -809,6 +811,26 @@ export class ChatStoreService {
   public runningReplyOf(conversationId: string | null): Message | null {
     const replies = [...this.workingSignal().values()].filter(t => t.chatId === conversationId).sort((a, b) => a.sequence - b.sequence);
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
+  }
+
+  public terminalNameOf(conversationId: string, terminalId: string): string | null {
+    const working = [...this.workingSignal().values()].filter(t => t.chatId === conversationId);
+    return HiddenKeys.namesIn(working, this.terminalNamesSignal().get(conversationId)).get(terminalId)?.title ?? null;
+  }
+
+  public async readTerminalNames(conversationId: string, messageId: string): Promise<void> {
+    if (this.namedReplies.has(messageId))
+      return;
+    this.namedReplies.set(messageId, conversationId);
+    try {
+      const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
+      if (!Object.isNull(summary))
+        await this.fetchPage(conversationId, ReplySummary.fromJson(summary).preview.sequence + 1, null);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      this.namedReplies.delete(messageId);
+    }
   }
 
   public runningRepliesOf(conversationId: string | null): readonly Message[] {
@@ -1113,6 +1135,10 @@ export class ChatStoreService {
 
   public chatSpeedOf(conversationId: string, teammateId: string | null): ChatSpeed | null {
     return this.chatSpeedsSignal().find(t => t.conversationId === conversationId && t.teammateId === teammateId) ?? null;
+  }
+
+  public hasAsked(reply: Message): boolean {
+    return this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true;
   }
 
   public steersOf(replyId: string): readonly Message[] {
@@ -1703,8 +1729,7 @@ export class ChatStoreService {
   }
 
   public async readRewindScope(target: Message): Promise<ChatRewindScope | null> {
-    const asking = [...this.approvalsByMessage().keys()].filter(t => this.replyChatsSignal().get(t) === target.chatId);
-    const params = new ChatRewindParams(target.chatId, target.id, true, ChatDetails.wakeReason() ? null : [...ChatDetails.emptyReplies()], asking);
+    const params = new ChatRewindParams(target.chatId, target.id, true, ChatDetails.wakeReason() ? null : [...ChatDetails.emptyReplies()]);
     try {
       return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson()));
     }
@@ -2483,8 +2508,8 @@ export class ChatStoreService {
     return Object.isPlainObject(signIn) && JsonReader.fromValue(signIn).readOptionalString(Resources.gitHubStateField) === Resources.gitHubSignedInState;
   }
 
-  private request(method: MethodName, parameters: JsonValue): Promise<JsonValue> {
-    return this.context.requestAsync(Resources.formatQualifiedName(method), parameters);
+  private request(method: MethodName, parameters: JsonValue, abort?: AbortSignal): Promise<JsonValue> {
+    return this.context.requestAsync(Resources.formatQualifiedName(method), parameters, abort);
   }
 
   private async readApprovals(method: MethodName, paramsOf: (afterId: string | null) => JsonValue, held: readonly Approval[]): Promise<readonly Approval[]> {
@@ -3047,6 +3072,28 @@ export class ChatStoreService {
     });
   }
 
+  private learnTerminals(messages: readonly Message[]): void {
+    const naming = messages.filter(t => HiddenKeys.namesIn([t]).size > 0);
+    if (naming.length > 0)
+      this.terminalNamesSignal.update(t => {
+        const next = new Map(t);
+        for (const message of naming)
+          next.set(message.chatId, HiddenKeys.namesIn([message], next.get(message.chatId)));
+        return next;
+      });
+  }
+
+  private terminalRevisionOf(conversationId: string): number {
+    return this.terminalRevisions.get(conversationId) ?? 0;
+  }
+
+  private forgetTerminals(conversationId: string): void {
+    this.terminalRevisions.set(conversationId, this.terminalRevisionOf(conversationId) + 1);
+    for (const messageId of ChatStoreService.where(this.namedReplies, t => t === conversationId).keys())
+      this.namedReplies.delete(messageId);
+    this.terminalNamesSignal.update(t => ChatStoreService.where(t, (_, u) => u !== conversationId));
+  }
+
   private trackWorking(message: Message): void {
     const active = ChatStoreService.ACTIVE_STATUSES.includes(message.status);
     if (!active) {
@@ -3063,9 +3110,11 @@ export class ChatStoreService {
     else
       next.delete(message.id);
     this.setWorking(next);
-    if (!active)
-      for (const watcher of this.replyEndWatchers)
-        watcher(message);
+    if (active)
+      return;
+    this.learnTerminals([message]);
+    for (const watcher of this.replyEndWatchers)
+      watcher(message);
   }
 
   private waitingRepliesOf(conversationId: string): readonly string[] {
@@ -3133,6 +3182,7 @@ export class ChatStoreService {
   private setWorking(working: ReadonlyMap<string, Message>): void {
     this.learnChats(ChatStoreService.mapped([...working.values()], t => t.id, t => t.chatId));
     this.learnTeammates([...working.values()]);
+    this.learnTerminals([...this.workingSignal().values()].filter(t => !working.has(t.id)));
     this.workingSignal.set(working);
     ChatStoreService.markTabs(this.workingTabs, new Set([...working.values()].map(t => t.chatId)),
       t => this.context.markWorking(Resources.conversationDocumentName, t));
@@ -3382,17 +3432,19 @@ export class ChatStoreService {
   }
 
   private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize, fills: AbortSignal | null = null): Promise<MessagePage> {
-    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, !Object.isNull(fills)));
-    for (let first = page.messages[0]; !Object.isNull(fills) && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
+    limit: number = Resources.messagePageSize, fills: boolean = false, abort: AbortSignal = new AbortController().signal): Promise<MessagePage> {
+    const revision = this.terminalRevisionOf(conversationId);
+    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, fills), abort);
+    for (let first = page.messages[0]; fills && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
       first = page.messages[0]) {
-      fills.throwIfAborted();
-      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true));
+      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true), abort);
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
     }
     this.learnReplies(page.messages);
+    if (this.terminalRevisionOf(conversationId) === revision)
+      this.learnTerminals(page.messages);
     return page;
   }
 
@@ -3482,6 +3534,7 @@ export class ChatStoreService {
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
+        this.learnTerminals([whole]);
       }, (error: unknown) => {
         ChatStoreService.rethrowUnlessRead(error);
         this.unreadRestsSignal.update(t => new Set([...t, message.id]));
@@ -3493,8 +3546,10 @@ export class ChatStoreService {
       });
   }
 
-  private async readPage(params: MessagePageParams): Promise<MessagePage> {
-    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson()));
+  private async readPage(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
+    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson(), abort));
+    this.windowOf(params.chatId)?.rememberAsked(page.askedReplyIds);
+    return page;
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -3524,7 +3579,7 @@ export class ChatStoreService {
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole ? abort : null));
+      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole, abort));
     }
     finally {
       index.endRead(start, end);
@@ -3601,6 +3656,7 @@ export class ChatStoreService {
 
   private forgetDeleted(conversationId: string): void {
     this.deletedIds.add(conversationId);
+    this.forgetTerminals(conversationId);
     this.linkedFolders.delete(conversationId);
     this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);
@@ -3611,6 +3667,7 @@ export class ChatStoreService {
 
   private applyRewound(payload: ChatRewoundPayload): void {
     this.forgetContexts(payload.chatId);
+    this.forgetTerminals(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
     this.linkedFolders.delete(payload.chatId);
     this.linkedFiles.delete(payload.chatId);
@@ -3665,6 +3722,9 @@ export class ChatStoreService {
   }
 
   private upsertApproval(approval: Approval): void {
+    for (const window of this.windowsSignal().values())
+      if (window.holds(approval.messageId))
+        window.rememberAsked([approval.messageId]);
     this.updateApprovals(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
       ? t : ChatStoreService.upsert(t, approval));
     if (approval.status === ApprovalStatus.Pending)
@@ -3938,6 +3998,29 @@ export class ChatStoreService {
     finally {
       count.update(t => t - 1);
     }
+  }
+
+  private async writeDraft(method: MethodName, params: () => Promise<DraftSaveParams | DraftDiscardParams>,
+    failed: (reason: string, error: unknown) => void): Promise<JsonValue> {
+    let answer: JsonValue = null;
+    let stale = false;
+    await this.attempt(async () => {
+      const writing = await params();
+      try {
+        answer = await this.request(method, writing.toJson());
+      }
+      catch (error) {
+        stale = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, writing.chatId);
+        if (stale)
+          return;
+        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, writing.chatId))
+          throw error;
+        this.applyDeleted(writing.chatId);
+      }
+    }, failed);
+    if (stale)
+      throw new DraftStaleException();
+    return answer;
   }
 
   private async attempt(action: () => Promise<void>, report: (message: string, error: unknown) => void): Promise<boolean> {

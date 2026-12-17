@@ -29,6 +29,7 @@ import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixtur
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
+import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -520,20 +521,21 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async endsInterruptedWithoutAnErrorWhenAStoppedTurnAlsoFails(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsInterruptedWithoutAnErrorWhenAStoppedTurnAlsoFails(afterPrompt: boolean): Promise<void> {
     await using host = new PiTestHost();
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
-    listener.onObservedAsync = (): Promise<void> => {
-      controller.abort();
-      return Promise.reject(new Error("The listener failed."));
-    };
+    if (afterPrompt)
+      listener.onUsageAsync = (): Promise<void> => PiAdapterTests.stopAndFailAsync(controller);
+    else
+      listener.onObservedAsync = (): Promise<void> => PiAdapterTests.stopAndFailAsync(controller);
 
     const result = await host.createAdapter().runTurn(host.createRequest("Hi"), listener, controller.signal);
 
-    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
-    Assert.isNull(result.error);
-    Assert.isNull(result.action);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null, null, afterPrompt, afterPrompt ? 1 : 0]),
+      JSON.stringify([result.outcome, result.error, result.action, result.isSent, host.commands("prompt").length]));
   }
 
   @TestMethod
@@ -1633,6 +1635,27 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsTheWholeChatAgainAfterATurnStoppedAsItsPromptWasMade(withLostImage: boolean): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const edits = new StoppingInstructionEdits();
+
+    const lost = withLostImage ? [new MessageAttachment("lost.png", "image/png", 3, join(host.directory.path, "lost.png"))] : [];
+
+    const first = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, null, "/fix-tests", [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+    const stopped = await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, lost, edits), new RecordingTurnListener(),
+      edits.controller.signal);
+    await adapter.runTurn(PiAdapterTests.wholeChatRequest(host, first.nativeSessionId, null, [], new Map()), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, first.nativeSessionId, false]), JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent]));
+    Assert.areEqual(JSON.stringify(["/fix-tests", Resources.formatRolePrompt("Be brief", "The whole chat")]),
+      JSON.stringify(host.commands("prompt").map(t => t["message"])));
+  }
+
+  @TestMethod
   public async answersABuiltInCommandWithWhyItCantRunItBeforeStartingPi(): Promise<void> {
     await using host = new PiTestHost();
     const listener = new RecordingTurnListener();
@@ -1691,6 +1714,17 @@ export class PiAdapterTests {
 
     Assert.areEqual("Completed:Completed", [first.outcome, second.outcome].join(":"), first.error ?? second.error ?? "");
     Assert.areEqual("true:true", host.commands("prompt").map(t => String(String(t["message"]).includes(CoreResources.planToolInstructions))).join(":"));
+  }
+
+  private static stopAndFailAsync(controller: AbortController): Promise<void> {
+    controller.abort();
+    return Promise.reject(new Error("The listener failed."));
+  }
+
+  private static wholeChatRequest(host: PiTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],
+    edits: ReadonlyMap<string, string>): TurnRequest {
+    return new TurnRequest(null, host.directory.path, "Again", new RequestedSettings("pi", null, null, null, null), resume, attachments, "Be brief", "The whole chat",
+      {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, command, false, null, [], null, true, edits);
   }
 
   private static commandRequest(host: PiTestHost, command: string, resume: string | null = null, attachments: readonly MessageAttachment[] = []): TurnRequest {

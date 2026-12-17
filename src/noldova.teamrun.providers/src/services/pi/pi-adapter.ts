@@ -192,6 +192,8 @@ export class PiAdapter implements IProviderAdapter {
     let keeps = false;
     let running = true;
     let sender: string | null = null;
+    let prompted = false;
+    let owed: string | null = null;
     const shared = PiAdapter.sharedVariablesOf(request.sharedServers);
     const key = JSON.stringify([request.provider?.id ?? null, request.requested.mode, await ServedToolNames.listAsync(request.tools, signal),
       Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable), request.workingDirectory, shared]);
@@ -200,7 +202,7 @@ export class PiAdapter implements IProviderAdapter {
     try {
       const unsupported = await this.unsupportedVersion(request.provider, signal);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, resume, observed, null);
+        return PiAdapter.unsent(resume, observed);
       if (!Object.isNull(unsupported))
         return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported);
       const taken = await this.take(key, resume, request);
@@ -239,19 +241,22 @@ export class PiAdapter implements IProviderAdapter {
       await listener.onStartedAsync(new TurnStart(sessionFile, !Object.isNull(resume)));
       await listener.onObservedAsync(observed);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null);
+        return PiAdapter.unsent(sessionFile, observed);
       if (request.compacts) {
+        prompted = true;
         await Promise.race([turn.waitForSettled(), client.request(Resources.piCompactCommand, {}, Resources.piCompactTimeout)]);
         await turn.drainAsync();
         keeps = !signal.aborted;
         return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionFile, observed, null);
       }
-      const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || this.sessionsWithoutChat.delete(resume)
+      owed = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume) ? resume : null;
+      const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || !Object.isNull(owed)
         ? request.freshPrompt ?? request.prompt : request.prompt, request.instructionEdits), request.attachments);
       if (!Object.isNull(alone) && Object.isNull(resume))
         this.sessionsWithoutChat.add(sessionFile);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null);
+        return this.unsentOwing(sessionFile, observed, owed);
+      prompted = true;
       await Promise.race([turn.waitForSettled(), client.request(Resources.piPromptCommand, prompt, this.promptTimeout).then(accepted => {
         if (accepted.readOptionalString(Resources.piDispositionField) === Resources.piHandledDisposition)
           turn.settle(TurnOutcome.Completed);
@@ -276,6 +281,8 @@ export class PiAdapter implements IProviderAdapter {
       return new TurnResult(outcome, sessionFile, observed, outcome === TurnOutcome.Failed ? turn.error : null, turnId);
     }
     catch (error) {
+      if (!prompted && signal.aborted)
+        return this.unsentOwing(sessionFile, observed, owed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionFile, observed, signal.aborted ? null : FailureDescriber.describe(error),
         null, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null);
     }
@@ -298,6 +305,16 @@ export class PiAdapter implements IProviderAdapter {
     for (const sessionFile of nativeSessionIds.filter(t => this.running.has(t)))
       this.closing.add(sessionFile);
     await Promise.all([...this.kept].filter(([, t]) => nativeSessionIds.includes(t.sessionFile)).map(([client]) => this.close(client)));
+  }
+
+  private static unsent(sessionFile: string | null, observed: ObservedSettings): TurnResult {
+    return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null, null, null, null, null, false);
+  }
+
+  private unsentOwing(sessionFile: string | null, observed: ObservedSettings, owed: string | null): TurnResult {
+    if (!Object.isNull(owed))
+      this.sessionsWithoutChat.add(owed);
+    return PiAdapter.unsent(sessionFile, observed);
   }
 
   private async take(key: string, resume: string | null, request: TurnRequest): Promise<{ readonly client: PiRpcClient; readonly sender: string | null } | null> {

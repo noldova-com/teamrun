@@ -88,6 +88,7 @@ import {
   ChatSearchParams,
   DataFolder,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
   ErrorCode,
   DetailKind,
@@ -491,10 +492,9 @@ export class RequestDispatcher {
       case MethodName.DraftSave:
         return (await RequestDispatcher.require(this.drafts, method).saveAsync(DraftSaveParams.fromJson(payload))).toJson();
       case MethodName.DraftRead:
-        return (await RequestDispatcher.require(this.drafts, method).readAsync(ChatIdParams.fromJson(payload)))?.toJson() ?? null;
+        return (await RequestDispatcher.require(this.drafts, method).readStateAsync(DraftReadParams.fromJson(payload))).toJson();
       case MethodName.DraftDiscard:
-        await RequestDispatcher.require(this.drafts, method).discardAsync(DraftDiscardParams.fromJson(payload));
-        return null;
+        return (await RequestDispatcher.require(this.drafts, method).discardAsync(DraftDiscardParams.fromJson(payload))).toJson();
       case MethodName.ReadingPositionList:
         return (await RequestDispatcher.require(this.readingPositions, method).listAsync()).map(t => t.toJson());
       case MethodName.ReadingPositionSave:
@@ -659,7 +659,7 @@ export class RequestDispatcher {
       case MethodName.MessageListOpen:
         return (await this.messages.listOpenAsync()).map(t => t.toJson());
       case MethodName.MessagePage:
-        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload))).toJson();
+        return (await this.messages.pageAsync(MessagePageParams.fromJson(payload), undefined, signal)).toJson();
       case MethodName.MessageActivityPage:
         return (await this.messages.replyPageAsync(MessagePageParams.fromJson(payload), ReplyPanel.Activity)).toJson();
       case MethodName.MessageChangesPage:
@@ -759,7 +759,8 @@ export class RequestDispatcher {
         return new PersonFlagList(await RequestDispatcher.require(this.personFlags, method).listAsync()).toJson();
       case MethodName.PersonFlagAdd: {
         const params = PersonFlagAddParams.fromJson(payload);
-        return (await RequestDispatcher.require(this.personFlags, method).addAsync(this.engine.runningReplyOf(params.senderToken), params.line)).toJson();
+        const reply = this.engine.runningReplyOf(params.senderToken);
+        return (await RequestDispatcher.require(this.personFlags, method).addAsync(reply, params.line, params.suggestedAnswer)).toJson();
       }
       case MethodName.PersonFlagRemove: {
         const params = PersonFlagRemoveParams.fromJson(payload);

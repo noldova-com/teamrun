@@ -146,6 +146,7 @@ Plan first holds for each teammate on its own: once a teammate's plan is approve
 Turning Plan first on again makes every teammate plan first again.
 A reply that's still running when you turn Plan first on switches to planning too, where its provider can do that.
 When the provider refuses the switch, doesn't answer in time, or can't switch a running reply, TeamRun stops that reply and says why in its steps.
+The same goes for a reply that was just starting when you turned Plan first on.
 The teammate's next reply then starts in a new session.
 
 ![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
@@ -295,12 +296,19 @@ A value of several lines has its name on a line of its own, and each of its line
 In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
 When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
 It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+When an ACP agent sends a step's input or changes before it asks about that step, and the request leaves them out, the card shows them from the step; what the request says itself comes first.
+The card's title is the request's own when it has one, and a TeamRun tool you approved runs without asking only when the request itself names it, never when only its step does.
+A request from a sub-agent takes only that sub-agent's step, even before TeamRun knows the sub-agent, and never a step of the main chat with the same id.
+The files an ACP agent's request names as its locations show on the card unless a path in its inputs or diffs is each of them, whole and the same.
+When neither the request nor its step says what the agent will do, the card says so, so you don't allow something you can't see.
 Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
 An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
 On a Stage or Unstage card, each file gets the same bar when a name after the first starts with a space, which could look like the rest of the name above it; one file alone never gets it.
 A secret keeps its label and shows as hidden.
+
+![A Grok card to write release-notes.md that says Grok didn't say what it will do, as the request has no input and no changes, above Allow and Deny](/screenshots/approving-unsaid-request.png)
 
 A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
@@ -311,6 +319,7 @@ An ACP agent may not name the tool it calls, so TeamRun recognizes its own typin
 When another server's call with those fields fails, it stays hidden too.
 A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
 After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+A request about such a step hides its input too, since TeamRun no longer knows whether it types.
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.

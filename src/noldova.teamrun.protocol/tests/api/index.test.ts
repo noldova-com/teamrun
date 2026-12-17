@@ -211,6 +211,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.LinkedFile);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
+    Assert.isDefined(api.DraftReadParams);
+    Assert.isDefined(api.DraftState);
+    Assert.isDefined(api.DraftWrite);
+    Assert.isDefined(api.DraftWriteId);
     Assert.isDefined(api.DraftSaveParams);
     Assert.isDefined(api.ChatPosition);
     Assert.isDefined(api.ReadingPositionSaveParams);
@@ -241,6 +245,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);

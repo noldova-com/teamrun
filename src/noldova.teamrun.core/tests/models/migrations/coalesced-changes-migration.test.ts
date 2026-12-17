@@ -49,7 +49,7 @@ export class CoalescedChangesMigrationTests {
 
     Assert.areEqual("1 Message:m1:Insert:a,4 Message:m1:Update:d,5 Chat:m1:Update:e,6 Message:m2:Update:f,7 Message:m3:Update:g,8 Message:m3:Delete:h",
       await CoalescedChangesMigrationTests.listAsync(current.database.connection));
-    Assert.areEqual(Resources.vacuumWork, (await current.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).map(t => t.readString(Resources.workColumn)).join(","));
+    Assert.areEqual(`${Resources.vacuumWork},${Resources.changesWork}`, (await current.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).map(t => t.readString(Resources.workColumn)).join(","));
   }
 
   @TestMethod
@@ -57,12 +57,12 @@ export class CoalescedChangesMigrationTests {
     using directory = new TemporaryDataDirectory();
     {
       await using legacy = await CoalescedChangesMigrationTests.openBeforeAsync(directory.path);
-      await legacy.database.connection.executeAsync(new SqlQuery(CoalescedChangesMigrationTests.insertChange, "Message m1 Update a".split(" ")));
+      await legacy.database.connection.executeAsync(new SqlQuery(CoalescedChangesMigrationTests.insertChange, "Chat m1 Update a".split(" ")));
     }
 
     await using current = await TestDatabase.openAsync(directory.path);
 
-    Assert.areEqual("1 Message:m1:Update:a", await CoalescedChangesMigrationTests.listAsync(current.database.connection));
+    Assert.areEqual("1 Chat:m1:Update:a", await CoalescedChangesMigrationTests.listAsync(current.database.connection));
     Assert.areEqual(0, (await current.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).length);
   }
 

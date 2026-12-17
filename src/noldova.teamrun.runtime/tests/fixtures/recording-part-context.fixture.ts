@@ -87,6 +87,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   private awakeEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private waitingEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closureListeners: ((closure: ClientClosure) => void | Promise<void>)[] = [];
+  private readonly windowKeyListeners: ((keys: ReadonlySet<string>) => void | Promise<void>)[] = [];
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
   private readonly eventWaiters: { readonly name: string; readonly resolve: (payload: JsonValue) => void }[] = [];
@@ -302,8 +303,13 @@ export class RecordingPartContext implements IRuntimePartContext {
     throw new Error("The fixture has no optional dependencies.");
   }
 
-  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
-    throw new Error("The fixture keeps no state under window keys.");
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    this.windowKeyListeners.push(listener);
+  }
+
+  public async giveWindowKeysAsync(keys: ReadonlySet<string>): Promise<void> {
+    for (const listener of this.windowKeyListeners)
+      await listener(keys);
   }
 
   private record(text: string): void {

@@ -347,6 +347,7 @@ export { TypedToolWords } from "../models/typed-tool-words.js";
 export { SendResultText } from "../services/send-result-text.js";
 export { TypedCallReader } from "../services/typed-call.reader.js";
 export { AcpTypedCall } from "../services/acp/acp-typed-call.js";
+export { AcpSentCalls } from "../services/acp/acp-sent-calls.js";
 export { AcpServedCalls } from "../services/acp/acp-served-calls.js";
 export { AcpHeldCall } from "../models/acp-held-call.js";
 export { ShellCommandReader } from "../services/shell-command.reader.js";

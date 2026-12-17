@@ -754,11 +754,11 @@ export declare enum MethodName {
    * through a symbolic link, is gone or isn't a regular file fails with NotFound.
    */
   LinkedFileRead = "LinkedFileRead",
-  /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
+  /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out; `Conflict` when the draft has another revision. */
   DraftSave = "DraftSave",
-  /** Reads a chat's unsent draft; ChatIdParams in, Draft or null out. */
+  /** Reads a chat's unsent draft, its revision and the asking window's last applied write; DraftReadParams in, DraftState out. */
   DraftRead = "DraftRead",
-  /** Discards a chat's unsent draft, at a revision or whatever it holds; DraftDiscardParams in, null out. */
+  /** Discards a chat's unsent draft, at a revision or whatever it holds; DraftDiscardParams in, DraftState out; `Conflict` when the draft has another revision. */
   DraftDiscard = "DraftDiscard",
   /** Lists every chat's stored reading position; no parameters, ChatPosition array out. */
   ReadingPositionList = "ReadingPositionList",
@@ -1713,10 +1713,22 @@ export declare class McpRequestException extends ProtocolException {
  * texts. Code reads names only; enum values stay in their enums.
  */
 export declare class Resources {
-  /** The most characters a flag's line has. */
+  /** The most characters a flag's line has, and a suggested answer. */
   public static readonly maximumPersonFlagLength: number;
   /** The most flags one teammate has open at a time. */
   public static readonly maximumPersonFlags: number;
+  /** The wire name of a flag's suggested answer. */
+  public static readonly suggestedAnswerField: string;
+  /** Finds what a person can't see in a text: a control, line break or invisible character, other than the joiners and variation selectors of words and emoji. */
+  public static readonly unseenTextPattern: RegExp;
+
+  /** A character that shows by itself: not whitespace, a joiner, an emoji style mark or the blank Braille pattern. */
+  public static readonly seenTextPattern: RegExp;
+
+  /** The refusal of a flag's line that nothing shows in, or that holds a control or invisible character. */
+  public static readonly personFlagUnseen: string;
+  /** The refusal of a suggested answer that isn't one plain line. */
+  public static readonly suggestedAnswerNotOneLine: string;
   /** The wire name of a flag's line. */
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
@@ -1974,6 +1986,8 @@ export declare class Resources {
   public static readonly allowedGitHubAccountsField: string;
   /** Name of a chat's field for the GitHub accounts a person refused: `refusedGitHubAccounts`. */
   public static readonly refusedGitHubAccountsField: string;
+  /** Name of a chat's field for the default teammate's settings kept while a named teammate answers: `defaultResponder`. */
+  public static readonly defaultResponderField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -2017,6 +2031,22 @@ export declare class Resources {
    */
   public static readonly attachmentSourceRequired: string;
   /**
+   * Name of the field holding a draft: `draft`.
+   */
+  public static readonly draftField: string;
+  /**
+   * Name of the field naming a draft's write: `write`.
+   */
+  public static readonly writeField: string;
+  /**
+   * Name of the field naming the draft write a window got no answer to: `unansweredId`.
+   */
+  public static readonly unansweredIdField: string;
+  /**
+   * Name of the field holding a window's last applied write of a draft: `lastWrite`.
+   */
+  public static readonly lastWriteField: string;
+  /**
    * Too many attachments in a draft diagnostic.
    */
   public static readonly draftAttachmentsTooMany: string;
@@ -2025,7 +2055,7 @@ export declare class Resources {
    */
   public static readonly draftRevisionInvalid: string;
   /**
-   * Invalid draft save revision diagnostic.
+   * Invalid diagnostic of the revision a draft's write is based on.
    */
   public static readonly draftBaseRevisionInvalid: string;
   /**
@@ -2070,6 +2100,14 @@ export declare class Resources {
    * The previewField protocol value.
    */
   public static readonly previewField: string;
+  /**
+   * The awaitedField protocol value.
+   */
+  public static readonly awaitedField: string;
+  /**
+   * The chatStartedField protocol value.
+   */
+  public static readonly chatStartedField: string;
   /**
    * The filesField protocol value.
    */
@@ -2126,6 +2164,14 @@ export declare class Resources {
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
+  /**
+   * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
+   */
+  public static readonly steeredIntoField: string;
+  /**
+   * The wakeSourceMessageField protocol value: the payload field of a message a chat's wake posts that names the message the wake was asked for by.
+   */
+  public static readonly wakeSourceMessageField: string;
   /**
    * The wakeSource protocol value: the `source` of the note at the top of a reply that the end of a background task started.
    */
@@ -3097,6 +3143,10 @@ export declare class Resources {
    * Name of the field naming a window: `windowId`.
    */
   public static readonly windowIdField: string;
+  /**
+   * Name of the field holding Desktop's key of a window, which stays the same through its reloads and restarts: `windowKey`.
+   */
+  public static readonly windowKeyField: string;
   /**
    * Name of the field naming a panel request: `requestId`.
    */
@@ -5529,6 +5579,11 @@ export declare class Chat {
   public readonly allowedGitHubAccounts: readonly string[];
   /** The GitHub accounts, by login, a person refused for the chat's turns, which sign in with the default account instead. Written only when there are any. */
   public readonly refusedGitHubAccounts: readonly string[];
+  /**
+   * The settings last chosen in the chat for the default teammate, kept while `responder` is a named teammate or none; `null` while
+   * `responder` is the default teammate, or when none was chosen. Written only when set.
+   */
+  public readonly defaultResponder: ChatResponder | null;
 
   /**
    * Initializes the chat.
@@ -5553,6 +5608,7 @@ export declare class Chat {
    * @param extraFolders The folders a person added beside the main folder; none by default.
    * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
+   * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
    * folder, an approved teammate or a GitHub account is blank.
    */
@@ -5576,7 +5632,8 @@ export declare class Chat {
     place?: ChatPlace | null,
     extraFolders?: readonly string[],
     allowedGitHubAccounts?: readonly string[],
-    refusedGitHubAccounts?: readonly string[]);
+    refusedGitHubAccounts?: readonly string[],
+    defaultResponder?: ChatResponder | null);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5611,8 +5668,13 @@ export declare class Chat {
   public withChosenTitle(title: string, updatedAt: string): Chat;
 
   /**
+   * The settings the chat has now for the default teammate: `responder`'s when that is the default teammate, or else `defaultResponder`'s.
+   */
+  public get defaultSettings(): ChatResponder | null;
+
+  /**
    * Returns a copy with another chosen responder, keeping the update time, so choosing one doesn't move the chat in
-   * the newest-first list.
+   * the newest-first list. It keeps the default teammate's settings in `defaultResponder` while another answers.
    * @param responder The responder chosen to answer a message that addresses no one, or `null` for none.
    * @returns The copy.
    */
@@ -5827,6 +5889,15 @@ export declare class Message {
    */
   public readonly files: readonly FileChangeSummary[] | null;
   /**
+   * Whether another chat waited for this reply's answer from its start, so its text is for that chat; it stays set once the wait is over.
+   */
+  public readonly isAwaited: boolean;
+  /**
+   * Whether another chat's message started this reply, also through background tasks that replies to it started; false for a reply stored
+   * before this was kept.
+   */
+  public readonly isChatStarted: boolean;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5895,6 +5966,8 @@ export declare class Message {
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
+   * @param isAwaited Whether another chat waits for this reply's answer; false by default.
+   * @param isChatStarted Whether another chat's message started this reply; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5922,7 +5995,9 @@ export declare class Message {
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
     hasEarlierDetails?: boolean,
-    files?: readonly FileChangeSummary[] | null);
+    files?: readonly FileChangeSummary[] | null,
+    isAwaited?: boolean,
+    isChatStarted?: boolean);
 
   /**
    * Reads a message from untrusted JSON.
@@ -5994,6 +6069,12 @@ export declare class Message {
    * @returns The copy.
    */
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
+
+  /**
+   * A copy that says another chat waits for this reply's answer.
+   * @returns The copy.
+   */
+  public withAwaited(): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -8768,22 +8849,27 @@ export declare class DraftSaveParams {
    */
   public readonly attachments: readonly AttachmentInput[];
   /**
-   * The revision of the draft this one replaces, 0 when it replaces none, or `null` to replace whatever the draft holds;
+   * The revision of the draft this one replaces, 0 when it was never written, or `null` to replace whatever the draft holds;
    * a save whose revision is no longer the draft's is refused with `Conflict`, and the draft and its files stay.
    */
   public readonly revision: number | null;
+  /**
+   * Which write this is, for a window that may lose the answer and ask later whether it was applied, or `null`.
+   */
+  public readonly write: DraftWriteId | null;
   /**
    * Initializes the parameters.
    * @param chatId Nonblank chat id.
    * @param text The text.
    * @param attachments The files; none by default.
    * @param revision Non-negative safe integer revision, or `null`, the default.
+   * @param write Which write this is, or `null`, the default.
    * @throws ArgumentException when the id is blank, there are more than 10 files or the revision is not a non-negative safe integer.
    */
-  public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null);
+  public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null, write?: DraftWriteId | null);
   /**
    * Decodes the parameters.
-   * @param value Object with conversationId, text, attachments and an optional nullable revision.
+   * @param value Object with chatId, text, attachments and an optional nullable revision and write.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The parameters.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -8792,7 +8878,7 @@ export declare class DraftSaveParams {
   public static fromJson(value: unknown, path?: string): DraftSaveParams;
   /**
    * Encodes the parameters.
-   * @returns The conversationId, text, attachments and revision wire fields.
+   * @returns The chatId, text, attachments, revision and write wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -9013,7 +9099,8 @@ export declare class AttachmentReadParams {
 }
 
 /**
- * Discards a chat's unsent draft: at a revision, so a draft saved again since a send stays, or whatever it holds.
+ * Discards a chat's unsent draft: at a revision, so a draft saved again since a send stays and the discard is refused with `Conflict`, or
+ * whatever it holds. A discard raises the revision too, so a late copy of an earlier write is refused.
  */
 export declare class DraftDiscardParams {
   /**
@@ -9021,19 +9108,24 @@ export declare class DraftDiscardParams {
    */
   public readonly chatId: string;
   /**
-   * The revision to discard, or `null` for whatever the draft holds.
+   * The revision to discard, 0 when the draft was never written, or `null` for whatever the draft holds.
    */
   public readonly revision: number | null;
   /**
+   * Which write this is, for a window that may lose the answer and ask later whether it was applied, or `null`.
+   */
+  public readonly write: DraftWriteId | null;
+  /**
    * Initializes the parameters.
    * @param chatId Nonblank chat id.
-   * @param revision Positive safe integer revision, or `null`, the default.
-   * @throws ArgumentException when the id is blank or the revision is not a positive safe integer.
+   * @param revision Non-negative safe integer revision, or `null`, the default.
+   * @param write Which write this is, or `null`, the default.
+   * @throws ArgumentException when the id is blank or the revision is not a non-negative safe integer.
    */
-  public constructor(chatId: string, revision?: number | null);
+  public constructor(chatId: string, revision?: number | null, write?: DraftWriteId | null);
   /**
    * Decodes the parameters.
-   * @param value Object with conversationId and a nullable revision.
+   * @param value Object with chatId, a nullable revision and an optional nullable write.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The parameters.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -9042,7 +9134,47 @@ export declare class DraftDiscardParams {
   public static fromJson(value: unknown, path?: string): DraftDiscardParams;
   /**
    * Encodes the parameters.
-   * @returns The conversationId and revision wire fields.
+   * @returns The chatId, revision and write wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Reads a chat's unsent draft for one window. A window that got no answer to its last write names it, and the read settles it: either
+ * the write is the window's last applied one, or it raises the draft's revision, so the write is refused if it arrives later.
+ */
+export declare class DraftReadParams {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * Desktop's key of the asking window, whose last applied write the answer carries.
+   */
+  public readonly windowKey: string;
+  /**
+   * The id of the window's write that got no answer, or `null` when it has none.
+   */
+  public readonly unansweredId: string | null;
+  /**
+   * Initializes the parameters.
+   * @param chatId Nonblank chat id.
+   * @param windowKey Nonblank window key.
+   * @param unansweredId Nonblank write id, or `null`, the default.
+   * @throws ArgumentException when one is blank.
+   */
+  public constructor(chatId: string, windowKey: string, unansweredId?: string | null);
+  /**
+   * Decodes the parameters.
+   * @param value Object with chatId, windowKey and a nullable unansweredId.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The parameters.
+   * @throws JsonException for missing, blank or incorrectly typed fields.
+   */
+  public static fromJson(value: unknown, path?: string): DraftReadParams;
+  /**
+   * Encodes the parameters.
+   * @returns The chatId, windowKey and unansweredId wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -11052,14 +11184,9 @@ export declare class ChatRewindParams {
   public readonly restoreFiles: boolean;
   /**
    * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
-   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   * counted, unless it asked a question or for a permission; `null` when every reply is shown. `ChatRewind` doesn't read it.
    */
   public readonly emptyTexts: readonly string[] | null;
-  /**
-   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
-   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
-   */
-  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
@@ -11067,16 +11194,13 @@ export declare class ChatRewindParams {
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
    * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
-   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
-    askingReplyIds?: readonly string[]);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
-   * `askingReplyIds`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12425,6 +12549,10 @@ export declare class MessagePage {
    * How many messages the whole chat holds.
    */
   public readonly count: number;
+  /**
+   * The ids of the page's replies that asked a question or for a permission, answered or not.
+   */
+  public readonly askedReplyIds: readonly string[];
 
   /**
    * Initializes the page.
@@ -12432,15 +12560,16 @@ export declare class MessagePage {
    * @param hasEarlier Whether messages lie before the first one.
    * @param hasLater Whether messages lie after the last one.
    * @param count How many messages the whole chat holds.
+   * @param askedReplyIds The ids of the page's replies that asked a question or for a permission; none by default.
    * @throws ArgumentOutOfRangeException when `count` is not an integer or is less than the page's
    * messages.
    */
-  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number);
+  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds?: readonly string[]);
 
   /**
    * Reads the page from untrusted JSON.
    * @param value The untrusted value, expected to carry `messages`, `hasEarlier`, `hasLater`,
-   * `count`.
+   * `count` and, optionally, `askedReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The page.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12450,7 +12579,7 @@ export declare class MessagePage {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`.
+   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`, and `askedReplyIds` when there are any.
    */
   public toJson(): JsonObject;
 }
@@ -13821,6 +13950,26 @@ export declare class WrittenImageReader {
 }
 
 /**
+ * Tells which message started a reply, and whether that message came from another chat.
+ */
+export declare class ReplyStartReader {
+  /**
+   * Tells whether a message came from another chat: a teammate sent it there, or it brings the replies to a message this chat sent.
+   * @param message The recorded message.
+   * @returns Whether it did; `false` for a reply, the person's message, also from outside, one sent into a running reply and the end of a
+   * background task.
+   */
+  public isFromAnotherChat(message: Message): boolean;
+  /**
+   * Reads the message that led to this one.
+   * @param message The recorded message.
+   * @returns For a reply, the id of the message it answers, or of the reply whose background task started it; for the message that brings a
+   * background task's end, the id of the reply that started the task; `null` for any other.
+   */
+  public sourceIdOf(message: Message): string | null;
+}
+
+/**
  * Interprets recorded file-change lists, as Codex and Grok replies record them, and Claude Edit, MultiEdit, Write, and NotebookEdit
  * payloads consistently for full diffs and summaries. A NotebookEdit changes the notebook its `notebook_path` names, and its cell's
  * new source counts as the added lines, except when it deletes the cell. A change's kind is a plain kind, or Codex's `{ type, move_path }` object or its JSON
@@ -14136,7 +14285,8 @@ export declare class Draft {
    */
   public readonly missing: readonly string[];
   /**
-   * The draft's revision, which each save raises by one from 1 and which never repeats for a chat, even after a discard.
+   * The draft's revision, which each save and discard raises by one from 1, as does a read that settles an unanswered write, and which never
+   * repeats for a chat.
    */
   public readonly revision: number;
   /**
@@ -14165,8 +14315,136 @@ export declare class Draft {
    */
   public static fromJson(value: unknown, path?: string): Draft;
   /**
+   * Reads the draft from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The draft.
+   * @throws JsonException for missing or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): Draft;
+  /**
    * Encodes the draft.
    * @returns The wire fields, without file bytes.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names one save or discard of a draft: the window that sends it and an id no other write has.
+ */
+export declare class DraftWriteId {
+  /**
+   * Desktop's key of the window, which stays the same through its reloads and restarts.
+   */
+  public readonly windowKey: string;
+  /**
+   * The write's own id.
+   */
+  public readonly id: string;
+  /**
+   * Initializes the name.
+   * @param windowKey Nonblank window key.
+   * @param id Nonblank id, new for each write.
+   * @throws ArgumentException when either is blank.
+   */
+  public constructor(windowKey: string, id: string);
+  /**
+   * Reads the name from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The name.
+   * @throws JsonException for missing, blank or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): DraftWriteId;
+  /**
+   * Encodes the name.
+   * @returns The windowKey and id wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The last save or discard of a chat's draft that was applied for one window.
+ */
+export declare class DraftWrite {
+  /**
+   * The write's id, as the window sent it.
+   */
+  public readonly id: string;
+  /**
+   * The revision the write gave the draft.
+   */
+  public readonly revision: number;
+  /**
+   * The files as the write stored them, in the order the window sent them; none for a discard.
+   */
+  public readonly attachments: readonly MessageAttachment[];
+  /**
+   * Initializes the write.
+   * @param id Nonblank id.
+   * @param revision Positive safe integer revision.
+   * @param attachments The stored files.
+   * @throws ArgumentException when the id is blank or the revision is not a positive safe integer.
+   */
+  public constructor(id: string, revision: number, attachments: readonly MessageAttachment[]);
+  /**
+   * Decodes a write.
+   * @param value Object with id, revision and attachments.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The write; does not access the filesystem.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): DraftWrite;
+  /**
+   * Reads the write from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The write.
+   * @throws JsonException for missing or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): DraftWrite;
+  /**
+   * Encodes the write.
+   * @returns The id, revision and attachments wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a window learns about a chat's draft in one read: the draft, its revision and the window's own last applied write, so a window that
+ * lost an answer knows whether that write was applied.
+ */
+export declare class DraftState {
+  /**
+   * The draft's revision, which a discard raises too; 0 when it was never written.
+   */
+  public readonly revision: number;
+  /**
+   * The draft, or `null` when there is none.
+   */
+  public readonly draft: Draft | null;
+  /**
+   * The window's last applied write, or `null` when it has none.
+   */
+  public readonly lastWrite: DraftWrite | null;
+  /**
+   * Initializes the state.
+   * @param revision Non-negative safe integer revision.
+   * @param draft The draft, or `null`.
+   * @param lastWrite The window's last applied write, or `null`.
+   * @throws ArgumentException when the revision is not a non-negative safe integer.
+   */
+  public constructor(revision: number, draft: Draft | null, lastWrite: DraftWrite | null);
+  /**
+   * Decodes a state.
+   * @param value Object with revision and a nullable draft and lastWrite.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The state; does not access the filesystem.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): DraftState;
+  /**
+   * Encodes the state.
+   * @returns The revision, draft and lastWrite wire fields.
    */
   public toJson(): JsonObject;
 }
@@ -17115,6 +17393,11 @@ export declare class PersonFlag {
   public readonly createdAt: string;
 
   /**
+   * The answer the teammate suggests, which **Answer** puts into the message box, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param id The flag's id.
    * @param chatId The id of the chat it was raised in.
@@ -17123,11 +17406,12 @@ export declare class PersonFlag {
    * @param messageSequence The sequence of that reply in its chat.
    * @param line The flag's one line, at most 200 characters.
    * @param createdAt ISO 8601 timestamp of when it was raised.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters.
    * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, messageId: string, messageSequence: number, line: string,
-    createdAt: string);
+    createdAt: string, suggestedAnswer?: string | null);
 
   /**
    * Checks a flag's line.
@@ -17135,6 +17419,20 @@ export declare class PersonFlag {
    * @throws ArgumentException when it is blank, longer than 200 characters or holds a line break.
    */
   public static requireLine(line: string): void;
+
+  /**
+   * Checks the line of a flag a teammate raises now; a flag stored earlier keeps a line this refuses.
+   * @param line The line.
+   * @throws ArgumentException when {@link PersonFlag.requireLine} refuses it, it holds a control or invisible character, or nothing in it shows.
+   */
+  public static requireSeenLine(line: string): void;
+
+  /**
+   * Checks a suggested answer.
+   * @param answer The answer, or `null` for none.
+   * @throws ArgumentException when nothing in it shows, it is longer than 200 characters, or it holds a line break or a control or invisible character.
+   */
+  public static requireSuggestedAnswer(answer: string | null): void;
 
   /**
    * Reads the value from untrusted JSON.
@@ -17256,12 +17554,19 @@ export declare class PersonFlagAddParams {
   public readonly line: string;
 
   /**
+   * The answer the teammate suggests, or `null`.
+   */
+  public readonly suggestedAnswer: string | null;
+
+  /**
    * Initializes the value.
    * @param senderToken The sender token of the running turn.
    * @param line The flag's one line, at most 200 characters.
-   * @throws ArgumentException when a value is blank or the line isn't one line of at most 200 characters.
+   * @param suggestedAnswer The answer the teammate suggests, or `null`, the default.
+   * @throws ArgumentException when a value is blank, or the line or the suggested answer isn't one line of at most 200 characters or holds a control or
+   * invisible character.
    */
-  public constructor(senderToken: string, line: string);
+  public constructor(senderToken: string, line: string, suggestedAnswer?: string | null);
 
   /**
    * Reads the value from untrusted JSON.

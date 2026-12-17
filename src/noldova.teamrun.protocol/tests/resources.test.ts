@@ -94,6 +94,7 @@ export class ResourcesTests {
     Assert.areEqual("compactAtTokens", Resources.compactAtTokensField);
     Assert.areEqual("usedPercent", Resources.usedPercentField);
     Assert.areEqual("windowId", Resources.windowIdField);
+    Assert.areEqual("windowKey", Resources.windowKeyField);
     Assert.areEqual("shownChatId", Resources.shownChatIdField);
     Assert.areEqual("requestId", Resources.requestIdField);
     Assert.areEqual("panel", Resources.panelField);

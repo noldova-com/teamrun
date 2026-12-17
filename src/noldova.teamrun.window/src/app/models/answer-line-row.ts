@@ -13,11 +13,16 @@ import type { IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ApprovalPermission } from "./approval-permission";
+import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class AnswerLineRow {
+  private static readonly UNNAMED: () => null = () => null;
+
   public readonly approval: Approval;
   public readonly heading: string | null;
+  public readonly hiddenKeys: string | null;
+  public readonly terminalId: string | null;
   public readonly words: string;
   public readonly isCode: boolean;
   public readonly risk: PermissionRisk | null;
@@ -27,15 +32,17 @@ export class AnswerLineRow {
   public readonly allow: ApprovalOption | null;
   public readonly deny: ApprovalOption | null;
 
-  public constructor(approval: Approval, chatFolder: string | null) {
+  public constructor(approval: Approval, chatFolder: string | null, nameOf: (terminalId: string) => string | null = AnswerLineRow.UNNAMED) {
     this.approval = approval;
     this.heading = Resources.answerLineHeadings[approval.kind];
+    this.hiddenKeys = HiddenKeys.wordsOf(approval, nameOf);
+    this.terminalId = HiddenKeys.terminalIdOf(approval);
     this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
     this.line = ApprovalPermission.lineOf(approval);
     this.folder = ApprovalPermission.folderOf(approval, chatFolder);
-    this.words = this.line ?? ApprovalPermission.wordsOf(approval).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText);
+    this.words = this.hiddenKeys ?? this.line ?? ApprovalPermission.wordsOf(approval).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText);
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
     this.deny = approval.options.find(t => t.outcome === ApprovalOutcome.Denied && t.scope === ApprovalScope.Once) ?? null;
@@ -85,7 +92,8 @@ export class AnswerLineRow {
     return this.isDenied ? Resources.answerLineDeniedGlyph : Resources.answerLineWithdrawnGlyph;
   }
 
-  public static of(approvals: readonly Approval[], chatFolder: string | null): readonly AnswerLineRow[] {
-    return approvals.map(t => new AnswerLineRow(t, chatFolder));
+  public static of(approvals: readonly Approval[], chatFolder: string | null,
+    nameOf: (terminalId: string) => string | null = AnswerLineRow.UNNAMED): readonly AnswerLineRow[] {
+    return approvals.map(t => new AnswerLineRow(t, chatFolder, nameOf));
   }
 }

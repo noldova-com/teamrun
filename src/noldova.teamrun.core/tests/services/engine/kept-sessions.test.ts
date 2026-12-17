@@ -16,6 +16,12 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
+  Approval,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
+  ApprovalScope,
+  ApprovalStatus,
   ChatCreateParams,
   ChatIdParams,
   ChatMemberParams,
@@ -286,20 +292,25 @@ export class KeptSessionsTests {
     const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
     await host.engine.waitForIdle();
     const reply = Listed.at(first.replies, 0);
+    const params = new ChatRewindParams(chat.id, first.sent.id, false, ["."]);
+    const counts: (number | null)[] = [(await host.engine.rewindScopeAsync(params)).replies];
     const details = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, "t"),
       new MessageDetail(1, DetailKind.Text, ".", null, "t")];
     for (const index of [0, 1, 2])
       await host.messages.insertAsync(new Message(`w${index}`, chat.id, reply.sequence + 1 + index, MessageAuthor.Provider, reply.id, MessageStatus.Completed,
         details, reply.provenance, "t", "t", "t"));
-    const counts: (number | null)[] = [];
-    for (const asking of [[], ["w1"], ["w0", "w1", "w2"]])
-      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+    const option = new ApprovalOption("ok", "Ok", ApprovalOutcome.Approved, ApprovalScope.Once);
+    const permission = new Approval("a1", "w1", ApprovalKind.Tool, "Bash", "Run", null, [option], ApprovalStatus.Pending, null, "t", null);
+    counts.push((await host.engine.rewindScopeAsync(params)).replies);
+    await host.approvals.insertAsync(permission);
+    counts.push((await host.engine.rewindScopeAsync(params)).replies);
+    await host.approvals.updateAsync(permission.withDecision("ok", "t2"));
+    counts.push((await host.engine.rewindScopeAsync(params)).replies);
     await host.messages.insertAsync(new Message("s1", chat.id, reply.sequence + 4, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Wait for Bob.", { steeredInto: "w2" }, "t")], null, "t", null, "t"));
-    for (const asking of [[], ["w1"], ["w1", "w2"]])
-      counts.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false, ["."], asking))).replies);
+    counts.push((await host.engine.rewindScopeAsync(params)).replies);
 
-    Assert.areEqual("1,2,4,2,3,3", counts.join());
+    Assert.areEqual("1,1,2,2,3", counts.join());
   }
 
   @TestMethod

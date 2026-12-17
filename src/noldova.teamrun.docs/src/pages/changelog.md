@@ -5,6 +5,49 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.30
+
+*December 16, 2026*
+
+A smaller database, a message box that takes text at once, and a Stop that keeps your message.
+
+- **A smaller database.**
+  TeamRun no longer keeps a second copy of every message.
+  After the update it removes the copies it already had in the background, then gives the space back to your disk.
+  With a very large database this can take hours: a 13.7 GB test database took about two hours and ended at 7.2 GB.
+  You can keep working meanwhile, and close TeamRun at any time: it carries on at the next start.
+- **Type as soon as a chat opens.**
+  The message box takes text at once, also while a long chat still loads.
+  What you typed stays when you close a tab, leave a chat or a save fails, and two windows can change the same unsent message.
+- **Answer a waiting teammate from its manager's chat.**
+  Under the line saying a teammate waits for you, each of its requests has a row with **Allow**, **Review** or **Answer**.
+  The tray menu also starts with the replies that wait for you, and opens their chat.
+- **Stop keeps your message.**
+  A message whose reply you stop before the teammate got it is no longer counted as sent, so the next reply brings it.
+  Stop now stops only the replies that run, and teammates waiting for their turn keep their place.
+  If a Claude Code reply hasn't ended 8 seconds after Stop, TeamRun closes Claude Code, which also ends the background tasks it was running.
+  It doesn't do that while Claude Code works on another reply that you haven't stopped.
+- **Your messages go first.**
+  A message you write while a teammate replies is answered right after that reply, before waiting messages from other chats and finished background work.
+- **Less typed text in the history.**
+  Keys a teammate types into a terminal, a page or an app are stored hidden when TeamRun recognizes the call.
+  A new request to type keeps its text only while it waits.
+  Requests stored before this version stay as they are, and a call that leaves out a required field can still keep its text.
+  Turning a mode down, or turning **Plan first** on, closes the permission requests the new mode refuses.
+- **A chat keeps its pull requests.**
+  The pull requests of the branches its teammates pushed stay in the Explorer and the Changes view after the clone moves to another branch.
+- **Clearer steps and cards.**
+  Steps say what they do, such as "Listed the chats" or "Sending a message to Bob", and a request's card shows every input the tool gets.
+  A teammate can suggest the answer to its flag, and **Answer** puts it into the message box.
+- **Text size grows the whole chat.**
+  **Message text size** now also grows steps, names, cards, buttons and the message box.
+- **Long chats stay quick.**
+  Messages show sooner after a fast scroll, and a long reply with its steps open updates faster.
+  Long Codex chats go on past 16 MB of history, and a busy chat keeps its tools after 12 hours.
+
+The first start after the update takes longer, because TeamRun first makes a checked copy of your database.
+Please leave TeamRun open until its window shows.
+
 ## 0.0.29
 
 *December 15, 2026*

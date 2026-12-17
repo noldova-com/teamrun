@@ -24,6 +24,10 @@ export class TimeFormatService {
   private static readonly shortDatePattern: Signal<string> = computed(() => TimeFormatService.shorten(TimeFormatService.dateTimePattern(),
     [...Resources.yearAndWeekdayTokens, ...Resources.timeTokens]));
   private static readonly weekdayTimePattern: Signal<string> = computed(() => Resources.formatWeekdayTimePattern(TimeFormatService.timePattern()));
+  private static readonly periodlessTimePattern: Signal<string> = computed(() => TimeFormatService.shorten(TimeFormatService.timePattern(),
+    [Resources.dayPeriodToken]));
+  private static readonly startsWithPeriod: Signal<boolean> = computed(() => TimeFormatService.timePattern().split(Resources.datePatternToken)
+    .find((text, index) => index % 2 === 1 && !text.startsWith(Resources.datePatternQuote)) === Resources.dayPeriodToken);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
   public static register(context: IWindowPartContext): void {
@@ -45,6 +49,18 @@ export class TimeFormatService {
     return DatePattern.format(new Date(at), TimeFormatService.timePattern());
   }
 
+  public timeRange(start: string | number, end: string | number): string {
+    const first = this.time(start);
+    const last = this.time(end);
+    if (first === last)
+      return first;
+    const [firstPeriod, lastPeriod] = [start, end].map(t => DatePattern.format(new Date(t), Resources.dayPeriodToken));
+    if (firstPeriod !== lastPeriod)
+      return `${first}${Resources.timeRangeMark}${last}`;
+    return TimeFormatService.startsWithPeriod() ? `${first}${Resources.timeRangeMark}${TimeFormatService.periodless(end)}`
+      : `${TimeFormatService.periodless(start)}${Resources.timeRangeMark}${last}`;
+  }
+
   public dateTime(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.dateTimePattern());
   }
@@ -59,6 +75,10 @@ export class TimeFormatService {
 
   public shortDate(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.shortDatePattern());
+  }
+
+  private static periodless(at: string | number): string {
+    return DatePattern.format(new Date(at), TimeFormatService.periodlessTimePattern());
   }
 
   private static shorten(pattern: string, dropped: readonly string[]): string {

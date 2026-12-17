@@ -35,6 +35,7 @@ import {
   DetailKind,
   Draft,
   DraftSaveParams,
+  DraftState,
   ErrorCode,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -91,6 +92,7 @@ import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
@@ -108,6 +110,9 @@ import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ColorCount } from "../../../fixtures/color-count.fixture";
 import { ConfirmCase } from "../../../fixtures/confirm-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { DraftBox } from "../../../fixtures/draft-box.fixture";
+import { DraftCase } from "../../../fixtures/draft-case.fixture";
+import { DraftMixer } from "../../../fixtures/draft-mixer.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -128,9 +133,12 @@ import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
+import { SuggestedAnswerReachCase } from "../../../fixtures/suggested-answer-reach-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
+import { StoredDrafts } from "../../../fixtures/stored-drafts.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
@@ -1857,6 +1865,16 @@ describe("ComposerComponent", () => {
     const line = (): string | undefined => root().querySelector("nol-teamrun-person-flags .line")?.textContent?.trim();
     const button = (name: string): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(`nol-teamrun-person-flags .${name}`));
     const answering = (): string[] => sent().map(t => t.answeredFlagIds.join(","));
+    const open = (): void => {
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+    };
+    const put = (text: string): void => {
+      box().value = text;
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.detectChanges();
+    };
     const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
       .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
 
@@ -1980,6 +1998,32 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe(`> ${branch.line}\n\n`);
     });
 
+    it("names the teammate who raised the flag also when they answer the chat, where the draft names another one", async () => {
+      await prepare();
+      await render();
+      await answerAs("Alice");
+      await type("@Bob can read it.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(sent()).toHaveLength(2));
+      expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
+    });
+
+    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+      SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
+      await prepare();
+      await render();
+      await type("Yes.");
+
+      await click(button("answer"));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f8"]));
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+    });
+
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
       const tests = SampleFlags.of("f3", "Should I run the tests first?");
       SampleFlags.listIn(context, tests, price, branch);
@@ -2019,6 +2063,110 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(answering()).toEqual([""]));
     });
 
+    it("answers no flag whose quote was taken out and pasted again by hand while the unsent message is still read", async () => {
+      const stored = new StoredDrafts(context);
+      const read = stored.holdRead();
+      await prepare();
+      open();
+      await Wait.until(() => expect(line()).toBe(branch.line));
+      button("answer").click();
+      fixture.detectChanges();
+      const quoted = box().value;
+      put("");
+      put(quoted);
+
+      read.resolve(null);
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+      expect(sent()[0]?.text).toBe(quoted.trim());
+    });
+
+    it("answers the flag quoted in an unsent message that is still read and the one answered meanwhile", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      SampleFlags.emitIn(context, "c1", branch, tests);
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      button("answer").click();
+
+      read.resolve(null);
+      await Wait.until(() => expect(box().value.startsWith(text.trimEnd())).toBe(true));
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1,f3"]));
+    });
+
+    it.each([new DraftCase("cut", null), new DraftCase("cut and pasted by hand", "again")])("answers only the flag quoted in an unsent message that is still read when the same line of another flag, answered meanwhile, is $when", async ({ kept }) => {
+      const same = SampleFlags.of("f4", branch.line, "bob");
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      SampleFlags.emitIn(context, "c1", branch, same);
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      button("answer").click();
+      fixture.detectChanges();
+      const quoted = box().value;
+      put("");
+      if (!Object.isNull(kept))
+        put(quoted);
+
+      read.resolve(null);
+      await Wait.until(() => expect(box().value.startsWith(text.trimEnd())).toBe(true));
+      await fixture.whenStable();
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(quoted).toContain(branch.line);
+    });
+
+    it.each([new DraftCase("fails", "f1,f3"), new DraftCase("goes out", "f3")])("answers a flag quoted in the chat's other tab while a message with another one is sent, when that send $when", async ({ when, kept }) => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      const sending = new DeferredResponse();
+      new StoredDrafts(context);
+      await prepare();
+      await render();
+      const other = TestBed.createComponent(ComposerComponent);
+      other.componentRef.setInput("conversationId", "c1");
+      document.body.append(root());
+      await other.whenStable();
+      context.answer(MethodName.MessageSend, () => sending.promise);
+      await click(button("answer"));
+      await send();
+      await Wait.until(() => expect(sent().length).toBe(1));
+      SampleFlags.emitIn(context, "c1", branch, tests);
+      await other.whenStable();
+      Required.of(PartReads.elementOf(other.nativeElement).querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")).click();
+      await other.whenStable();
+
+      if (when === "fails")
+        sending.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      else
+        sending.resolve(answered());
+      await Wait.until(() => expect(box().value).toContain(tests.line));
+      context.answer(MethodName.MessageSend, answered);
+      await send();
+
+      await Wait.until(() => expect(answering().map(t => t.split(",").sort().join(","))).toEqual(["f1", kept]));
+    });
+
     it("still answers the flag when the message goes on the second try", async () => {
       await prepare();
       await render();
@@ -2031,6 +2179,347 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+    });
+
+    it("saves the quote Answer puts in the box as part of the unsent message", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+
+      await click(button("answer"));
+      await Promise.all([...context.saves].map(t => t()));
+
+      expect(stored.textOf("c1")).toBe(box().value);
+    });
+
+    it("still answers the flag when its chat is left and shown again while its unsent message is read slowly", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const early = box().value;
+
+      read.resolve(null);
+      await Wait.until(() => expect(box().value).toBe(text));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(early).toBe("");
+    });
+
+    it("still answers the flag when its chat is shown again during the save that follows a read no tab saw end", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+      const read = stored.holdRead();
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      box().value = "typed";
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      const saves = context.count(MethodName.DraftSave);
+      const save = stored.holdSave();
+
+      read.resolve(null);
+      await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(saves));
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const shown = box().value;
+      save.resolve(null);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(shown).toContain(`> ${branch.line}`);
+    });
+
+    it("still answers the flag on the second try when the chat's other tab typed while the first one was sent", async () => {
+      const stored = new StoredDrafts(context);
+      const sending = new DeferredResponse();
+      await prepare();
+      await render();
+      const other = await DraftBox.openAsync(fixture.debugElement.injector.get(ComposerDraftService));
+      context.answer(MethodName.MessageSend, () => sending.promise);
+      await click(button("answer"));
+      const text = box().value.trimEnd();
+      await send();
+      await Wait.until(() => expect(sent().length).toBe(1));
+      other.type("other");
+
+      sending.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      await Wait.until(() => expect(box().value).toContain("other"));
+      context.answer(MethodName.MessageSend, answered);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1", "f1"]));
+      await Wait.until(() => expect(stored.textOf("c1")).toBeNull());
+      expect(sent().map(t => t.text)).toEqual([text, `other\n\n${text}`]);
+    });
+
+    it("puts no second quote in the box while a message with the first is sent", async () => {
+      const tests = SampleFlags.of("f3", "Should I run the tests first?");
+      const sending = new DeferredResponse();
+      context.answer(MethodName.MessageSend, () => sending.promise);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      const text = box().value;
+      await send();
+      await Wait.until(() => expect(sent().length).toBe(1));
+      SampleFlags.emitIn(context, "c1", branch, tests);
+      await fixture.whenStable();
+
+      await click(button("answer"));
+      const during = box().value;
+      sending.resolve(answered());
+      await Wait.until(() => expect(box().value).toBe(""));
+      await click(button("answer"));
+
+      expect([during, box().value.startsWith(`> ${tests.line}\n\n`), answering()]).toEqual([text, true, ["f1"]]);
+    });
+
+    describe("with a suggested answer", () => {
+      const release = SampleFlags.suggesting("f7", "Release today?", "Yes, release it.");
+      const quote = `> ${release.line}\n\n@Alice\n\n`;
+      const selected = (): string => box().value.slice(box().selectionStart, box().selectionEnd);
+
+      beforeEach(async () => {
+        SampleFlags.listIn(context, release);
+        await prepare();
+        await render();
+      });
+
+      afterEach(() => AppearanceFixture.reset());
+
+      it.each([
+        new SuggestedAnswerDraftCase("is empty", "", ""),
+        new SuggestedAnswerDraftCase("has text", "Fix the link first.", "\n\n"),
+        new SuggestedAnswerDraftCase("ends with a line break", "Fix the link first.\n", "\n"),
+        new SuggestedAnswerDraftCase("ends with an empty line", "Fix the link first.\n\n", "")
+      ])("puts the quote and the answer under a draft that $kind, selects only the answer, and sends nothing", async ({ draft, gap }) => {
+        await type(draft);
+
+        await click(button("answer"));
+
+        expect([box().value, selected(), document.activeElement === box(), sent().length])
+          .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("sends the answer with the flag's id on Enter", async () => {
+        await click(button("answer"));
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect(sent()[0]?.text).toBe(`${quote}Yes, release it.`);
+      });
+
+      it("lets typing replace the answer, and Undo brings back first the answer and then the draft as it was", async () => {
+        await type("Fix the link first.");
+        await click(button("answer"));
+        const suggested = box().value;
+
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+
+        expect([typed, undone, box().value]).toEqual([`Fix the link first.\n\n${quote}Tomorrow.`, suggested, "Fix the link first."]);
+      });
+
+      it("puts the answer in again after it was undone, and only once when Answer is pressed twice", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        await click(button("answer"));
+        await click(button("answer"));
+
+        expect([undone, box().value]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still answers the flag when Undo took the quote out and Redo brought it back", async () => {
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        const undone = box().value;
+        document.execCommand("redo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f7"]));
+        expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("still reaches the teammate who raised the flag when typing replaces an answer that names them", async () => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Alice go ahead."));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const suggested = box().value;
+        document.execCommand("insertText", false, "Tomorrow.");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([suggested, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([`${quote}@Alice go ahead.`, `${quote}Tomorrow.`, ["alice"]]);
+      });
+
+      it("adds no name for a flag of the default teammate while a named one answers the chat, as the engine gives it the answer", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", "Release today?", "@Bob can do it.", null));
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
+      });
+
+      it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.of("f8", "Release today?", null));
+        await fixture.whenStable();
+        await type("@Bob can do it.");
+
+        await click(button("answer"));
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["> Release today?\n\n@Bob can do it.", ["bob"]]);
+      });
+
+      it("answers no flag whose quote was pasted by hand when Undo takes back something else", async () => {
+        await click(button("answer"));
+        const suggested = box().value;
+        box().select();
+        document.execCommand("delete");
+        await fixture.whenStable();
+        document.execCommand("insertText", false, suggested);
+        await fixture.whenStable();
+        box().setSelectionRange(0, 0);
+        document.execCommand("insertText", false, "More.\n\n");
+        await fixture.whenStable();
+        const typed = box().value;
+        document.execCommand("undo");
+        await fixture.whenStable();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual([""]));
+        expect([typed, sent()[0]?.text]).toEqual([`More.\n\n${suggested}`, suggested]);
+      });
+
+      it("goes above a code block that isn't finished also when the teammate who raised the flag answers the chat", async () => {
+        await answerAs("Alice");
+        await type("```\nnpm test");
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f7"]));
+        expect([chosen, sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual(["Yes, release it.", `> ${release.line}\n\nYes, release it.\n\n\`\`\`\nnpm test`, []]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
+          "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
+      ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
+        await answerAs("Alice");
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
+        expect([chosen, sent()[1]?.text, [...sent()[1]?.mentionedTeammateIds ?? []].sort()]).toEqual([answer, text, ["alice", "bob"]]);
+      });
+
+      it.each([
+        new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
+          "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+      ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
+        SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
+        await fixture.whenStable();
+        await type(draft);
+
+        await click(button("answer"));
+        const chosen = selected();
+        await send();
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([chosen, sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual([answer, text, ["alice"]]);
+      });
+
+      it("opens no name list for an answer that ends with a name, so Enter sends it as it is", async () => {
+        const named = SampleFlags.suggesting("f8", "Who reviews it?", "/review by @Bob");
+        SampleFlags.emitIn(context, "c1", named);
+        await fixture.whenStable();
+
+        await click(button("answer"));
+        const before = [box().getAttribute("aria-expanded"), sent().length];
+        await ready();
+        await key("Enter");
+
+        await Wait.until(() => expect(answering()).toEqual(["f8"]));
+        expect([before, sent()[0]?.text]).toEqual([["false", 0], "> Who reviews it?\n\n@Alice\n\n/review by @Bob"]);
+      });
+
+      it.each([
+        new SuggestedAnswerDraftCase("under a long draft", "One more line.\n".repeat(30), "\n"),
+        new SuggestedAnswerDraftCase("above a long draft it can't follow", `${"One more line.\n".repeat(30)}\`\`\`\nnpm test`, "")
+      ])("scrolls the box to the answer $kind, so the person sees what Enter sends", async ({ draft }) => {
+        AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+        await type(draft);
+        box().scrollTop = draft.endsWith("\n") ? 0 : box().scrollHeight;
+
+        await click(button("answer"));
+
+        const style = getComputedStyle(box());
+        const height = Number.parseFloat(style.lineHeight);
+        const top = (box().value.slice(0, box().selectionStart).split("\n").length - 1) * height + Number.parseFloat(style.paddingTop) - box().scrollTop;
+        expect(box().scrollHeight).toBeGreaterThan(box().clientHeight + height);
+        expect(selected()).toBe("Yes, release it.");
+        expect(top).toBeGreaterThan(-1);
+        expect(top + height).toBeLessThan(box().clientHeight + 1);
+      });
+
+      it("puts the answer in also where the browser runs no edit command", async () => {
+        const command = vi.spyOn(document, "execCommand").mockReturnValue(false);
+        try {
+          await type("Fix the link first.");
+          await click(button("answer"));
+
+          expect([box().value, selected()]).toEqual([`Fix the link first.\n\n${quote}Yes, release it.`, "Yes, release it."]);
+        }
+        finally {
+          command.mockRestore();
+        }
+      });
     });
 
     it("gives the box the focus when the person is done with a flag", async () => {
@@ -3728,6 +4217,22 @@ describe("ComposerComponent", () => {
         .toEqual([["f1", ""], ["f1", ""], 0]);
     });
 
+    it("names the teammate who raised a flag in a waiting message that goes to another one, also while the first answers the chat", async () => {
+      new TeammateFixture(context);
+      const flag = SampleFlags.of("f1", "Which branch?");
+      await running();
+      await write("@Alice over to you");
+      await Wait.until(() => expect(buttonLabel()?.startsWith("@Alice ")).toBe(true));
+      SampleFlags.emitIn(context, "c1", flag);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "From main.", SampleData.provenance.requested, "a1", [], [],
+        "bob"), SampleData.timestamp));
+
+      await key("ArrowUp");
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+
+      expect(box().value).toBe(`> ${flag.line}\n\n@Alice\n\nFrom main.`);
+    });
+
     it("forgets the flags of a waiting message once its edit is cancelled, so the same quote pasted later answers none", async () => {
       const flag = SampleFlags.of("f1", "Which branch?");
       const text = `> ${flag.line}\n\nFrom main.`;
@@ -3748,6 +4253,32 @@ describe("ComposerComponent", () => {
       await write(text);
 
       expect([edited, answering()]).toEqual([text, ["f1", ""]]);
+    });
+
+    it("forgets the flags of a waiting message whose unchanged edit is left with the chat, though its other tab stays open", async () => {
+      const flag = SampleFlags.of("f1", "Which branch?");
+      const text = `> ${flag.line}\n\nFrom main.`;
+      const waitingOn = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WaitingMessageAdd))
+        .map(t => WaitingMessageAddParams.fromJson(t.parameters).message.answeredFlagIds.join(","));
+      await running();
+      SampleFlags.emitIn(context, "c1", flag);
+      await fixture.whenStable();
+      await DraftBox.openAsync(fixture.debugElement.injector.get(ComposerDraftService));
+      await click(present(root().querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")));
+      await write(text);
+      await listed(new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", text, SampleData.provenance.requested, "a1", [], [], null,
+        null, false, [flag.id]), SampleData.timestamp));
+
+      await key("ArrowUp");
+      const edited = box().value;
+      fixture.componentRef.setInput("conversationId", "c2");
+      await fixture.whenStable();
+      fixture.componentRef.setInput("conversationId", "c1");
+      await fixture.whenStable();
+      await listed();
+      await write(text);
+
+      expect([edited, waitingOn()]).toEqual([text, ["f1", ""]]);
     });
 
     it("leaves a waiting message whose text the runtime clipped out of an edit on Up", async () => {
@@ -3887,7 +4418,7 @@ describe("ComposerComponent", () => {
       const other = new MessageAttachment("other.txt", "text/plain", 1, "D:/data/attachments/drafts/c2/other.txt");
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
         .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2"
-          ? new Draft("c2", "for the other chat", [other], [], 2, SampleData.timestamp).toJson() : null);
+          ? SampleData.draftState(new Draft("c2", "for the other chat", [other], [], 2, SampleData.timestamp)) : SampleData.draftState(null));
       await key("ArrowUp");
       await write("first, changed");
 
@@ -3925,7 +4456,7 @@ describe("ComposerComponent", () => {
       const saving = new DeferredResponse();
       const reading = new DeferredResponse();
       context.answer(MethodName.WaitingMessageEdit, () => saving.promise)
-        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? reading.promise : null);
+        .answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? reading.promise : SampleData.draftState(null));
       const reads = (): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftRead)
         && ChatIdParams.fromJson(t.parameters).chatId === "c2").length;
       const saves = (): string[][] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
@@ -3937,7 +4468,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(reads()).toBe(1));
       saving.reject(new Error("Disconnected"));
       await Wait.until(() => expect(saves()).toEqual([["c1", "first, changed"]]));
-      reading.resolve(null);
+      reading.resolve(SampleData.draftState(null));
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([edited(), editingNote()]).toEqual([["w1:first, changed:0"], undefined]);
@@ -3988,7 +4519,25 @@ describe("ComposerComponent", () => {
       expect([edited(), added()]).toEqual([[], ["Steer:c1:first, changed"]]);
     });
 
-    it("ends an edit when the composer shows another chat, so a message typed back in its chat goes as a new one and the waiting one keeps its text", async () => {
+    it("keeps the text of an edit whose message no longer waits as the chat's unsent message, below one a save finds meanwhile", async () => {
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "old");
+      stored.refusesReads = true;
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type("first, changed");
+
+      stored.refusesReads = false;
+      await listed();
+      await Promise.all([...context.saves].map(t => t()));
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1")]).toEqual([undefined, "old\n\nfirst, changed", "old\n\nfirst, changed"]);
+    });
+
+    it("ends an edit when the composer shows another chat, and keeps what it changed as its chat's unsent message, which goes as a new one", async () => {
+      const stored = new StoredDrafts(context);
       await running();
       await listed(waiting("w1", "first"));
       await key("ArrowUp");
@@ -3997,21 +4546,21 @@ describe("ComposerComponent", () => {
       fixture.componentRef.setInput("conversationId", "c2");
       await Wait.until(() => expect(box().value).toBe(""));
       fixture.componentRef.setInput("conversationId", "c1");
-      await fixture.whenStable();
-      const back = [editingNote(), box().value];
+      await Wait.until(() => expect(box().value).not.toBe(""));
+      const back = [editingNote(), box().value, stored.textOf("c1")];
       await write("then the docs");
 
-      expect(back).toEqual([undefined, ""]);
+      expect(back).toEqual([undefined, "first, changed", "first, changed"]);
       expect([edited(), added()]).toEqual([[], ["Steer:c1:then the docs"]]);
     });
 
-    it("ends an edit when a draft save refused as stale shows the other window's draft, and leaves the waiting message's text as it was", async () => {
+    it("shows the other window's draft a save refused as stale finds once an edit ends, and leaves the edit and the waiting message's text as they were", async () => {
       const held = new DeferredResponse();
       await running();
       await listed(waiting("w1", "first"));
       context.answer(MethodName.DraftSave, () => held.promise.then(() => {
         throw new RefusedError("The draft changed.", ErrorCode.Conflict, "c1");
-      })).answer(MethodName.DraftRead, () => new Draft("c1", "from the other window", [], [], 4, SampleData.timestamp).toJson());
+      })).answer(MethodName.DraftRead, () => SampleData.draftState(new Draft("c1", "from the other window", [], [], 4, SampleData.timestamp)));
       await type("an aside");
       const saving = [...context.saves].at(-1)?.();
       await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
@@ -4022,11 +4571,69 @@ describe("ComposerComponent", () => {
 
       held.resolve(null);
       await saving;
-      await Wait.until(() => expect(box().value).toBe("from the other window"));
-      await key("Enter");
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
+      await fixture.whenStable();
+      const during = box().value;
+      await escape();
 
-      expect([edit, editingNote(), edited()]).toEqual([Resources.editingWaitingNote, undefined, []]);
-      expect(added()).toEqual(["Steer:c1:from the other window"]);
+      expect([edit, during, editingNote(), edited(), box().value]).toEqual([Resources.editingWaitingNote, "first, changed", undefined, [], "from the other window"]);
+    });
+
+    it("ends an edit whose words changed when the window closes, keeps them as the unsent message, and leaves the waiting message as it was", async () => {
+      const stored = new StoredDrafts(context);
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type("first, changed");
+
+      await Promise.all([...context.saves].map(t => t()));
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
+    });
+
+    it("waits at closing for an edit that is being saved, and keeps its words as the unsent message when that save fails", async () => {
+      const stored = new StoredDrafts(context);
+      const saving = new DeferredResponse();
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.WaitingMessageEdit, () => saving.promise.then(() => {
+        throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+      }));
+      await key("ArrowUp");
+      await type("first, changed");
+      await key("Enter");
+      await Wait.until(() => expect(edited()).toHaveLength(1));
+
+      const closing = Promise.all([...context.saves].map(t => t()));
+      saving.resolve(null);
+      await closing;
+      await fixture.whenStable();
+
+      expect([editingNote(), box().value, stored.textOf("c1")]).toEqual([undefined, "first, changed", "first, changed"]);
+    });
+
+    it.each([new DraftCase("fails", "first, changed"), new DraftCase("succeeds", null)])("keeps the words of an edit whose tab closed while it was saved and the window began to close once, when that save $when", async ({ when, kept }) => {
+      const stored = new StoredDrafts(context);
+      const saving = new DeferredResponse();
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.WaitingMessageEdit, () => saving.promise.then(() => {
+        if (when === "fails")
+          throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+        return null;
+      }));
+      await key("ArrowUp");
+      await type("first, changed");
+      await key("Enter");
+      await Wait.until(() => expect(edited()).toHaveLength(1));
+
+      fixture.destroy();
+      const closing = Promise.all([...context.saves].map(t => t()));
+      saving.resolve(null);
+      await closing;
+
+      expect([stored.textOf("c1"), context.count(MethodName.DraftSave)]).toEqual([kept, Object.isNull(kept) ? 0 : 1]);
     });
 
     it("ends an edit when the composer takes a rewound message, so Enter sends the rewound text as a new message", async () => {
@@ -4050,7 +4657,23 @@ describe("ComposerComponent", () => {
       expect([...added().map(t => t.split(":").slice(2).join(":")), ...sent().slice(1).map(t => t.text)]).toEqual([rewound]);
     });
 
-    it("keeps the text of an edit out of the chat's unsent message, saving nothing for it on a save, after Escape or as the tab closes", async () => {
+    it("keeps an edit and its words when the question about a rewound message is closed", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, [], null).toJson());
+      await key("ArrowUp");
+      await type("first, changed");
+
+      await ChatStoreService.of(context).rewind(SampleData.userMessage, false);
+      ChatStoreService.of(context).offerRewoundDraft(SampleData.userMessage);
+      await Wait.until(() => expect(document.querySelector(".nol-teamrun-cancel")).not.toBeNull());
+      document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
+      await fixture.whenStable();
+
+      expect([Object.isUndefined(editingNote()), box().value, edited()]).toEqual([false, "first, changed", []]);
+    });
+
+    it("keeps the text of an edit out of the chat's unsent message while it is open and after Escape, and adds a changed one when its tab closes", async () => {
       await running();
       await listed(waiting("w1", "And run the linter after that"));
       const saves = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
@@ -4058,15 +4681,19 @@ describe("ComposerComponent", () => {
 
       await key("ArrowUp");
       await type("And run the linter after that too");
-      await Promise.all([...context.saves].map(t => t()));
-      const whileEditing = saves();
+      await fixture.whenStable();
       await escape();
+      await key("ArrowUp");
+      fixture.destroy();
+      await Promise.all([...context.saves].map(t => t()));
+      const unchanged = saves();
+      await render();
       await key("ArrowUp");
       await type("And run the linter after that, then the tests");
       fixture.destroy();
-      await Promise.resolve();
+      await Wait.until(() => expect(saves()).toHaveLength(1));
 
-      expect([whileEditing, saves()]).toEqual([[], []]);
+      expect([unchanged, saves()]).toEqual([[], ["And run the linter after that, then the tests"]]);
       expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
     });
 
@@ -5092,7 +5719,7 @@ describe("ComposerComponent", () => {
 
   describe("the unsent message", () => {
     const drafted = (conversationId: string, text: string, attachments: readonly MessageAttachment[] = [], missing: readonly string[] = [],
-      revision: number = 2): JsonValue => new Draft(conversationId, text, attachments, missing, revision, SampleData.timestamp).toJson();
+      revision: number = 2): JsonValue => SampleData.draftState(new Draft(conversationId, text, attachments, missing, revision, SampleData.timestamp));
     const saves = (): DraftSaveParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftSave))
       .map(t => DraftSaveParams.fromJson(t.parameters));
     const notes = new MessageAttachment("notes.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/notes.txt");
@@ -5169,28 +5796,29 @@ describe("ComposerComponent", () => {
 
       expect(AttachmentInput.fromJson(Required.of(context.parametersOf(MethodName.AttachmentPrepare))).path).toBe(notes.path);
       expect(sent()[0]?.text).toBe("where were we");
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 2 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 2 }));
       expect(box().value).toBe("");
     });
 
-    it("reads its chat's unsent message again, with no error, when another window saved a newer one, and bases its next save on that one", async () => {
+    it("reads its chat's unsent message again when another window saved a newer one, says nothing, and saves what was typed here below that one", async () => {
       const more = new MessageAttachment("more.txt", "text/plain", 1, "D:/data/attachments/drafts/c1/more.txt");
       context.answer(MethodName.DraftRead, () => drafted("c1", "where were we", [notes]));
       await prepare();
       await render();
-      context.refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1")
-        .answer(MethodName.DraftRead, () => drafted("c1", "where we are now", [notes, more], [], 4));
+      context.answer(MethodName.DraftRead, () => drafted("c1", "where we are now", [notes, more], [], 4)).answer(MethodName.DraftSave, t => {
+        const params = DraftSaveParams.fromJson(t);
+        if (params.revision !== 4)
+          throw new RefusedError("The draft changed.", ErrorCode.Conflict, "c1");
+        return SampleData.savedDraft(params, 5).toJson();
+      });
 
       await type("where were we?");
       await saveStep()();
-      await Wait.until(() => expect(box().value).toBe("where we are now"));
+      await Wait.until(() => expect(box().value).toBe("where we are now\n\nwhere were we?"));
 
       expect([...rows()].map(t => t.textContent)).toEqual([expect.stringContaining("notes.txt"), expect.stringContaining("more.txt")]);
-      expect(context.noticeText()).toBeNull();
-      context.answer(MethodName.DraftSave, t => SampleData.savedDraft(DraftSaveParams.fromJson(t), 5).toJson());
-      await type("where we are now!");
-      await saveStep()();
-      expect(saves().map(t => [t.text, t.revision])).toEqual([["where were we?", 2], ["where we are now!", 4]]);
+      expect(context.shownNotices()).toEqual([]);
+      expect(saves().map(t => [t.text, t.revision])).toEqual([["where were we?", 2], ["where we are now\n\nwhere were we?", 4]]);
     });
 
     describe("sent while it saves", () => {
@@ -5229,12 +5857,13 @@ describe("ComposerComponent", () => {
         await type("mine");
 
         await send();
-        await Wait.until(() => expect(box().value).toBe("where we are now"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        const during = box().value;
         held.resolve(null);
-        await Wait.until(() => expect(box().value).toBe(""));
+        await Wait.until(() => expect(box().value).toBe("where we are now"));
         await saveStep()();
 
-        expect(sent()[0]?.text).toBe("mine");
+        expect([during, sent()[0]?.text]).toEqual(["mine", "mine"]);
         expect(context.count(MethodName.DraftDiscard)).toBe(0);
       });
 
@@ -5628,7 +6257,7 @@ describe("ComposerComponent", () => {
     it("says when the unsent message could not be read, saves nothing written there over it while it still can't be read, and saves it once it can", async () => {
       let readable = false;
       context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c1"
-        ? readable ? null : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"))
+        ? readable ? SampleData.draftState(null) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"))
         : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline")));
       await prepare();
       await render();
@@ -5636,7 +6265,7 @@ describe("ComposerComponent", () => {
       expect(alert()).toBe(Resources.formatDraftUnreadable("unreadable"));
       expect(box().readOnly).toBe(false);
       await type("hello");
-      await expect(saveStep()()).rejects.toThrow(Resources.draftNotSaved);
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["unreadable"]));
       expect(context.count(MethodName.DraftSave)).toBe(0);
       readable = true;
       await saveStep()();
@@ -5649,7 +6278,7 @@ describe("ComposerComponent", () => {
 
     it("lets a restore failure other than an unreadable message propagate", async () => {
       const broken = new Error("broken");
-      vi.spyOn(ComposerDraftService.prototype, "restore").mockRejectedValue(broken);
+      vi.spyOn(ChatStoreService.prototype, "readDraft").mockRejectedValue(broken);
       const failures: unknown[] = [];
       const record = (event: PromiseRejectionEvent): void => {
         failures.push(event.reason);
@@ -5664,61 +6293,785 @@ describe("ComposerComponent", () => {
       expect(alert()).toBeUndefined();
     });
 
-    it("shows the unsent message a save's read finds after a failed read, in place of what was written, and saves nothing over it", async () => {
+    it("puts the unsent message a save's read finds after a failed read above what was written, and saves both as one", async () => {
       let readable = false;
       context.answer(MethodName.DraftRead, () => readable
-        ? new Draft("c1", "a long unsent message", [], [], 3, SampleData.timestamp).toJson() : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+        ? drafted("c1", "a long unsent message", [notes], [], 3) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
       await prepare();
       await render();
       await type("ok");
       readable = true;
 
       await saveStep()();
-
-      await Wait.until(() => expect(box().value).toBe("a long unsent message"));
-      expect(context.count(MethodName.DraftSave)).toBe(0);
-    });
-
-    it("keeps the field closed and takes no files until the unsent message is read", async () => {
-      const response = new DeferredResponse();
-      context.answer(MethodName.DraftRead, () => response.promise);
-      await prepare();
-      fixture = TestBed.createComponent(ComposerComponent);
-      fixture.componentRef.setInput("conversationId", "c1");
-      fixture.detectChanges();
-
-      expect(box().readOnly).toBe(true);
-      const input = root().querySelector<HTMLInputElement>('input[type="file"]');
-      expect(input).not.toBeNull();
-      if (!Object.isNull(input)) {
-        input.files = transferOf([new File(["a"], "early.txt")]).files;
-        input.dispatchEvent(new Event("change"));
-      }
-      fixture.detectChanges();
-      expect(rows()).toHaveLength(0);
-      response.resolve(drafted("c1", "hello"));
       await fixture.whenStable();
 
-      expect(box().readOnly).toBe(false);
-      expect(box().value).toBe("hello");
+      expect([box().value, fileNames(), alert()]).toEqual(["a long unsent message\n\nok", ["notes.txt"], undefined]);
+      expect(saves().map(t => [t.text, t.revision, t.attachments.map(u => u.path)])).toEqual([["a long unsent message\n\nok", 3, [notes.path]]]);
     });
 
-    it("holds a focus the Focus the composer command asks for while the unsent message is read, and takes it once the field opens", async () => {
-      const response = new DeferredResponse();
-      context.answer(MethodName.DraftRead, () => response.promise);
+    it("keeps the unsent message a save's read finds after a failed read when that save fails and what was typed is cleared before the box shows it", async () => {
+      let readable = false;
+      context.answer(MethodName.DraftRead, () => readable
+        ? drafted("c1", "hello", [], [], 3) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+      await prepare();
+      await render();
+      await type("typed");
+      readable = true;
+      context.fail(MethodName.DraftSave, "disk full");
+      box().dispatchEvent(new CompositionEvent("compositionstart"));
+
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["disk full"]));
+      await type("");
+      context.answer(MethodName.DraftSave, t => SampleData.savedDraft(DraftSaveParams.fromJson(t), 4).toJson());
+      const tries = saves().length;
+      box().dispatchEvent(new CompositionEvent("compositionend"));
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      await saveStep()();
+
+      expect([context.count(MethodName.DraftDiscard), saves().slice(tries).every(t => t.text === "hello")]).toEqual([0, true]);
+    });
+
+    it("puts what is typed while a save's read finds the unsent message after a failed read and its save runs, after that message as one text", async () => {
+      let readable = false;
+      let revision = 5;
+      const held = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => readable
+        ? drafted("c1", "hello", [], [], 5) : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+      await prepare();
+      await render();
+      await type("a");
+      readable = true;
+      context.answer(MethodName.DraftSave, t => held.promise.then(() => SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision).toJson()));
+
+      const saving = saveStep()();
+      await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+      await type(`${box().value}b`);
+      held.resolve(null);
+      await saving;
+      await saveStep()();
+
+      expect([box().value, saves().map(t => [t.text, t.revision])]).toEqual(["hello\n\nab", [["hello\n\na", 5], ["hello\n\nab", 6]]]);
+    });
+
+    it("keeps an edit of a waiting message as it is when a save's read finds the unsent message after a failed read", async () => {
+      let readable = false;
+      const held = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => readable ? held.promise : Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable")));
+      await prepare();
+      await render();
+      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
+        [new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "first", SampleData.provenance.requested, "a1", []), SampleData.timestamp)]).toJson());
+      await fixture.whenStable();
+      await type("ok");
+      readable = true;
+      const saving = saveStep()();
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
+      await type("");
+      await key("ArrowUp");
+
+      held.resolve(drafted("c1", "a long unsent message", [], [], 3));
+      await saving;
+      await fixture.whenStable();
+
+      expect(box().value).toBe("first");
+    });
+
+    const opening = async (): Promise<void> => {
       await prepare();
       fixture = TestBed.createComponent(ComposerComponent);
       fixture.componentRef.setInput("conversationId", "c1");
       fixture.detectChanges();
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+    };
+    const write = (text: string, caret: number = text.length): void => {
+      box().value = text;
+      box().setSelectionRange(caret, caret);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    const pressEnter = (): void => {
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+
+    it("takes text at once, and no files and no send, while the unsent message is read, then puts that message and an empty line above it with the caret where it was", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+
+      const input = Required.of(root().querySelector<HTMLInputElement>('input[type="file"]'));
+      input.files = transferOf([new File(["a"], "early.txt")]).files;
+      input.dispatchEvent(new Event("change"));
+      box().focus();
+      write("typed early", 5);
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      const during = [box().readOnly, box().value, rows().length, sent().length];
+      response.resolve(drafted("c1", "hello\n", [notes]));
+      await fixture.whenStable();
+
+      expect(during).toEqual([false, "typed early", 0, 0]);
+      expect([box().value, fileNames(), document.activeElement === box()]).toEqual(["hello\n\ntyped early", ["notes.txt"], true]);
+      expect([box().selectionStart, box().selectionEnd]).toEqual(["hello\n\ntyped".length, "hello\n\ntyped".length]);
+      await saveStep()();
+      expect(saves().map(t => [t.text, t.revision, t.attachments.map(u => u.path)])).toEqual([["hello\n\ntyped early", 2, [notes.path]]]);
+    });
+
+    it("keeps a key pressed right after the unsent message arrives, after what was typed before it", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().focus();
+      write("ab");
+
+      response.resolve(drafted("c1", "hello"));
+      await Wait.until(() => expect(box().value).toBe("hello\n\nab"));
+      await userEvent.keyboard("c");
+      await fixture.whenStable();
+
+      expect(box().value).toBe("hello\n\nabc");
+    });
+
+    it("keeps the line being typed in view when a long unsent message arrives above it", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().style.maxHeight = "100px";
+      box().focus();
+      write("last line");
+
+      response.resolve(drafted("c1", Array.from({ length: 80 }, (_, t) => `line ${t}`).join("\n")));
+      await fixture.whenStable();
+
+      expect(box().scrollHeight).toBeGreaterThan(box().clientHeight);
+      expect(Math.abs(box().scrollHeight - box().clientHeight - box().scrollTop)).toBeLessThanOrEqual(1);
+    });
+
+    it("shows the unsent message alone when what was typed before it arrived is empty again, and saves nothing", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      write("oops");
+      write("");
+
+      response.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+      await saveStep()();
+
+      expect([box().value, context.count(MethodName.DraftSave), context.count(MethodName.DraftDiscard)]).toEqual(["hello", 0, 0]);
+    });
+
+    it("keeps what was typed and says so when the unsent message can't be read", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      write("typed early");
+
+      response.reject(new RuntimeRequestException(FailureCode.Disconnected, "unreadable"));
+      await fixture.whenStable();
+
+      expect([box().value, alert()]).toEqual(["typed early", Resources.formatDraftUnreadable("unreadable")]);
+    });
+
+    it.each(["compositionend", "blur"])("waits with the unsent message until the word an input method is composing ends with %s, and saves both meanwhile", async end => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      write("に");
+
+      response.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+      const composing = box().value;
+      await saveStep()();
+      write("日本");
+      box().dispatchEvent(end === "blur" ? new FocusEvent("blur") : new CompositionEvent("compositionend", { bubbles: true }));
+      await fixture.whenStable();
+      await saveStep()();
+
+      expect([composing, box().value]).toEqual(["に", "hello\n\n日本"]);
+      expect(saves().map(t => t.text)).toEqual(["hello\n\nに", "hello\n\n日本"]);
+    });
+
+    it("chooses a teammate from the list open while the unsent message arrives, in its place below that message", async () => {
+      const response = new DeferredResponse();
+      new TeammateFixture(context);
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().focus();
+      write("Ask @Ali");
+      await Wait.until(() => expect(names()).toContain("Alice"));
+
+      response.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+      await key("Enter");
+
+      expect(box().value.trimEnd()).toBe("hello\n\nAsk @Alice");
+      expect([...document.querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.trim())).toEqual(["@Alice"]);
+    });
+
+    it("saves what was typed below the unsent message when its tab closes before that message is read", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      write("typed early");
+
+      fixture.destroy();
+      response.resolve(drafted("c1", "hello"));
+      await Wait.until(() => expect(saves()).toHaveLength(1));
+
+      expect(saves().map(t => [t.text, t.revision])).toEqual([["hello\n\ntyped early", 2]]);
+    });
+
+    it("keeps what was typed in a chat left before its unsent message was read, and shows both when the chat is back", async () => {
+      const first = new DeferredResponse();
+      const stored: string[] = [];
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other")
+        : stored.length === 0 ? first.promise : drafted("c1", Required.of(stored.at(-1)), [], [], 3))
+        .answer(MethodName.DraftSave, t => {
+          const saved = DraftSaveParams.fromJson(t);
+          stored.push(saved.text);
+          return SampleData.savedDraft(saved, 3).toJson();
+        });
+      await opening();
+      write("typed early");
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      const left = box().value;
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      write(`${box().value}\n\nand more`);
+      first.resolve(drafted("c1", "hello"));
+      await fixture.whenStable();
+
+      expect(left).toBe("");
+      expect(stored).toEqual(["hello\n\ntyped early\n\nand more"]);
+      expect(box().value).toBe("hello\n\ntyped early\n\nand more");
+    });
+
+    it("opens a long unsent message at its start when nothing is typed and the box has no focus", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      box().style.maxHeight = "100px";
+
+      response.resolve(drafted("c1", Array.from({ length: 80 }, (_, t) => `line ${t}`).join("\n")));
+      await fixture.whenStable();
+
+      expect(box().scrollHeight).toBeGreaterThan(box().clientHeight);
+      expect(box().scrollTop).toBe(0);
+    });
+
+    describe("is never lost", () => {
+      let stored: StoredDrafts;
+
+      beforeEach(() => {
+        stored = new StoredDrafts(context);
+        stored.store("c1", "old");
+      });
+
+      const show = (conversationId: string): void => {
+        fixture.componentRef.setInput("conversationId", conversationId);
+        fixture.detectChanges();
+      };
+      const reopen = (): void => {
+        fixture.destroy();
+        fixture = TestBed.createComponent(ComposerComponent);
+        show("c1");
+      };
+      const closeWindow = async (): Promise<boolean> => (await Promise.allSettled([...context.saves].map(t => t()))).every(t => t.status === "fulfilled");
+      const readTimes = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(count));
+      const writeMore = async (): Promise<void> => {
+        await type(`${box().value} more`);
+        await closeWindow();
+      };
+
+      it("when what is typed is saved twice while the read after a failed one is slow", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        write("A");
+        const first = closeWindow();
+        await readTimes(2);
+        write("AB");
+        const second = closeWindow();
+
+        read.resolve(null);
+        await Promise.all([first, second]);
+
+        expect(stored.textOf("c1")).toBe("old\n\nAB");
+      });
+
+      it("when a save fails after its chat is left, and the chat comes back", async () => {
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        show("c2");
+        show("c1");
+        write(`${box().value}\n\nB`);
+        stored.refusesSaves = true;
+
+        read.resolve(null);
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(0));
+        await fixture.whenStable();
+        stored.refusesSaves = false;
+        await closeWindow();
+
+        expect(stored.textOf("c1")).toBe("old\n\nA\n\nB");
+      });
+
+      it.each(["before", "after"])("when its tab closes, then the window, and the save of what was typed %s the message was read fails", async order => {
+        const read = stored.holdRead();
+        await opening();
+        if (order === "after") {
+          read.resolve(null);
+          await fixture.whenStable();
+        }
+        write("A");
+        stored.refusesSaves = true;
+        fixture.destroy();
+        const closing = closeWindow();
+
+        read.resolve(null);
+        const closed = await closing;
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(0));
+        stored.refusesSaves = false;
+        const closedAgain = await closeWindow();
+
+        expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, order === "before" ? "old\n\nA" : "A"]);
+      });
+
+      it.each([new DraftCase("an unsent message", "old\n\nA\n\nB"), new DraftCase("no unsent message", "A\n\nB")])("when its tab closes and opens again at once, and more is typed, in a chat with $when", async ({ when, kept }) => {
+        if (when === "no unsent message")
+          stored.drop("c1");
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        reopen();
+        write(`${box().value}\n\nB`);
+
+        read.resolve(null);
+        await fixture.whenStable();
+        await closeWindow();
+        await fixture.whenStable();
+
+        expect([box().value, stored.textOf("c1")]).toEqual([kept, kept]);
+      });
+
+      it("when its tab closes, then the window, and the read of the message fails", async () => {
+        stored.refusesReads = true;
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        fixture.destroy();
+        const closing = closeWindow();
+
+        read.resolve(null);
+        const closed = await closing;
+        await readTimes(2);
+        stored.refusesReads = false;
+        const closedAgain = await closeWindow();
+
+        expect([closed, closedAgain, stored.textOf("c1")]).toEqual([false, true, "old\n\nA"]);
+      });
+
+      it("when its tab closes while the message can't be read, and its chat opens again once it can", async () => {
+        stored.refusesReads = true;
+        await opening();
+        write("A");
+        fixture.destroy();
+        const closed = await closeWindow();
+        stored.refusesReads = false;
+        fixture = TestBed.createComponent(ComposerComponent);
+        show("c1");
+        await Wait.until(() => expect(box().value).toBe("old\n\nA"));
+        await closeWindow();
+
+        expect([closed, stored.textOf("c1")]).toEqual([false, "old\n\nA"]);
+      });
+
+      it.each(["read", "save"])("when its tab closes, then the window, while the %s is under way", async step => {
+        const read = stored.holdRead();
+        const save = stored.holdSave();
+        await opening();
+        if (step === "save") {
+          read.resolve(null);
+          await fixture.whenStable();
+        }
+        write(`${box().value} A`);
+        fixture.destroy();
+        if (step === "save")
+          await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+        const closing = closeWindow();
+
+        read.resolve(null);
+        save.resolve(null);
+        const closed = await closing;
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBeGreaterThan(0));
+
+        expect([closed, await closeWindow(), stored.textOf("c1")]).toEqual([step === "save", true, step === "save" ? "old A" : "old\n\n A"]);
+      });
+
+      it.each(["read", "save"])("in one piece when a word goes on while a failed read's next %s is under way", async step => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        const save = stored.holdSave();
+        write("hello wor");
+        const closing = closeWindow();
+        await readTimes(2);
+        if (step === "save") {
+          read.resolve(null);
+          await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+          fixture.detectChanges();
+        }
+
+        write(`${box().value}ld`);
+        read.resolve(null);
+        save.resolve(null);
+        await closing;
+        await closeWindow();
+        await fixture.whenStable();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["old\n\nhello world", "old\n\nhello world"]);
+      });
+
+      it.each([new DraftCase("is refused", "old more"), new DraftCase("arrives", null)])("when its tab closes while it is being sent and the send $when", async ({ when, kept }) => {
+        const answer = new DeferredResponse();
+        context.answer(MethodName.MessageSend, () => answer.promise);
+        await opening();
+        await fixture.whenStable();
+        await type("old more");
+        await send();
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        fixture.destroy();
+        if (when === "arrives")
+          answer.resolve(answered());
+        else
+          answer.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await Wait.until(() => expect(stored.textOf("c1")).toBe(kept));
+
+        expect(await closeWindow()).toBe(true);
+        expect([sent()[0]?.text, stored.textOf("c1")]).toEqual(["old more", kept]);
+      });
+
+      it.each([Resources.resetCommand, Resources.logoutCommand])("when %s is entered before the message is read", async command => {
+        const read = stored.holdRead();
+        await opening();
+        write(command);
+
+        pressEnter();
+        const waiting = [box().value, sendButton()?.disabled];
+        read.resolve(null);
+        await fixture.whenStable();
+        await closeWindow();
+
+        expect([waiting, stored.textOf("c1")]).toEqual([[command, true], `old\n\n${command}`]);
+        expect([context.count(MethodName.DraftDiscard), context.count(MethodName.ProviderSignOut), sent()]).toEqual([0, 0, []]);
+      });
+
+      it("when a save finds it while the box is sending", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        await pick([new File(["a"], "notes.txt", { type: "text/plain" })]);
+        write("B");
+
+        await send();
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([sent()[0]?.text, stored.textOf("c1")]).toEqual(["B", "old more"]);
+      });
+
+      it("when a save finds it while a waiting message is edited", async () => {
+        stored.refusesReads = true;
+        await opening();
+        await fixture.whenStable();
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
+          [new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "first", SampleData.provenance.requested, "a1", []), SampleData.timestamp)]).toJson());
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        const read = stored.holdRead();
+        await type("ok");
+        const saving = closeWindow();
+        await readTimes(2);
+        await type("");
+        await key("ArrowUp");
+        read.resolve(null);
+        await saving;
+        const during = box().value;
+
+        box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+        await key("Escape");
+        await writeMore();
+
+        expect([during, stored.textOf("c1")]).toEqual(["first", "old more"]);
+      });
+
+      it("when a save finds it while an input method composes a word", async () => {
+        stored.refusesReads = true;
+        const read = stored.holdRead();
+        await opening();
+        box().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        write("に");
+        read.resolve(null);
+        await fixture.whenStable();
+        stored.refusesReads = false;
+        await closeWindow();
+        const during = box().value;
+
+        box().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([during, stored.textOf("c1")]).toEqual(["に", "old\n\nに more"]);
+      });
+
+      it.each([1, 2])("when its chat is left and back %i times during the read, and the window closes", async times => {
+        const read = stored.holdRead();
+        await opening();
+        write("A");
+        for (let time = 0; time < times; time++) {
+          show("c2");
+          show("c1");
+        }
+        const closing = closeWindow();
+        await Promise.resolve();
+
+        read.resolve(null);
+        const closed = await closing;
+        await fixture.whenStable();
+        await writeMore();
+
+        expect([closed, stored.textOf("c1")]).toEqual([false, "old\n\nA more"]);
+      });
+
+      it("when more is typed while a save of older text is refused over another window's", async () => {
+        await opening();
+        await fixture.whenStable();
+        write("old A");
+        const save = stored.holdSave();
+        show("c2");
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+        stored.store("c1", "theirs");
+        show("c1");
+        write(`${box().value} B`);
+
+        save.resolve(null);
+        await Wait.until(() => expect(box().value).toContain("theirs"));
+        await fixture.whenStable();
+        await closeWindow();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["theirs\n\nold A B", "theirs\n\nold A B"]);
+      });
+
+      it("when more is typed in the same tab while a save of older text is refused over another window's", async () => {
+        await opening();
+        await fixture.whenStable();
+        write("old A");
+        const save = stored.holdSave();
+        const saving = closeWindow();
+        await Wait.until(() => expect(context.count(MethodName.DraftSave)).toBe(1));
+        stored.store("c1", "theirs");
+        write("old AB");
+
+        save.resolve(null);
+        await saving;
+        await closeWindow();
+        await fixture.whenStable();
+
+        expect([box().value, stored.textOf("c1")]).toEqual(["theirs\n\nold AB", "theirs\n\nold AB"]);
+      });
+
+      const waitingFirst = (...messages: readonly string[]): void => context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", messages
+        .map((t, i) => new WaitingMessage(`w${i}`, MessageDelivery.Queue, new MessageSendParams("c1", t, SampleData.provenance.requested, "a1"), SampleData.timestamp))).toJson());
+      const editFirst = async (): Promise<void> => {
+        stored.drop("c1");
+        await opening();
+        await fixture.whenStable();
+        waitingFirst("first");
+        await fixture.whenStable();
+        await key("ArrowUp");
+        await type("first, changed");
+      };
+
+      it.each([new DraftCase("is saved", "B"), new DraftCase("is gone from the queue", "B\n\nfirst, changed")])("when it is typed in the chat's other tab and a waiting message edited here $when", async ({ when, kept }) => {
+        await editFirst();
+        const other = new DraftBox(fixture.debugElement.injector.get(ComposerDraftService));
+        await other.opened;
+        other.type("B");
+        context.answer(MethodName.WaitingMessageEdit, () => null);
+
+        if (when === "is saved")
+          await key("Enter");
+        else
+          waitingFirst();
+        await Wait.until(() => expect(box().value).toBe(kept));
+        await closeWindow();
+
+        expect([other.text, stored.textOf("c1")]).toEqual([kept, kept]);
+      });
+
+      it("when its tab closes while a waiting message's edit is saved and that save fails", async () => {
+        await editFirst();
+        const answer = new DeferredResponse();
+        context.answer(MethodName.WaitingMessageEdit, () => answer.promise);
+        await key("Enter");
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageEdit)).toBe(1));
+
+        fixture.destroy();
+        answer.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+
+        await Wait.until(() => expect(stored.textOf("c1")).toBe("first, changed"));
+      });
+
+      it("when a waiting message leaves the queue while its edit is saved and that save fails", async () => {
+        await editFirst();
+        const answer = new DeferredResponse();
+        context.answer(MethodName.WaitingMessageEdit, () => answer.promise);
+        await key("Enter");
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageEdit)).toBe(1));
+
+        waitingFirst();
+        answer.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+
+        await Wait.until(() => expect(stored.textOf("c1")).toBe("first, changed"));
+        expect(box().value).toBe("first, changed");
+      });
+
+      it.each([new ConfirmCase("Sign out", ".nol-teamrun-confirm", "old"), new ConfirmCase("Cancel", ".nol-teamrun-cancel", "old\n\n/logout")])("when a save finds it while /logout asks, and $answer answers", async ({ button, kept }) => {
+        stored.refusesReads = true;
+        context.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, null, SampleData.codex.profile, true).toJson()]);
+        await opening();
+        await fixture.whenStable();
+        await type(Resources.logoutCommand);
+        await send();
+        await Wait.until(() => expect(confirmTitle()).toBe(Resources.signOutLabel));
+        stored.refusesReads = false;
+        await closeWindow();
+
+        await answerConfirm(button);
+        await fixture.whenStable();
+        await closeWindow();
+
+        expect([box().value, stored.textOf("c1"), sent()]).toEqual([kept, kept, []]);
+      });
+
+      it("when a rewound message replaces what the box shows while the chat's other tab goes on typing", async () => {
+        stored.drop("c1");
+        await opening();
+        await fixture.whenStable();
+        await type("mine");
+        const store = ChatStoreService.of(context);
+        context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, [], null).toJson());
+        await store.rewind(SampleData.userMessage, false);
+        store.offerRewoundDraft(SampleData.userMessage);
+        await Wait.until(() => expect(confirmTitle()).toBe(Resources.replaceDraftTitle));
+        const other = new DraftBox(fixture.debugElement.injector.get(ComposerDraftService));
+        await other.opened;
+        other.type("B");
+
+        await answerConfirm(".nol-teamrun-confirm");
+        await fixture.whenStable();
+
+        expect([box().value.startsWith("B\n\n"), box().value.includes("mine"), other.text === box().value]).toEqual([true, false, true]);
+      });
+
+      it.each(Array.from({ length: 24 }, (_, i) => i + 1))("in a random mix of typing, saving, sending, editing, commands and closing over two tabs (%i)", async seed => {
+        const mixer = new DraftMixer(context, seed);
+        TestBed.overrideProvider(ClockService, { useValue: mixer.clock });
+        await prepare();
+
+        await mixer.runAsync(80);
+
+        mixer.dispose();
+        expect(mixer.lost, mixer.steps.join("\n")).toEqual([]);
+      });
+    });
+
+    it("sends nothing on Enter and says nothing while the unsent message of the chat it shows still loads, and keeps what is typed below it", async () => {
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "one");
+      stored.store("c2", "two");
+      const reads = [stored.holdRead(), stored.holdRead()];
+      await opening();
+      write("A");
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      write("B");
+
+      pressEnter();
+      const during = [box().value, note(), alert(), context.noticeText()];
+      for (const read of reads)
+        read.resolve(null);
+      await fixture.whenStable();
+
+      expect(during).toEqual(["B", undefined, undefined, null]);
+      expect([box().value, sent()]).toEqual(["two\n\nB", []]);
+    });
+
+    describe("in the app's look", () => {
+      beforeEach(() => AppearanceFixture.apply());
+
+      afterEach(() => AppearanceFixture.reset());
+
+      it("moves and resizes nothing when the read of the unsent message ends and finds none", async () => {
+        const read = new StoredDrafts(context).holdRead();
+        await opening();
+        write("A");
+        const all = [".nol-teamrun-composer-card", ".nol-teamrun-composer-text", ".nol-teamrun-composer-bar", ".nol-teamrun-composer-send"];
+        const rects = (): DOMRect[] => [root(), ...all.map(t => Required.of(root().querySelector(t)))].map(t => t.getBoundingClientRect());
+        const before = rects();
+
+        read.resolve(null);
+        await fixture.whenStable();
+
+        rects().forEach((t, i) => expectSameRect(t, Required.of(before[i])));
+      });
+    });
+
+    it("edits no waiting message with ArrowUp while the unsent message is read", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
+      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
+        [new WaitingMessage("w1", MessageDelivery.Queue, new MessageSendParams("c1", "first", SampleData.provenance.requested, "a1", []), SampleData.timestamp)]).toJson());
+      fixture.detectChanges();
+
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(box().value).toBe("");
+      response.resolve(SampleData.draftState(null));
+      await fixture.whenStable();
+      await key("ArrowUp");
+
+      expect(box().value).toBe("first");
+    });
+
+    it("takes the focus the Focus the composer command asks for while the unsent message is read, and is fresh until something is typed", async () => {
+      const response = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => response.promise);
+      await opening();
       const targets = CommandTargetsService.of(context);
 
-      expect(targets.canFocusComposer("c1")).toBe(false);
+      const fresh = targets.isFresh("c1");
       targets.focusComposer("c1");
-      response.resolve(drafted("c1", "hello"));
-      await fixture.whenStable();
+      const focused = document.activeElement === box();
+      write("typed early");
 
-      await Wait.until(() => expect(document.activeElement).toBe(box()));
-      expect(targets.canFocusComposer("c1")).toBe(true);
+      expect([targets.canFocusComposer("c1"), fresh, focused, targets.isFresh("c1")]).toEqual([true, true, true, false]);
+      response.resolve(SampleData.draftState(null));
+      await fixture.whenStable();
     });
 
     it("discards the unsent message when its text is cleared", async () => {
@@ -5728,7 +7081,7 @@ describe("ComposerComponent", () => {
 
       await type("  ");
 
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 5 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 5 }));
       expect(context.count(MethodName.DraftSave)).toBe(0);
     });
 
@@ -5739,7 +7092,7 @@ describe("ComposerComponent", () => {
 
       await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove")));
 
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 3 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 3 }));
     });
 
     it("saves nothing of a message sent before its save was due", async () => {
@@ -5770,7 +7123,7 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe("hello");
     });
 
-    it("gives the window a save step that saves the pending message before it closes, and takes it back when it goes", async () => {
+    it("gives the window one save step for every composer, which saves the pending message before it closes", async () => {
       await prepare();
       const steps = [...context.saves];
       await render();
@@ -5781,7 +7134,8 @@ describe("ComposerComponent", () => {
 
       expect(saves().map(t => t.text)).toEqual(["hello"]);
       fixture.destroy();
-      expect([...context.saves]).toEqual(steps);
+      await render();
+      expect(context.saves.size).toBe(steps.length + 1);
     });
 
     it("saves the pending message when it goes", async () => {
@@ -5801,12 +7155,12 @@ describe("ComposerComponent", () => {
 
       await type("hello");
 
-      await expect(saveStep()()).rejects.toThrow(Resources.draftNotSaved);
-      expect(context.noticeText()).toBe(Resources.formatDraftNotSaved("disk full"));
+      await expect(saveStep()()).rejects.toThrow(Resources.formatDraftsNotSaved([SampleData.conversation.title], ["disk full"]));
+      expect(context.noticeText()).toBeNull();
     });
 
     it("saves the conversation it leaves, with its files, and shows the next one's unsent message alone", async () => {
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null));
       await prepare();
       await render();
 
@@ -5820,8 +7174,8 @@ describe("ComposerComponent", () => {
       expect(rows()).toHaveLength(0);
     });
 
-    it("keeps the chat it moved to when the save of the chat it left is refused as stale, and reads the one it left no more", async () => {
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null)
+    it("keeps the chat it moved to when the save of the chat it left is refused as stale, and reads the one it left once more", async () => {
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null))
         .refuse(MethodName.DraftSave, ErrorCode.Conflict, "The draft changed.", "c1");
       await prepare();
       await render();
@@ -5833,7 +7187,7 @@ describe("ComposerComponent", () => {
       expect(saves().map(t => t.chatId)).toEqual(["c1"]);
       expect(box().value).toBe("other");
       expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.DraftRead))
-        .map(t => ChatIdParams.fromJson(t.parameters).chatId)).toEqual(["c1", "c2"]);
+        .map(t => ChatIdParams.fromJson(t.parameters).chatId).sort()).toEqual(["c1", "c1", "c2"]);
       expect(context.noticeText()).toBeNull();
     });
 
@@ -5854,7 +7208,7 @@ describe("ComposerComponent", () => {
       expect(box().readOnly).toBe(false);
     });
 
-    it("shows the last opening's unsent message when an earlier opening of the same conversation answers after it", async () => {
+    it("shows the unsent message of a conversation that is left and opened again while it is read once, and not another's", async () => {
       const reads: DeferredResponse[] = [];
       context.answer(MethodName.DraftRead, () => {
         const read = new DeferredResponse();
@@ -5867,21 +7221,20 @@ describe("ComposerComponent", () => {
         fixture.componentRef.setInput("conversationId", id);
         fixture.detectChanges();
       }
-      await Wait.until(() => expect(reads).toHaveLength(3));
+      await Wait.until(() => expect(reads).toHaveLength(2));
 
-      Required.of(reads[2]).resolve(drafted("c1", "latest"));
-      Required.of(reads[0]).resolve(drafted("c1", "first"));
       Required.of(reads[1]).resolve(drafted("c2", "other"));
+      Required.of(reads[0]).resolve(drafted("c1", "first"));
       await fixture.whenStable();
 
-      expect(box().value).toBe("latest");
+      expect([box().value, reads.length]).toEqual(["first", 2]);
       expect(box().readOnly).toBe(false);
     });
 
     it("starts no preview read for an unsent message that comes back after the field is closed", async () => {
       const read = new DeferredResponse();
       context.answer(MethodName.DraftRead, () => read.promise).answer(MethodName.AttachmentShare, () => shareBack(picture));
-      const restore = vi.spyOn(ComposerDraftService.prototype, "restore");
+      const restore = vi.spyOn(ChatStoreService.prototype, "readDraft");
       const preview = vi.spyOn(ComposerAttachment.prototype, "loadPreview");
       await prepare();
       fixture = TestBed.createComponent(ComposerComponent);
@@ -5892,14 +7245,14 @@ describe("ComposerComponent", () => {
       fixture.destroy();
       read.resolve(drafted("c1", "look", [picture]));
 
-      await expect(Required.of(restore.mock.results[0]).value).resolves.toBeInstanceOf(Draft);
+      await expect(Required.of(restore.mock.results[0]).value).resolves.toBeInstanceOf(DraftState);
       expect(preview).not.toHaveBeenCalled();
       expect(reads()).toEqual([]);
     });
 
-    it("keeps the files of the conversation it leaves from being removed into the next one's draft while it switches", async () => {
+    it("shows no file of the conversation it leaves while it switches, so none can be removed into the next one's draft", async () => {
       const held = new DeferredResponse();
-      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : null);
+      context.answer(MethodName.DraftRead, t => ChatIdParams.fromJson(t).chatId === "c2" ? drafted("c2", "other") : SampleData.draftState(null));
       await prepare();
       await render();
       await pick([new File(["a"], "notes.txt", { type: "text/plain" }), new File(["b"], "more.txt", { type: "text/plain" })]);
@@ -5910,9 +7263,7 @@ describe("ComposerComponent", () => {
 
       fixture.componentRef.setInput("conversationId", "c2");
       fixture.detectChanges();
-      const remove = Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-remove"));
-      expect(remove.disabled).toBe(true);
-      remove.click();
+      expect(rows()).toHaveLength(0);
       held.resolve(SampleData.savedDraft(Required.of(saves()[0]), 1).toJson());
       await saving;
       await fixture.whenStable();
@@ -5937,7 +7288,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(sent().map(t => t.text)).toEqual(["hello"]));
       held.resolve(SampleData.savedDraft(Required.of(saves()[0]), 1).toJson());
       await saving;
-      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toEqual({ chatId: "c1", revision: 1 }));
+      await Wait.until(() => expect(context.parametersOf(MethodName.DraftDiscard)).toMatchObject({ chatId: "c1", revision: 1 }));
     });
   });
 
@@ -7560,7 +8911,7 @@ describe("ComposerComponent", () => {
 
     it("shows a restored image as the same 7rem card, in the same place, as a newly attached image", async () => {
       const restored = new MessageAttachment("picture.png", "image/png", 5, "D:/data/attachments/drafts/c1/picture.png");
-      context.answer(MethodName.DraftRead, () => new Draft("c1", "", [restored], [], 2, SampleData.timestamp).toJson())
+      context.answer(MethodName.DraftRead, () => SampleData.draftState(new Draft("c1", "", [restored], [], 2, SampleData.timestamp)))
         .answer(MethodName.AttachmentShare, () => context.share(Resources.formatDataUrl(restored.mediaType, pixels())));
       await show();
       await Wait.until(() => expect(previews()).toHaveLength(1));

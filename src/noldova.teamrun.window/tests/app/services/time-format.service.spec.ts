@@ -40,6 +40,20 @@ describe("TimeFormatService", () => {
     expect(context.watchedSettings).toEqual(["desktop.timeFormat", "desktop.dateTimeFormat"]);
   });
 
+  it("writes a time range with the day period once when both times share it, on the side the format writes it, and a single time when both read the same", () => {
+    const times = TestBed.inject(TimeFormatService);
+    TimeFormatService.register(context);
+    const before = new Date(2026, 9, 22, 11, 58).getTime();
+    const ranges = ["h:mm a", "a h:mm", "HH:mm", "'at' h:mm:ss a"].map(t => {
+      context.changeSetting("desktop.timeFormat", t);
+      return [times.timeRange(at, at + 60_000), times.timeRange(before, at), times.timeRange(at, at + 1_000)];
+    });
+
+    expect(ranges).toEqual([
+      ["1:05–1:06 PM", "11:58 AM–1:05 PM", "1:05 PM"], ["PM 1:05–1:06", "AM 11:58–PM 1:05", "PM 1:05"], ["13:05–13:06", "11:58–13:05", "13:05"],
+      ["at 1:05:00–at 1:06:00 PM", "at 11:58:00 AM–at 1:05:00 PM", "at 1:05:00–at 1:05:01 PM"]]);
+  });
+
   it("writes a short date, and a short date and time, in the date-and-time format's order without its year or weekday", () => {
     const times = TestBed.inject(TimeFormatService);
     const short = (pattern: string): readonly string[] => {

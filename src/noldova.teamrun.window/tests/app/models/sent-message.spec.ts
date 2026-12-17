@@ -25,7 +25,7 @@ describe("SentMessage", () => {
   it("reads a send's chat, its addressed and answering teammates once each, and its text from the call and its result", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", sendInput), SendSteps.answer(4, 3, sendResult)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this", false, "chat:c1"));
   });
 
   it("leaves out a teammate the text only names inside a sentence", () => {
@@ -34,7 +34,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Carol"], ["carol"], text));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Carol"], ["carol"], text, false, "chat:c1"));
   });
 
   it("names only who answers when the first word of an address fits two teammates and one of them is named later", () => {
@@ -43,7 +43,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Dan"], ["dan"], text));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Dan"], ["dan"], text, false, "chat:c1"));
   });
 
   it("names every mention of a result from before it said whom the message addresses, when each of them was started", () => {
@@ -52,7 +52,7 @@ describe("SentMessage", () => {
 
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", { chat_id: "c1", text }), SendSteps.answer(4, 3, result)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob"], ["bob"], text, false, "chat:c1"));
   });
 
   it("reads a hand-off to a report from the result's inner send, and keeps the report's teammate", () => {
@@ -61,12 +61,23 @@ describe("SentMessage", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Take the release" }),
       SendSteps.answer(1, 0, result)));
 
-    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", ["Bob"], ["bob"], "Take the release"));
+    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", ["Bob"], ["bob"], "Take the release", false, "report:bob:"));
+  });
+
+  it("matches a report sent again by its teammate, organization and text, though only the one that went through knows its chat", () => {
+    const report = { teammate_id: "bob", organization_id: "o1", text: "Take the release" };
+    const failed = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", report), SendSteps.answer(1, 0, "No chat for Bob yet.")));
+    const result = JSON.stringify({ chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() });
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", report), SendSteps.answer(3, 2, result)));
+    const elsewhere = SentMessage.of(new ActivityEntry(SendSteps.call(4, "teamrun_message_report", { ...report, organization_id: "o2" }), null));
+
+    expect([failed?.chatId, sent?.chatId, failed?.destination]).toEqual([null, "c-org", "report:bob:o1"]);
+    expect([sent !== null && failed?.isSameAs(sent), elsewhere !== null && failed?.isSameAs(elsewhere)]).toEqual([true, false]);
   });
 
   it("reads a Codex send from its one step, whose text carries the result under the call's line", () => {
     expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null))).toEqual(new SentMessage(2, "c1", null, ["Bob", "Carol", "Dana"],
-      ["bob", "carol", "dana"], "@Bob and @Carol check this"));
+      ["bob", "carol", "dana"], "@Bob and @Carol check this", false, "chat:c1"));
   });
 
   it("reads a Pi send from its one step, whose output carries the result", () => {
@@ -74,7 +85,7 @@ describe("SentMessage", () => {
     const step = new MessageDetail(3, DetailKind.Note, "mcp__teamrun__teamrun_send_message", payload, SampleData.timestamp);
 
     expect(SentMessage.of(new ActivityEntry(step, null)))
-      .toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this"));
+      .toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob and @Carol check this", false, "chat:c1"));
   });
 
   it("falls back to the call's chat with no names while the result is missing or cut, and to no chat for a report", () => {
@@ -83,8 +94,8 @@ describe("SentMessage", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), SendSteps.answer(1, 0, cut))),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), null)),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Go" }), null))])
-      .toEqual([new SentMessage(0, "c1", null, [], [], sendInput.text), new SentMessage(0, "c1", null, [], [], sendInput.text),
-        new SentMessage(0, null, "bob", [], [], "Go")]);
+      .toEqual([new SentMessage(0, "c1", null, [], [], sendInput.text, false, "chat:c1"),
+        new SentMessage(0, "c1", null, [], [], sendInput.text, false, "chat:c1"), new SentMessage(0, null, "bob", [], [], "Go", false, "report:bob:")]);
   });
 
   it("reads nothing from another tool, a send whose input wasn't kept, or a step with no payload", () => {

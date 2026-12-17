@@ -25,6 +25,13 @@ export class StepPace {
     return new Promise<void>(resolve => setImmediate(resolve));
   }
 
+  public static async hearStopAsync(signal?: AbortSignal): Promise<void> {
+    if (Object.isUndefined(signal))
+      return;
+    await StepPace.yieldAsync();
+    signal.throwIfAborted();
+  }
+
   public async restAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
     try {
       await this.timer.delayAsync(Math.min(Math.ceil(milliseconds * Resources.reclaimRestFactor), Resources.reclaimRestLimit), signal);

@@ -9,7 +9,7 @@
 import type { Stats } from "node:fs";
 import type { FileReadResult } from "node:fs/promises";
 
-import { type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
+import { type Change, type DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -88,7 +88,9 @@ import type {
   DetailKind,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
+  DraftState,
   Event,
   ForkedSession,
   Message,
@@ -1380,9 +1382,9 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
-   * @returns When the gate is done with the session.
+   * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }
 
 /**
@@ -1563,6 +1565,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
    */
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
     transaction?: SqlTransaction): Promise<ChatMember>;
+
+  /**
+   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   */
+  restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
@@ -1958,15 +1965,24 @@ export interface IMessagesService {
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists which of the replies asked a question or for a permission, answered or not.
+   * @param replyIds The replies' ids.
+   * @param transaction The transaction to read in, or none.
+   * @returns The ids of those that asked.
+   */
+  listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
    * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
    * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
+   * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
-  pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * Lists a conversation's messages before a sequence that ended after a time or haven't ended, without replies not started yet, at most a context page of the latest, in sequence order.
@@ -2161,6 +2177,19 @@ export interface IMessagesService {
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
    */
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes. Every save of a
+   * message, an open reply's too, moves its `Update` to the end of the feed, so a reader finds it after the last sequence it read.
+   * A `Delete`, every other entity's change, and a message that is gone or can't be read come as the feed holds them.
+   * @param sequence The sequence to read after: `0` for the first change.
+   * @param limit The most changes to read.
+   * @param transaction The transaction to read in, or none.
+   * @returns The changes, in sequence order.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative or `limit` isn't positive, or either isn't a whole number.
+   */
+  listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
 
   /**
    * Returns the sequence the conversation's next message takes: `0` for the first.
@@ -2740,7 +2769,8 @@ export interface IChatEngine {
 
   /**
    * Refuses a send's requested mode unless the same kind and mode are the chat's chosen responder's or the default teammate's, so a client
-   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes.
+   * other than TeamRun's window can't choose the mode a reply runs in; a send that asks for no mode passes, unless it answers a flag of the
+   * default teammate and that teammate would answer in a mode neither has.
    * @param params The send, as a client other than the window's process sent it.
    * @throws ServiceException `Unauthorized` when the mode is refused, with `Resources.unchosenModeRefused` and the kind and mode.
    */
@@ -4493,7 +4523,7 @@ export declare class Resources {
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
   public static readonly owedReclaimsTable: string;
-  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork` or `indexWork`. */
+  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork`, `indexWork` or `changesWork`. */
   public static readonly workColumn: string;
   /** The work of merging the `messageText` search index, owed after a delete that may have left a deleted message's entries in its segments. */
   public static readonly mergeWork: string;
@@ -4506,7 +4536,10 @@ export declare class Resources {
   public static readonly indexWork: string;
   /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
   public static readonly generationColumn: string;
-  /** The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row; 0 before its first step, and on the other rows. */
+  /**
+   * The column of the last rowid `SearchIndexRebuild` has done, on the `indexWork` row, or of the last sequence `MessageChangeCut` has done, on the
+   * `changesWork` row; 0 before its first step, and on the other rows.
+   */
   public static readonly positionColumn: string;
   /** Reads the kinds of reclaim work owed, each with its generation. */
   public static readonly selectOwedReclaims: string;
@@ -4562,6 +4595,12 @@ export declare class Resources {
   public static readonly selectUnjoinedRepliesByChat: string;
   /** Selects a message's id when it has rows in `openReplySteps`, by its id. */
   public static readonly selectUnjoinedReplyById: string;
+  /** Selects the ids of the messages that have rows in `openReplySteps`, among a JSON array of ids. */
+  public static readonly selectUnjoinedRepliesByIds: string;
+  /** Selects the rows of `openReplySteps` of the messages among a JSON array of ids: each row's message id, JSON and position. */
+  public static readonly selectOpenReplyStepsByIds: string;
+  /** Selects a message's stored JSON, at `headerPosition`, and its rows of `openReplySteps`, each as it is, by its id given twice. */
+  public static readonly selectOpenReplyParts: string;
   /** Saves one row of `openReplySteps`, by position, JSON, time and message id; nothing when the message is gone. */
   public static readonly upsertOpenReplyStep: string;
   /**
@@ -4584,6 +4623,24 @@ export declare class Resources {
    * `vacuumWork`, and the reclaim that pays it truncates every free page from the file.
    */
   public static readonly fastSecureDelete: string;
+  /** The message change ids migration's fixed id: `20261215190000_MessageChangeIds`. */
+  public static readonly messageChangeIdsMigrationId: string;
+  /** The work of cutting the copies of messages an earlier version kept in the change feed, owed once by the message change ids migration and cleared by `MessageChangeCut`. */
+  public static readonly changesWork: string;
+  /** Whether a row of the change feed holds more of a message than its id: an `Insert` or an `Update` an earlier version wrote. */
+  public static readonly isMessageCopy: string;
+  /** Records `changesWork` as owed when the change feed holds a copy of a message. */
+  public static readonly oweMessageChanges: string;
+  /** Reads the generation and the position of the owed `changesWork`; no row when it isn't owed. */
+  public static readonly selectOwedMessageChanges: string;
+  /** Records the last sequence a step of `MessageChangeCut` did. */
+  public static readonly advanceMessageChanges: string;
+  /** Reads the next sequences of the change feed, each with the bytes of its payload and of its stored message: the sequence to read after and the most rows. */
+  public static readonly selectMessageChangeStepRows: string;
+  /** Reads each message the change feed holds a copy of between two sequences, the first one excluded, with its stored JSON, null when the message is gone. */
+  public static readonly selectCopiedMessages: string;
+  /** Cuts the copies between two sequences, the first one excluded, of the messages in a JSON array of ids to the message's id. */
+  public static readonly cutMessageChanges: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
   /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
@@ -4917,11 +4974,11 @@ export declare class Resources {
   public static readonly indexMessageTextRange: string;
   /** The column of `selectIndexStepRows` with the bytes of a row's JSON and entry. */
   public static readonly bytesColumn: string;
-  /** The most rows one step of `SearchIndexRebuild` does. */
+  /** The most rows one step of `SearchIndexRebuild` or `MessageChangeCut` does. */
   public static readonly indexStepRows: number;
-  /** The most bytes one step of `SearchIndexRebuild` does, unless its one row holds more. */
+  /** The most bytes one step of `SearchIndexRebuild` or `MessageChangeCut` does, unless its one row holds more. */
   public static readonly indexStepBytes: number;
-  /** The bytes the first step of a `SearchIndexRebuild` does, at most, before a step's time sizes the next. */
+  /** The bytes the first step of a `SearchIndexRebuild` or a `MessageChangeCut` does, at most, before a step's time sizes the next. */
   public static readonly firstIndexStepBytes: number;
   /**
    * Reads how many rowids below the largest one `messages` lacks; a `VACUUM` that renumbers rows packs them, so the count drops
@@ -5075,6 +5132,20 @@ export declare class Resources {
    * Draft storage literal.
    */
   public static readonly deleteDraft: string;
+  /** Raises the revision of a chat's draft without changing the draft, by chat id and time. */
+  public static readonly raiseDraftRevision: string;
+  /** The draft writes migration's fixed id: `20261216020000_DraftWrites`. */
+  public static readonly draftWritesMigrationId: string;
+  /** The draft writes table's name: `draftWrites`. */
+  public static readonly draftWritesTable: string;
+  /** Selects a window's last applied write of a chat's draft, by chat id and window key. */
+  public static readonly selectDraftWrite: string;
+  /** Inserts or replaces a window's last applied write of a chat's draft, by chat id, window key and JSON. */
+  public static readonly upsertDraftWrite: string;
+  /** Deletes the last writes of a chat's draft, by chat id. */
+  public static readonly deleteDraftWrites: string;
+  /** Deletes the last writes of every window whose key isn't in a JSON array of keys. */
+  public static readonly deleteDraftWritesOfOtherWindows: string;
   /**
    * Directory within attachments holding each conversation's draft files, in a folder named by its id.
    */
@@ -5652,6 +5723,17 @@ export declare class Resources {
   public static readonly commitStatement: string;
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
+  /** Begins a transaction that takes no lock, for the connection to commit or roll back as it ends its turn. */
+  public static readonly beginEmptyStatement: string;
+  /** Starts a savepoint, and a transaction with it when SQLite has already rolled a failed one back, so `rollbackStatement` always has one to end. */
+  public static readonly savepointStatement: string;
+  /** Rolls back the transaction of a step that failed, inside its turn. */
+  public static readonly rollbackStatement: string;
+  /** Lets the connection's commits return before the disk has the log. SQLite refuses it inside a transaction. */
+  public static readonly commitWithoutFlush: string;
+  /** Makes each commit wait until the disk has the whole log again, as every save of TeamRun's does. SQLite refuses it inside a transaction. */
+  public static readonly commitWithFlush: string;
+  public static readonly unflushedStepFailed: string;
   /**
    * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
@@ -5815,6 +5897,8 @@ export declare class Resources {
    * Selects the last sequence of a conversation, when it has messages: `chatId`.
    */
   public static readonly selectLastSequenceByChat: string;
+  /** Selects messages' ids and JSON, by a JSON array of ids. */
+  public static readonly selectMessagesByIds: string;
   /** What the log calls a saved message or approval whose id can't be read. */
   public static readonly storedWithoutId: string;
   /** What a saved step TeamRun can't read says instead. */
@@ -6881,6 +6965,11 @@ export declare class Resources {
    * other steps still run.
    */
   public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
+  /**
+   * The log line when a step stopping a reply whose provider didn't confirm a turn it started while its chat planned first was planning fails, with the
+   * reply's id and the failure's kind; the other steps still run.
+   */
+  public static formatPlanFirstStartStopFailed(messageId: string, failureKind: string): string;
   /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
@@ -7998,6 +8087,16 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMessageTextNotRemade(reason: string): string;
+
+  /**
+   * The log's line for a cut of the change feed's copies of messages that failed, with how the database failed.
+   */
+  public static formatMessageChangesNotCut(reason: string): string;
+
+  /**
+   * The log's line for the copies of messages the change feed keeps, with how many messages are gone or couldn't be read.
+   */
+  public static formatMessageChangesKept(count: number): string;
 
   /**
    * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
@@ -9927,16 +10026,56 @@ export declare class OutsideReply {
 }
 
 /**
- * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by, in bounded steps, so it never holds the
- * runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the only caller, and runs one at a time.
+ * Background work on the database in bounded steps, so it never holds the runtime's thread for the whole of it. `DatabaseContext`'s reclaim is the
+ * only caller, and runs one at a time.
  */
-export declare class SearchIndexRebuild {
+export declare abstract class SteppedWork {
+  /** The database's connection. */
+  protected readonly connection: SqlConnection;
+
   /**
    * @param connection The database's connection.
    * @param pace Rests after each step; with Node's own timers by default.
    */
   public constructor(connection: SqlConnection, pace?: StepPace);
 
+  /**
+   * Takes steps until none is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread. The first
+   * step does `Resources.firstIndexStepBytes` at most, and each step's time sizes the next, up to `Resources.indexStepBytes`.
+   * @param signal Stops it before its next step, and ends a rest at once.
+   * @returns A promise of whether it's done, or false when the signal stopped it.
+   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   */
+  public runAsync(signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Runs `stepAsync` in a transaction of its own, whose commit waits for the disk.
+   * @param budget The most bytes to do, unless one row holds more.
+   * @returns A promise of whether there was anything left to do.
+   */
+  protected takeStepAsync(budget: number): Promise<boolean>;
+
+  /**
+   * Takes the next step, and records where it ended in the same transaction, so a crash, a quit or a failure carries on from there.
+   * @param transaction The step's transaction.
+   * @param budget The most bytes to do, unless one row holds more.
+   * @returns A promise of whether there was anything left to do.
+   */
+  protected abstract stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+
+  /**
+   * Finds where a step ends: the last row whose bytes still fit, and the first one whatever its size.
+   * @param rows The next rows, each with its id and its bytes.
+   * @param budget The most bytes to do.
+   * @returns The row's id, or null when no row is left.
+   */
+  protected static endOf(rows: readonly DataRecord[], budget: number): number | null;
+}
+
+/**
+ * Makes the `messageText` search index again after a `VACUUM` renumbered the messages it's keyed by.
+ */
+export declare class SearchIndexRebuild extends SteppedWork {
   /**
    * Reads whether `Resources.indexWork` is owed, so whether `messageText` may be keyed by rowids the messages no longer have. A caller that
    * reads the index asks in the same transaction, so no `VACUUM` comes in between.
@@ -9946,16 +10085,69 @@ export declare class SearchIndexRebuild {
   public static isOwedAsync(transaction: SqlTransaction): Promise<boolean>;
 
   /**
-   * Takes steps until no row is left, each in its own transaction, resting after each, so other work gets most of the runtime's thread.
-   * A step reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes
-   * allow, removes their entries, makes them again from the settled messages and records the last rowid, so a crash, a quit or a failure
-   * carries on from there. The triggers on `messages` keep both the part that's done and the part that isn't right for a message saved,
-   * changed or deleted meanwhile. The step that finds no row left clears `Resources.indexWork`.
-   * @param signal Stops it before its next step, and ends a rest at once.
-   * @returns A promise of whether it's done, or false when the signal stopped it.
-   * @throws DataException when a step fails; the work stays owed from that step's first row.
+   * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
+   * removes their entries, makes them again from the settled messages and records the last rowid. The triggers on `messages` keep both the part
+   * that's done and the part that isn't right for a message saved, changed or deleted meanwhile. The step that finds no row left clears
+   * `Resources.indexWork`.
    */
-  public runAsync(signal: AbortSignal): Promise<boolean>;
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
+/**
+ * Cuts the copies of messages an earlier version kept in the change feed to the message's id. A copy is cut only while `messages` holds that
+ * message and it can be read with every step it has waiting, so the only readable copy of a message is never lost.
+ */
+export declare class MessageChangeCut extends SteppedWork {
+  /** How many messages kept their copies in this run because the stored message is gone, or it or a step it has waiting can't be read. */
+  public get keptCount(): number;
+
+  /**
+   * Reads whether a stored message is one: its JSON decodes as a message with the row's id.
+   * @param record The message's id and JSON.
+   * @returns Whether it is.
+   */
+  public static isReadable(record: DataRecord): boolean;
+
+  /**
+   * Reads whether a row of `openReplySteps` can be joined to its message: at `Resources.headerPosition` its JSON decodes as a message with the
+   * same id, and at any other position as a step.
+   * @param record The row's message id, position and JSON.
+   * @returns Whether it can.
+   */
+  public static isReadablePart(record: DataRecord): boolean;
+
+  /**
+   * Cuts the next copies in an `UnflushedTransaction`, so a disk that stalls doesn't hold the runtime at each step. A power loss may undo the last
+   * steps, each whole with the sequence it recorded, and they're taken again. Once no change is left it runs `stepAsync` in a transaction whose
+   * commit waits for the disk, so the work is only ever recorded as done when all of it is on the disk.
+   */
+  protected override takeStepAsync(budget: number): Promise<boolean>;
+
+  /**
+   * Reads `Resources.selectOwedMessageChanges`, takes the next changes with `Resources.selectMessageChangeStepRows`, at least one and as many as
+   * its bytes allow, reads the stored messages they copy, cuts the copies of those that are readable, owes `Resources.vacuumWork` for the space
+   * and records the last sequence, all in one transaction, so a message changed or deleted between two steps is read as it is then. The step
+   * that finds no change left clears `Resources.changesWork`.
+   */
+  protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
+}
+
+/**
+ * A transaction whose commit doesn't wait for the disk, for work that can be taken again. SQLite's log is one sequence in which each frame is checked
+ * against all before it, so a power loss loses the end of it and nothing in between. Any later commit flushes the whole log, this one included.
+ */
+export declare class UnflushedTransaction {
+  /**
+   * Runs an action in such a transaction, in one turn of the connection, so no other statement or transaction runs while its commits don't wait for
+   * the disk. They wait again before that turn ends, whether the action succeeds, throws or its commit fails. When the log has grown enough for
+   * SQLite to copy it into the file, the commit still waits for the disk.
+   * @param connection The connection to run it on.
+   * @param action Runs the statements. It doesn't begin or end a transaction.
+   * @returns A promise of the action's result, once it's committed.
+   * @throws What the action threw, or DataException when a statement failed even though the action caught that, or when the commit fails; nothing of
+   * it is kept then.
+   */
+  public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -9982,6 +10174,13 @@ export declare class StepPace {
    * @returns A promise that resolves at its next turn.
    */
   public static yieldAsync(): Promise<void>;
+
+  /**
+   * Lets the event loop turn, so a stop that is waiting is heard between two steps of a read. Without a signal it does nothing.
+   * @param signal Stops the read.
+   * @throws The signal's reason once it aborted.
+   */
+  public static hearStopAsync(signal?: AbortSignal): Promise<void>;
 
   /**
    * Leaves the thread to other work after a step, for `Resources.reclaimRestFactor` times as long as the step took, at most
@@ -10716,7 +10915,7 @@ export declare class TaskEnd {
  * TeamRun's record in one data directory: the EF Core-style context over the SQLite database
  * `teamrun.db`, reached through `database` with its migrations and the change feed
  * (`database.changeFeed`, over the framework-owned `__changes` table; payloads are the records'
- * JSON text). The services are the only code that reads and writes through it, and the runtime
+ * JSON text, and a message's only its id, `{"id": ...}`). The services are the only code that reads and writes through it, and the runtime
  * keeps one context per data directory.
  * @remarks
  * Async disposable: `await using context = await DatabaseContext.openAsync(directory)` closes the connection at the end
@@ -10825,7 +11024,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * index again with `SearchIndexRebuild`, in steps with a rest after each, and logs `Resources.messageTextRemade`; nothing else makes
    * it. One that fails, as on a full disk, is logged with `Resources.formatMessageTextNotRemade` and stays owed at the row it reached, and
    * until it's done no merge counts, since an entry of a deleted message may still sit under another's rowid, and no `VACUUM` runs, since it
-   * could renumber the messages under the part that's done; the free pages still go back in steps. Else, when a
+   * could renumber the messages under the part that's done; the free pages still go back in steps. Before it gives any page back, a reclaim that
+   * finds `Resources.changesWork` owed cuts the change feed's copies of messages with `MessageChangeCut`, in steps with a rest after each. One that
+   * fails is logged with `Resources.formatMessageChangesNotCut` and stays owed at the change it reached, and what it had cut is still given back;
+   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
    * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum
@@ -11310,6 +11512,11 @@ export declare class ChatsService implements IChatsService {
     sessionProviderId?: string | null, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
+   * Puts back a membership's earlier session in one transaction, only while the membership still holds the session `expected`; says whether it did.
+   */
+  public restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
@@ -11584,8 +11791,12 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
+   * @param shortenedReadLength The bytes of stored messages a page or a reply's steps with `shortensSteps` are read from;
+   * `Resources.shortenedReadLength` by default.
+   * @param foldedReadLength The bytes a page with `shortensSteps` reads past that, one message at a time, before it ends short;
+   * `Resources.foldedReadLength` by default.
    */
-  public constructor(context: DatabaseContext);
+  public constructor(context: DatabaseContext, shortenedReadLength?: number, foldedReadLength?: number);
 
   /**
    * @inheritdoc
@@ -11605,7 +11816,12 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+  public listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
    * @inheritdoc
@@ -11748,6 +11964,19 @@ export declare class MessagesService implements IMessagesService {
    * @returns The messages.
    */
   public listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * Reads the changes after a sequence, each message's as the message is now: the feed keeps only a message's id, so its `Insert` and its
+   * `Update` both carry its latest state, with every step an open reply saved, read in the same transaction as the changes. Every save of a
+   * message, an open reply's too, moves its `Update` to the end of the feed, so a reader finds it after the last sequence it read.
+   * A `Delete`, every other entity's change, and a message that is gone or can't be read come as the feed holds them.
+   * @param sequence The sequence to read after: `0` for the first change.
+   * @param limit The most changes to read.
+   * @param transaction The transaction to read in, or none.
+   * @returns The changes, in sequence order.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative or `limit` isn't positive, or either isn't a whole number.
+   */
+  public listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
 
   /**
    * @inheritdoc
@@ -12909,6 +13138,14 @@ export declare class McpEndpoint {
   public adopt(token: string): boolean;
 
   /**
+   * Issues a kept token for this turn in place of one that may have expired, for a provider session that can take a new one. The old one
+   * holds as before until it's revoked.
+   * @param token The kept token the provider session holds.
+   * @returns The new token, or null for a token not kept or revoked, or one of another chat's or member's.
+   */
+  public renew(token: string): string | null;
+
+  /**
    * Revokes a token as its provider session ends.
    * @param token The token.
    */
@@ -13021,6 +13258,15 @@ export declare class SessionTokens {
    * that wasn't open, or a session that isn't open or is another owner's.
    */
   public adopt(token: string, session: string): boolean;
+
+  /**
+   * Issues a kept token for a tool session in place of one of the same owner that may have expired; the old one is left as it is.
+   * @param token The kept token to replace.
+   * @param session The id of the tool session the new one is for.
+   * @returns The new token, or null for a token TeamRun didn't issue, one not kept or revoked, one issued for a session that wasn't open,
+   * or a session that isn't open or is another owner's.
+   */
+  public renew(token: string, session: string): string | null;
 
   /**
    * Finds the tool session a token reaches: the one it was issued for, or the latest still open that adopted it; a token that no longer
@@ -13621,6 +13867,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    * @param owedWakes Marks the reply when its provider says it will start a turn once a background sub-agent or task ends; none by default.
    * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
+   * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
+   * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
    */
   public constructor(
     message: Message,
@@ -13643,7 +13891,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
-    ceiling?: ModeCeiling);
+    ceiling?: ModeCeiling,
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -13713,8 +13962,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Runs a turn the provider began on its own as this reply, as `executeAsync` does a turn it asked for: the turn's kept reports first, then the
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
+   * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    */
-  public followAsync(wake: WakeTurn): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
 
   /**
    * The reply's id.
@@ -15313,8 +15563,9 @@ export declare class ReadingPositionsService implements IReadingPositionsService
  */
 export interface IDraftsService {
   /**
-   * Saves the draft with the next revision; the conversation must exist.
-   * @throws ServiceException `NotFound` for an unknown conversation or a reference whose file is gone.
+   * Saves the draft with the next revision; the conversation must exist. A write that names its window is recorded as that window's last one.
+   * @throws ServiceException `NotFound` for an unknown conversation or a reference whose file is gone; `Conflict` when the draft has another
+   * revision than the one the save is based on.
    */
   saveAsync(params: DraftSaveParams): Promise<Draft>;
 
@@ -15324,13 +15575,19 @@ export interface IDraftsService {
   readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
-   * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
-   * the draft is still at it.
+   * Returns the draft, its revision and the asking window's last applied write, all from one transaction. When the window names an unanswered
+   * write that isn't that last one, the transaction raises the revision too, so the write is refused if it arrives later.
    */
-  discardAsync(params: DraftDiscardParams): Promise<void>;
+  readStateAsync(params: DraftReadParams): Promise<DraftState>;
 
   /**
-   * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
+   * Discards the draft and its files with the next revision, and records the write as its window's last one, as a save does.
+   * @throws ServiceException `Conflict` when the draft has another revision than the one the discard is based on, and the draft stays.
+   */
+  discardAsync(params: DraftDiscardParams): Promise<DraftState>;
+
+  /**
+   * Deletes a conversation's draft row and its windows' last writes in the caller's transaction, or on the connection when none is given.
    */
   forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
@@ -15360,7 +15617,8 @@ export declare class DraftsService implements IDraftsService {
   public constructor(context: DatabaseContext, attachments: AttachmentStore, log: ILog);
 
   /**
-   * Writes the files first, then the row, in one transaction with the read of the revision; a failed write leaves the earlier draft as it was.
+   * Writes the files first, then the row and the window's last write, in one transaction with the read of the revision; a failed write leaves
+   * the earlier draft and the earlier last write as they were.
    */
   public saveAsync(params: DraftSaveParams): Promise<Draft>;
 
@@ -15370,13 +15628,18 @@ export declare class DraftsService implements IDraftsService {
   public readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
-   * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
-   * the draft is still at it.
+   * Returns the draft, its revision and the asking window's last applied write, all from one transaction. When the window names an unanswered
+   * write that isn't that last one, the transaction raises the revision too, so the write is refused if it arrives later.
    */
-  public discardAsync(params: DraftDiscardParams): Promise<void>;
+  public readStateAsync(params: DraftReadParams): Promise<DraftState>;
 
   /**
-   * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
+   * Discards the draft and its files with the next revision, and records the write as its window's last one, as a save does.
+   */
+  public discardAsync(params: DraftDiscardParams): Promise<DraftState>;
+
+  /**
+   * Deletes a conversation's draft row and its windows' last writes in the caller's transaction, or on the connection when none is given.
    */
   public forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
@@ -15402,6 +15665,11 @@ export declare class DraftsService implements IDraftsService {
    * writes a line to the log.
    */
   public sweepAsync(): Promise<void>;
+
+  /**
+   * Deletes the last writes of windows Desktop has forgotten: those whose key isn't in the live set of keys it gives.
+   */
+  public sweepWritesAsync(windowKeys: ReadonlySet<string>): Promise<void>;
 }
 
 /**
@@ -16446,6 +16714,18 @@ export declare class HistoryIndexesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Adds the `draftWrites` table, empty: each window's last applied save or discard of a chat's draft as JSON, keyed by the chat and Desktop's key
+ * of the window.
+ */
+export declare class DraftWritesMigration extends SqlMigration {
+  /** Uses the fixed draft writes migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Adds the `openReplySteps` table, empty: no message is moved, so it takes as long on a large database as on a small one. */
 export declare class OpenReplyStepsMigration extends SqlMigration {
   /**
@@ -16455,6 +16735,22 @@ export declare class OpenReplyStepsMigration extends SqlMigration {
 
   /**
    * Creates the table, one row for each message and position.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Owes the cut of each message's copies in the change feed, since `messages` holds the message: `MessageChangeCut` does it in the background, so a
+ * large database opens at once. It reads and changes no message.
+ */
+export declare class MessageChangeIdsMigration extends SqlMigration {
+  /**
+   * Uses the fixed message change ids migration id.
+   */
+  public constructor();
+
+  /**
+   * Records the work, when the feed holds a copy.
    */
   public override apply(builder: MigrationBuilder): void;
 }
@@ -16510,11 +16806,17 @@ export declare class MessageReach {
   public static readonly all: MessageReach;
   /** The query of the ids of the replies to write whole, or null for none. */
   public readonly unjoined: SqlQuery | null;
-  private constructor(unjoined: SqlQuery | null, messageId: string | null, chatId: string | null);
+  /** Whether a reply that can't be read is left as it is, with its steps waiting, instead of failing the read. */
+  public readonly skipsUnreadable: boolean;
+  private constructor(unjoined: SqlQuery | null, messageIds: readonly string[] | null, chatId: string | null, skipsUnreadable?: boolean);
   /** The open replies of one chat. */
   public static ofChat(chatId: string): MessageReach;
   /** One message. */
   public static ofMessage(messageId: string): MessageReach;
+  /** Some messages, leaving as it is any reply whose stored JSON or waiting steps can't be read, so it doesn't fail the read of the others. */
+  public static ofReadable(messageIds: readonly string[]): MessageReach;
+  /** The same reach without some of its messages. */
+  public without(skipped: readonly string[]): MessageReach;
   /** Whether the statement can meet this reply. */
   public includes(reply: SteppedReply): boolean;
 }
@@ -16581,23 +16883,28 @@ export declare class MessageTable {
    * Reads messages, after it wrote the running replies within the query's reach whole.
    * @param query The statement and its reach.
    * @param transaction The transaction to read in; by default one of its own, when a reply has to be written.
+   * @param signal Stops a read in a transaction before its next statement once it aborts, also between the replies it writes whole.
    */
-  public queryAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<readonly DataRecord[]>;
+  public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
+  public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.
    */
   public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
-  /** Adds a message with its JSON. */
+  /** Adds a message with its JSON, and its `Insert` to the change feed. */
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
-   * Writes a message whole with its JSON and deletes its rows of `openReplySteps`.
+   * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
+   * change feed.
    * @returns Whether the message is still there.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
-   * last save here, and whole otherwise. A save that fails leaves what was saved, and the next one writes the reply whole.
+   * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
+   * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    */
   public updateOpenAsync(message: Message): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
@@ -16632,6 +16939,8 @@ export declare class PersonFlagStore {
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Gives a chat's open flags as `PersonFlagsChanged` carries them. */
   public ofChatAsync(chatId: string, transaction?: SqlTransaction): Promise<PersonFlagsPayload>;
+  /** Gives the chat's open flags with these ids, leaving out an id that names none of them. */
+  public answeredAsync(chatId: string, ids: readonly string[], transaction?: SqlTransaction): Promise<readonly PersonFlag[]>;
   /** Keeps a flag. */
   public addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void>;
   /** Removes a flag, or does nothing when it isn't kept. */
@@ -17003,10 +17312,10 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
-  addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   /**
    * Takes back a flag of the reply's teammate.
    * @throws ServiceException `NotFound` when the teammate has no such open flag.
@@ -17020,7 +17329,7 @@ export interface IPersonFlagsService {
 export declare class PersonFlagsService implements IPersonFlagsService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listAsync(): Promise<readonly PersonFlag[]>;
-  public addAsync(reply: Message, line: string): Promise<PersonFlag>;
+  public addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;
   public removeAsync(reply: Message, flagId: string): Promise<void>;
   public endAsync(params: PersonFlagIdParams): Promise<void>;
 }
@@ -17711,6 +18020,12 @@ export declare class ReplyWork {
    */
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
     chain?: string | null, continued?: Message | null, turns?: number);
+
+  /**
+   * The same work before it starts, with its reply marked as one whose answer another chat waits for (`Message.isAwaited`).
+   * @returns The marked work.
+   */
+  public withAwaited(): ReplyWork;
 
   /**
    * The reply as it was when its turn began, or the pending one before that; its identity is fixed before any participant runs.

@@ -438,7 +438,7 @@ export class DatabaseContextTests {
         MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof CoalescedChangesMigration)));
       for (const payload of ["a".repeat(100 * 4096), "b"])
         await legacy.database.connection.executeAsync(new SqlQuery(
-          "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Message', 'm1', 'Update', ?, 't')", [payload]));
+          "INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Chat', 'm1', 'Update', ?, 't')", [payload]));
     }
     let free = 0;
     {

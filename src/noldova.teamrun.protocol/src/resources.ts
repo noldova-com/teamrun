@@ -103,6 +103,11 @@ export class Resources {
   public static readonly maximumPersonFlagLength: number = 200;
   public static readonly maximumPersonFlags: number = 5;
   public static readonly lineBreakPattern: RegExp = /[\n\r\u2028\u2029]/;
+  public static readonly suggestedAnswerField: string = "suggestedAnswer";
+  public static readonly unseenTextPattern: RegExp = /(?![\u200c\u200d\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\ud800-\udfff]/u;
+  public static readonly seenTextPattern: RegExp = /[^\s\u200c\u200d\u2800\ufe0e\ufe0f]/u;
+  public static readonly suggestedAnswerNotOneLine: string = "A suggested answer is one line of at most 200 characters that shows, with no control or invisible character.";
+  public static readonly personFlagUnseen: string = "A flag for the person is text that shows, with no control or invisible character.";
   public static readonly personFlagNotOneLine: string = "A flag for the person is one line of at most 200 characters.";
   public static readonly personFlagOfAnotherChat: string = "A chat's flags for the person are all its own.";
   public static readonly wakeIdField: string = "wakeId";
@@ -149,6 +154,7 @@ export class Resources {
   public static readonly extraFoldersField: string = "extraFolders";
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
+  public static readonly defaultResponderField: string = "defaultResponder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -163,9 +169,13 @@ export class Resources {
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
+  public static readonly draftField: string = "draft";
+  public static readonly writeField: string = "write";
+  public static readonly unansweredIdField: string = "unansweredId";
+  public static readonly lastWriteField: string = "lastWrite";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
-  public static readonly draftBaseRevisionInvalid: string = "A draft save's revision is a whole number, 0 when it is based on no draft.";
+  public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";
   public static readonly readingPositionRepeated: string = "A save names each chat's reading position at most once.";
   public static readonly maximumAttachments: number = 10;
   public static readonly effortLevelOrder: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -179,7 +189,6 @@ export class Resources {
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
   public static readonly emptyTextsField: string = "emptyTexts";
-  public static readonly askingReplyIdsField: string = "askingReplyIds";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";
@@ -431,6 +440,7 @@ export class Resources {
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
   public static readonly windowIdField: string = "windowId";
+  public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";
   public static readonly panelField: string = "panel";
   public static readonly openField: string = "open";
@@ -544,6 +554,11 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly hasLaterField: string = "hasLater";
+  public static readonly awaitedField: string = "awaited";
+  public static readonly chatStartedField: string = "chatStarted";
+  public static readonly askedReplyIdsField: string = "askedReplyIds";
+  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
