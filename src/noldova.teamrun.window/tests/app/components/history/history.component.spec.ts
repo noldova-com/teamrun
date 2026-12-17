@@ -3177,9 +3177,10 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect(rows.wakeLines().length).toBe(7);
 
-      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\" ended as completed"],
-        ["Background command \"Run the tests\" exited with code 1"], ["Background command \"Build\" was stopped"], ["Sub-agent \"Plan\" didn't come back"],
-        ["Sub-agent \"Quiet\" ended as failed"], ["A background command of this chat was stopped"], ["A sub-agent of this chat didn't come back"]]);
+      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\""],
+        ["Background command \"Run the tests\" · Failed (exit code 1)"], ["Background command \"Build\" · Stopped"],
+        ["Sub-agent \"Plan\" · Didn't come back"],
+        ["Sub-agent \"Quiet\" · Failed"], ["A background command of this chat · Stopped"], ["A sub-agent of this chat · Didn't come back"]]);
       expect(rows.wakeLines().map(t => [t.querySelector(".wake-toggle")?.getAttribute("aria-expanded") ?? null, t.querySelectorAll(".wake-chevron").length]))
         .toEqual([["false", 1], ["false", 1], ["false", 1], ["false", 1], [null, 0], ["false", 1], ["false", 1]]);
       expect(rows.wakeLines().map(t => t.querySelectorAll(".wake-replies, .wake-chat, .wake-chat-gone").length)).toEqual([0, 0, 0, 0, 0, 0, 0]);

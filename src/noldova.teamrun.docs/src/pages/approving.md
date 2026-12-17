@@ -441,7 +441,8 @@ The new reply then starts with a row that says what came back; open it to see mo
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
-- **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+  A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
 When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.

@@ -990,6 +990,15 @@ export class Resources {
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
   public static readonly wakeCommandLostText: string = "TeamRun restarted before it ended, so it was stopped.";
+  public static readonly workSeparator: string = " · ";
+  public static readonly workStopped: string = "Stopped";
+  public static readonly workFailed: string = "Failed";
+  public static readonly workDidNotComeBack: string = "Didn't come back";
+  public static readonly workCompletedTask: string = "completed";
+  public static readonly workExitPattern: RegExp = /^exited with code (-?\d+)$/u;
+  public static readonly workSignalPattern: RegExp = /^was ended by (\S+)$/u;
+  public static readonly workUnstartedPattern: RegExp = /^couldn't run: /u;
+  public static readonly workTaskPattern: RegExp = /^ended as (\w+)$/u;
   public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
@@ -2860,7 +2869,26 @@ export class Resources {
   public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
     const command = kind === ProtocolResources.wakeCommandTask;
     const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
-    return `${work} ${ending ?? (command ? "was stopped" : "didn't come back")}`;
+    const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
+    return words.length === 0 ? work : `${work}${Resources.workSeparator}${words}`;
+  }
+
+  public static formatWorkEnding(ending: string | null): string {
+    if (Object.isNull(ending))
+      return Resources.workStopped;
+    const code = Resources.workExitPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(code))
+      return code === "0" ? String.empty : `${Resources.workFailed} (exit code ${code})`;
+    const signal = Resources.workSignalPattern.exec(ending)?.[1];
+    if (!Object.isUndefined(signal))
+      return `${Resources.workStopped} (${signal})`;
+    if (Resources.workUnstartedPattern.test(ending))
+      return `${Resources.workFailed}: ${ending.replace(Resources.workUnstartedPattern, String.empty)}`;
+    const task = Resources.workTaskPattern.exec(ending)?.[1];
+    if (task === Resources.workCompletedTask)
+      return String.empty;
+    const words = task ?? ending;
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
 
   public static formatWakeReplyHeading(name: string, status: MessageStatus, text: string | null): string {
