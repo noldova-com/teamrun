@@ -10,7 +10,6 @@
   display: block;
   box-sizing: border-box;
   margin: 0 0 var(--nol-space-2);
-  border: var(--nol-border-width) solid var(--nol-card-border);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-raised);
   font-size: var(--nol-text-message);

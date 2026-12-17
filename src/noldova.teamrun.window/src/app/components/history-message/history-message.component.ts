@@ -145,7 +145,6 @@ import { ShownCardReferences } from "../../services/shown-card-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
-import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -168,7 +167,6 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
-import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentGroupLineComponent } from "../sent-group-line/sent-group-line.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
@@ -1342,10 +1340,6 @@ export class HistoryMessageComponent implements OnInit {
       void this.store.cancel(reply.id);
   }
 
-  protected offersModelChoice(segment: ReplySegment): boolean {
-    return !Object.isNull(segment.detail) && this.formatter.offersModelChoice(segment.detail);
-  }
-
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
@@ -1363,19 +1357,6 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
     return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
-  }
-
-  protected chooseModel(): void {
-    const message = this.message();
-    const teammate = this.store.teammates().find(t => t.id === message.teammateId);
-    if (Object.isUndefined(teammate)) {
-      CommandTargetsService.of(this.context).openComposerSettings(message.chatId);
-      return;
-    }
-    const dialog = this.dialogs.open(TeammateDialogComponent, ".nol-teamrun-teammate-name");
-    dialog.componentRef?.setInput("store", this.store);
-    dialog.componentRef?.setInput("teammate", teammate);
-    dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
   protected rewind(): void {

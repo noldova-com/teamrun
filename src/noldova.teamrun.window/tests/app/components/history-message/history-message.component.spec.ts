@@ -2789,35 +2789,14 @@ describe("HistoryMessageComponent", () => {
     expect(notes()[0]).toMatch(/^Codex · Work: was used up until [^.]+[.]$/);
   });
 
-  it("offers Choose a model under the error of a reply that failed for its model, opening the teammate's dialog or else the composer's settings", async () => {
-    const teammates = new TeammateFixture(context);
-    const opened: string[] = [];
-    const withdraw = CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => false, () => opened.push("c1"));
+  it("says once that a reply failed for its model, in its red error, with no model button and no Failed chip", async () => {
     const unavailable = detail(1, DetailKind.Error, "Grok doesn't offer the model grok-4.7.", { action: ReplyAction.ChooseModel });
-    const failed = (teammate: Teammate | null, error: MessageDetail = unavailable): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
-      MessageStatus.Failed, [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammate?.id ?? null, teammate?.name ?? null);
-    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
-    render(failed(null, detail(1, DetailKind.Error, "The provider refused.", { action: "Retry" })));
-    expect(textOf(".reply-error-text")).toBe("The provider refused.");
-    expect(element().querySelector(".choose-model")).toBeNull();
+    render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed, [unavailable], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp, [], null, null));
+    await fixture.whenStable();
 
-    await show(failed(null));
-    expect(textOf(".choose-model")).toBe(Resources.chooseModelLabel);
-    expect(box(".choose-model").left).toBeCloseTo(box(".reply-error-text").left, 1);
-    expect(box(".choose-model").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
-    expect(box(".choose-model").right).toBeLessThanOrEqual(box(".reply-error").right);
-    await click(element().querySelector(".choose-model"));
-    expect(opened).toEqual(["c1"]);
-    expect(document.querySelector(".nol-dialog-title")).toBeNull();
-
-    await show(failed(teammates.alice));
-    await click(element().querySelector(".choose-model"));
-    expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.editTeammateLabel);
-    expect(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value).toBe("Alice");
-    expect(opened).toEqual(["c1"]);
-    document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
-    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
-    withdraw();
+    expect([textOf(".reply-error-text"), element().querySelectorAll(".reply-error").length, element().querySelector(".reply-error button"),
+      element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
   });
 
   it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {

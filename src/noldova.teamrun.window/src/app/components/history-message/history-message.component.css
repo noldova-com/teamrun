@@ -60,6 +60,10 @@
   margin-inline-start: var(--nol-teamrun-gutter-inset);
 }
 
+[nolMessageHeader] {
+  order: 1;
+}
+
 .hand-off-note {
   margin: 0;
   border-color: var(--nol-text-muted);
@@ -308,6 +312,14 @@
   gap: var(--nol-space-2);
   margin: var(--nol-space-2) 0;
   color: var(--nol-error);
+}
+
+:host(.nol-teamrun-column) ::ng-deep .nol-message-part-last-shown > .reply-error {
+  margin-block-end: calc((1cap - 1lh) / 2);
+}
+
+:host(.nol-teamrun-column) ::ng-deep .nol-message-part-last-shown:has(> .activity-step:empty) {
+  margin-top: calc((var(--nol-line-label) - 1cap) / 2);
 }
 
 .reply-stopped {

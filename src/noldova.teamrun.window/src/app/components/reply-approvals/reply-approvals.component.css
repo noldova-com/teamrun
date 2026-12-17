@@ -13,6 +13,11 @@
   min-width: 0;
 }
 
+:host ::ng-deep .nol-permission-card-options {
+  justify-content: flex-start;
+  margin-inline-start: 0;
+}
+
 .nol-teamrun-low-risk-line {
   display: flex;
   align-items: center;

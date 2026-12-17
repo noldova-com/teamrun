@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<div class="nol-teamrun-question-card-title">
+<div class="nol-teamrun-question-card-title" [class.unseen]="isOpen() && asker() === null">
   <div class="nol-teamrun-question-card-heading" [id]="id + '-heading'">{{ heading() }}</div>
   @if (asker(); as asker) {
     <p class="nol-teamrun-question-card-asker" [id]="id + '-asker'">{{ resources.formatSubAgentAsks(asker) }}</p>
@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
           }
         </div>
       }
-      <nol-markdown-view class="nol-teamrun-question-text" [id]="id + '-text-' + index" [text]="linked(question.text)" [mentions]="mentions()" [fileLinks]="true"
+      <nol-markdown-view class="nol-teamrun-question-text" [class.unseen]="isAskedAbove()" [id]="id + '-text-' + index" [text]="linked(question.text)" [mentions]="mentions()" [fileLinks]="true"
         [linkSchemes]="chatLinkSchemes" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
       @if (question.options.length > 0) {
         @if (question.multiple) {

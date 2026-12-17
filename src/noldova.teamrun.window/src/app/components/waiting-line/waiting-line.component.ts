@@ -82,8 +82,7 @@ export class WaitingLineComponent {
     const teammateId = this.chat()?.organizationChat?.teammateId;
     return this.note().teammateName ?? this.store.teammates().find(t => t.id === teammateId)?.name ?? Resources.wakeTeammateName;
   });
-  protected readonly text: Signal<string> = computed(() => Resources.formatWaitingLine(this.name(), this.isWaiting()));
-  protected readonly time: Signal<string> = computed(() => Resources.formatNoteLineTime(formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale)));
+  protected readonly time: Signal<string> = computed(() => formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
     return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
