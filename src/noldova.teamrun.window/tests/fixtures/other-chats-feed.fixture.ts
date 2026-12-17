@@ -418,14 +418,14 @@ export class OtherChatsFeed {
   }
 
   public outline(): string[] {
-    return this.all("nol-teamrun-source-group-line, nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
-      const time = t.querySelector(".group-time, .reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
-      if (t.matches("nol-teamrun-source-group-line"))
-        return `${t.querySelector(".sent-toggle")?.textContent} ${time}`;
-      if (t.matches("nol-teamrun-reply-line"))
-        return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
-      return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");
-    });
+    return this.all("nol-teamrun-source-group-line, nol-teamrun-reply-line, nol-teamrun-history-message").map(t => this.outlineOf(t));
+  }
+
+  public rowsAndLines(): string[] {
+    return this.all("nol-teamrun-work-line, nol-teamrun-history-message").map(t => t.matches("nol-teamrun-work-line")
+      ? [t.querySelector(".work-open .sent-toggle")?.textContent?.trim(), t.querySelector(".work-head .work-time")?.textContent?.trim(),
+        ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ")
+      : this.outlineOf(t));
   }
 
   public lines(): string[] {
@@ -479,6 +479,15 @@ export class OtherChatsFeed {
       this.reads.push(new EarlierRead(Math.max(0, read.beforeSequence - read.limit), read.beforeSequence));
     const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
     return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
+  }
+
+  private outlineOf(row: HTMLElement): string {
+    const time = row.querySelector(".group-time, .reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
+    if (row.matches("nol-teamrun-source-group-line"))
+      return `${row.querySelector(".sent-toggle")?.textContent} ${time}`;
+    if (row.matches("nol-teamrun-reply-line"))
+      return [row.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(row), ...row.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
+    return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
   }
 
   private textsOf(row: HTMLElement): string[] {
