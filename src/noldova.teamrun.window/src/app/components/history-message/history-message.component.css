@@ -169,6 +169,10 @@
   padding: 0;
 }
 
+.open-steps {
+  margin-block-end: var(--nol-space-2);
+}
+
 .with-names {
   display: flex;
   min-width: 0;

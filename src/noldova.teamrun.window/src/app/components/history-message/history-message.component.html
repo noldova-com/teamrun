@@ -188,7 +188,11 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.stepsSlot">
     @if (areSlotsShown()) {
+<<<<<<< ours
       <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+=======
+      <nol-teamrun-activity-block class="open-steps" [message]="message()" [entries]="openStepEntries()" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+>>>>>>> theirs
         [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
