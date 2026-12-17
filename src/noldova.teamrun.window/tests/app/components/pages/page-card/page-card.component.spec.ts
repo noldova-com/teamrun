@@ -22,6 +22,7 @@ import { PagesClock } from "../../../../../src/app/services/pages/pages-clock";
 import { AccessibilityFixture } from "../../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixture";
 import { FocusRing } from "../../../../fixtures/focus-ring.fixture";
+import { Required } from "../../../../fixtures/required.fixture";
 import type { FakeWindowPartContext } from "../../../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../../../fixtures/sample-pages.fixture";
@@ -38,7 +39,7 @@ describe("PageCardComponent", () => {
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const text = (selector: string): string => element().querySelector(selector)?.textContent?.trim() ?? "";
-  const title = (): HTMLButtonElement => element().querySelector(".title") as HTMLButtonElement;
+  const title = (): HTMLButtonElement => Required.of(element().querySelector<HTMLButtonElement>(".title"));
   const meta = (): string => [...element().querySelectorAll<HTMLElement>(".meta")].filter(t => !t.classList.contains("hidden")).map(t => t.textContent?.trim()).join(" · ");
   const box = (selector: string): DOMRect => (element().querySelector(selector) as HTMLElement).getBoundingClientRect();
   const create = async (inputs: { readonly pageId?: string; readonly page?: Page | null; readonly editor?: string; readonly byline?: string } = {}, pages: readonly Page[] = [options]):
@@ -235,20 +236,16 @@ describe("PageCardComponent", () => {
 
     it("hides its maker first, then its age, as the row narrows, keeps its version, and cuts the title last with an ellipsis", async () => {
       await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
-      const shown: string[] = [];
-
-      for (const width of [40, 15, 11]) {
+      const showsAt = async (width: number, shown: string): Promise<void> => {
         element().style.width = `${width}rem`;
-        await Wait.until(() => expect(element().clientWidth).toBe(AppearanceFixture.toPixels(width)));
-        await fixture.whenStable();
-        await AccessibilityFixture.framesAsync(2);
-        shown.push(meta());
-      }
-      element().style.width = "6rem";
-      await fixture.whenStable();
-      await AccessibilityFixture.framesAsync(2);
+        await Wait.until(() => expect([element().clientWidth, meta()]).toEqual([AppearanceFixture.toPixels(width), shown]));
+      };
 
-      expect(shown).toEqual(["v2 · Made by Opus · Edited by Sol · just now", "v2 · just now", "v2"]);
+      await showsAt(40, "v2 · Made by Opus · Edited by Sol · just now");
+      await showsAt(15, "v2 · just now");
+      await showsAt(11, "v2");
+      await showsAt(6, "v2");
+
       AppearanceFixture.expectTruncates(title());
       expect([element().scrollWidth <= element().clientWidth + 1, title().getAttribute("aria-label")])
         .toEqual([true, "Onboarding options, v2 · Made by Opus · Edited by Sol · just now"]);
@@ -256,15 +253,13 @@ describe("PageCardComponent", () => {
 
     it("keeps its version whole while the page is edited, at 26rem and narrower, shortening who edits it before the title", async () => {
       await create({ editor: "Alexandra Montgomery-Whitfield" });
-      const part = (selector: string): HTMLElement => element().querySelector(selector) as HTMLElement;
+      const part = (selector: string): HTMLElement => Required.of(element().querySelector<HTMLElement>(selector));
       const isWhole = (shown: HTMLElement): boolean => shown.scrollWidth <= shown.clientWidth && shown.getBoundingClientRect().right <= element().getBoundingClientRect().right + 1;
       const widths: boolean[][] = [];
 
       for (const width of [26, 8]) {
         element().style.width = `${width}rem`;
-        await Wait.until(() => expect(element().clientWidth).toBe(AppearanceFixture.toPixels(width)));
-        await fixture.whenStable();
-        await AccessibilityFixture.framesAsync(2);
+        await Wait.until(() => expect([element().clientWidth, meta()]).toEqual([AppearanceFixture.toPixels(width), "Alexandra Montgomery-Whitfield is editing · v1"]));
         widths.push([isWhole(part(".meta.version")), isWhole(title()), part(".meta.editing").scrollWidth > part(".meta.editing").clientWidth]);
       }
 
@@ -276,10 +271,8 @@ describe("PageCardComponent", () => {
       await create({}, [SamplePages.page("p1", "Onboarding options", 2, 0, SamplePages.sol)]);
       element().style.zoom = "2";
       element().style.width = "40rem";
-      await fixture.whenStable();
-      await AccessibilityFixture.framesAsync(2);
 
-      expect(meta()).toBe("v2 · Made by Opus · Edited by Sol · just now");
+      await Wait.until(() => expect(meta()).toBe("v2 · Made by Opus · Edited by Sol · just now"));
       element().style.zoom = String.empty;
     });
 

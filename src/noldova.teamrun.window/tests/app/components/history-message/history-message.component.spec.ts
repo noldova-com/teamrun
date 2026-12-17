@@ -4313,18 +4313,22 @@ describe("HistoryMessageComponent", () => {
     const captions = (): (string | undefined)[] => [...element().querySelectorAll("nol-teamrun-image-preview")]
       .map(t => t.querySelector(".nol-teamrun-image-caption")?.textContent?.trim());
 
-    for (const [message, shown] of [
-      [wrote("Here is [the chart](out/chart.png).", chart), [undefined]],
-      [wrote("Here is [the graph](out/graph.png).", chart), ["chart.png"]],
-      [wrote("Here is [the old chart](old/chart.png).", chart), ["chart.png"]],
-      [wrote("Here is `chart.png`, next to (chart.png).", chart), ["chart.png"]],
-      [wrote("Here is `out/chart.png`.", chart), [undefined]],
-      [wrote("Here is [the chart](out/chart.png).", chart, { path: "D:\\repo\\out\\graph.png", kind: "add" }), ["chart.png", "graph.png"]]
-    ] as const) {
+    const captionsOf = async (message: Message, pictures: number): Promise<(string | undefined)[]> => {
       render(message);
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(shown.length), MarkdownWait.coldImport);
-      expect(captions()).toEqual(shown);
-    }
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame")).toHaveLength(pictures), MarkdownWait.coldImport);
+      return captions();
+    };
+
+    const shown = [
+      await captionsOf(wrote("Here is [the chart](out/chart.png).", chart), 1),
+      await captionsOf(wrote("Here is [the graph](out/graph.png).", chart), 1),
+      await captionsOf(wrote("Here is [the old chart](old/chart.png).", chart), 1),
+      await captionsOf(wrote("Here is `chart.png`, next to (chart.png).", chart), 1),
+      await captionsOf(wrote("Here is `out/chart.png`.", chart), 1),
+      await captionsOf(wrote("Here is [the chart](out/chart.png).", chart, { path: "D:\\repo\\out\\graph.png", kind: "add" }), 2)
+    ];
+
+    expect(shown).toEqual([[undefined], ["chart.png"], ["chart.png"], ["chart.png"], [undefined], ["chart.png", "graph.png"]]);
   });
 
   it("says only that a written picture's preview failed when the last paragraph links that picture, and names it and where it was looked for when it links another with its name", async () => {
@@ -4334,18 +4338,16 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     const wrote = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
       [detail(0, DetailKind.FileChange, "Wrote the chart", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }] }), detail(1, DetailKind.Text, `I drew it.\n\n${text}`)]);
-    const failures: (string | undefined)[] = [];
-
-    for (const [text, failure] of [
-      ["Here is [the chart](out/chart.png).", Resources.previewLoadFailed],
-      ["Here is [the old chart](old/chart.png).", Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"])]
-    ] as const) {
+    const failureOf = async (text: string, failure: string): Promise<string | undefined> => {
       render(wrote(text));
       await Wait.until(() => expect(element().querySelector(".nol-teamrun-image-failed")?.textContent?.trim()).toBe(failure), MarkdownWait.coldImport);
-      failures.push(element().querySelector(".nol-teamrun-image-caption")?.textContent);
-    }
+      return element().querySelector(".nol-teamrun-image-caption")?.textContent;
+    };
 
-    expect(failures).toEqual([undefined, undefined]);
+    const linked = await failureOf("Here is [the chart](out/chart.png).", Resources.previewLoadFailed);
+    const other = await failureOf("Here is [the old chart](old/chart.png).", Resources.formatImageLoadFailedAt("chart.png", ["D:\\repo\\out\\chart.png"]));
+
+    expect([linked, other]).toEqual([undefined, undefined]);
   });
 
   it("shows each image a reply generated in its place among the answers, column-wide up to 24rem, each opening in the viewer among them", async () => {
@@ -4903,7 +4905,28 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(context.openedFiles).toEqual([saved]));
   });
 
-  const linkedFile = "D:\\repo\\docs/notes.md";
+  it("cuts an attached file's suffix too long for a narrow chat with an ellipsis that ends before its size, and keeps a short one whole", async () => {
+    const long = `build.${"0123456789abcdef".repeat(3)}`;
+    render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the files.")], null,
+      SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, stored),
+        new MessageAttachment(long, "application/octet-stream", 1536, stored)]));
+    element().style.width = "200px";
+    await Wait.until(() => expect(element().querySelectorAll(".attached-file")).toHaveLength(2), MarkdownWait.coldImport);
+    const [first, second] = [...element().querySelectorAll<HTMLButtonElement>(".attached-file")].map(t => Required.of(t));
+    const part = (button: HTMLButtonElement | undefined, name: string): HTMLElement => Required.of(button?.querySelector<HTMLElement>(`.attached-file-${name}`));
+    const name = part(second, "name");
+    const extension = part(second, "extension");
+    const size = part(second, "size");
+    const short = part(first, "extension");
+
+    expect([extension.textContent, getComputedStyle(extension).textOverflow, extension.scrollWidth > extension.clientWidth, size.scrollWidth <= size.clientWidth,
+      short.textContent, short.scrollWidth <= short.clientWidth]).toEqual([`.${"0123456789abcdef".repeat(3)}`, "ellipsis", true, true, ".txt", true]);
+    expect(extension.getBoundingClientRect().right).toBeLessThanOrEqual(name.getBoundingClientRect().right + 0.5);
+    expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(size.getBoundingClientRect().left);
+    expect(size.getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(second).getBoundingClientRect().right + 1);
+  });
+
+  const linkedFile ="D:\\repo\\docs/notes.md";
   for (const linked of [
     new LinkedFileCase("opens a file a reply links to with the system's default app", null, null, [linkedFile], [], null),
     new LinkedFileCase("shows a file a reply links to that the system won't open in its folder", "The file's kind isn't opened.", null, [linkedFile], [linkedFile], null),

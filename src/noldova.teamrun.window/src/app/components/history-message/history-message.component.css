@@ -328,6 +328,7 @@
 .attached-file-name {
   display: flex;
   min-width: 0;
+  overflow: hidden;
   color: var(--nol-link);
   white-space: nowrap;
 }
@@ -340,6 +341,9 @@
 
 .attached-file-extension {
   flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .attached-file:hover .attached-file-name {

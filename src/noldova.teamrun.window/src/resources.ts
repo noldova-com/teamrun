@@ -3173,7 +3173,7 @@ export class Resources {
   }
 
   public static fileTargetsIn(text: string): readonly string[] {
-    return [...text.matchAll(Resources.fileTargetPattern)].map(t => t[1] ?? t[2]!);
+    return [...text.matchAll(Resources.fileTargetPattern)].flatMap(t => t.slice(1).filter(Object.isString));
   }
 
   public static fileExtensionOf(name: string): string {
