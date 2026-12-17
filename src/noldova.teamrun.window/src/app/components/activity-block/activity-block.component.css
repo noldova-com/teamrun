@@ -247,7 +247,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 }
 
 .step-unreadable {
-  padding-block: calc((max(var(--nol-code-header-height), var(--nol-pointer-target)) - max(var(--nol-line-label), var(--nol-icon))) / 2 + var(--nol-border-width));
+  padding-block: calc((var(--nol-pointer-target) - max(var(--nol-line-label), var(--nol-icon))) / 2);
 }
 
 .sub-agent-output {
