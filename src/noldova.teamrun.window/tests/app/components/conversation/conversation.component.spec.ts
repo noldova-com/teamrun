@@ -169,7 +169,7 @@ describe("ConversationComponent", () => {
     const outside = [`${Resources.subAgentStepSelector}[data-step="2"] nol-tool-call`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
       .map(t => element().querySelector(t));
 
-    expect(outside.every(t => !Object.isNull(t))).toBe(true);
+    expect(outside.map(t => !Object.isNull(t))).toEqual([true, true, true, true]);
     expect(press(element().querySelector(`${Resources.subAgentStepSelector}[data-step="1"] nol-tool-call`))).toBe(true);
     expect(store().subAgentFocus()?.step).toBe(1);
     for (const target of outside) {
@@ -290,13 +290,13 @@ describe("ConversationComponent", () => {
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-history-message .cancel")).not.toBeNull(), MarkdownWait.coldImport);
       const first = store().stopRunning("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
+      element().querySelector<HTMLButtonElement>("nol-teamrun-history-message .cancel")!.click();
       expect(await store().stopRunning("c1")).toBe(false);
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
