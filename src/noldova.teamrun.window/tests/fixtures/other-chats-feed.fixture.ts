@@ -373,7 +373,7 @@ export class OtherChatsFeed {
     const edge = Required.of(this.view.viewport()).getBoundingClientRect().right;
     return this.all(".reply-time, .group-time, .empty-reply, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
       const box = t.getBoundingClientRect();
-      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row"));
+      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row, .work-head"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
         return [];
       const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
@@ -382,6 +382,14 @@ export class OtherChatsFeed {
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
       return isCovered || isCut ? [`${t.className} ${t.textContent.trim()} covered ${isCovered} cut ${isCut}`] : [];
     });
+  }
+
+  public messageEnd(): number {
+    const probe = Required.of(this.all(".last-row").at(-1)).appendChild(document.createElement("div"));
+    probe.style.paddingBlockEnd = "var(--nol-teamrun-message-end)";
+    const end = Number.parseFloat(getComputedStyle(probe).paddingBlockEnd);
+    probe.remove();
+    return end;
   }
 
   public tightness(): boolean[] {
