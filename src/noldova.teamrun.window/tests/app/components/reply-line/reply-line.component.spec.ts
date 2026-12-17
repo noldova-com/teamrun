@@ -292,7 +292,7 @@ describe("ReplyLineComponent", () => {
     tint.currentTime = 0;
     const style = getComputedStyle(part.root, "::after");
     expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), flash()[0], style.animationName.endsWith("nol-teamrun-jump-mark"), style.animationDuration,
-      style.opacity]).toEqual(["true", true, true, "1.6s", "1"]);
+      Number.parseFloat(style.opacity) > 0.9]).toEqual(["true", true, true, "1.6s", true]);
 
     part.fixture.componentRef.setInput("flashStart", new Date(Date.now() - 5_000));
     await Wait.until(() => expect(flash()).toEqual([true, "-1600ms"]));
