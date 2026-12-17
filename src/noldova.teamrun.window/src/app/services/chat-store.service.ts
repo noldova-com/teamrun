@@ -1137,6 +1137,10 @@ export class ChatStoreService {
     return this.chatSpeedsSignal().find(t => t.conversationId === conversationId && t.teammateId === teammateId) ?? null;
   }
 
+  public hasAsked(reply: Message): boolean {
+    return this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true;
+  }
+
   public steersOf(replyId: string): readonly Message[] {
     return this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId);
   }
@@ -1725,8 +1729,7 @@ export class ChatStoreService {
   }
 
   public async readRewindScope(target: Message): Promise<ChatRewindScope | null> {
-    const asking = [...this.approvalsByMessage().keys()].filter(t => this.replyChatsSignal().get(t) === target.chatId);
-    const params = new ChatRewindParams(target.chatId, target.id, true, [...ChatDetails.emptyReplies()], asking);
+    const params = new ChatRewindParams(target.chatId, target.id, true, [...ChatDetails.emptyReplies()]);
     try {
       return ChatRewindScope.fromJson(await this.request(MethodName.ChatRewindScope, params.toJson()));
     }
@@ -3544,7 +3547,9 @@ export class ChatStoreService {
   }
 
   private async readPage(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
-    return MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson(), abort));
+    const page = MessagePage.fromJson(await this.request(MethodName.MessagePage, params.toJson(), abort));
+    this.windowOf(params.chatId)?.rememberAsked(page.askedReplyIds);
+    return page;
   }
 
   private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
@@ -3717,6 +3722,9 @@ export class ChatStoreService {
   }
 
   private upsertApproval(approval: Approval): void {
+    for (const window of this.windowsSignal().values())
+      if (window.holds(approval.messageId))
+        window.rememberAsked([approval.messageId]);
     this.updateApprovals(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
       ? t : ChatStoreService.upsert(t, approval));
     if (approval.status === ApprovalStatus.Pending)

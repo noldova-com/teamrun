@@ -1954,6 +1954,33 @@ describe("ChatStoreService", () => {
     expect(store.selectedConversationId()).toBeNull();
   });
 
+  it("knows which replies asked while their chat is open, and reads it again with the chat", async () => {
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage, SampleData.reply], false, false, 2, [SampleData.reply.id]).toJson());
+    context.answer(MethodName.ApprovalList, () => []).answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const asked = [store.hasAsked(SampleData.reply), store.hasAsked(SampleData.userMessage)];
+    store.deselectConversation();
+    asked.push(store.hasAsked(SampleData.reply));
+    await store.selectConversation("c1");
+
+    expect([...asked, store.hasAsked(SampleData.reply)]).toEqual([true, false, false, true]);
+  });
+
+  it("still knows that a reply asked once the runtime no longer lists its question after a reconnect", async () => {
+    context.answer(MethodName.ApprovalList, () => []).answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const before = store.hasAsked(SampleData.reply);
+    context.emit(EventName.ApprovalCreated, SampleData.approval.toJson());
+    const resyncs = store.resyncs();
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(store.resyncs()).toBe(resyncs + 1));
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+
+    expect([before, store.approvalsOf(SampleData.reply.id), store.hasAsked(SampleData.reply)]).toEqual([false, [], true]);
+  });
+
   it("has no history while no conversation is selected", () => {
     expect(store.selectedConversationId()).toBeNull();
     expect(store.history()).toBeNull();

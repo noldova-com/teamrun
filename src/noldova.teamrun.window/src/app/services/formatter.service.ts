@@ -42,6 +42,7 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
@@ -581,6 +582,17 @@ export class FormatterService {
     });
   }
 
+  public unsentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
+    const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
+    const failed = new Set(this.callsOf(message, sending, null).filter(t => FormatterService.unsentStatuses.has(t.status)).map(t => t.id));
+    const sent = this.sentOf(message, entries);
+    const unsent = sending.flatMap(t => {
+      const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
+      return Object.isNull(given) || sent.some(u => u.isSameAs(given)) ? [] : [given];
+    });
+    return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
+  }
+
   public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
     const held = this.stepsHeld.get(segment);
     if (!Object.isUndefined(held))
@@ -675,6 +687,18 @@ export class FormatterService {
       t.title, shown.category, shown.glyph, shown.body, shown.isFailed, shown.isDenied, this.stepTitle(entry, rootPath, t.status, roster)), step);
   }
 
+  public runningStepTitleOf(message: Message, rootPath: string | null, roster: StepRoster): string | null {
+    const entry = this.activity(message).findLast(t => t.detail.kind !== DetailKind.Reasoning && this.isStepRunning(message, t));
+    return Object.isUndefined(entry) ? null : this.stepTitle(entry, rootPath, ToolCallStatus.Running, roster);
+  }
+
+  public writtenLineOf(message: Message, rootPath: string | null): string | null {
+    const written = this.segments(message).at(-1)?.detail ?? null;
+    if (Object.isNull(written) || written.kind !== DetailKind.Text || ChatDetails.startsEmptyText(written.text.trim()))
+      return null;
+    return this.stepOf(new ActivityEntry(written, null), rootPath).title;
+  }
+
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
     const detail = entry.detail;
     const browser = BrowserStep.of(detail.payload);
@@ -751,9 +775,16 @@ export class FormatterService {
   }
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
-    const members = [message, ...followers];
+    return this.liveIn([message, ...followers]);
+  }
+
+  public liveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
-      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+      ?? this.newestActiveIn(members);
+  }
+
+  public newestActiveIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],

@@ -189,7 +189,6 @@ export class Resources {
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
   public static readonly emptyTextsField: string = "emptyTexts";
-  public static readonly askingReplyIdsField: string = "askingReplyIds";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";
@@ -555,6 +554,11 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly hasLaterField: string = "hasLater";
+  public static readonly awaitedField: string = "awaited";
+  public static readonly chatStartedField: string = "chatStarted";
+  public static readonly askedReplyIdsField: string = "askedReplyIds";
+  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;

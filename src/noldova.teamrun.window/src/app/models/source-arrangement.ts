@@ -10,8 +10,9 @@ import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import { NoteRows } from "./note-rows";
+import type { LineClaim } from "./line-claim";
 import { SourceBlock } from "./source-block";
+import { SourceChain } from "./source-chain";
 import type { SourceMember } from "./source-member";
 import { SourcePlace } from "./source-place";
 import type { SourceRow } from "./source-row";
@@ -19,7 +20,8 @@ import { SourceRun } from "./source-run";
 
 export class SourceArrangement {
   private readonly runsByBlock: Map<SourceBlock, SourceRun> = new Map();
-  private readonly runsById: Map<string, SourceRun> = new Map();
+  private readonly groupsById: Map<string, SourceRun> = new Map();
+  private readonly linesById: Map<string, SourceRun> = new Map();
   private readonly blocksBefore: Map<string, SourceBlock | null> = new Map();
   private readonly emptyReplies: Map<string, readonly Message[]> = new Map();
   private readonly answered: Map<string, Message> = new Map();
@@ -46,6 +48,7 @@ export class SourceArrangement {
       }
       if (row.isPassed) {
         this.blocksBefore.set(message.id, last);
+        last?.passed.push(row);
         continue;
       }
       if (!Object.isNull(last) && last.isFoldable && row.isFoldable) {
@@ -54,8 +57,6 @@ export class SourceArrangement {
       }
       if (!Object.isNull(last))
         last.next = row;
-      if (row.isWake)
-        SourceArrangement.continueReply(last);
       this.blocksBefore.set(message.id, last);
       last = new SourceBlock(last, row);
       blocks.push(last);
@@ -63,25 +64,32 @@ export class SourceArrangement {
     this.members = blocks.flatMap(t => t.members);
     const runs: SourceRun[] = [];
     for (const chain of SourceArrangement.chainsOf(blocks)) {
-      if (chain.reduce((sum, t) => sum + t.lineCount, 0) < Resources.minimumGroupedMessages)
-        continue;
       const run = SourceArrangement.runOf(chain);
+      if (!run.isGroup && run.workers.length === 0)
+        continue;
       runs.push(run);
-      for (const block of chain)
+      for (const block of chain.blocks)
         this.runsByBlock.set(block, run);
-      for (const { id } of run.rows)
-        this.runsById.set(id, run);
+      for (const { id } of [...run.rows, ...run.workers])
+        this.linesById.set(id, run);
+      if (run.isGroup)
+        for (const { id } of run.rows)
+          this.groupsById.set(id, run);
     }
-    this.runs = runs;
-    this.shape = [starts.join(), ...this.runs.map(t => [t.answeredId, ...t.rows.map(u => u.id)].join()), [...this.answered.keys()].join()]
+    this.runs = runs.filter(t => t.isGroup);
+    this.shape = [starts.join(), ...runs.map(t => [t.answeredId, ...t.rows.map(u => u.id)].join()), [...this.answered.keys()].join()]
       .join(Resources.lineSeparator);
   }
 
-  public runOf(messageId: string): SourceRun | null {
-    return this.runsById.get(messageId) ?? null;
+  public lineOf(messageId: string): SourceRun | null {
+    return this.linesById.get(messageId) ?? null;
   }
 
-  public runBefore(messageId: string): SourceRun | null {
+  public runOf(messageId: string): SourceRun | null {
+    return this.groupsById.get(messageId) ?? null;
+  }
+
+  public lineBefore(messageId: string): SourceRun | null {
     const block = this.blocksBefore.get(messageId) ?? null;
     return Object.isNull(block) ? null : this.runsByBlock.get(block) ?? null;
   }
@@ -102,32 +110,31 @@ export class SourceArrangement {
     return this.answered.get(messageId) ?? null;
   }
 
-  private static chainsOf(blocks: readonly SourceBlock[]): readonly (readonly SourceBlock[])[] {
-    const chains: SourceBlock[][] = [];
-    let chain: SourceBlock[] = [];
+  private static chainsOf(blocks: readonly SourceBlock[]): readonly SourceChain[] {
+    const chains: SourceChain[] = [];
+    let chain: SourceChain | null = null;
     for (const block of blocks) {
-      if (Object.isNull(block.before) || !block.isFoldable && (block.sentCount === 0 || block.isContinued))
-        chain = [];
-      if (chain.length === 0 && block.isFoldable)
+      const { claim } = block.first;
+      const startsPage = Object.isNull(block.before);
+      if (startsPage || !block.isFoldable && !SourceArrangement.isHeldBy(chain, claim))
+        chain = null;
+      if (Object.isNull(chain) && (block.isFoldable || startsPage && claim?.isStartHeld === false)) {
+        chain = new SourceChain(startsPage);
         chains.push(chain);
-      if (chain.length > 0 || block.isFoldable)
-        chain.push(block);
+      }
+      chain?.add(block);
     }
     return chains;
   }
 
-  private static continueReply(last: SourceBlock | null): void {
-    let block = last;
-    while (!Object.isNull(block) && NoteRows.isLine(block.first.message))
-      block = block.before;
-    if (!Object.isNull(block))
-      block.isContinued = true;
+  private static isHeldBy(chain: SourceChain | null, claim: LineClaim | null): boolean {
+    return !Object.isNull(chain) && chain.holds(claim);
   }
 
-  private static runOf(chain: readonly SourceBlock[]): SourceRun {
-    const members = chain.flatMap(t => t.members);
-    const next = chain.at(-1)?.next ?? null;
+  private static runOf(chain: SourceChain): SourceRun {
+    const members = chain.blocks.flatMap(t => t.members);
+    const next = chain.blocks.at(-1)?.next ?? null;
     const answered = members.find(t => t.message.id === next?.message.inReplyTo);
-    return new SourceRun(members, chain.filter(t => !t.isFoldable).map(t => t.first), Object.isUndefined(answered) ? null : answered);
+    return new SourceRun(members, chain.blocks.filter(t => !t.isFoldable).map(t => t.first), chain.workers, Object.isUndefined(answered) ? null : answered);
   }
 }

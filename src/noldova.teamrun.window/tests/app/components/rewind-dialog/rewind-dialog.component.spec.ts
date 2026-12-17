@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, Approval, ApprovalStatus, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, EventName, Message,
+import { AbilityCell, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, Message,
   MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -183,18 +183,6 @@ describe("RewindDialogComponent", () => {
     ChatDetails.release(context);
 
     expect(context.allParametersOf(MethodName.ChatRewindScope).map(t => ChatRewindParams.fromJson(t).emptyTexts)).toEqual([[], ["."], ["."]]);
-  });
-
-  it("names the replies of its chat that show a question or a permission, answered or not, so they are counted also when they say nothing", async () => {
-    await create(t => t.answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()]));
-    const { kind, nativeKind, summary, options } = SampleData.approval;
-    const elsewhere = new Approval("ap2", "x1", kind, nativeKind, summary, null, options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
-    context.emit(EventName.ApprovalCreated, elsewhere.toJson());
-    await store.readRewindScope(SampleData.userMessage);
-    context.emit(EventName.ApprovalUpdated, SampleData.approval.withCancellation(SampleData.timestamp).toJson());
-    await store.readRewindScope(SampleData.userMessage);
-
-    expect(context.allParametersOf(MethodName.ChatRewindScope).slice(-2).map(t => ChatRewindParams.fromJson(t).askingReplyIds)).toEqual([["m2"], ["m2"]]);
   });
 
   it("says before a rewind with Restore files that it puts back the whole folder, and why, and nothing once the box is cleared", async () => {

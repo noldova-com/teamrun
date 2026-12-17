@@ -1560,6 +1560,7 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly selectAskedReplies: string = "SELECT DISTINCT messageId FROM approvals WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
@@ -1711,7 +1712,7 @@ export class Resources {
     + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
-  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
+  public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly kindField: string = "kind";
   public static readonly chatIdField: string = "chatId";
   public static readonly sourceMessageIdField: string = "sourceMessageId";
@@ -1931,7 +1932,7 @@ export class Resources {
   public static readonly throughField: string = "through";
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
-  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly storedPathField: string = "storedPath";
   public static readonly filesField: string = "files";

@@ -48,6 +48,11 @@ export class ReplyWork {
     this.run = new ActiveRun(message.id);
   }
 
+  public withAwaited(): ReplyWork {
+    return new ReplyWork(this.message.withAwaited(), this.provider, this.instructions, this.trigger, this.hop, this.wake, this.chain, this.continued,
+      this.turns);
+  }
+
   public get message(): Message {
     return this.current;
   }

@@ -1,0 +1,69 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { DetailKind, type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
+
+import { PageCardComponent } from "../components/pages/page-card/page-card.component";
+import { SegmentKind } from "../enums/segment-kind";
+import { ChatDetails } from "../services/chat-details";
+import type { ChatStoreService } from "../services/chat-store.service";
+import type { FormatterService } from "../services/formatter.service";
+import { ReplyFacts } from "./reply-facts";
+import type { ReplySegment } from "./reply-segment";
+import { SentMessage } from "./sent-message";
+
+export class ReplyReasons {
+  private static readonly quietStatuses: ReadonlySet<MessageStatus> =
+    new Set([MessageStatus.Pending, MessageStatus.Running, MessageStatus.Completed, MessageStatus.Cancelled]);
+  private readonly held: WeakMap<Message, ReplyFacts> = new WeakMap();
+
+  public constructor(private readonly store: ChatStoreService, private readonly formatter: FormatterService) {
+  }
+
+  public leaves(reply: Message): boolean {
+    if (!ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => ReplyReasons.isPersons(t)))
+      return true;
+    const facts = this.factsOf(reply);
+    return facts.showsSomething || !facts.answersChat && !ChatDetails.isEmptyText(facts.texts.at(-1) ?? String.empty);
+  }
+
+  private factsOf(reply: Message): ReplyFacts {
+    const known = this.held.get(reply);
+    if (!Object.isUndefined(known))
+      return known;
+    const facts = this.read(reply);
+    this.held.set(reply, facts);
+    return facts;
+  }
+
+  private read(reply: Message): ReplyFacts {
+    const segments = this.formatter.segments(reply);
+    const isActive = this.formatter.isActive(reply);
+    const texts = isActive ? [] : segments.filter(t => ReplyReasons.isText(t)).map(t => t.requiredDetail.text.trim());
+    return new ReplyFacts(this.showsSomething(reply, segments, isActive), texts, reply.isAwaited || !Object.isNull(SentMessage.returnedBy(reply)));
+  }
+
+  private showsSomething(reply: Message, segments: readonly ReplySegment[], isActive: boolean): boolean {
+    return reply.attachments.length > 0 || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
+      || !isActive && this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
+      || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
+      || this.formatter.callsOf(reply, segments.flatMap(t => t.entries)
+        .filter(t => PageCardComponent.showsPage(t.detail.payload, t.detail.text, t.result?.text ?? null)), null)
+        .some(t => t.status === ToolCallStatus.Succeeded);
+  }
+
+  private static isPersons(steer: Message): boolean {
+    return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
+  }
+
+  private static isText(segment: ReplySegment): boolean {
+    return segment.detail?.kind === DetailKind.Text;
+  }
+}

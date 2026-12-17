@@ -26,6 +26,7 @@ import {
   ChatIdParams,
   ChatMemberParams,
   ChatRewindParams,
+  CommandStartParams,
   DetailKind,
   EventName,
   Harness,
@@ -112,8 +113,50 @@ export class ChatWakesTests {
       Assert.areEqual(JSON.stringify(expected), JSON.stringify(saved?.details.filter(t => t.kind === DetailKind.Text).map(t => t.payload)));
     for (const ordinary of [asked, carolReply, woken])
       Assert.isNull(ordinary.details.find(t => t.kind === DetailKind.Text)?.payload);
+    const created = host.listener.events.filter(t => t.name === EventName.MessageCreated).map(t => Message.fromJson(t.payload)).filter(t => t.isAwaited);
+    Assert.areEqual(bobReply.id, created.map(t => t.id).join(","));
+    Assert.areEqual("false,false,false,true", [asked, carolReply, woken, returned].map(t => String(t?.isAwaited)).join(","));
+    Assert.areEqual("false,false,true,true", [asked, carolReply, woken, returned].map(t => String(t?.isChatStarted)).join(","));
     Assert.areEqual(4, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async marksTheRepliesThatAnotherChatsMessageStartedAlsoThroughTheCommandsTheyStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["Asked."], ["Started."], ["Started again."], ["Passed."]];
+    const started: Promise<unknown>[] = [];
+    host.adapter.afterDetails = async () => {
+      const turn = host.adapter.requests.length;
+      const request = Listed.at(host.adapter.requests, turn - 1);
+      const token = SenderEnvironment.read(request.environment);
+      Assert.isNotNull(token);
+      if (turn === 1)
+        started.push(host.engine.sendAsync(ChatWakesTests.from(request, second.id, "@Bob run the tests", [bob], false)));
+      else if (turn < 4)
+        started.push(host.engine.startCommandAsync(new CommandStartParams(token, "npm test", `Run ${turn}`)));
+      await Promise.allSettled(started);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    for (const index of [0, 1]) {
+      Listed.at(host.commands.started, index).end(0);
+      await host.adapter.requested(index + 3);
+      await host.engine.waitForIdle();
+    }
+
+    await Promise.all(started);
+    Assert.areEqual("false", (await ChatWakesTests.repliesAsync(host, first.id)).map(t => String(t.isChatStarted)).join(","));
+    Assert.areEqual("true,true,true", (await ChatWakesTests.repliesAsync(host, second.id)).map(t => String(t.isChatStarted)).join(","));
   }
 
   @TestMethod
@@ -161,6 +204,8 @@ export class ChatWakesTests {
     Assert.areEqual("Waiting,Waiting", `${running},${owed}`);
     Assert.areEqual(JSON.stringify([bob.id, MessageStatus.Completed]), JSON.stringify([followUp.teammateId, followUp.status]));
     Assert.areEqual(text, Listed.at(await ChatWakesTests.chatAsync(host, first.id), 2).details[0]?.text);
+    Assert.isTrue(followUp.isAwaited);
+    Assert.isTrue(followUp.isChatStarted);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
@@ -510,6 +555,7 @@ export class ChatWakesTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("0 null,1 null", results.map(t => `${t.replies.length} ${t.wakeId}`).join(","));
+    Assert.isFalse(Listed.at(await ChatWakesTests.repliesAsync(host, second.id), 0).isAwaited);
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual(2, (await ChatWakesTests.chatAsync(host, first.id)).length);
     Assert.areEqual("", await ChatWakesTests.statesAsync(host));
@@ -1554,6 +1600,8 @@ export class ChatWakesTests {
     Assert.areEqual(JSON.stringify([["Passed to Ann.", "Thanks."], ["Sent to Rex.", "Sent to Rio.", "Both done: tests pass, docs done."], ["Rex: tests pass."],
       ["Rio: docs done."]]), JSON.stringify(await Promise.all([chain.topChat, chain.annChat, chain.rexChat, chain.rioChat]
       .map(async t => (await ChatWakesTests.repliesAsync(host, t)).map(u => ChatWakesTests.lastTextOf(u))))));
+    Assert.areEqual("false false,true,true,true true true", (await Promise.all([chain.topChat, chain.rexChat, chain.rioChat, chain.annChat]
+      .map(async t => (await ChatWakesTests.repliesAsync(host, t)).map(u => String(u.isAwaited)).join(" ")))).join(","));
     Assert.areEqual(7, host.adapter.requests.length);
     Assert.isTrue((rio?.startedAt ?? String.empty) >= (rex?.endedAt ?? "~"), `${rio?.startedAt} ${rex?.endedAt}`);
     Assert.areEqual(1, wakes.length);
@@ -1780,6 +1828,7 @@ export class ChatWakesTests {
     const later = Listed.at(await ChatWakesTests.repliesAsync(host, lead.second.id), -1);
     const wakes = (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t));
     Assert.areEqual(2, wakes.length);
+    Assert.isTrue(later.isAwaited);
     Assert.isTrue(wakes[1]?.details[0]?.text.includes(`@Bob replied (message ${later.id}):\nThe server is up.`) ?? false, wakes[1]?.details[0]?.text);
     Assert.isFalse(wakes[1]?.details[0]?.text.includes("Starting the server.") ?? true, wakes[1]?.details[0]?.text);
     Assert.isTrue(Listed.at(host.adapter.requests, 3).prompt.includes("The server is up."), Listed.at(host.adapter.requests, 3).prompt);
@@ -1946,6 +1995,7 @@ export class ChatWakesTests {
     Assert.areEqual(JSON.stringify([[MessageStatus.Interrupted, String.empty], [MessageStatus.Completed, "Carried on."], [MessageStatus.Completed,
       "Two background tasks didn't finish."]]), JSON.stringify(replies.map(t => [t.status, ChatWakesTests.lastTextOf(t)])));
     Assert.areEqual(replies[1]?.id, replies[2]?.inReplyTo);
+    Assert.areEqual(`false,true,${String(!precedes)}`, replies.map(t => String(t.isAwaited)).join(","));
     Assert.areEqual(1, wakes.length);
     Assert.isTrue(wakes[0]?.details[0]?.text.includes(shown) ?? false, wakes[0]?.details[0]?.text);
     Assert.isFalse(wakes[0]?.details[0]?.text.includes(hidden) ?? true, wakes[0]?.details[0]?.text);

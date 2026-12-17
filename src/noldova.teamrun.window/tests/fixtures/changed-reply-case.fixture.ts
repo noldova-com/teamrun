@@ -8,7 +8,7 @@
 
 import type { Message } from "@noldova/teamrun.protocol";
 
-export class UncountedReplyCase {
-  public constructor(public readonly name: string, public readonly change: (sending: Message) => Message) {
+export class ChangedReplyCase {
+  public constructor(public readonly name: string, public readonly change: (reply: Message) => Message) {
   }
 }

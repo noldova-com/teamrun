@@ -206,6 +206,7 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
+  public static readonly leastGroupedName: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly digitPattern: RegExp = /\d/gu;
   public static readonly widestDigit: string = "0";
@@ -226,6 +227,8 @@ export class Resources {
   public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
   public static readonly datePatternQuote: string = "'";
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
+  public static readonly dayPeriodToken: string = "a";
+  public static readonly timeRangeMark: string = "–";
   public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
   public static readonly shortWeekdayToken: string = "EEE";
   public static readonly newTerminalsSetting: string = "teamrun.newTerminals";
@@ -818,6 +821,8 @@ export class Resources {
     [PlanWindowName.Quota]: "Quota"
   };
   public static readonly replyErrorGlyph: IconName = "error";
+  public static readonly unsentMessageTitle: string = "Couldn't send a message";
+  public static readonly leadingMentionPattern: RegExp = /^@([^\s,:;]+)/u;
   public static readonly cancelReplyLabel: string = "Stop";
   public static readonly chooseModelLabel: string = "Choose a model";
   public static readonly startNewSessionLabel: string = "Start a new session";
@@ -872,6 +877,7 @@ export class Resources {
   public static readonly sentChatIdField: string = "chat_id";
   public static readonly sentTeammateIdField: string = "teammate_id";
   public static readonly sentTextField: string = "text";
+  public static readonly sentOrganizationIdField: string = "organization_id";
   public static readonly sentResultField: string = "sent";
   public static readonly sentRegionLabel: string = "Message sent";
   public static readonly toolStepWords: ReadonlyMap<string, ToolStepWords> = new Map([
@@ -1305,9 +1311,9 @@ export class Resources {
     [ApprovalStatus.Denied]: "Skipped",
     [ApprovalStatus.Cancelled]: "Withdrawn"
   };
-  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly wakeSource: string = ProtocolResources.wakeSource;
-  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
+  public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly resumeSource: string = "resume";
   public static readonly sustainSource: string = "sustain";
   public static readonly sustainStoppedField: string = "stopped";
@@ -2382,6 +2388,14 @@ export class Resources {
   public static readonly fallbackDownSelector: string = ".nol-teamrun-fallback-down";
   public static readonly moveDownLabel: string = "Move down";
 
+  public static formatSentChatDestination(chatId: string): string {
+    return `chat:${chatId}`;
+  }
+
+  public static formatSentReportDestination(teammateId: string, organizationId: string): string {
+    return `report:${teammateId}:${organizationId}`;
+  }
+
   public static formatTeammateWorkSummary(pullRequests: number, documents: number, artifacts: number, branch: string | null): string {
     const counts = [Resources.formatCount(pullRequests, "pull request", "pull requests"), Resources.formatCount(documents, "document", "documents"),
       Resources.formatCount(artifacts, "artifact", "artifacts")].join(" · ");
@@ -2897,13 +2911,28 @@ export class Resources {
     return `${Resources.replyFromWord} ${name}`;
   }
 
-  public static formatGroupedMessages(count: number, names: readonly string[], sentCount: number): string {
-    const sent = sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
-    return `${count} ${count === 1 ? "message" : "messages"} from ${names.join(", ")}${sent}`;
+  public static formatGroupedCount(count: number): string {
+    return `${count} ${count === 1 ? "message" : "messages"} from `;
   }
 
-  public static formatGroupedTimes(start: string, end: string): string {
-    return `· ${start === end ? start : `${start}–${end}`}`;
+  public static formatGroupedSent(sentCount: number): string {
+    return sentCount === 0 ? String.empty : ` · ${sentCount} sent`;
+  }
+
+  public static formatOngoing(title: string): string {
+    return title.endsWith(Resources.ellipsis) ? title : `${title}${Resources.ellipsis}`;
+  }
+
+  public static formatStopReplies(count: number): string {
+    return count < 2 ? Resources.cancelReplyLabel : count === 2 ? "Stop both replies" : `Stop all ${count} replies`;
+  }
+
+  public static formatNames(names: readonly string[]): string {
+    return names.length < 2 ? names.join(String.empty) : `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join(String.empty)}`;
+  }
+
+  public static formatGroupedTimes(times: string): string {
+    return `· ${times}`;
   }
 
   public static formatEmptyReply(name: string, time: string, duration: string): string {
@@ -3766,6 +3795,14 @@ export class Resources {
 
   public static formatNoteSlot(messageId: string): string {
     return `note-${messageId}`;
+  }
+
+  public static formatUnsentSlot(sequence: number): string {
+    return `unsent-${sequence}`;
+  }
+
+  public static formatUnsentMessage(names: readonly string[]): string {
+    return Resources.formatSendStep(Resources.unsentMessageTitle, names);
   }
 
   public static formatSentSlot(sequence: number): string {

@@ -11,13 +11,14 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
-  MessageSender, MessageStatus, MethodName, Teammate
+  MessageSender, MessageStatus, MethodName, ReplyStartReader, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
+import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { HistoryComponent } from "../../src/app/components/history/history.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -36,12 +37,15 @@ import { Wait } from "./wait.fixture";
 
 export class OtherChatsFeed {
   private static readonly start: number = new Date(2026, 11, 13, 12, 0).getTime();
+  private static readonly starts: ReplyStartReader = new ReplyStartReader();
   private readonly messages: Message[] = [];
-  private readonly pages: ListedPages = new ListedPages(() => this.messages);
+  private readonly asked: Set<string> = new Set();
+  private readonly awaited: Set<string> = new Set();
+  private readonly pages: ListedPages = new ListedPages(() => this.messages, this.asked);
   private readonly earlier: DeferredResponse = new DeferredResponse();
   private readonly reads: EarlierRead[] = [];
   private longReadRows: number = Number.POSITIVE_INFINITY;
-  private fixture: ComponentFixture<HistoryComponent>;
+  private fixture: ComponentFixture<unknown>;
 
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
@@ -186,7 +190,7 @@ export class OtherChatsFeed {
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at), ...steps,
         ...this.thoughtThen(steps.length + 1, text, minute)],
-      SampleData.provenance, at, at, at, [], "lead", "Lead", [], null));
+      SampleData.provenance, at, at, at, [], "lead", "Lead", [], null, false, null, false, this.isChatStarted(origin)));
     return this;
   }
 
@@ -239,11 +243,18 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public awaits(replyId: string): this {
+    this.awaited.add(replyId);
+    return this;
+  }
+
   public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
     const at = OtherChatsFeed.at(minute);
-    const endedAt = status === MessageStatus.Completed || status === MessageStatus.Failed ? new Date(Date.parse(at) + 1_000).toISOString() : null;
-    this.messages[sequence] = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
-      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null);
+    const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
+    const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
+      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null, false, null, false, this.isChatStarted(origin));
+    this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;
     return this;
   }
 
@@ -258,6 +269,11 @@ export class OtherChatsFeed {
     if (!Object.isNull(moment.approval))
       this.context.emit(moment.status === MessageStatus.AwaitingApproval ? EventName.ApprovalCreated : EventName.ApprovalUpdated, moment.approval.toJson());
     return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
+  }
+
+  public askedBefore(messageId: string): this {
+    this.asked.add(messageId);
+    return this;
   }
 
   public async playShortenedAsync(moment: ReplyMoment, files: readonly FileChangeSummary[]): Promise<void> {
@@ -354,6 +370,8 @@ export class OtherChatsFeed {
     return this.all(".reply-time, .group-time, .empty-reply").flatMap(t => {
       const box = t.getBoundingClientRect();
       const line = Required.of(t.closest<HTMLElement>(".sent-line"));
+      if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
+        return [];
       const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle")].flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
@@ -379,17 +397,17 @@ export class OtherChatsFeed {
 
   public async openAsync(): Promise<void> {
     this.fixture.componentRef.setInput("chatId", "c1");
-    this.fixture.detectChanges();
-    await this.view.openAsync("c1");
-    await Wait.until(() => expect(this.view.element().querySelector(".nol-virtual-list-row > *")).not.toBeNull());
-    await this.view.settleAsync();
+    await this.drawAsync();
+  }
+
+  public async openWithComposerAsync(): Promise<void> {
+    this.replace(TestBed.createComponent(ConversationComponent));
+    this.fixture.componentRef.setInput("instance", "c1");
+    await this.drawAsync();
   }
 
   public async reopenAsync(): Promise<void> {
-    const { height, width } = this.view.element().style;
-    this.fixture.destroy();
-    this.fixture = TestBed.createComponent(HistoryComponent);
-    Object.assign(this.view.element().style, { height, width });
+    this.replace(TestBed.createComponent(HistoryComponent));
     await this.openAsync();
   }
 
@@ -434,6 +452,20 @@ export class OtherChatsFeed {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   }
 
+  private replace(fixture: ComponentFixture<unknown>): void {
+    const { height, width } = this.view.element().style;
+    this.fixture.destroy();
+    this.fixture = fixture;
+    Object.assign(this.view.element().style, { height, width });
+  }
+
+  private async drawAsync(): Promise<void> {
+    this.fixture.detectChanges();
+    await this.view.openAsync("c1");
+    await Wait.until(() => expect(this.view.element().querySelector(".nol-virtual-list-row > *")).not.toBeNull());
+    await this.view.settleAsync();
+  }
+
   private pageOf(parameters: JsonValue): JsonValue {
     const read = MessagePageParams.fromJson(parameters);
     if (!Object.isNull(read.beforeSequence))
@@ -457,11 +489,19 @@ export class OtherChatsFeed {
     const at = OtherChatsFeed.at(minute);
     const isReply = author === MessageAuthor.Provider;
     const endedAt = [MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
-    const previous = this.messages.findLast(t => t.author === MessageAuthor.User);
-    this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, isReply ? Required.of(previous).id : null, status, details,
+    const origin = isReply ? Required.of(this.messages.findLast(t => t.author === MessageAuthor.User)).id : null;
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, origin, status, details,
       isReply ? SampleData.provenance : null, at, isReply ? at : null, endedAt, [],
-      name?.toLowerCase() ?? null, name, [], sender));
+      name?.toLowerCase() ?? null, name, [], sender, false, null, false, this.isChatStarted(origin)));
     return this;
+  }
+
+  private isChatStarted(origin: string | null): boolean {
+    const source = this.messages.find(t => t.id === origin);
+    if (Object.isUndefined(source))
+      return false;
+    return source.author === MessageAuthor.Provider ? source.isChatStarted
+      : OtherChatsFeed.starts.isFromAnotherChat(source) || this.isChatStarted(OtherChatsFeed.starts.sourceIdOf(source));
   }
 
   private static at(minute: number): string {
