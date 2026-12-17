@@ -3020,6 +3020,49 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector("nol-teamrun-sent-message"), element().querySelector(".sent-line")]).toEqual([null, null]);
   });
 
+  it("shows a message a finished reply couldn't send as an error naming whom it was for, once, and none once it ran or was sent again", async () => {
+    const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c9", text: "@Bob check the release" });
+    const failed = detail(2, DetailKind.Note, "No chat c9.", { toolUseId: "tu-1", isError: true });
+    const again = SendSteps.call(3, "teamrun_send_message", { chat_id: "c9", text: "@Bob check the release" });
+    const sent = SendSteps.answer(4, 3, JSON.stringify(SendSteps.result("c9", [], ["Bob"]).toJson()));
+    const errors: (readonly (string | undefined)[])[] = [];
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Sending it on."), call, failed]));
+    await Wait.until(() => expect(element().querySelector(".run-toggle, .activity-step-title, .activity-toggle")).not.toBeNull());
+    errors.push([...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim()));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Sending it on."), call, failed, again,
+      detail(4, DetailKind.Note, "No chat c9.", { toolUseId: "tu-3", isError: true })]));
+    await Wait.until(() => expect(element().querySelectorAll(".reply-error-text")).toHaveLength(1));
+    errors.push([...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim()));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, "Sending it on."), call, failed, again, sent]));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
+    errors.push([...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim()));
+
+    expect(errors).toEqual([[], ["Couldn't send a message to Bob"], []]);
+  });
+
+  it("shows a message it couldn't send to one chat although the same text went to another, and one error for each chat it couldn't reach", async () => {
+    const text = "@Bob check the release";
+    const sent = [SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
+      SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))];
+    const failed = [SendSteps.call(3, "teamrun_send_message", { chat_id: "c9", text }),
+      detail(4, DetailKind.Note, "No chat c9.", { toolUseId: "tu-3", isError: true })];
+    const other = [SendSteps.call(5, "teamrun_send_message", { chat_id: "c8", text }),
+      detail(6, DetailKind.Note, "No chat c8.", { toolUseId: "tu-5", isError: true })];
+    const errors: number[] = [];
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Sending it on."), ...sent, ...failed]));
+    await Wait.until(() => expect(element().querySelectorAll(".reply-error-text")).toHaveLength(1));
+    errors.push(element().querySelectorAll(".reply-error-text").length);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Sending it on."), ...sent, ...failed, ...other]));
+    await Wait.until(() => expect(element().querySelectorAll(".reply-error-text")).toHaveLength(2));
+    errors.push(element().querySelectorAll(".reply-error-text").length);
+
+    expect([errors, [...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim())])
+      .toEqual([[1, 2], ["Couldn't send a message to Bob", "Couldn't send a message to Bob"]]);
+  });
+
   it("names the teammates a message goes to in the running step's line, and follows a renamed one, but not in a step that ended without saying whom", async () => {
     const bob = (name: string): JsonValue => new Teammate("bob", name, null, "a1", Harness.Provider, null, null, "t", "t").toJson();
     const call = SendSteps.call(1, "teamrun_message_report", { teammate_id: "bob", text: "Check the release" });
@@ -3041,7 +3084,7 @@ describe("HistoryMessageComponent", () => {
 
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [call, failed]));
-    await Wait.until(() => expect(titles(".activity-label")).toEqual(["Couldn't send a message"]));
+    await Wait.until(() => expect(titles(".reply-error-text")).toEqual(["Couldn't send a message to Robert"]));
     await click(one(".activity-toggle, .run-toggle"));
     await Wait.until(() => expect(titles(".step-title, .nol-tool-call-title")).toEqual(["Couldn't send a message"]));
   });

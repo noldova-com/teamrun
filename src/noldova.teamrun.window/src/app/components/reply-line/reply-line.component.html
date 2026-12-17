@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<p class="sent-line reply-line" [id]="labelId()">
+<p class="sent-line reply-line" [class.working]="workers().length > 0" [id]="labelId()">
   @for (source of sourceLabels(); track $index) {
     <span class="label-size" aria-hidden="true">
       <span [attr.data-text]="source.name"></span>
@@ -32,6 +32,9 @@ LICENSE file in the root directory of this source tree.
   <time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time>
   @if (hasEmptyReply()) {
     <nol-teamrun-empty-reply-check [message]="message()" [rows]="rows()" />
+  }
+  @if (workers().length > 0) {
+    <nol-teamrun-line-work class="reply-work" [class.after-check]="hasEmptyReply()" [replies]="workers()" />
   }
 </p>
 @if (isOpen()) {

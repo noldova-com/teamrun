@@ -25,6 +25,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
+import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -782,28 +783,31 @@ describe("ActivityBlockComponent", () => {
       const expansion = new ReplyExpansion();
       expansion.activity.set(new Set([1]));
       const fixture = live(working(make), true, true, expansion);
-      const before = StepCalls.inputsIn(fixture, 0);
-      const isKept = (): boolean => StepCalls.inputsIn(fixture, 0).every((t, index) => t === before[index]);
+      const before = StepCalls.inputsIn(fixture)[0];
+      const kept: StepInputs[] = [];
       const element: HTMLElement = fixture.nativeElement;
       expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
 
       show(fixture, working(make, ls));
-      const kept = [isKept()];
+      kept.push(...StepCalls.inputsIn(fixture).slice(0, 1));
       const seen = [titles(fixture)[1]];
       for (let frame = 0; frame < 600 && seen.at(-1) !== "List all files"; frame++) {
         vi.advanceTimersToNextFrame();
         fixture.detectChanges();
-        kept.push(isKept());
+        kept.push(...StepCalls.inputsIn(fixture).slice(0, 1));
         seen.push(titles(fixture)[1]);
       }
       expect(new Set(seen).size).toBeGreaterThan(2);
       expect(seen.at(-1)).toBe("List all files");
 
-      const [running] = StepCalls.inputsIn(fixture, 1);
+      const running = StepCalls.inputsIn(fixture)[1];
       show(fixture, working(make, ls, done));
-      kept.push(isKept());
-      expect(StepCalls.inputsIn(fixture, 1)[0]).not.toBe(running);
-      expect(new Set(kept)).toEqual(new Set([true]));
+      kept.push(...StepCalls.inputsIn(fixture).slice(0, 1));
+      expect(StepCalls.inputsIn(fixture)[1]?.call).not.toBe(running?.call);
+      expect(kept.length).toBe(seen.length + 1);
+      expect(kept.filter(t => t.call !== before?.call)).toEqual([]);
+      expect(kept.filter(t => t.views !== before?.views)).toEqual([]);
+      expect(kept.filter(t => t.titles !== before?.titles)).toEqual([]);
     });
 
     it("cuts only a streaming title's shown text, so a step ending mid-reveal announces its whole title and a sub-agent's group keeps its whole name", () => {

@@ -1888,7 +1888,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const started = startsTurn ? await this.wakeStartOfAsync(chat, source, message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit, received,
         transaction)
         : new WakeStart(null, null, false);
-      const item = started.work;
+      const isAwaited = open.some(t => t.state === ChatWakeState.Waiting && t.chatId !== chat.id && ChatEngine.continues(wake, t));
+      const item = isAwaited && !Object.isNull(started.work) ? started.work.withAwaited() : started.work;
       const stop = hop > limit ? Resources.formatChainStopped(limit) : Resources.formatChainTurnsStopped(turnLimit);
       const note = started.stopped ? new MessageDetail(1, DetailKind.Note, stop, { source: Resources.handOffSource }, now)
         : Object.isNull(started.reason) ? null : new MessageDetail(1, DetailKind.Note, Resources.formatWakeNotStarted(started.reason), null, now);

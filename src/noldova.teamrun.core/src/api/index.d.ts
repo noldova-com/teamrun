@@ -1965,6 +1965,14 @@ export interface IMessagesService {
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists which of the replies asked a question or for a permission, answered or not.
+   * @param replyIds The replies' ids.
+   * @param transaction The transaction to read in, or none.
+   * @returns The ids of those that asked.
+   */
+  listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
    * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
    * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
@@ -11808,6 +11816,11 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+
+  /**
+   * @inheritdoc
+   */
   public pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
   /**
@@ -18007,6 +18020,12 @@ export declare class ReplyWork {
    */
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
     chain?: string | null, continued?: Message | null, turns?: number);
+
+  /**
+   * The same work before it starts, with its reply marked as one whose answer another chat waits for (`Message.isAwaited`).
+   * @returns The marked work.
+   */
+  public withAwaited(): ReplyWork;
 
   /**
    * The reply as it was when its turn began, or the pending one before that; its identity is fixed before any participant runs.

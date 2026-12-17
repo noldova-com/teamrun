@@ -38,6 +38,11 @@ export class PageStep {
     return new PageStep(name, input, result ?? PageStep.acpResultOf(fields) ?? (firstLine < 0 ? String.empty : text.slice(firstLine + 1)), labels);
   }
 
+  public static shows(payload: JsonValue, text: string, result: string | null): boolean {
+    const step = PageStep.of(payload, text, result);
+    return !Object.isNull(step) && ChatPagesResources.shownTools.includes(step.tool);
+  }
+
   public get page(): Page | null {
     if (this.tool !== ChatPagesResources.showPageTool && this.tool !== ChatPagesResources.editPageTool)
       return null;

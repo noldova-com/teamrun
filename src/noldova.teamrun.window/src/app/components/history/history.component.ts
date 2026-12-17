@@ -308,7 +308,7 @@ export class HistoryComponent implements IRowReveal {
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isEmptyWake(t)
       || !Object.isNull(this.replyBefore(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status]), t => rows.isQuietWake(t));
+      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t), t => rows.isQuietWake(t));
     this.groups.set(groups);
     this.headerGroups.set(new HeaderGroups(rows, groups, new MessageHeaders(this.store, this.formatter, this.tasks), this.formatter, this.isHidden));
     this.source.set(source);

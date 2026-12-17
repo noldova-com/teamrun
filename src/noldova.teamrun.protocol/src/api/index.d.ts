@@ -2101,6 +2101,14 @@ export declare class Resources {
    */
   public static readonly previewField: string;
   /**
+   * The awaitedField protocol value.
+   */
+  public static readonly awaitedField: string;
+  /**
+   * The chatStartedField protocol value.
+   */
+  public static readonly chatStartedField: string;
+  /**
    * The filesField protocol value.
    */
   public static readonly filesField: string;
@@ -2156,6 +2164,14 @@ export declare class Resources {
    * The chatWakeSource protocol value: the `source` of the message a chat's wake posts when the work it sent to another chat ends, whose text is what its teammate reads.
    */
   public static readonly chatWakeSource: string;
+  /**
+   * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
+   */
+  public static readonly steeredIntoField: string;
+  /**
+   * The wakeSourceMessageField protocol value: the payload field of a message a chat's wake posts that names the message the wake was asked for by.
+   */
+  public static readonly wakeSourceMessageField: string;
   /**
    * The wakeSource protocol value: the `source` of the note at the top of a reply that the end of a background task started.
    */
@@ -5873,6 +5889,15 @@ export declare class Message {
    */
   public readonly files: readonly FileChangeSummary[] | null;
   /**
+   * Whether another chat waited for this reply's answer from its start, so its text is for that chat; it stays set once the wait is over.
+   */
+  public readonly isAwaited: boolean;
+  /**
+   * Whether another chat's message started this reply, also through background tasks that replies to it started; false for a reply stored
+   * before this was kept.
+   */
+  public readonly isChatStarted: boolean;
+  /**
    * Durable attachment metadata, without file bytes; copied on construction. Empty for older messages.
    */
   public readonly attachments: readonly MessageAttachment[];
@@ -5941,6 +5966,8 @@ export declare class Message {
    * @param attachments Saved attachment metadata, copied; defaults to empty and is omitted from JSON when empty.
    * @param hasEarlierDetails Whether the runtime cut the message's earlier details off; false by default.
    * @param files The files the whole reply changed, copied, on a message the runtime shortened or cut; `null` by default.
+   * @param isAwaited Whether another chat waits for this reply's answer; false by default.
+   * @param isChatStarted Whether another chat's message started this reply; false by default.
    * @throws ArgumentException when the id, chat id, or creation timestamp is blank, when
    * `inReplyTo` is present but blank, when provenance is present on a message that is not a
    * provider's or absent on one that is, when an end time is present on an open message or
@@ -5968,7 +5995,9 @@ export declare class Message {
     mentions?: readonly TeammateMention[],
     sender?: MessageSender | null,
     hasEarlierDetails?: boolean,
-    files?: readonly FileChangeSummary[] | null);
+    files?: readonly FileChangeSummary[] | null,
+    isAwaited?: boolean,
+    isChatStarted?: boolean);
 
   /**
    * Reads a message from untrusted JSON.
@@ -6040,6 +6069,12 @@ export declare class Message {
    * @returns The copy.
    */
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
+
+  /**
+   * A copy that says another chat waits for this reply's answer.
+   * @returns The copy.
+   */
+  public withAwaited(): Message;
 
   /**
    * Returns a copy with another provenance.
@@ -11149,14 +11184,9 @@ export declare class ChatRewindParams {
   public readonly restoreFiles: boolean;
   /**
    * For `ChatRewindScope`, the texts that say nothing worth reading, so a wake's reply with one of them or no text isn't shown and isn't
-   * counted; `null` when every reply is shown. `ChatRewind` doesn't read it.
+   * counted, unless it asked a question or for a permission; `null` when every reply is shown. `ChatRewind` doesn't read it.
    */
   public readonly emptyTexts: readonly string[] | null;
-  /**
-   * For `ChatRewindScope`, the ids of the replies that show a question or a permission in the chat, answered or not, so they are shown and
-   * counted also when they say nothing; empty when there are none. `ChatRewind` doesn't read it.
-   */
-  public readonly askingReplyIds: readonly string[];
 
   /**
    * Initializes the parameters.
@@ -11164,16 +11194,13 @@ export declare class ChatRewindParams {
    * @param messageId The id of the first message to remove.
    * @param restoreFiles Whether to restore the project's files.
    * @param emptyTexts The texts with which a wake's reply isn't shown; `null`, the default, when every reply is shown.
-   * @param askingReplyIds The ids of the replies that show a question or a permission; none by default.
    * @throws ArgumentException when `chatId`, `messageId` are blank.
    */
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null,
-    askingReplyIds?: readonly string[]);
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts?: readonly string[] | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts` and
-   * `askingReplyIds`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles` and, optionally, `emptyTexts`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12522,6 +12549,10 @@ export declare class MessagePage {
    * How many messages the whole chat holds.
    */
   public readonly count: number;
+  /**
+   * The ids of the page's replies that asked a question or for a permission, answered or not.
+   */
+  public readonly askedReplyIds: readonly string[];
 
   /**
    * Initializes the page.
@@ -12529,15 +12560,16 @@ export declare class MessagePage {
    * @param hasEarlier Whether messages lie before the first one.
    * @param hasLater Whether messages lie after the last one.
    * @param count How many messages the whole chat holds.
+   * @param askedReplyIds The ids of the page's replies that asked a question or for a permission; none by default.
    * @throws ArgumentOutOfRangeException when `count` is not an integer or is less than the page's
    * messages.
    */
-  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number);
+  public constructor(messages: readonly Message[], hasEarlier: boolean, hasLater: boolean, count: number, askedReplyIds?: readonly string[]);
 
   /**
    * Reads the page from untrusted JSON.
    * @param value The untrusted value, expected to carry `messages`, `hasEarlier`, `hasLater`,
-   * `count`.
+   * `count` and, optionally, `askedReplyIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The page.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -12547,7 +12579,7 @@ export declare class MessagePage {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`.
+   * @returns The object with `messages`, `hasEarlier`, `hasLater`, `count`, and `askedReplyIds` when there are any.
    */
   public toJson(): JsonObject;
 }
@@ -13915,6 +13947,26 @@ export declare class WrittenImageReader {
    * as for any other detail.
    */
   public storedPathOf(detail: MessageDetail): string | null;
+}
+
+/**
+ * Tells which message started a reply, and whether that message came from another chat.
+ */
+export declare class ReplyStartReader {
+  /**
+   * Tells whether a message came from another chat: a teammate sent it there, or it brings the replies to a message this chat sent.
+   * @param message The recorded message.
+   * @returns Whether it did; `false` for a reply, the person's message, also from outside, one sent into a running reply and the end of a
+   * background task.
+   */
+  public isFromAnotherChat(message: Message): boolean;
+  /**
+   * Reads the message that led to this one.
+   * @param message The recorded message.
+   * @returns For a reply, the id of the message it answers, or of the reply whose background task started it; for the message that brings a
+   * background task's end, the id of the reply that started the task; `null` for any other.
+   */
+  public sourceIdOf(message: Message): string | null;
 }
 
 /**

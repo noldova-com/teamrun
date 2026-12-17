@@ -160,9 +160,24 @@ Each line then shows as **Messages from other chats** says: folded until you cli
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
-A finished reply that only sent messages to other chats joins the group, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
+A reply to one of these messages stays in its line from its first moment.
+While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
+Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
+Once a reply ended and its background task still runs, the line says so, such as **1 task running**.
+
+![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+
+Once the reply has something for you, it gets rows of its own under the message it answers, and stays there.
+That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
+Only the last text counts: a reply that said something before it ended on an empty text, such as a period, stays in the line.
+An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
+A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
+A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and **To** lines, in its place.
-A reply that runs, waits for you or failed, that changed a file, or whose message wasn't sent, never goes into a group.
+A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
+A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.
+A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
+In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
@@ -172,7 +187,7 @@ The line of a finished sub-agent or background command gets the same check when 
 Point at the check to see who answered, when and how long it took, and select it to show the reply.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
-A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a group holds it, but without a last text that counts as empty.
+A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
