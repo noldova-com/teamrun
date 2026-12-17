@@ -36,6 +36,7 @@ Nothing runs until you press it, and your own messages offer no Run.
 The run opens where **Run opens in**, in [Settings](settings.md#terminals), says:
 
 - **Chat**, the default: in a terminal right under the block, in the chat.
+  It looks like the code block above it, with the same fill, edge and corners.
   Press Ctrl+\` there to go back to the message box.
 - **Terminals panel**: in the chat's terminal tab.
 
@@ -55,6 +56,7 @@ Ctrl+click a link in a terminal (Cmd+click on macOS) to open it.
 ## Background commands
 
 A teammate can also run a command unseen, in the background, such as a build or a server.
+Its step in the reply names the command by the teammate's description, such as **Started in the background: Build the guide**.
 It shows in the **Background tasks** panel, with its output and a Stop, and wakes the chat when it ends.
 It's high risk, so it asks you first, except in an unrestricted mode, which asks for nothing, and it's refused in a read-only mode.
 More is on [Following and approving the work](approving.md#background-tasks).
