@@ -27,17 +27,18 @@ describe("the messages page's docs shot of messages from and to other chats in g
     feed.release();
   });
 
-  it("shows two messages and what a reply to one sent folded into one line, the answered one above its reply with two sent messages in one line, and an empty reply as a check, in light and dark", async () => {
-    feed = new OtherChatsFeed("480px", "Trail notes").from("Bob", "The Ridge loop is closed until Friday.", 2).replyWith(SendSteps.sent(0, "Dan"), 2)
+  it("shows three messages, the answered one too, and what a reply to one sent folded into one line above the answer, and an empty reply's line with its check, in light and dark", async () => {
+    feed = new OtherChatsFeed("480px", "Trail notes").from("Bob", "The Ridge loop is closed until Friday.", 2)
+      .replyWith(SendSteps.sent(0, "Dan", OtherChatsFeed.at(2)), 2)
       .from("Carol", "Car park B opens at seven.", 3).from("Alice", "Is the lake detour marked?", 3)
-      .replyWith([...SendSteps.sent(0, "Bob"), ...SendSteps.sent(2, "Carol"),
+      .replyWith([...SendSteps.sent(0, "Bob", OtherChatsFeed.at(3)), ...SendSteps.sent(2, "Carol", OtherChatsFeed.at(3)),
         SampleData.detail(4, DetailKind.Text, "Yes, the lake detour is marked from the north car park.")], 3)
       .from("Bob", "Thanks, that's all for today.", 5).reply("", 5);
     feed.view.element().style.zoom = "2";
     await feed.openAsync();
 
-    await Wait.until(() => expect(feed.outline()).toEqual(["2 messages from Bob, Carol · 1 sent · 12:02–12:03 PM", "From Alice | 12:03 PM",
-      "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "From Bob | 12:05 PM | check"]), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.rowsAndLines()).toEqual(["3 messages from Bob, Carol, Alice · 1 sent · worked for 1s | · 12:02–12:03 PM",
+      "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "1 message from Bob | · 12:05 PM | check"]), MarkdownWait.coldImport);
     await DocsShot.takeAsync("messages-grouped", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 

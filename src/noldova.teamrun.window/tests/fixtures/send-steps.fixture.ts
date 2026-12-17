@@ -23,18 +23,17 @@ export class SendSteps {
     return new MessageSendResult(sent, replies, null, addressed?.map(t => t.toLowerCase()) ?? null);
   }
 
-  public static call(sequence: number, tool: string, input: Readonly<Record<string, string>> | null): MessageDetail {
+  public static call(sequence: number, tool: string, input: Readonly<Record<string, string>> | null, at: string = SampleData.timestamp): MessageDetail {
     const served = Object.isNull(input) ? { servedTool: tool } : { servedTool: tool, servedInput: input };
-    return new MessageDetail(sequence, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${sequence}`, ...served },
-      SampleData.timestamp);
+    return new MessageDetail(sequence, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${sequence}`, ...served }, at);
   }
 
   public static note(payload: JsonValue): MessageDetail {
     return new MessageDetail(0, DetailKind.Note, "Note", payload, SampleData.timestamp);
   }
 
-  public static answer(sequence: number, callSequence: number, text: string): MessageDetail {
-    return new MessageDetail(sequence, DetailKind.Note, text, { toolUseId: `tu-${callSequence}`, isError: false }, SampleData.timestamp);
+  public static answer(sequence: number, callSequence: number, text: string, at: string = SampleData.timestamp): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Note, text, { toolUseId: `tu-${callSequence}`, isError: false }, at);
   }
 
   public static reply(details: readonly MessageDetail[], attachments: readonly MessageAttachment[] = []): Message {
@@ -42,9 +41,9 @@ export class SendSteps {
       SampleData.timestamp, SampleData.timestamp, attachments);
   }
 
-  public static sent(sequence: number, name: string): readonly MessageDetail[] {
-    return [SendSteps.call(sequence, "teamrun_send_message", { chat_id: "c2", text: `Please check it, ${name}.` }),
-      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [], [name]).toJson()))];
+  public static sent(sequence: number, name: string, at: string = SampleData.timestamp): readonly MessageDetail[] {
+    return [SendSteps.call(sequence, "teamrun_send_message", { chat_id: "c2", text: `Please check it, ${name}.` }, at),
+      SendSteps.answer(sequence + 1, sequence, JSON.stringify(SendSteps.result("c2", [], [name]).toJson()), at)];
   }
 
   public static codex(sequence: number, input: Readonly<Record<string, string>>, result: string): MessageDetail {

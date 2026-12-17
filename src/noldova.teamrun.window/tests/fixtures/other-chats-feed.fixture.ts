@@ -520,7 +520,7 @@ export class OtherChatsFeed {
       : OtherChatsFeed.starts.isFromAnotherChat(source) || this.isChatStarted(OtherChatsFeed.starts.sourceIdOf(source));
   }
 
-  private static at(minute: number): string {
+  public static at(minute: number): string {
     return new Date(OtherChatsFeed.start + minute * 60_000).toISOString();
   }
 }
