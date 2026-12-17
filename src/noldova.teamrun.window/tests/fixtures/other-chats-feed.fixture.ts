@@ -422,14 +422,7 @@ export class OtherChatsFeed {
   }
 
   public outline(): string[] {
-    return this.all("nol-teamrun-source-group-line, nol-teamrun-reply-line, nol-teamrun-history-message").map(t => this.outlineOf(t));
-  }
-
-  public rowsAndLines(): string[] {
-    return this.all("nol-teamrun-work-line, nol-teamrun-history-message").map(t => t.matches("nol-teamrun-work-line")
-      ? [t.querySelector(".work-open .sent-toggle")?.textContent?.trim(), t.querySelector(".work-head .work-time")?.textContent?.trim(),
-        ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ")
-      : this.outlineOf(t));
+    return this.all("nol-teamrun-work-line, nol-teamrun-history-message").map(t => this.outlineOf(t));
   }
 
   public lines(): string[] {
@@ -486,11 +479,10 @@ export class OtherChatsFeed {
   }
 
   private outlineOf(row: HTMLElement): string {
-    const time = row.querySelector(".group-time, .reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
-    if (row.matches("nol-teamrun-source-group-line"))
-      return `${row.querySelector(".sent-toggle")?.textContent} ${time}`;
-    if (row.matches("nol-teamrun-reply-line"))
-      return [row.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(row), ...row.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
+    if (row.matches("nol-teamrun-work-line"))
+      return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(), row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
+        ...row.querySelector(".work-head .empty-reply") ? ["check"] : []].join(" | ");
+    const time = row.querySelector(".nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
     return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
   }
 
