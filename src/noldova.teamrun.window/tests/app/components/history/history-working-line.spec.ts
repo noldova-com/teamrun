@@ -405,11 +405,12 @@ describe("HistoryComponent's line of a group of replies", () => {
     const beside = feed.all(".work-entry").filter(t => !Object.isNull(t.querySelector(".work-check"))).map(t => {
       const row = Required.of(t.querySelector(".work-row")).getBoundingClientRect();
       const check = Required.of(t.querySelector(".empty-reply")).getBoundingClientRect();
-      const said = Required.of(t.querySelector(".work-said")).getBoundingClientRect();
-      return Math.abs(check.top + check.height / 2 - row.top - row.height / 2) < 0.5 && said.right <= check.left + 0.5 && check.right <= row.right + 0.5;
+      const words = Required.of(t.querySelector(".work-text")).getBoundingClientRect();
+      return [Math.abs(check.top + check.height / 2 - row.top - row.height / 2) < 0.5, words.right <= check.left + 0.5, check.right <= row.right + 0.5];
     });
 
     expect([feed.all(".work-head .empty-reply").length, feed.all(".work-entry .work-check").length, queued.querySelectorAll(".work-check").length]).toEqual([0, 5, 0]);
-    expect(beside).toEqual([true, true, true, true, true]);
+    expect(beside).toEqual(beside.map(() => [true, true, true]));
+    expect(beside).toHaveLength(5);
   });
 });
