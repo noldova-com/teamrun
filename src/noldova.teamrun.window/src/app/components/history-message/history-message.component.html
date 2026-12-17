@@ -22,6 +22,26 @@ LICENSE file in the root directory of this source tree.
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
+  @if (hasNameWork()) {
+    <div nolMessageHeader class="activity-line name-work">
+      <span class="name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
+      @if (isNameActive()) {
+        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
+      }
+      @if (nameOpens()) {
+        <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
+          <span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span>
+          <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+        </button>
+      } @else {
+        <p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p>
+      }
+      @if (canStop()) {
+        <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
+          [nolTooltip]="resources.cancelReplyLabel" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()"></button>
+      }
+    </div>
+  }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
@@ -169,11 +189,7 @@ LICENSE file in the root directory of this source tree.
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-            @if (sentCount(); as count) {
-              <span class="activity-text with-names"><span class="activity-count">{{ activityLabel() }}{{ count }}</span><span class="activity-names" [nolTeamrunCutNames]="sentNames()" [beside]="activityLabel() + count"></span></span>
-            } @else {
-              <span class="activity-text">{{ activityLabel() }}</span>
-            }
+            <span class="activity-text">{{ activityLabel() }}</span>
             <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
           </button>
         } @else {
@@ -188,11 +204,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.stepsSlot">
     @if (areSlotsShown()) {
-<<<<<<< ours
-      <nol-teamrun-activity-block [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
-=======
-      <nol-teamrun-activity-block class="open-steps" [message]="message()" [entries]="openStepEntries()" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
->>>>>>> theirs
+      <nol-teamrun-activity-block class="open-steps" [message]="message()" [entries]="openStepEntries()" [compact]="opensFoldedRun()" [hasSummary]="!opensFoldedRun()" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
         [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"

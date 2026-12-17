@@ -173,21 +173,39 @@
   margin-block-end: var(--nol-space-2);
 }
 
-.with-names {
-  display: flex;
+.name-work.activity-line {
+  flex: 0 1 auto;
+  gap: var(--nol-space-1);
   min-width: 0;
+  margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) calc(var(--nol-icon-button-target) * 2);
+  anchor-name: --nol-teamrun-name-time;
 }
 
-.activity-count {
+.name-dot {
   flex: none;
-  white-space: pre;
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
 }
 
-.activity-names {
+.name-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.name-work.activity-line > :nth-child(1 of .line-waiting, .cancel-on-line) {
+  margin-inline-start: 0;
+}
+
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) {
+  flex-wrap: nowrap;
+}
+
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {
+  flex: none;
+  margin-inline-end: 0;
+  anchor-name: none;
 }
 
 .activity-toggle:hover,

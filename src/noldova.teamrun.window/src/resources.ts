@@ -52,6 +52,8 @@ export class Resources {
   public static readonly workWordsRead: number = 600;
   public static readonly workWordsShown: number = 220;
   public static readonly cutNamesMark: string = "…";
+  public static readonly workSeparator: string = " · ";
+  public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
     [ToolCallStatus.Pending]: "Running", [ToolCallStatus.Running]: "Running", [ToolCallStatus.Succeeded]: "Done", [ToolCallStatus.Failed]: "Failed", [ToolCallStatus.Cancelled]: "Stopped",
@@ -2918,6 +2920,10 @@ export class Resources {
     const last = others > 0 ? `${others} ${others === 1 ? "other" : "others"}` : names.at(-1);
     const first = names.slice(0, others > 0 ? Resources.namedRecipients : -1);
     return `${title} to ${first.length === 0 ? last : `${first.join(", ")} and ${last}`}`;
+  }
+
+  public static shortWorkOf(label: string): string {
+    return Resources.workDurationPattern.exec(label)?.[1] ?? label;
   }
 
   public static formatSentCount(count: number): string {
