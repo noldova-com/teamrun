@@ -190,7 +190,6 @@ When the same teammate answers several single **From** lines in a row, its avata
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
-**Group messages sent to other chats in a row** does the same for the messages one reply sends.
 
 ## Write while a reply runs
 

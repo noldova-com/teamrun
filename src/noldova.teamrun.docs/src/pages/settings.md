@@ -51,8 +51,6 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   One you opened or folded yourself keeps that state while its chat is open.
 - **Group messages from other chats in a row**, on by default, folds two or more **From** lines in a row into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read.
   The line also says what such a reply does while it works; off, every reply has its own rows.
-- **Group messages sent to other chats in a row**, on by default, folds two or more **To** lines in a row in a reply into [one line](messages.md#messages-to-other-chats) that opens to all of them.
-  Off, each message has its own line.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
   When it ran steps but wrote nothing else, only its steps and its **Worked for** line show; with **Show only a reply's last text** on, replies in a row under one name share that line.

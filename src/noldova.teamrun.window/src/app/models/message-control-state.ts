@@ -20,7 +20,6 @@ export class MessageControlState {
   public readonly openRuns: WritableSignal<ReadonlySet<number>>;
   public readonly wakeChoice: WritableSignal<boolean | null>;
   public readonly sentChoices: WritableSignal<ReadonlyMap<number, boolean>>;
-  public readonly sentGroupChoices: WritableSignal<ReadonlyMap<number, boolean>>;
   public readonly messageChoice: WritableSignal<boolean | null>;
   public readonly summaryOpen: WritableSignal<boolean>;
   public readonly expansion: ReplyExpansion;
@@ -32,7 +31,6 @@ export class MessageControlState {
     this.openRuns = signal(new Set());
     this.wakeChoice = signal(null);
     this.sentChoices = signal(new Map());
-    this.sentGroupChoices = signal(new Map());
     this.messageChoice = signal(null);
     this.summaryOpen = signal(false);
     this.expansion = new ReplyExpansion();
@@ -43,7 +41,6 @@ export class MessageControlState {
       this.openRuns().size > 0 ||
       !Object.isNull(this.wakeChoice()) ||
       this.sentChoices().size > 0 ||
-      this.sentGroupChoices().size > 0 ||
       !Object.isNull(this.messageChoice()) ||
       this.summaryOpen() ||
       this.expansion.hasChanges ||
@@ -53,15 +50,7 @@ export class MessageControlState {
 
   public get isOpened(): boolean {
     return this.activityChoice() === true || this.openRuns().size > 0 || this.expansion.hasChanges
-      || [...this.sentChoices().values(), ...this.sentGroupChoices().values()].includes(true);
-  }
-
-  public chooseAlone(sequence: number, isOpen: boolean): void {
-    this.sentGroupChoices.update(t => {
-      const choices = new Map(t);
-      choices.delete(sequence);
-      return isOpen ? choices.set(sequence, true) : choices;
-    });
+      || [...this.sentChoices().values()].includes(true);
   }
 
   public draftOf(approvalId: string): QuestionDraft | null {

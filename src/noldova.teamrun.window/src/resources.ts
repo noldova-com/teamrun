@@ -242,8 +242,6 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly groupOtherChatMessagesSetting: string = "teamrun.groupOtherChatMessages";
   public static readonly defaultGroupOtherChatMessages: boolean = true;
-  public static readonly groupSentMessagesSetting: string = "teamrun.groupSentMessages";
-  public static readonly defaultGroupSentMessages: boolean = true;
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly leastGroupedName: number = 2;
@@ -2947,10 +2945,6 @@ export class Resources {
     return `sent ${Resources.formatSentCount(count)}${names.join(Resources.wakeNamesSeparator)}`;
   }
 
-  public static formatSentGroup(count: number, names: readonly string[]): string {
-    return `${count} messages to ${names.length === 0 ? Resources.sentTeammateName : [...new Set(names)].join(Resources.wakeNamesSeparator)}`;
-  }
-
   public static formatReplyFrom(name: string): string {
     return `${Resources.replyFromWord} ${name}`;
   }
@@ -3844,10 +3838,6 @@ export class Resources {
 
   public static formatSentSlot(sequence: number): string {
     return `sent-${sequence}`;
-  }
-
-  public static formatSentGroupSlot(sequence: number): string {
-    return `sent-group-${sequence}`;
   }
 
   public static formatApprovalsSlot(key: number): string {
