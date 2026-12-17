@@ -135,6 +135,31 @@ describe("ImagePreviewComponent", () => {
     expect(settles).toBe(1);
   });
 
+  it("leaves its caption out while the line above names the same picture, still naming the image and its frame, and shows it again once that line doesn't", async () => {
+    await create();
+
+    fixture.componentRef.setInput("isNamedAbove", true);
+    await settle();
+    expect([part(".nol-teamrun-image-caption"), part<HTMLImageElement>(".nol-teamrun-image")?.alt, part(".nol-teamrun-image-frame")?.getAttribute("aria-label")])
+      .toEqual([null, "plan.png", "plan.png"]);
+
+    fixture.componentRef.setInput("isNamedAbove", false);
+    await settle();
+    expect(part(".nol-teamrun-image-caption")?.textContent?.trim()).toBe("plan.png");
+  });
+
+  it("says only that the preview could not be loaded for a picture the line above names, and which picture it was otherwise", async () => {
+    await create(attached, null, () => context.fail(MethodName.AttachmentShare, "The attachment is gone."));
+
+    fixture.componentRef.setInput("isNamedAbove", true);
+    await settle();
+    expect(part('[role="status"]')?.textContent?.trim()).toBe("The preview could not be loaded.");
+
+    fixture.componentRef.setInput("isNamedAbove", false);
+    await settle();
+    expect(part('[role="status"]')?.textContent?.trim()).toBe("plan.png could not be loaded.");
+  });
+
   it("names the paths Core looked at in the chat's folders for an image a reply links to that none of them has, and no other path", async () => {
     const chat = SampleData.conversation.withExtraFolders(["E:\\first"], SampleData.timestamp);
     const tried = ["D:\\repo\\captures/search.png", "E:\\first\\captures/search.png"];

@@ -373,7 +373,7 @@ export class SourceRows {
     if (!Object.isUndefined(source))
       return source;
     const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
-    return isQuiet && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    return isQuiet || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {

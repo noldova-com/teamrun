@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatSearchHit, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus,
   MethodName
@@ -403,13 +402,5 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect([shown.scrollWidth > shown.clientWidth, getComputedStyle(shown).textOverflow, line.scrollWidth > line.clientWidth])
       .toEqual([true, "ellipsis", false]);
     AppearanceFixture.expectPixels(shown.getBoundingClientRect().width, feed.view.element().getBoundingClientRect().width / 2);
-  });
-
-  it("draws every reply as before with grouping off", async () => {
-    feed.set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "First.", 1).replyWith(LineSteps.ran.slice(0, 2), 1, MessageStatus.Running);
-    await feed.openAsync();
-    TestBed.tick();
-
-    expect([feed.messageIds(), feed.all("nol-teamrun-line-work").length]).toEqual([["m1"], 0]);
   });
 });

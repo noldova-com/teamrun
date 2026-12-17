@@ -35,9 +35,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     expect(opened).toEqual([["m5"], ["From Alice · Second.", "From Bob · First.", "From Carol · Third?", "To Dan · Please check it, Dan.",
       "To Dan · Please check it, Dan.", "To Eve · Please check it, Eve."]]);
     expect(feed.lines()).toEqual(folded);
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
-    expect([feed.lines().map(t => t.split(" · ").slice(0, 2).join(" · ")), feed.messageIds()])
-      .toEqual([["1 message from Bob · 2 sent", "1 message from Alice · 1 sent", "1 message from Carol · 12:03 PM"], ["m5"]]);
+    await feed.changeAsync("teamrun.groupOtherChatMessages", false);
+    expect([feed.lines(), feed.messageIds()]).toEqual([folded, ["m5"]]);
   });
 
   it("hides an answer that went back to another chat and counts it as sent, and hides a reply that only sent a message under a single message", async () => {

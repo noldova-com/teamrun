@@ -13925,6 +13925,16 @@ export declare class WrittenImageReader {
    */
   public linkedPathOf(target: string, rootPath: string): string | null;
   /**
+   * Tells whether a link's or code span's target names exactly a given file, not just another file with its name.
+   * @param target The target as the text gives it, before decoding; a line suffix is left out and a slash before a drive is dropped,
+   * as `linkedPathOf` does.
+   * @param path The file's path, relative to the project folder or absolute.
+   * @param rootPath The chat's project folder.
+   * @returns Whether both lead to the same file once joined to the project folder and their `..` segments are followed, whatever their
+   * slashes, and their case in a Windows folder; `false` when the path or the project folder is missing.
+   */
+  public isSameFile(target: string, path: string | null, rootPath: string | null): boolean;
+  /**
    * Finds the local file a Markdown link's target names by its absolute path, inside a project or not, without reading it.
    * @param target The target as a Markdown view gives it, already decoded; a line suffix is left out and a slash before a drive is dropped,
    * as `linkedPathOf` does.

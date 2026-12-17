@@ -298,21 +298,6 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.sustainSource;
   }
 
-  public wakeNoteOf(message: Message): readonly string[] | null {
-    const note = message.details.find(t => this.isWakeNote(t));
-    if (Object.isUndefined(note))
-      return null;
-    const start = note.text.indexOf(Resources.codeMark);
-    const end = note.text.lastIndexOf(Resources.codeMark);
-    return end <= start || !Object.isNull(this.wakeTextOf(message, ProtocolResources.descriptionField))
-      ? [note.text]
-      : [note.text.slice(0, start), note.text.slice(start + 1, end), note.text.slice(end + 1)];
-  }
-
-  public wakeCommandOf(message: Message): string | null {
-    return this.wakeTextOf(message, ProtocolResources.commandField);
-  }
-
   public isWorkingTreeEvidence(detail: MessageDetail): boolean {
     const payload = FormatterService.payloadOf(detail);
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.workingTreeSource;
@@ -333,10 +318,6 @@ export class FormatterService {
 
   public showsTooLargeNote(message: Message): boolean {
     return FormatterService.shownChangesNotes(message, true).length > 0;
-  }
-
-  public offersModelChoice(detail: MessageDetail): boolean {
-    return FormatterService.offers(detail, ReplyAction.ChooseModel);
   }
 
   public offersNewSession(detail: MessageDetail): boolean {
@@ -954,6 +935,9 @@ export class FormatterService {
     const words = Resources.toolStepWords.get(FormatterService.ownToolOf(entry.detail) ?? String.empty);
     if (Object.isUndefined(words))
       return null;
+    const described = FormatterService.backgroundTitleOf(entry.detail);
+    if (!Object.isNull(described))
+      return this.wordsOf(Resources.backgroundStepWordsOf(described), entry, status);
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
     const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
@@ -966,6 +950,14 @@ export class FormatterService {
     if (this.isTracked(entry.detail) && !this.hasEnded(entry))
       return words.running;
     return status === ToolCallStatus.Succeeded ? words.done : status === ToolCallStatus.Cancelled ? words.failed : words.running;
+  }
+
+  private static backgroundTitleOf(detail: MessageDetail): string | null {
+    if (FormatterService.ownToolOf(detail) !== Resources.backgroundStepTool)
+      return null;
+    const input = FormatterService.payloadOf(detail)?.[ProtocolResources.servedInputField];
+    const title = !Object.isUndefined(input) && FormatterService.isJsonObject(input) ? input[ProtocolResources.descriptionField] : null;
+    return Object.isString(title) && !String.isNullOrWhitespace(title) ? title.trim() : null;
   }
 
   private static ownToolOf(detail: MessageDetail): string | null {
@@ -1143,12 +1135,6 @@ export class FormatterService {
     if (text.startsWith(ProtocolResources.wakeCommandLostOpening))
       return ProtocolResources.wakeCommandTask;
     return text.startsWith(ProtocolResources.wakeSubAgentLostOpening) ? ProtocolResources.wakeSubAgentTask : null;
-  }
-
-  private wakeTextOf(message: Message, field: string): string | null {
-    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
-    const text = payload?.[field];
-    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
   public static workedOf(message: Message, now: number): number {

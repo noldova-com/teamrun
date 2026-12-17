@@ -179,7 +179,6 @@ export class HistoryComponent implements IRowReveal {
       const rows = this.rows();
       if (Object.isNull(rows))
         return;
-      ChatDetails.groupsOtherChats();
       ChatDetails.otherChatsOpen();
       rows.shape();
       untracked(() => this.holdReader(rows));

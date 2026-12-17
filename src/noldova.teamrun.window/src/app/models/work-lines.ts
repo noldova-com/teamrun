@@ -435,8 +435,6 @@ export class WorkLines {
     const last = group.findLast(t => t.author === MessageAuthor.User);
     if (Object.isUndefined(last))
       return false;
-    if (!ChatDetails.groupsOtherChats())
-      return true;
     const start = new Date(last.createdAt);
     const end = new Date(message.createdAt);
     return start.toDateString() !== end.toDateString() || end.getTime() - start.getTime() >= ChatDetails.groupMinutes() * Resources.minuteLength;
