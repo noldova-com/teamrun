@@ -882,17 +882,17 @@ describe("FormatterService", () => {
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });
 
-  it("keeps a thought's first title once a send after it has its own line, while the reply still grows", () => {
+  it("keeps a thought's first title once a send after it is a step of its own, while the reply still grows", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const thought = detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
     const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
     const titles = [[thought], [thought, call], [thought, call, SendSteps.answer(2, 1, sendResult)]]
       .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).growingTitles());
 
-    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea."]]);
+    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea.", "Sent a message to Bob"]]);
   });
 
-  it("names no latest step while a send's line is the newest thing, but a step that still runs or came after it", () => {
+  it("names a send as the latest step while it is the newest thing, and a step that still runs or came after it otherwise", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
     const sent = [call, SendSteps.answer(3, 2, sendResult)];
@@ -902,7 +902,7 @@ describe("FormatterService", () => {
 
     expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []]
       .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).latest()))
-      .toEqual([2, null, null, 1, 4, null]);
+      .toEqual([2, 2, 2, 1, 4, null]);
   });
 
   it("leaves a Browser read out of the calls allowed without asking until its result comes, and a read that ended in an error", () => {
