@@ -74,6 +74,10 @@ export class SizedChat {
     return this.isLastTextOnly ? ".step-body" : ".nol-tool-call-output";
   }
 
+  public get outputScale(): number {
+    return this.isLastTextOnly ? 1 : 11 / 12;
+  }
+
   public get output(): string {
     return this.isLastTextOnly ? "Passed." : "3 passed";
   }
@@ -83,7 +87,7 @@ export class SizedChat {
     for (const part of SizedChat.shown)
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0), MarkdownWait.coldImport);
     await this.openClosedAsync(this.isLastTextOnly ? ".activity-toggle" : ".run-toggle");
-    await this.openClosedAsync(this.isLastTextOnly ? ".step" : ".nol-tool-call-toggle");
+    await this.openClosedAsync(this.isLastTextOnly ? ".step" : "button.call-row");
     await this.openClosedAsync("nol-teamrun-edited-files .header");
     await this.openClosedAsync("nol-teamrun-edited-files .name");
     await this.mountBoxAsync();

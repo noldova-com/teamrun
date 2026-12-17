@@ -152,7 +152,8 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
   });
 
-  it("moves the card under a woken reply that only ran steps and then edits, changes in order, with Show only a reply's last text on", async () => {
+  it("keeps the card under the reply above while a woken reply runs and edits on the line, and moves it under that reply once it ends, changes in order, with Show only a reply's last text on",
+    async () => {
     const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
     feed.set(Resources.showLastTextOnlySetting, true);
@@ -160,14 +161,17 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.playAsync(JoinedFiles.momentOf("edits", 1, [first, JoinedFiles.said("I fixed the link.")], MessageStatus.Running));
     await feed.playAsync(new ReplyMoment("looks", 2, "m1", woken, MessageStatus.Running));
     const looked = [joined.owners, joined.summaries];
-    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)], MessageStatus.Running));
+    const edited = [...woken, JoinedFiles.edit("a.ts", secondDiff, "update", 2)];
+    await feed.playAsync(new ReplyMoment("edits too", 2, "m1", edited, MessageStatus.Running));
+    const running = [joined.owners, joined.summaries];
+    await feed.playAsync(new ReplyMoment("ends", 2, "m1", edited, MessageStatus.Completed));
     const moved = [joined.owners, joined.summaries];
     await joined.openListAsync();
     await joined.openFileAsync("a.ts");
     const lines = joined.lines;
     await feed.reopenAsync();
 
-    expect([looked, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
+    expect([looked, running, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
     expect(lines).toEqual([...firstLines, "next reply: @@ -2 +2 @@", "-three", "+four"]);
     expect([joined.owners, joined.summaries]).toEqual(moved);
   });
