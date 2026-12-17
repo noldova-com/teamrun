@@ -46,6 +46,7 @@ export class QuestionCardComponent {
   public readonly answer: InputSignal<ApprovalAnswer | null> = input<ApprovalAnswer | null>(null);
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
   public readonly readOnly: InputSignal<boolean> = input<boolean>(false);
+  public readonly askedAbove: InputSignal<string | null> = input<string | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input.required<(chatId: string) => string | null>();
   public readonly answered: OutputEmitterRef<readonly QuestionAnswer[]> = output<readonly QuestionAnswer[]>();
@@ -63,6 +64,11 @@ export class QuestionCardComponent {
   protected readonly id: string = `${Resources.questionIdPrefix}${QuestionCardComponent.count++}`;
   protected readonly asker: Signal<string | null> = computed(() => ApprovalPermission.subAgentOf(this.approval()));
   protected readonly isOpen: Signal<boolean> = computed(() => this.approval().status === ApprovalStatus.Pending);
+  protected readonly isAskedAbove: Signal<boolean> = computed(() => {
+    const [question, ...others] = this.approval().questions;
+    const above = this.askedAbove();
+    return others.length === 0 && !Object.isUndefined(question) && !Object.isNull(above) && question.text.trim() === above.trim();
+  });
   protected readonly isSending: Signal<boolean> = computed(() => this.answer()?.isSending === true);
   protected readonly isLocked: Signal<boolean> = computed(() => this.isSending() || this.readOnly());
   protected readonly isFailed: Signal<boolean> = computed(() => this.answer()?.status === PermissionStatus.SendFailed);

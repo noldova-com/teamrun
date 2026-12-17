@@ -335,10 +335,6 @@ export class FormatterService {
     return FormatterService.shownChangesNotes(message, true).length > 0;
   }
 
-  public offersModelChoice(detail: MessageDetail): boolean {
-    return FormatterService.offers(detail, ReplyAction.ChooseModel);
-  }
-
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
   }

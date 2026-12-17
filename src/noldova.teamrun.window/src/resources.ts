@@ -827,7 +827,6 @@ export class Resources {
   };
   public static readonly replyErrorGlyph: IconName = "error";
   public static readonly cancelReplyLabel: string = "Stop";
-  public static readonly chooseModelLabel: string = "Choose a model";
   public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
@@ -1284,7 +1283,6 @@ export class Resources {
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
   public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
-  public static readonly answerLineHide: string = "Hide the request";
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
@@ -2950,10 +2948,6 @@ export class Resources {
     return `Use ${teammate}'s own model and effort`;
   }
 
-  public static formatWaitingLine(teammate: string, waiting: boolean): string {
-    return `${teammate} ${waiting ? "is waiting" : "waited"} for your answer in`;
-  }
-
   public static formatAnswerLineNext(heading: string | null): string {
     return Object.isNull(heading) ? "Next:" : `Next: ${heading}`;
   }
@@ -2968,10 +2962,6 @@ export class Resources {
 
   public static formatAnswerLineDecidedBy(time: string): string {
     return `${Resources.approvalDecidedBy}, ${time}`;
-  }
-
-  public static formatNoteLineTime(time: string): string {
-    return `\u00b7 ${time}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {

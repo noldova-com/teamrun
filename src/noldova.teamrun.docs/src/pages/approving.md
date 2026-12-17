@@ -24,7 +24,8 @@ By default it sits at the reply's end, under its newest text or step and just ab
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
   A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
 
-A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
+A reply's header shows its time right after the teammate's name, then a status such as **Interrupted**, or a count such as `2 tasks running`.
+It leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
 
@@ -280,6 +281,8 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+Its buttons, such as **Allow once** and **Deny**, start at the card's left edge, under its details.
+
 When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
 If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
 
@@ -349,7 +352,7 @@ Only **Allow once** lets the reply start.
 If you deny, the reply says the teammate didn't start, and why.
 A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
-While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
+While a request waits, its chat in the Explorer says **Waiting for permission**; the reply shows the card.
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
 It closes as denied, or as cancelled when the new mode stops the reply first.
@@ -391,9 +394,11 @@ The page, the button's name and the screenshot show on the step that ran.
 ## Questions
 
 A teammate can stop to ask you questions.
-The reply shows a card, "*name* asks you", with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The reply shows a card under the teammate's name with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The name above says who asks, so the card doesn't say it again; a sub-agent's card still names the sub-agent.
+**Answer** and **Skip** start at the card's left edge.
 **Answer** waits until every question has an answer; **Skip** answers none.
-While only questions wait, the reply says **Waiting for your answer**.
+While only questions wait, the reply's open step says **Waiting for your answer**.
 
 Other teammates in the same chat can start their queued replies while you decide.
 If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
@@ -446,8 +451,9 @@ The teammate's session ends with it, and your next message starts the teammate a
 ## When a reply fails
 
 A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
+The red error says it once: the reply's header doesn't add **Failed**.
 
-- When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
+- When the provider doesn't offer the chosen model, the error says so; choose another model in the message box or in the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.

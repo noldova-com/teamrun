@@ -8,13 +8,12 @@ LICENSE file in the root directory of this source tree.
 
 <p class="nol-teamrun-waiting-line nol-teamrun-note-line" role="note">
   <span class="nol-teamrun-waiting-glyph nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ glyph() }}</span>
-  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="lineId()">{{ text() }}
+  <span class="nol-teamrun-waiting-text nol-teamrun-note-line-text" [id]="lineId()"><span class="nol-teamrun-waiting-name">{{ name() }}</span> <span class="nol-teamrun-waiting-time">{{ time() }}</span> &middot;
     @if (chat(); as shown) {
       <button type="button" class="nol-teamrun-waiting-chat" (click)="open(shown)">{{ shown.title }}</button>
     } @else {
       {{ resources.waitingChatGone }}
-    }
-    {{ time() }}</span>
+    }</span>
 </p>
 @for (row of rows(); track row.approval.id) {
   <div class="nol-teamrun-answer-row" [class.nol-teamrun-answer-next]="isNext(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
@@ -23,15 +22,13 @@ LICENSE file in the root directory of this source tree.
       [attr.aria-controls]="isOpen(row) ? cardId(row) : null"
       (click)="toggle(row)">
       <span class="nol-teamrun-answer-line">
-        <span class="nol-teamrun-answer-chevron material-symbols-rounded"
-          aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
-        @if (isOpen(row)) {
-          <span class="nol-teamrun-answer-kind">{{ resources.answerLineHide }}</span>
-        } @else {
+        @if (!row.isQuestion || isNext(row)) {
           @if (headingOf(row); as heading) {
             <span class="nol-teamrun-answer-kind">{{ heading }}</span>
           }
-          <span class="nol-teamrun-answer-words" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
+        }
+        @if (row.isQuestion || !isOpen(row)) {
+          <span class="nol-teamrun-answer-words" [class.whole]="isOpen(row)" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
           @if (row.risk; as risk) {
             <span class="nol-teamrun-answer-risk" [class.nol-teamrun-answer-high]="row.isHighRisk">
               <span class="nol-teamrun-answer-risk-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineRiskGlyphs[risk] }}</span>
@@ -42,6 +39,8 @@ LICENSE file in the root directory of this source tree.
             <span class="nol-teamrun-answer-cut">{{ resources.answerLineCut }}</span>
           }
         }
+        <span class="nol-teamrun-answer-chevron material-symbols-rounded"
+          aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
       </span>
       @if (shownFolderOf(row); as folder) {
         <span class="nol-teamrun-answer-folder">
@@ -90,7 +89,7 @@ LICENSE file in the root directory of this source tree.
       @if (request(); as shown) {
         <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
       } @else {
-        <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [readOnly]="isNext(row)"
+        <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [readOnly]="isNext(row)" [askedAbove]="row.words"
           [chatTitleOf]="chatTitleOf" [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)"
           (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
       }

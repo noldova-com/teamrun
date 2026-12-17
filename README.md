@@ -123,7 +123,7 @@ Cursor's and Grok's versions are pinned in TeamRun, so reading them sends nothin
 Codex's app-server stays running for each profile between turns until TeamRun stops; Claude Code, GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi and Muse Code run only while a turn, a model listing, a sign-in or a sign-in check needs them, so they show only then; an Antigravity model listing starts nothing.
 
 When GitHub Copilot, Grok, OpenCode, Cursor or Antigravity doesn't offer the chosen model, the reply fails saying to open the teammate or the composer's model menu, refresh the models, and choose one.
-The reply's "Choose a model" opens the teammate's dialog for a teammate's reply, and the composer's model and effort picker otherwise; Claude Code and Codex say it in their own words.
+The reply shows only that error, with no model button; Claude Code and Codex say it in their own words.
 An OpenCode model listing also runs `opencode models --verbose`, and each model offers the `variants` it lists for that model, in its order, then OpenCode's `default`, with the first variant as its default effort, since OpenCode runs a newly chosen model at it; a model it doesn't list, or a run that can't start or fails, keeps the levels the session names.
 TeamRun reads up to 16M characters of that list, far more than the 512K it keeps of other commands, since a signed-in list runs to about 1.3K characters a model.
 A model with no levels, such as an OpenCode model with no variants or any Cursor model, offers no effort: unless one was chosen before, the composer shows no Effort menu and the teammate dialog's Effort field is disabled.

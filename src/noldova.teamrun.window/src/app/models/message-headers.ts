@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -31,8 +31,9 @@ export class MessageHeaders {
   }
 
   public statusLabelOf(message: Message): string | null {
-    return this.isAsking(message) ? Resources.awaitingAnswerLabel
-      : Resources.messageStatusLabels[this.formatter.waitsOn(message, this.askersOf(message)) ? MessageStatus.AwaitingApproval : message.status];
+    const showsOwnReason = this.formatter.waitsOn(message, this.askersOf(message))
+      || message.status === MessageStatus.Failed && message.details.some(t => t.kind === DetailKind.Error);
+    return showsOwnReason ? null : Resources.messageStatusLabels[message.status];
   }
 
   public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {
