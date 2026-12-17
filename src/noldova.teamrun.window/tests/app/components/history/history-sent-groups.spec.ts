@@ -14,7 +14,6 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
-import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with messages sent to other chats", () => {
   let feed: OtherChatsFeed;
