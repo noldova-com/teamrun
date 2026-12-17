@@ -190,7 +190,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.after-source]": "isAfterSource()", "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()",
+    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -260,6 +260,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly endSide: OverlaySide = OverlaySide.end;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
+  protected readonly start: OverlayAlignment = OverlayAlignment.Start;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
   protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().chatId, this.message().id) ?? this.local);
@@ -534,7 +535,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly authorDescription: Signal<string | null> = computed(() => this.isPerson() ? null
     : this.formatter.authorDescription(this.message(), this.store.kinds(), this.catalog()));
   private readonly stats: Signal<ReplyStats | null> = computed(() => {
-    if (this.isPerson() || this.isGroupActive() || !this.holdsFooter())
+    if (this.isPerson() || this.isGroupActive() || !this.holdsTools())
       return null;
     const workers = this.workers();
     const unreadNote = Object.isNull(this.unreadBefore()) ? null : Object.isNull(this.readableBefore()) ? Resources.tooManyRepliesNote : Resources.unreadRepliesNote;
@@ -545,7 +546,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly keptStats: Signal<OpenStats | null> = computed(() => {
     const open = this.groupActivity?.openStats() ?? null;
-    return !Object.isNull(open) && this.holdsFooter() && this.sharers().some(t => t.id === open.openedId) ? open : null;
+    return !Object.isNull(open) && this.holdsTools() && this.sharers().some(t => t.id === open.openedId) ? open : null;
   });
   protected readonly shownStats: Signal<ReplyStats | null> = computed(() => this.stats() ?? this.keptStats()?.stats ?? null);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
@@ -598,7 +599,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lastShown: Signal<Message> = computed(() =>
     this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true ? last : t));
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
-  private readonly unreadBefore: Signal<number | null> = computed(() => this.isPerson() || !this.holdsFooter() ? null : this.headerGroup().unreadBefore);
+  private readonly toolRow: Signal<Message> = computed(() => this.isPerson() || !this.isSharing() ? this.lastShown()
+    : this.sharers().find(t => this.hasNameRow(t)) ?? this.lastShown());
+  private readonly holdsTools: Signal<boolean> = computed(() => this.toolRow().id === this.message().id);
+  private readonly unreadBefore: Signal<number | null> = computed(() => this.isPerson() || !this.holdsTools() ? null : this.headerGroup().unreadBefore);
   private readonly readableBefore: Signal<number | null> = computed(() => {
     const before = this.unreadBefore();
     return !Object.isNull(before) && this.message().sequence - before < Resources.joinedRepliesReach ? before : null;
@@ -619,7 +623,7 @@ export class HistoryMessageComponent implements OnInit {
     && Object.isNull(this.groupLive()));
 
   protected readonly showsFooter: Signal<boolean> = computed(() => ChatDetails.footerAlways()
-    || this.isSharing() && this.holdsFooter() && this.groupActivity?.isApproached(this.sharers()) === true);
+    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers()) === true);
 
   protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly);
 
@@ -841,6 +845,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter()
     && (this.isSharing() || !this.endsFolded() || this.noteLines().length > 0));
+  protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);
   private readonly afterOpenSent: Signal<ReadonlySet<string>> = computed(() => {
@@ -862,7 +867,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.openStepEntries().length === 0 ? Resources.firstListedStepGap : Resources.listedStepGap;
   });
   private readonly copied: Signal<readonly Message[]> = computed(() =>
-    this.holdsFooter() ? this.sharers().map(t => this.clipped.withLoaded(t)) : [this.message()]);
+    this.holdsTools() ? this.sharers().map(t => this.clipped.withLoaded(t)) : [this.message()]);
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() =>
     this.isOwnWords() || this.isGroupActive() ? null : this.copyTextsOf(this.copied()));
@@ -872,7 +877,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly copyable: Signal<boolean> = computed(() => {
     const text = this.copyText();
-    return !this.isGroupActive() && (Object.isNull(text) || !String.isNullOrWhitespace(text) || !Object.isNull(this.copySource()));
+    return this.holdsTools() && !this.isGroupActive() && (Object.isNull(text) || !String.isNullOrWhitespace(text) || !Object.isNull(this.copySource()));
   });
 
   public constructor() {
@@ -956,7 +961,7 @@ export class HistoryMessageComponent implements OnInit {
         untracked(() => groupActivity.openStats.set(null));
     });
     effect(() => {
-      this.holdsFooter();
+      this.holdsTools();
       this.copyable();
       this.statsLabel();
       this.shownStats();
@@ -968,7 +973,7 @@ export class HistoryMessageComponent implements OnInit {
     effect(onCleanup => {
       const groupActivity = this.groupActivity;
       const lost = groupActivity?.lostFocus() ?? null;
-      if (Object.isNull(groupActivity) || Object.isNull(lost) || !this.holdsFooter() || !this.sharers().some(t => t.id === lost.messageId))
+      if (Object.isNull(groupActivity) || Object.isNull(lost) || !this.holdsTools() || !this.sharers().some(t => t.id === lost.messageId))
         return;
       const render = untracked(() => afterNextRender(() => {
         groupActivity.lostFocus.set(null);
@@ -1615,6 +1620,11 @@ export class HistoryMessageComponent implements OnInit {
   private withOwn(messages: readonly Message[]): readonly Message[] {
     const message = this.message();
     return messages.map(t => t.id === message.id ? message : t);
+  }
+
+  private hasNameRow(message: Message): boolean {
+    return this.groupActivity?.isBlank(message.id) !== true && this.rows()?.isEmptyReply(message) !== true
+      && this.groups()?.continues(message) !== true && this.headerGroups()?.joinsRun(message) !== true;
   }
 
   private copyTextsOf(messages: readonly Message[]): string {

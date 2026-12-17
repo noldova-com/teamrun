@@ -310,18 +310,42 @@
   color: var(--nol-error);
 }
 
-:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button {
-  min-height: calc(var(--nol-space-4) + var(--nol-space-half));
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) {
+  anchor-scope: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button::before,
-:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button-face {
-  width: var(--nol-icon-button-target);
-  height: calc(var(--nol-space-4) + var(--nol-space-half));
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header > .nol-message-time {
+  margin-inline-end: calc(var(--nol-icon-button-target) * 2);
+  anchor-name: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) {
-  transform: translateY(calc(var(--nol-border-width) * -1));
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1));
+  position-anchor: --nol-teamrun-name-time;
+  align-self: anchor-center;
+  justify-self: start;
+  margin: 0;
+}
+
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-footer-end > .stats-button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1));
+  position-anchor: --nol-teamrun-name-time;
+  align-self: anchor-center;
+  justify-self: start;
+  margin: 0;
+}
+
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions:not(:empty) + .nol-message-footer-end > .stats-button {
+  inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1) + var(--nol-icon-button-target));
+}
+
+:host(.nol-teamrun-column.holds-tools-only) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+  height: 0;
+  margin-block: 0;
 }
 
 .reply-stopped {
