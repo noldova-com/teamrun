@@ -173,9 +173,9 @@ describe("HistoryComponent's steps that sent a message", () => {
 
       const row = feed.outline().slice(-2, -1);
       const work = feed.shownTexts(summaries).slice(-2);
-      await feed.clickAsync("[data-message-id=m16] .activity-toggle");
+      await feed.clickAsync(".activity-toggle", feed.all(".activity-toggle").length - 2);
 
-      await Wait.until(() => expect(feed.shownTexts("[data-message-id=m16] nol-teamrun-activity-block .nol-markdown-view")).toEqual(folded),
+      await Wait.until(() => expect(feed.shownTexts("nol-teamrun-activity-block .nol-markdown-view")).toEqual(folded),
         MarkdownWait.coldImport);
       expect([row, work]).toEqual([["Lead | 12:00 PM"], [workedAndSent, workedAndSent]]);
     });
