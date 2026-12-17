@@ -93,14 +93,16 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     }
   });
 
-  it("keeps that distance under the reply above too, while the reply with the card has no text yet", async () => {
+  it("puts the card the card's room under the header of the reply it is in, while that reply runs with no text yet", async () => {
     joined.reply("I checked it.", 1);
     await feed.openAsync();
     await feed.playAsync(JoinedFiles.momentOf("edits", 2, [first], MessageStatus.Running));
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+    const card = Required.of(feed.all("nol-teamrun-edited-files").at(-1)).getBoundingClientRect().top;
+    const header = Required.of(feed.all("[data-message-id=m2] .nol-message-content")[0]).getBoundingClientRect().top;
 
     expect(joined.owners).toEqual(["m2"]);
-    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected + cardRoom());
+    expect(Math.abs(card - header - cardRoom())).toBeLessThan(1);
   });
 
   it("starts a new card after another teammate's reply and after a message from the person", async () => {
@@ -152,7 +154,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
   });
 
-  it("keeps the card under the reply above while a woken reply runs and edits on the line, and moves it under that reply once it ends, changes in order, with Show only a reply's last text on",
+  it("keeps the card under the reply above while a woken reply runs and edits on the line, and after it ends lists its files on the line, with Show only a reply's last text on",
     async () => {
     const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
@@ -165,15 +167,18 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.playAsync(new ReplyMoment("edits too", 2, "m1", edited, MessageStatus.Running));
     const running = [joined.owners, joined.summaries];
     await feed.playAsync(new ReplyMoment("ends", 2, "m1", edited, MessageStatus.Completed));
-    const moved = [joined.owners, joined.summaries];
+    const kept = [joined.owners, joined.summaries];
     await joined.openListAsync();
     await joined.openFileAsync("a.ts");
     const lines = joined.lines;
     await feed.reopenAsync();
+    const reopened = [joined.owners, joined.summaries];
+    await feed.clickAsync("nol-teamrun-work-line .work-open");
 
-    expect([looked, running, moved]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +3 -2"]]]);
-    expect(lines).toEqual([...firstLines, "next reply: @@ -2 +2 @@", "-three", "+four"]);
-    expect([joined.owners, joined.summaries]).toEqual(moved);
+    expect([looked, running, kept, reopened]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]],
+      [["m1"], ["Edited 1 file +2 -1"]]]);
+    expect(lines).toEqual(firstLines);
+    expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:files']").map(t => t.textContent.trim())).toEqual(["Edited 1 file"]);
   });
 
   it("keeps what the person opened when another reply joins, and what they folded", async () => {
