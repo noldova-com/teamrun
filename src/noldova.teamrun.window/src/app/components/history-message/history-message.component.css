@@ -310,6 +310,20 @@
   color: var(--nol-error);
 }
 
+:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button {
+  min-height: calc(var(--nol-space-4) + var(--nol-space-half));
+}
+
+:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button::before,
+:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer .nol-icon-button-face {
+  width: var(--nol-icon-button-target);
+  height: calc(var(--nol-space-4) + var(--nol-space-half));
+}
+
+:host(.nol-teamrun-column.before-work) ::ng-deep .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) {
+  transform: translateY(calc(var(--nol-border-width) * -1));
+}
+
 .reply-stopped {
   margin: 0;
   color: var(--nol-error);
