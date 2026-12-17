@@ -11,6 +11,7 @@ import {
   type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
+import { NgTemplateOutlet } from "@angular/common";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
 import {
@@ -36,19 +37,21 @@ import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
+import { WorkLines } from "../../models/work-lines";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { Resources } from "../../../resources";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
+import { OutputStartDirective } from "../output-start.directive";
 
 @Component({
   selector: "nol-teamrun-activity-block",
-  imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
+  imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
     ToolCallOutputDirective],
   host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
-  styleUrls: ["../note-line.css", "./activity-block.component.css"]
+  styleUrls: ["../note-line.css", "../raw-output.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
@@ -109,6 +112,8 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly runningCall: ToolCallStatus = ToolCallStatus.Running;
+  protected readonly failedCall: ToolCallStatus = ToolCallStatus.Failed;
   protected readonly smallButton: ButtonSize = ButtonSize.Compact;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
@@ -159,6 +164,15 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly steps: Signal<readonly ActivityStep[]> = computed(() =>
     this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
 
+  protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
+  protected readonly sentRows: Signal<ReadonlyMap<string, { readonly lead: string; readonly words: string; readonly text: string; readonly isWhole: boolean }>> = computed(() =>
+    new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence), {
+      lead: Resources.formatSentNames(t.recipientsIn(this.teammates())), words: WorkLines.firstWords(t.text), text: t.text, isWhole: WorkLines.isWhole(t.text)
+    }] as const)));
+  private readonly cutSent: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+  private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
+
   public constructor() {
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));
     effect(() => {
@@ -175,6 +189,14 @@ export class ActivityBlockComponent implements OnInit {
         render.destroy();
         this.sizing?.disconnect();
       });
+    });
+    effect(onCleanup => {
+      if (this.sentRows().size === 0)
+        return;
+      const sizes = new ResizeObserver(() => this.cutSent.set(new Set([...this.host.querySelectorAll<HTMLElement>(Resources.sentRowSelector)]
+        .filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["sent"] ?? String.empty))));
+      sizes.observe(this.host);
+      onCleanup(() => sizes.disconnect());
     });
     inject(DestroyRef).onDestroy(() => {
       this.reveals.forEach(t => t.dispose());
@@ -242,8 +264,25 @@ export class ActivityBlockComponent implements OnInit {
       const expanded = isOpen || isFolded ? views.withExpanded(t, isOpen) : views;
       const shown = expansion.activityChildren().get(sequence);
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
-      return expansion.activityBodies().has(sequence) ? more.withAllLines(t) : more;
+      return more.withAllLines(t);
     }, ToolCallViews.empty);
+  }
+
+  protected isThought(row: ActivityRow): boolean {
+    return this.thoughts().has(row.key);
+  }
+
+  protected opensBody(call: ToolCall, row: ActivityRow): boolean {
+    const sent = this.sentRows().get(row.key);
+    if (!Object.isUndefined(sent))
+      return !sent.isWhole || this.cutSent().has(row.key) || row.views.isExpanded(call);
+    if (this.isThought(row))
+      return row.text.trim() !== (row.titles.get(call.id) ?? call.title).trim();
+    return FormatterService.hasBody(call);
+  }
+
+  protected toggleCall(row: ActivityRow, call: ToolCall): void {
+    this.remember(call, row.views.withExpanded(call, !row.views.isExpanded(call)));
   }
 
   protected loadOutput(call: ToolCall): void {
