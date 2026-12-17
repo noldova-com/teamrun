@@ -227,9 +227,9 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.scrollToEndAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
     const reply = Required.of(feed.all("nol-teamrun-history-message.last-row").at(-1));
-    const [end, messageEnd, underLine, underButtons] = room;
+    const [padding, messageEnd, underLine, underButtons] = room;
 
-    expect([shown.length > 0, last.contains(Required.of(shown.at(-1))), Math.abs(Required.of(end) - Required.of(messageEnd)) < 1, Required.of(underLine) >= 0,
+    expect([shown.length > 0, last.contains(Required.of(shown.at(-1))), Math.abs(Required.of(padding) - Required.of(messageEnd)) < 1, Required.of(underLine) >= 0,
       Required.of(underButtons) >= 0]).toEqual([true, true, true, true, true]);
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(reply).paddingBlockEnd), AppearanceFixture.measureLook("space-3"));
   });
