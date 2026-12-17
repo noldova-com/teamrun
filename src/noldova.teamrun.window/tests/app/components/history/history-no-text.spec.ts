@@ -72,7 +72,7 @@ describe("HistoryComponent's replies without a text", () => {
       expect(`${feed.view.element().textContent}`.toLowerCase()).toContain(Resources.formatWorkedFor("1s").toLowerCase());
     });
 
-  it("shows no word for a missing text when an ended background command's reply joins the quiet reply before it, also after a reload", async () => {
+  it("shows no word for a missing text when an ended background command's reply stands on a line under the quiet reply before it, also after a reload", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0).replyWith([...QuietReplyCase.step(0), QuietReplyCase.thought(2)], 1)
       .taskWake(".", 2, "m1", [...QuietReplyCase.step(1), QuietReplyCase.thought(3)]);
 
@@ -85,7 +85,7 @@ describe("HistoryComponent's replies without a text", () => {
     expect([...missing, ...feed.missingTexts()]).toEqual([]);
     expect(feed.shownTexts("nol-teamrun-history-message .nol-message-author")).toEqual(["Lead"]);
     expect(feed.all(".wake-line, nol-teamrun-work-line .work-open").length).toBe(1);
-    expect(`${feed.view.element().textContent}`.toLowerCase()).toContain(Resources.formatWorkedFor("2s").toLowerCase());
+    expect(`${feed.view.element().textContent}`.toLowerCase()).toContain(Resources.formatWorkedFor("1s").toLowerCase());
   });
 
   it.each(StoredNoteCase.onOwnLines())("shows no word for a missing text beside the line of a stored note from $name", async ({ addTo, line }) => {
