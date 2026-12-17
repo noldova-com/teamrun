@@ -135,6 +135,7 @@ export class Resources {
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
+  public static readonly chatPlanFirstLabel: string = "Plan first for this chat";
   public static readonly planFirstDescription: string = "Plans for your approval before it changes anything";
   public static readonly pickerLabel: string = "Model and effort";
   public static readonly permissionsAndPickerLabel: string = "Permissions, model and effort";

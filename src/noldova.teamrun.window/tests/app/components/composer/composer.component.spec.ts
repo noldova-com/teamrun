@@ -879,6 +879,7 @@ describe("ComposerComponent", () => {
       const catalogs = new DeferredResponse();
       context.answer(MethodName.ProviderModelCatalog, () => catalogs.promise);
       listPlanFirst(() => planFirst);
+      answerPlanFirst();
       await prepare();
       remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
       await render();
@@ -890,11 +891,16 @@ describe("ComposerComponent", () => {
         [...modes, new ProviderMode("plan", "Plan", "Reads files and plans, and changes nothing.", false, true)], "auto", false, "plan"));
       await Wait.until(() => expect(modeLabel()).toBe(Resources.mixedPermissionsLabel));
       await click(access());
-      const first = [menuLabels(), [...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim())];
+      const first = [menuLabels(), [...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim()),
+        item(Resources.chatPlanFirstLabel).getAttribute("aria-checked")];
       await click(item("@Bob"));
       await Wait.until(() => expect(document.querySelectorAll("nol-menu")).toHaveLength(2));
       const ownMenu = [menuLabels().includes("Plan"), planFirstRow()];
       await click(access());
+      await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+      await click(access());
+      await click(item(Resources.chatPlanFirstLabel));
+      await Wait.until(() => expect(plansFirst()).toEqual([["c1", false]]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
       planFirst = false;
       context.emit(EventName.StateInvalidated, null);
@@ -902,7 +908,7 @@ describe("ComposerComponent", () => {
 
       await Wait.until(() => expect([...document.querySelectorAll(".nol-teamrun-recipient .nol-menu-item-value")].map(t => t.textContent?.trim()))
         .toEqual([Resources.formatUnlisted("gone"), "Plan"]));
-      expect([first, ownMenu]).toEqual([[["@Bob", "@Alice"], [Resources.planFirstLabel, "Plan"]], [true, null]]);
+      expect([first, ownMenu]).toEqual([[["@Bob", "@Alice", Resources.chatPlanFirstLabel], [Resources.planFirstLabel, "Plan"], "true"], [true, null]]);
     });
 
   it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking", async () => {
@@ -924,6 +930,26 @@ describe("ComposerComponent", () => {
     later.resolve(catalog);
     await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
     expect([held, Required.of(sendButton()).disabled]).toEqual([[true, null], false]);
+  });
+
+  it("warns of a recipient whose provider couldn't name their modes, as one who may work without asking", async () => {
+    const data = new TeammateFixture(context);
+    const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
+    const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? Promise.reject(new Error("offline")) : catalog);
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+    await render();
+    await ready();
+    await type("@Alice and @Bob, have a look");
+
+    await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
+    await click(access());
+    const bob = item("@Bob");
+    expect([bob.querySelector(".nol-menu-item-value")?.textContent?.trim(), bob.querySelector(".nol-menu-item-icon")?.textContent?.trim()])
+      .toEqual([Resources.permissionsLabel, Resources.unrestrictedModeGlyph]);
   });
 
   it("tells apart providers of one kind by name beside the button and on the picker's provider row, and names a provider called as its kind once", async () => {

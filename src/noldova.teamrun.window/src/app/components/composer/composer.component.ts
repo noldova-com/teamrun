@@ -274,6 +274,8 @@ export class ComposerComponent {
   protected readonly recipientModes: Signal<ReadonlyMap<string, RecipientMode>>;
   protected readonly warns: Signal<boolean>;
   private readonly recipientsLoading: Signal<boolean>;
+  protected readonly chatPlanFirstOffered: Signal<boolean>;
+  protected readonly chatPlanFirst: Signal<boolean>;
   private readonly openedId: WritableSignal<string | null> = signal(null);
   private readonly settingsId: Signal<string | null>;
   protected readonly responder: Signal<Teammate | null>;
@@ -560,6 +562,8 @@ export class ComposerComponent {
     });
     this.recipientsLoading = computed(() => this.addressed()
       .some(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
+    this.chatPlanFirstOffered = computed(() => this.addressed().map(t => this.catalogOf(t)).some(t => !Object.isUndefined(t) && !Object.isNull(t.planMode)));
+    this.chatPlanFirst = computed(() => store.conversation(this.conversationId())?.planFirst === true);
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
     this.accessName = computed(() => {
       if (!this.several())
@@ -1221,6 +1225,10 @@ export class ComposerComponent {
     void this.store.setPlanFirst(this.conversationId(), !this.planFirst());
   }
 
+  protected toggleChatPlanFirst(): void {
+    void this.store.setPlanFirst(this.conversationId(), !this.chatPlanFirst());
+  }
+
   protected selectResponder(id: string | null, chosen: boolean = true): void {
     this.responderId.set(id);
     const settings = this.currentSettings();
@@ -1301,6 +1309,8 @@ export class ComposerComponent {
     const catalog = this.catalogOf(teammate);
     if (Object.isUndefined(catalog))
       return new RecipientMode(Resources.permissionsLabel, false);
+    if (catalog.failed && catalog.modes.length === 0)
+      return new RecipientMode(Resources.permissionsLabel, true);
     const member = this.store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.mode ?? null;
     const id = catalog.resolveMode(member) ?? teammate.mode;
     const mode = catalog.modeOf(id);
