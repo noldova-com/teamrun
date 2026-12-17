@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { expect } from "playwright/test";
 
+import { CodexDouble } from "./fixtures/codex-double.ts";
 import { LinkedSite } from "./fixtures/linked-site.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 import { WindowLeave } from "./fixtures/window-leave.ts";
@@ -65,4 +66,39 @@ test("lists each web view's guest with its contents and every web contents with 
   finally {
     await site.closeAsync();
   }
+});
+
+test("attaches each composer's draft, whether it may send, and the stored messages for a test that failed, and neither for one that passed", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  await app.sendAsync("First message.");
+  const field = page.getByRole("combobox", { name: "Message", exact: true });
+  await field.fill("A draft that stays.");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+
+  await app.attachAsync(testInfo, false);
+  const passed = testInfo.attachments.map(t => t.name);
+  await app.attachAsync(testInfo, true);
+  const read = (name: string): string => String(testInfo.attachments.find(t => t.name === name)?.body ?? "");
+
+  const composer = read("composers-0.txt");
+  expect([passed.includes("composers-0.txt"), passed.includes("messages.txt")]).toEqual([false, false]);
+  expect([composer.includes("\"text\":\"A draft that stays.\""), composer.includes("\"isSendDisabled\":false"), composer.includes("\"isReadOnly\":false")])
+    .toEqual([true, true, true]);
+  expect([read("messages.txt").startsWith("chats: 0 "), read("messages.txt").includes("First message.")]).toEqual([true, true]);
+});
+
+test("attaches the split Send button's state for a test that failed while a reply runs", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const working = "Renaming the parser's methods across the project.";
+  await app.sendAsync(`${CodexDouble.HOLD_PREFIX}${working}`);
+  await expect(page.locator("nol-teamrun-history-message").filter({ has: page.getByText(working, { exact: true }) })).toHaveCount(1, { timeout: 60_000 });
+  await app.composer.fill("A message for after it.");
+  await expect(page.locator(".nol-teamrun-composer-deliver .nol-split-button-main")).toBeEnabled();
+
+  await app.attachAsync(testInfo, true);
+  await page.locator(".nol-teamrun-composer-stop").click();
+
+  const composer = String(testInfo.attachments.find(t => t.name === "composers-0.txt")?.body ?? "");
+  expect([composer.includes("\"isDeliverDisabled\":false"), composer.includes("\"isSendDisabled\":null")]).toEqual([true, true]);
+  await expect(page.locator(".nol-teamrun-composer-stop")).toHaveCount(0, { timeout: 60_000 });
 });

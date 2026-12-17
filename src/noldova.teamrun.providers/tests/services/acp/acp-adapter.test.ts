@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
   TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
@@ -32,6 +32,7 @@ import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { TestAcpAgent } from "../../fixtures/test-acp-agent.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -77,7 +78,32 @@ export class AcpAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null, [Resources.formatCommandUnlisted("Fake ACP", "/review", [])]]),
       JSON.stringify([unlisted.outcome, unlisted.nativeSessionId, listener.texts]));
     Assert.areEqual("Fake ACP listed no commands, so TeamRun didn't send /review.", Resources.formatCommandUnlisted("Fake ACP", "/review", []));
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "earlier"]), JSON.stringify([interrupted.outcome, interrupted.nativeSessionId]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "earlier", false]), JSON.stringify([interrupted.outcome, interrupted.nativeSessionId, interrupted.isSent]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsTheWholeChatAndHomeInstructionsAgainAfterATurnStoppedAsItsPromptWasMade(withLostImage: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const prompts = host.directory.resolve("prompts.jsonl");
+    const agent = new TestAcpAgent(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_COMMANDS: "review", TEAMRUN_FAKE_ACP_PROMPTS: prompts }, host.directory.path);
+    Object.assign(agent, { readHomeInstructions: () => "Home rules" });
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, host.elapsing(Resources.acpCommandsWait));
+    const edits = new StoppingInstructionEdits();
+
+    const lost = withLostImage ? [new MessageAttachment("lost.png", "image/png", 3, host.directory.resolve("lost.png"))] : [];
+
+    const opened = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, null, "/review", [], new Map()), new RecordingTurnListener(), new AbortController().signal);
+    const stopped = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, opened.nativeSessionId, null, lost, edits), new RecordingTurnListener(),
+      edits.controller.signal);
+    const next = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, opened.nativeSessionId, null, [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "grok-session", TurnOutcome.Interrupted, false, TurnOutcome.Completed]),
+      JSON.stringify([opened.outcome, opened.nativeSessionId, stopped.outcome, stopped.isSent, next.outcome]));
+    Assert.areEqual(JSON.stringify(["/review", Resources.formatRolePrompt(`Home rules${Resources.lineSeparator}${Resources.lineSeparator}Be brief`, "The whole chat")]),
+      JSON.stringify(readFileSync(prompts, "utf8").trim().split("\n").map(t => JsonReader.parse(t).readString("text"))));
   }
 
   @TestMethod
@@ -1798,6 +1824,12 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, host.environment, host.directory.path, true, true, null, "fake-acp login");
 
     Assert.isNull(await host.createAcpAdapter(agent).readSignInCommand(provider));
+  }
+
+  private static wholeChatRequest(host: GrokTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],
+    edits: ReadonlyMap<string, string>): TurnRequest {
+    return new TurnRequest(null, host.directory.path, command ?? "Again", host.request("unused").requested, resume, attachments, "Be brief", "The whole chat", {}, false, null, [],
+      null, () => false, SharedMcpValues.none, null, false, command, false, null, [], null, true, edits);
   }
 
   private static isolated(host: GrokTestHost, prompt: string): TurnRequest {

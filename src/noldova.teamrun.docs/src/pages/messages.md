@@ -12,6 +12,13 @@ Shift+Enter starts a new line.
 If you'd rather send with Ctrl+Enter (Cmd+Enter on macOS), change **Send a message with** in [Settings](settings.md#composer).
 
 What you type stays in the box as a draft, per chat, also across a restart.
+You can type as soon as a chat opens: if its draft is still loading, the draft goes above what you typed, after an empty line.
+You can send once it's there.
+
+When you close the window, unsent text is saved first, also the changed words of a waiting message you're editing.
+If a save fails, for example because TeamRun is offline or the disk is full, the window stays open and one error names the chat and the reason.
+Copy the text if you need it, then close again: the second close tries once more and then quits without it.
+If you type again after the error, the next close starts over.
 
 ## Who answers
 
@@ -226,6 +233,7 @@ Each one's menu has:
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
   Enter saves; Escape or **Cancel** leaves it as it was.
+  If you close the tab or open another chat first, your changed text goes into the message box as a draft.
   You can't add files to a waiting message.
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
@@ -272,7 +280,9 @@ The line shows above the message box:
 - Click the line to go to the message it came with.
 - **Answer** quotes the line in the message box, and names the teammate if the message would otherwise go only to others.
   The default teammate has no name to add, so an answer to its flag goes to it whoever answers the chat, and to anyone the message names.
-  It answers with the settings and permissions last chosen for it in the chat; when there are none, its flag stays until you choose **Answer without a teammate** and answer it.
+  An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
+  An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
+  When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.
