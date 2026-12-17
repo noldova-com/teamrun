@@ -201,6 +201,38 @@ describe("WaitingMessagesComponent", () => {
       expect(section.scrollHeight).toBeGreaterThan(section.clientHeight);
     });
 
+    it("lifts a row whose menu or Waiting takes keyboard focus above the list's bottom strip while more rows wait below, and lets no click through the strip",
+      async () => {
+        await list.renderAsync();
+        await list.listAsync("c1", ...Array.from({ length: 30 }, (_, i) => Waiting.waiting(`w${i}`, `message ${i}`)));
+        const section = Waiting.present(list.section);
+        const strip = Math.max(AppearanceFixture.measureLook("icon-button-target"), AppearanceFixture.measureLook("button-height"));
+        const row = Waiting.present(list.rows[5]);
+        const parts = [".nol-teamrun-waiting-menu", ".nol-teamrun-waiting-state"].map(t => Waiting.present(row.querySelector<HTMLElement>(t)));
+        const bottom = (): number => Waiting.box(section).top + section.clientTop + section.clientHeight;
+        section.scrollTop += Waiting.box(row.querySelector(".nol-teamrun-waiting-foot")).bottom - bottom();
+        await AccessibilityFixture.framesAsync(2);
+        const hidden = Waiting.box(parts[1]);
+        const covering = document.elementFromPoint(hidden.left + hidden.width / 2, hidden.top + hidden.height / 2);
+        Waiting.present(list.states[4]).focus();
+        const shown: [boolean, boolean][] = [];
+        try {
+          for (const part of parts) {
+            await userEvent.tab();
+            await Wait.until(() => expect(document.activeElement).toBe(part));
+            await Wait.until(() => expect(Waiting.box(part).bottom).toBeLessThanOrEqual(bottom() - strip + 0.5));
+            const box = Waiting.box(part);
+            shown.push([section.scrollTop + section.clientHeight < section.scrollHeight - 0.5,
+              part.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))]);
+          }
+        } finally {
+          parts.forEach(t => t.blur());
+        }
+
+        expect([covering === section, covering?.closest("button")]).toEqual([true, null]);
+        expect(shown).toEqual([[true, true], [true, true]]);
+      });
+
     it("rings Waiting inside its own box and clear of its text, the accent one border wide or Highlight two wide under forced colors, so the list's clipped edge cuts none of it",
       async () => {
         await list.renderAsync();

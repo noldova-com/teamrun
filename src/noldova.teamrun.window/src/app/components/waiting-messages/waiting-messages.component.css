@@ -15,6 +15,7 @@
   overflow: hidden auto;
   color: var(--nol-text);
   container-type: scroll-state;
+  scroll-padding-block-end: max(var(--nol-icon-button-target), var(--nol-button-height));
 }
 
 .nol-teamrun-waiting::after {
@@ -26,7 +27,6 @@
   margin-block-start: calc(max(var(--nol-icon-button-target), var(--nol-button-height)) * -1);
   background-color: var(--nol-panel);
   content: "";
-  pointer-events: none;
 }
 
 @container scroll-state(scrollable: bottom) {
