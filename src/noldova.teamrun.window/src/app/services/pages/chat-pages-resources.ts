@@ -138,7 +138,11 @@ export class ChatPagesResources {
   }
 
   public static formatEditing(name: string, version: number): string {
-    return `${name} is editing${ChatPagesResources.separator}${ChatPagesResources.formatVersion(version)}`;
+    return `${ChatPagesResources.formatEditor(name)}${ChatPagesResources.separator}${ChatPagesResources.formatVersion(version)}`;
+  }
+
+  public static formatEditor(name: string): string {
+    return `${name} is editing`;
   }
 
   public static formatStepTitle(label: string, detail: string): string {

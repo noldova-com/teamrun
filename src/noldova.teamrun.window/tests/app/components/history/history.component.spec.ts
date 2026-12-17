@@ -942,8 +942,8 @@ describe("HistoryComponent", () => {
         const id = "left-step-goes";
         await steps.workOnAsync(id, StepLine.edits, "Edited");
         feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.header")?.click();
-        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-edited-files .more button")).not.toBeNull());
-        feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files .more button")?.click();
+        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-edited-files button.more")).not.toBeNull());
+        feed.slotOf(11)?.querySelector<HTMLButtonElement>("nol-teamrun-edited-files button.more")?.click();
         await Wait.until(() => expect(feed.slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path")).toHaveLength(60));
         await feed.settleAsync();
         const inside = await steps.readAsync(() => steps.editedFile("file-30.ts"));

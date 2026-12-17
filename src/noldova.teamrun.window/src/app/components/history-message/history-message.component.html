@@ -279,6 +279,17 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
   </ng-template>
+  <ng-template [nolMessageSlot]="resources.attachedFilesSlot">
+    <div class="attached-files">
+      @for (file of attachedFiles(); track file.path) {
+        <button type="button" class="attached-file" [nolTooltip]="resources.formatAttachedFileTip(file.name, file.path)" (click)="openAttachment(file.path)">
+          <nol-file-badge [fileName]="file.name" />
+          <span class="attached-file-name"><span class="attached-file-stem">{{ resources.fileStemOf(file.name) }}</span><span class="attached-file-extension">{{ resources.fileExtensionOf(file.name) }}</span></span>
+          <span class="attached-file-size">{{ resources.formatFileSize(file.size) }}</span>
+        </button>
+      }
+    </div>
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.linkCardSlot">
     @if (areSlotsShown()) {
       @if (linkCard(); as card) {
@@ -293,14 +304,14 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="pages">
         @for (card of pageCards(); track card.pageId) {
-          <nol-teamrun-page-card [chatId]="message().chatId" [pageId]="card.pageId" [page]="card.page" />
+          <nol-teamrun-page-card [chatId]="message().chatId" [pageId]="card.pageId" [page]="card.page" [byline]="author().name" />
         }
       </div>
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.filesSlot">
     @if (areSlotsShown()) {
-      <nol-teamrun-edited-files [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
+      <nol-teamrun-edited-files class="reply-files" [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">
@@ -334,7 +345,7 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="written-images">
         @for (image of writtenImages(); track image.key) {
-          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" [isNamedAbove]="isNamedAbove(image)" />
         }
       </div>
     }

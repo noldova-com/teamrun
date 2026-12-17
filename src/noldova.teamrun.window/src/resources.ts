@@ -132,6 +132,7 @@ export class Resources {
   public static readonly draftStillSaving: string = "Saving takes longer than usual.";
   public static readonly draftUnreadable: string = "The unsent message could not be read, so what is written here is not kept.";
   public static readonly modelImagesUnsupported: string = "No one in this chat takes images.";
+  public static readonly previewLoadFailed: string = "The preview could not be loaded.";
   public static readonly chatPermissionsLabel: string = "Permissions in this chat";
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
@@ -747,6 +748,7 @@ export class Resources {
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
   public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
+  public static readonly attachedFilesSlot: string = "attachedFiles";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly outcomeSlot: string = "outcome";
@@ -1176,6 +1178,7 @@ export class Resources {
   public static readonly markdownFencePattern: RegExp = /^ {0,3}(`{3,}|~{3,})/;
   public static readonly markdownIndentedCodePattern: RegExp = /^(?: {4}|\t)/;
   public static readonly markdownLiteralPattern: RegExp = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|!?\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^<>\s]+>|\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi;
+  public static readonly fileTargetPattern: RegExp = /`([^`\n]+)`|\]\(([^)\s]+)\)/gu;
   public static readonly markdownOpenLiteralPattern: RegExp = /`|\[[^\]]*(?:\]|\]\([^)]*|\]\[[^\]]*)?$|<[^<>\s]*$/;
   public static readonly markdownPunctuationPattern: RegExp = /[!-/:-@[-`{-~]/g;
   public static readonly markdownPunctuationEscape: string = "\\$&";
@@ -3192,6 +3195,32 @@ export class Resources {
 
   public static formatImageFileName(name: string, mediaType: string): string {
     return Resources.imageExtensionPattern.test(name) ? name : `${name}${Resources.imageExtensions[mediaType] ?? String.empty}`;
+  }
+
+  public static fileTargetsIn(text: string): readonly string[] {
+    return [...text.matchAll(Resources.fileTargetPattern)].flatMap(t => t.slice(1).filter(Object.isString));
+  }
+
+  public static fileExtensionOf(name: string): string {
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(dot) : String.empty;
+  }
+
+  public static fileStemOf(name: string): string {
+    return name.slice(0, name.length - Resources.fileExtensionOf(name).length);
+  }
+
+  public static formatAttachedFileTip(name: string, path: string): string {
+    return `${name}, saved as ${path}`;
+  }
+
+  public static formatFileSize(bytes: number): string {
+    const kilobyte = 1024;
+    if (bytes < kilobyte)
+      return `${bytes} B`;
+    const isKilobytes = bytes < kilobyte * kilobyte;
+    const value = bytes / (isKilobytes ? kilobyte : kilobyte * kilobyte);
+    return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${isKilobytes ? "KB" : "MB"}`;
   }
 
   public static formatImageLoadFailed(name: string): string {

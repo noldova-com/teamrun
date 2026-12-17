@@ -384,4 +384,20 @@ describe("Resources", () => {
     expect(Resources.profileHintFor("other")).toBe("Use the full path to the profile folder. Sign-in is managed by the provider's own application.");
     expect(Resources.profileHintFor("")).toBe("Choose a provider first; the hint then says where its profile folder usually is.");
   });
+
+  it("writes an attached file's size in bytes, kilobytes or megabytes, with one decimal under ten", () => {
+    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024].map(t => Resources.formatFileSize(t)))
+      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB"]);
+  });
+
+  it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {
+    expect(["report.final.pdf", "notes", ".env", "a."].map(t => [Resources.fileStemOf(t), Resources.fileExtensionOf(t)]))
+      .toEqual([["report.final", ".pdf"], ["notes", ""], [".env", ""], ["a", "."]]);
+    expect(Resources.formatAttachedFileTip("notes.txt", "D:/data/a1.txt")).toBe("notes.txt, saved as D:/data/a1.txt");
+  });
+
+  it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
+    expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
+      .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);
+  });
 });

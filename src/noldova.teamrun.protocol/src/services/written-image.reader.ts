@@ -117,6 +117,13 @@ export class WrittenImageReader {
     return WrittenImageReader.projectPathOf(WrittenImageReader.linkPathOf(target), rootPath);
   }
 
+  public isSameFile(target: string, path: string | null, rootPath: string | null): boolean {
+    if (Object.isNull(path) || Object.isNull(rootPath))
+      return false;
+    return WrittenImageReader.fileKeyOf(WrittenImageReader.linkPathOf(WrittenImageReader.decode(target.trim())), rootPath)
+      === WrittenImageReader.fileKeyOf(path, rootPath);
+  }
+
   public localPathOf(target: string): string | null {
     const path = WrittenImageReader.linkPathOf(target);
     return Resources.absolutePathPattern.test(path) && !Resources.networkPathPattern.test(path) && !Resources.controlCharacterPattern.test(path) ? path : null;
@@ -325,6 +332,10 @@ export class WrittenImageReader {
     const separator = rootPath.includes(Resources.backslash) ? Resources.backslash : Resources.slash;
     return Resources.absolutePathPattern.test(path) ? path
       : `${rootPath.replace(Resources.trailingSeparatorsPattern, String.empty)}${separator}${path.replace(Resources.leadingCurrentSegmentsPattern, String.empty)}`;
+  }
+
+  private static fileKeyOf(path: string, rootPath: string): string {
+    return WrittenImageReader.normalize(WrittenImageReader.collapse(WrittenImageReader.fullPathOf(path, rootPath).replaceAll(Resources.backslash, Resources.slash)), rootPath);
   }
 
   private static collapse(path: string): string {

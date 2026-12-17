@@ -55,8 +55,6 @@ LICENSE file in the root directory of this source tree.
     }
   </ul>
   @if (hidden() > 0) {
-    <div class="more">
-      <button nol-button type="button" data-nol-resizes-row [variant]="secondary" (click)="showAll()">{{ resources.formatShowMoreFiles(hidden()) }}</button>
-    </div>
+    <button type="button" class="more" data-nol-resizes-row (click)="showAll()">{{ resources.formatShowMoreFiles(hidden()) }}</button>
   }
 }
