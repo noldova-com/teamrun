@@ -1263,6 +1263,8 @@ export class Resources {
   public static readonly usageStoppedGlyph: IconName = "info";
   public static readonly waitingGlyph: IconName = "pan_tool";
   public static readonly waitingChatGone: string = "a deleted chat";
+  public static readonly waitingLineWaits: string = " is waiting for your answer, ";
+  public static readonly waitingLineWaited: string = " waited for your answer, ";
   public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
   public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
     [ApprovalKind.Command]: "Run a command",

@@ -819,13 +819,13 @@ describe("HistoryComponent", () => {
             leaving.create(new Message("n12", id, 12, MessageAuthor.TeamRun, null, MessageStatus.Completed,
               [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, SampleData.timestamp)],
               null, SampleData.timestamp, null, SampleData.timestamp));
-            await says(`${Resources.waitingGlyph}Bob`);
+            await says(`${Resources.waitingGlyph}Bob${Resources.waitingLineWaits}`);
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
-            await says(`${Resources.usageStoppedGlyph}Bob`);
+            await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
             await feed.settleAsync();
             for (const words of isAtEnd ? ["Paragraph 28", "Paragraph 29"] : ["Paragraph 5", "Paragraph 4"])
               await userEvent.hover(Required.of(steps.paragraph(words)));
@@ -2139,7 +2139,8 @@ describe("HistoryComponent", () => {
       const texts = [".nol-teamrun-waiting-text", ".nol-teamrun-usage-hand-off-text"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
 
       const words = texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim());
-      expect([words[0]?.startsWith("Bob"), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]]).toEqual([true, true, "The lake detour is marked."]);
+      expect([words[0]?.startsWith(`Bob${Resources.waitingLineWaited}`), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]])
+        .toEqual([true, true, "The lake detour is marked."]);
       expect(texts.map(t => document.getElementById(Required.of(Required.of(t.closest("[role='article']")).getAttribute("aria-labelledby"))))).toEqual(texts);
       for (const glyph of [".nol-teamrun-waiting-glyph", ".nol-teamrun-usage-hand-off-glyph"])
         AppearanceFixture.expectPixels(Required.of(feed.element().querySelector(glyph)).getBoundingClientRect().left, reply.left);

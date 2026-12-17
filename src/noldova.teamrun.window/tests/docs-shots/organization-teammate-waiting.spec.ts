@@ -99,7 +99,7 @@ describe("the organization messages page's docs shot of a manager's chat that sa
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("org-alice"));
-    await Wait.until(() => expect(line()?.querySelector(".nol-teamrun-waiting-name")?.textContent).toBe("Bob"));
+    await Wait.until(() => expect(line()?.textContent).toContain("Bob is waiting for your answer, "));
     await Wait.until(() => expect(line()?.querySelector("button")?.textContent).toBe("Organization · Bob"));
     await Wait.until(() => expect([...line()?.querySelectorAll(".nol-teamrun-answer-buttons button") ?? []].map(t => t.textContent.trim()))
       .toEqual(["Allow", "Deny"]));

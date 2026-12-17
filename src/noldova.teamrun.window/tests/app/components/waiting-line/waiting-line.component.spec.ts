@@ -79,7 +79,8 @@ describe("WaitingLineComponent", () => {
     PartReads.one(part.root, ".nol-teamrun-waiting-chat").click();
 
     expect([line.getAttribute("role"), part.glyph(), glyph.getAttribute("aria-hidden"), text.id, part.text(), part.context.openedDocuments.at(-1)?.instance])
-      .toEqual(["note", Resources.waitingGlyph, "true", "line-1", `Rita${SessionResets.time()} · Organization · Bob`, "org-bob"]);
+      .toEqual(["note", Resources.waitingGlyph, "true", "line-1", `Rita${Resources.waitingLineWaits}${SessionResets.time()} · Organization · Bob`,
+        "org-bob"]);
     const probe = part.root.appendChild(document.createElement("span"));
     probe.style.fontWeight = "var(--nol-weight-emphasis)";
     expect([PartReads.text(part.root, ".nol-teamrun-waiting-name"), getComputedStyle(PartReads.one(part.root, ".nol-teamrun-waiting-name")).fontWeight])
@@ -88,13 +89,16 @@ describe("WaitingLineComponent", () => {
     space.style.cssText = "display: inline-block; width: var(--nol-space-1)";
     const name = PartReads.one(part.root, ".nol-teamrun-waiting-name").getBoundingClientRect();
     expect(PartReads.one(part.root, ".nol-teamrun-waiting-time").getBoundingClientRect().left - name.right).toBeCloseTo(space.getBoundingClientRect().width, 1);
+    const state = PartReads.one(part.root, ".nol-teamrun-waiting-state").getBoundingClientRect();
+    expect([state.width, state.height]).toEqual([1, 1]);
   });
 
   it.each([ApprovalStatus.Approved, ApprovalStatus.Cancelled])("shows the information mark once the teammate's request is %s", async status => {
     part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));
     await part.settleAsync(status);
 
-    expect([part.glyph(), part.text()]).toEqual([Resources.usageStoppedGlyph, `Rita${SessionResets.time()} · Organization · Bob`]);
+    expect([part.glyph(), part.text()])
+      .toEqual([Resources.usageStoppedGlyph, `Rita${Resources.waitingLineWaited}${SessionResets.time()} · Organization · Bob`]);
   });
 
   it("names the chat's own teammate for a note that names no reply, and a teammate in a deleted chat", async () => {
@@ -103,8 +107,8 @@ describe("WaitingLineComponent", () => {
     part.fixture.componentRef.setInput("note", new WaitingNote("c-gone", null, null, SampleData.timestamp));
     await part.fixture.whenStable();
 
-    expect([named, part.text(), part.root.querySelector("button")]).toEqual([`Bob${SessionResets.time()} · Organization · Bob`,
-      `A teammate${SessionResets.time()} · a deleted chat`, null]);
+    expect([named, part.text(), part.root.querySelector("button")]).toEqual([`Bob${Resources.waitingLineWaited}${SessionResets.time()} · Organization · Bob`,
+      `A teammate${Resources.waitingLineWaited}${SessionResets.time()} · a deleted chat`, null]);
   });
 
   it("answers a short command from the line through the same path as the card, and then shows what happened", async () => {

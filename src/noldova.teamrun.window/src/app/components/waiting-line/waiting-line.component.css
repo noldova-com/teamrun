@@ -20,6 +20,16 @@
   font-weight: var(--nol-weight-emphasis);
 }
 
+.nol-teamrun-waiting-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+  user-select: none;
+}
+
 .nol-teamrun-waiting-chat {
   display: inline;
   padding: 0;
