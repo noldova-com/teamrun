@@ -55,12 +55,6 @@ export class StepLine {
     return this.view.viewport()?.getBoundingClientRect().bottom ?? Number.NaN;
   }
 
-  public isLineInView(): boolean {
-    const line = this.view.slotOf(11)?.querySelector(".activity-line")?.getBoundingClientRect();
-
-    return !Object.isUndefined(line) && line.top >= this.viewTop() && line.bottom <= this.viewBottom();
-  }
-
   public editedFile(name: string): Element | undefined {
     return [...(this.view.slotOf(11)?.querySelectorAll("nol-teamrun-edited-files .path") ?? [])].find(t => t.textContent?.endsWith(name) === true);
   }
