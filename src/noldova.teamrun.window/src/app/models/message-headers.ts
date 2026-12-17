@@ -31,10 +31,17 @@ export class MessageHeaders {
   }
 
   public statusLabelOf(message: Message): string | null {
+    return this.showsOwnReason(message) ? null : Resources.messageStatusLabels[message.status];
+  }
+
+  public hasStatus(message: Message): boolean {
+    return this.showsOwnReason(message) || !Object.isNull(this.statusLabelOf(message));
+  }
+
+  private showsOwnReason(message: Message): boolean {
     const askers = this.askersOf(message);
-    const showsOwnReason = !Object.isNull(askers) && this.formatter.waitsOn(message, askers)
+    return !Object.isNull(askers) && this.formatter.waitsOn(message, askers)
       || message.status === MessageStatus.Failed && message.details.some(t => t.kind === DetailKind.Error);
-    return showsOwnReason ? null : Resources.messageStatusLabels[message.status];
   }
 
   public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {
