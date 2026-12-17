@@ -4411,6 +4411,14 @@ export class Resources {
     return `${count} ${count === 1 ? "command" : "commands"}`;
   }
 
+  public static formatWorkSubAgents(count: number): string {
+    return `${count} ${count === 1 ? "sub-agent" : "sub-agents"}`;
+  }
+
+  public static formatWorkTasks(count: number): string {
+    return `${count} tasks`;
+  }
+
   public static formatWorkEnding(ending: string | null): string {
     if (Object.isNull(ending))
       return Resources.workStopped;

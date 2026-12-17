@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 
 import { CallRows } from "../../../fixtures/call-rows.fixture";
@@ -230,6 +231,39 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(Math.abs(said(plain).right - plain.getBoundingClientRect().right)).toBeLessThan(0.5);
       expect(said(movable).right).toBeLessThanOrEqual(button.left + 0.5);
       expect([pending, feed.context.allParametersOf(MethodName.MessageCommandMove)]).toEqual(["true", [new CommandMoveParams("m3", 1).toJson()]]);
+    });
+
+    it("says on the line's entries why no reply came back and when a reply didn't complete, never with an ID", async () => {
+      const replied = (name: string, status: MessageStatus, text: string | null): JsonObject => ({ wakeReplies: [{ name, status, ...Object.isNull(text) ? {} : { text } }] });
+      feed.woken(["Bob"], 1, [], { wakeReplies: [], wakeEnd: "lost" }).woken(["Bob"], 1, [], { wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" })
+        .woken(["Dave"], 1, [], replied("Dave", MessageStatus.Interrupted, "Half of the tests ran.")).woken(["Carol"], 1, [], replied("Carol", MessageStatus.Failed, null))
+        .woken(["Erin"], 1, [], replied("Erin", MessageStatus.Completed, "Done."));
+      await feed.openAsync();
+      await feed.clickAsync(".work-open");
+      await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(5));
+      await feed.clickAsync(".work-entry:nth-child(3) .work-row");
+
+      expect(feed.shownTexts(".work-text")).toEqual([`From Bob · ${Resources.wakeLostText}`, `From Bob · ${Resources.wakeChatDeletedText}`,
+        "From Dave · Dave's reply was interrupted.", "From Carol · Carol's reply failed.", "From Erin · Done."]);
+      await Wait.until(() => expect(feed.shownTexts(".work-entry:nth-child(3) .work-body")).toEqual(["Half of the tests ran."]), MarkdownWait.coldImport);
+      expect(feed.view.element().textContent).not.toMatch(/gone-chat|\(c2\)|wake-1/);
+    });
+
+    it("counts a line's sub-agents, commands and both as tasks, and opens a lost one to why it ended", async () => {
+      const task = (kind: string, name: string, isLost: boolean): JsonObject => ({ wakeTask: { kind, name }, ...isLost ? { wakeEnd: "lost" } : {} });
+      feed.woken(["Bob"], 1, [], task("subAgent", "Search", false));
+      await feed.openAsync();
+      const counts = [feed.shownTexts(".work-open .work-fixed")[0]];
+      await feed.woken(["Bob"], 1, [], task("subAgent", "Plan", true)).receiveAsync();
+      counts.push(feed.shownTexts(".work-open .work-fixed")[0]);
+      await feed.woken(["Bob"], 1, [], task("command", "Build", true)).receiveAsync();
+      counts.push(feed.shownTexts(".work-open .work-fixed")[0]);
+      await feed.clickAsync(".work-open");
+      await feed.clickAsync(".work-entry:nth-child(2) .work-row");
+      await feed.clickAsync(".work-entry:nth-child(3) .work-row");
+
+      expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "3 tasks"]);
+      await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
     });
 
     it("keeps no shared choice for replies on their own as they scroll by", async () => {

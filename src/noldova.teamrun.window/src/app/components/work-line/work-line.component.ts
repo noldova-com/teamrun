@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityAnswer, DetailKind, type Message, ProviderAbility } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, DetailKind, type Message, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallStatus,
   ToolCallViews, TooltipDirective
@@ -32,6 +32,7 @@ import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { FormatterService } from "../../services/formatter.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -104,7 +105,12 @@ export class WorkLineComponent {
       return Resources.formatWorkedFor(Resources.formatDuration(worked));
     if (sent > 0)
       return Resources.formatWorkSent(sent);
-    return commands > 0 ? Resources.formatWorkCommands(commands) : entries[0]?.lead ?? String.empty;
+    if (commands === 0)
+      return entries[0]?.lead ?? String.empty;
+    const agents = entries.filter(t => t.kind === WorkEntryKind.Command && FormatterService.wakeReceivedOf(t.message)?.task?.kind === ProtocolResources.wakeSubAgentTask).length;
+    if (agents === 0)
+      return Resources.formatWorkCommands(commands);
+    return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
   });
   protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.run().worked) ? this.run().sent : 0));
   protected readonly worked: Signal<string> = computed(() => {
