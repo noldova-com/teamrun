@@ -230,10 +230,9 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
-### A message with a red label
+### A message with a red note
 
-A red label means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then.
-Point at the label to read which.
+A red note in place of **Waiting** means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then; the note says which.
 TeamRun never sends such a message again by itself, so the reply can't get it twice without you knowing.
 
 If TeamRun couldn't tell, check the reply first:
@@ -244,9 +243,9 @@ If TeamRun couldn't tell, check the reply first:
 
 While the disk is too full to save what happened to a message, TeamRun refuses all three; free some space and try again.
 
-![Two waiting messages above the message box: the first one's Steer label is red, since TeamRun couldn't tell whether the reply got it, and the second one waits as Queue](/screenshots/messages-waiting-uncertain.png)
+![Two waiting messages above the message box: under the first one a red note says TeamRun couldn't tell whether the reply got it, and the second one shows Waiting](/screenshots/messages-waiting-uncertain.png)
 
-![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
+![Two waiting messages above the message box, each with Waiting under it, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
 ## Flags for you
 
