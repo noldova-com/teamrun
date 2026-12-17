@@ -409,7 +409,7 @@ describe("HistoryComponent with messages from other chats", () => {
       for (let index = 0; index < feed.all(".work-open").length; index++)
         await feed.clickAsync(".work-open", index);
 
-      expect([feed.all(".work-time").length, feed.all(".work-stamp").length]).toEqual([2, 3]);
+      expect([feed.all(".work-time").length, feed.all(".work-stamp").length]).toEqual([3, 3]);
       expect([folded, feed.crowded()]).toEqual([[], []]);
       expect(new Set(feed.all(".work-said").map(t => Math.round(t.getBoundingClientRect().left))).size).toBe(1);
     });
@@ -492,8 +492,10 @@ describe("HistoryComponent with messages from other chats", () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).fromWithNote("Alice", "Second.", "Alice's message was cut.", 1).from("Bob", "Third.", 2);
     await feed.openAsync();
 
-    expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:01 PM", "From Bob | 12:02 PM"]);
-    expect(feed.all("nol-teamrun-reply-line")[1]?.textContent).toContain("Alice's message was cut.");
+    expect([feed.lines(), feed.outline()]).toEqual([["1 message from Bob · 12:01 PM", "1 message from Bob · 12:02 PM"], ["From Alice | 12:01 PM"]]);
+    expect(feed.all("nol-teamrun-work-line, nol-teamrun-reply-line").map(t => t.localName))
+      .toEqual(["nol-teamrun-work-line", "nol-teamrun-reply-line", "nol-teamrun-work-line"]);
+    expect(feed.all("nol-teamrun-reply-line")[0]?.textContent).toContain("Alice's message was cut.");
   });
 
   it("never folds a message that brings two replies back with a note, so why no reply started always shows", async () => {
