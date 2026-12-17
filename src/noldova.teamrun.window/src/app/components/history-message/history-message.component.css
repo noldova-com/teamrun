@@ -177,7 +177,7 @@
   flex: 0 1 auto;
   gap: var(--nol-space-1);
   min-width: 0;
-  margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) calc(var(--nol-icon-button-target) * 2);
+  margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) calc(var(--nol-icon-button-target) * 2 + var(--nol-space-1));
   anchor-name: --nol-teamrun-name-time;
 }
 
@@ -200,6 +200,10 @@
 
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) {
   flex-wrap: nowrap;
+}
+
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) > .nol-message-author {
+  flex: none;
 }
 
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {
