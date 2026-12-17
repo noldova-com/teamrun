@@ -129,27 +129,11 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.showAsync(50, "first");
     await feed.scrollToAsync("m50", -100);
     const before = feed.topOf("m50");
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
+    await feed.changeAsync(Resources.otherChatMessagesSetting, "Open");
 
     expect(before).toBeGreaterThan(50);
-    expect(feed.all(".group-line")).toHaveLength(0);
+    expect(feed.all(".group-line .sent-toggle[aria-expanded=true], .group-line [aria-expanded=true]").length).toBeGreaterThan(0);
     expect(Math.abs(feed.topOf("m50") - before)).toBeLessThan(1);
-  });
-
-  it("keeps the next line a reader sees where it was when a setting takes away the line at the top", async () => {
-    feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).woken(["Bob", "Alice"], 1).from("Carol", "Third?", 2).reply(long, 2);
-    await feed.openAsync();
-    await feed.scrollToAsync("m4", -200);
-    await feed.readAsync(".group-line", 0, 2);
-    const grouped = feed.placeOf(time);
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
-    const ungrouped = feed.placeOf(time, 2);
-    await feed.readAsync(".reply-line", 0, 2);
-    const listed = feed.placeOf(time, 2);
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, true);
-
-    expect(Math.abs(ungrouped - grouped)).toBeLessThan(1);
-    expect(Math.abs(feed.placeOf(time) - listed)).toBeLessThan(1);
   });
 
   it("shows the answer under a message whose text a setting folds while it fills the view", async () => {

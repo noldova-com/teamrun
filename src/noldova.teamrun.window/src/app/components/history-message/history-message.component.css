@@ -17,7 +17,6 @@
 }
 
 .hand-off-note,
-.wake-note,
 .resume-note {
   padding-inline-start: var(--nol-space-3);
   border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-teamrun-quiet, var(--nol-text-muted));
@@ -66,28 +65,8 @@
   color: var(--nol-text-muted);
 }
 
-.wake-note,
 .resume-note {
   margin: 0;
-}
-
-.wake-note {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wake-note:focus-visible {
-  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
-  outline-offset: calc(var(--nol-border-width) * -2);
-
-  @media (forced-colors: active) {
-    outline-color: Highlight;
-  }
-}
-
-.wake-note code {
-  font-family: var(--nol-font-mono);
 }
 
 .header-chip {

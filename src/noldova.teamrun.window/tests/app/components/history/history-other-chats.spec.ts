@@ -84,7 +84,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const sent = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
       SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], []).toJson()))];
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
-      .set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
+      .from("Bob", "Zero.", 0).thought("Done.", 0, sent).from("Bob", "One.", 1).thought("", 1, sent)
       .from("Bob", "Two.", 2).thought(".", 2, sent).from("Bob", "Three.", 3).thought("Done.", 3, sent);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Done."), MarkdownWait.coldImport);
@@ -157,21 +157,16 @@ describe("HistoryComponent with messages from other chats", () => {
     AppearanceFixture.expectPixels(Required.of(contents[1]).getBoundingClientRect().height, Required.of(contents[0]).getBoundingClientRect().height);
   });
 
-  it.each([["no text", ""], ["a period", "."]])("shows no row for a finished task's reply that only thought and has %s, only the steps of one that ran some, and both with why it woke", async (_, text) => {
+  it.each([["no text", ""], ["a period", "."]])("shows no row for a finished task's reply that only thought and has %s, and only the steps of one that ran some", async (_, text) => {
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("Started.", 0).claudeWake(text, 1).claudeWake(text, 2, [step]);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline()).toEqual(["no name | no time | Go.", "Lead | 12:00 PM | Started.", "no name | no time"]),
       MarkdownWait.coldImport);
     const listed = [feed.messageIds(), feed.all("[data-message-id=m3] .run-toggle").length, feed.all(".empty-reply").length];
-    await feed.changeAsync(Resources.showWakeReasonSetting, true);
-    const explained = [feed.messageIds(),
-      feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes("Started when a background task ended.")).length];
-    await feed.changeAsync(Resources.showWakeReasonSetting, false);
     await feed.showAsync(2, text);
 
     expect(listed).toEqual([["m0", "m1", "m3"], 1, 0]);
-    expect(explained).toEqual([["m0", "m1", "m2", "m3"], 2]);
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m1", "m2", "m3"]));
   });
 
@@ -319,19 +314,20 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM–12:02 PM"]);
   });
 
-  it("splits groups at a reply, folds one with no answer whole, and draws every line with grouping off", async () => {
+  it("splits groups at a reply, folds one with no answer whole, and keeps them under an old saved off value of the removed grouping setting", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline()).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM | Yes.",
       "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]), MarkdownWait.coldImport);
-    feed.set(Resources.groupOtherChatMessagesSetting, false);
+    feed.set("teamrun.groupOtherChatMessages", false);
     await feed.view.settleAsync();
 
-    expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM | Yes.", "From Bob | 12:03 PM", "From Alice | 12:04 PM"]);
+    expect(feed.outline()).toEqual(["1 message from Bob · 12:01 PM", "From Alice | 12:02 PM", "Lead | 12:02 PM | Yes.",
+      "2 messages from Bob, Alice · 12:03 PM–12:04 PM"]);
   });
 
   it("keeps the gap under an open message's text what it is under its folded line, and every line's height", async () => {
-    feed = new OtherChatsFeed().set(Resources.groupOtherChatMessagesSetting, false).from("Bob", "First.", 2).from("Alice", "Second.", 2);
+    feed = new OtherChatsFeed().from("Bob", "First.", 2).from("Alice", "Second.", 2);
     await feed.openAsync();
     const lines = (): DOMRect[] => feed.all(".reply-line").map(t => t.getBoundingClientRect());
     const folded = lines();
@@ -526,13 +522,9 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.scrollToAsync("m24");
     const before = feed.topOf("m24");
     const tops: number[] = [];
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, false);
-    tops.push(feed.topOf("m24"));
     await feed.changeAsync(Resources.otherChatMessagesSetting, "Open");
     tops.push(feed.topOf("m24"));
     await feed.changeAsync(Resources.emptyRepliesSetting, []);
-    tops.push(feed.topOf("m24"));
-    await feed.changeAsync(Resources.groupOtherChatMessagesSetting, true);
     tops.push(feed.topOf("m24"));
     await feed.changeAsync(Resources.emptyRepliesSetting, ["."]);
     tops.push(feed.topOf("m24"));

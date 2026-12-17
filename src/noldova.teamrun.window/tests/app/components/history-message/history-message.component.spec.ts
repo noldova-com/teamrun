@@ -94,7 +94,6 @@ import { AuthorLook } from "../../../fixtures/author-look.fixture";
 import { AvatarLook } from "../../../fixtures/avatar-look.fixture";
 import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
-import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -301,7 +300,6 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext();
-    context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
@@ -1048,7 +1046,7 @@ describe("HistoryMessageComponent", () => {
       new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [note, ...ran, detail(ran.length + 1, DetailKind.Text, "The tests passed.")],
         new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high"), new ObservedSettings("codex", "gpt-5", null, "1.0"), "s1", false, null, null, everyFigure),
         SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
-    const lines = (): (string | null)[] => [textOf(".wake-note"), textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
+    const lines = (): (string | null)[] => [textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
     const expectSameBox = (actual: DOMRect, expected: DOMRect): void => {
       AppearanceFixture.expectPixels(actual.left, expected.left);
       AppearanceFixture.expectPixels(actual.top, expected.top);
@@ -1056,7 +1054,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(actual.height, expected.height);
     };
 
-    it("shows a running reply's live step and hides why a reply started and its token counts by default, keeping the stats button as an icon", async () => {
+    it("shows a running reply's live step and hides its token counts by default, keeping the stats button as an icon", async () => {
       ChatDetails.release(context);
       const fresh = SampleData.createContext();
       ChatDetails.register(fresh);
@@ -1066,47 +1064,43 @@ describe("HistoryMessageComponent", () => {
       await show(reply(MessageStatus.Completed));
 
       expect([running, lines(), statsButton()?.getAttribute("aria-label")])
-        .toEqual([[null, "Running a command", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+        .toEqual([["Running a command", null], [null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
-    it.each([
-      new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
-      new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
-      new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
-    ])("drops only $line with its switch off and moves what follows up, preserving its text start and the summary gap", async ({ setting, selector, status, note }) => {
-      render(reply(status, note, [detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" })]));
+    it("drops only the live step with its switch off and moves what follows up, preserving its text start and the summary gap", async () => {
+      render(reply(MessageStatus.Running, wake, [detail(1, DetailKind.Command, "> ls", { tool: "Bash" }),
+        detail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" })]));
       await fixture.whenStable();
-      const line = box(selector);
-      const next = selector === ".activity-step" ? one(".nol-message-content") : one(".run-toggle");
+      const line = box(".activity-step");
+      const next = one(".nol-message-content");
       const text = box(".nol-markdown-view");
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
-      const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+      const stats = statsButton()?.textContent?.trim() ?? null;
 
-      context.changeSetting(setting, false);
+      context.changeSetting(Resources.showLiveStepSetting, false);
       fixture.detectChanges();
       const after = next.getBoundingClientRect();
 
-      expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
-        .toEqual([null, ...others]);
-      if (selector === ".activity-step") {
-        const gap = line.top - text.bottom;
-        AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
-      } else {
-        const gap = AppearanceFixture.measureLook("message-block-gap");
-        const underName = parseFloat(getComputedStyle(one(".nol-message-header")).marginBottom) + parseFloat(getComputedStyle(Required.of(next.closest(".nol-message-part"))).marginTop);
-        AppearanceFixture.expectPixels(before.top, line.bottom + gap);
-        AppearanceFixture.expectPixels(after.top, header.bottom + underName);
-        AppearanceFixture.expectPixels(after.height, before.height);
-      }
+      expect([element().querySelector(".activity-step"), statsButton()?.textContent?.trim() ?? null]).toEqual([null, stats]);
+      AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - (line.top - text.bottom));
       AppearanceFixture.expectPixels(after.left, before.left);
       expectSameBox(box(".nol-message-header"), header);
 
-      context.changeSetting(setting, true);
+      context.changeSetting(Resources.showLiveStepSetting, true);
       fixture.detectChanges();
-      expectSameBox(box(selector), line);
+      expectSameBox(box(".activity-step"), line);
     });
+
+    it.each([["a background task's end", wake], ["an idle compaction", compaction]])("never opens a reply that %s started with why it started, also under an old saved on value",
+      async (_name, note) => {
+        context.changeSetting("teamrun.showWakeReason", true);
+        render(reply(MessageStatus.Completed, note));
+        await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+
+        expect([element().querySelector(".wake-note"), element().textContent?.includes(note.text)]).toEqual([null, false]);
+      });
 
     it.each([
       new ChatDetailProviderCase("claude", "claude-opus-5", "> npm test", { tool: "Bash", input: { command: "npm test" }, toolUseId: "t1" }, true, true),
@@ -1125,7 +1119,7 @@ describe("HistoryMessageComponent", () => {
         rawInput: { CommandLine: "npm test", Cwd: "D:\\repo", NotificationTimeoutSeconds: 0, WaitMsBeforeAsync: 0 }, files: [], tool: "execute" }, false, false),
       ...["muse", "my-agent"].map(provider => new ChatDetailProviderCase(provider, "model-1", "Run npm test", { toolCallId: "call-1", kind: "execute",
         status: "in_progress", title: "Run npm test", rawInput: { command: "npm test" }, files: [], tool: "execute" }, true, false))
-    ])("shows $provider's live step from its own step, its token counts where it reports them and why it started where it can wake, each only while its switch is on",
+    ])("shows $provider's live step from its own step and its token counts where it reports them, each only while its switch is on, and never why it started",
       async ({ provider, model, text, step, reportsTokens, wakes }) => {
         const usage = reportsTokens ? everyFigure : new ReplyUsage(null, null, 0.0213, new ContextUsage(84_000, 200_000, null));
         const made = (status: MessageStatus, details: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
@@ -1147,15 +1141,14 @@ describe("HistoryMessageComponent", () => {
         const listed = titles().at(-1);
 
         await show(made(MessageStatus.Completed, [...notes, earlier, detail(2, DetailKind.Command, text, step), detail(3, DetailKind.Text, "The tests passed.")]));
-        const finished = [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
-        context.changeSetting(Resources.showWakeReasonSetting, false);
+        const finished = [element().querySelector(".wake-note"), statsButton()?.textContent?.trim() ?? null];
         context.changeSetting(Resources.showTokenCountsSetting, false);
         fixture.detectChanges();
 
         expect([shown !== null && shown.length > 0, shown, hidden]).toEqual([true, listed, null]);
-        expect([finished, [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null]]).toEqual([
-          [wakes ? "Started when the background task npm test ended." : null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
-          [null, reportsTokens ? Resources.statsGlyph : "42% context"]
+        expect([finished, [element().querySelector(".wake-note"), statsButton()?.textContent?.trim() ?? null], notes.length]).toEqual([
+          [null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
+          [null, reportsTokens ? Resources.statsGlyph : "42% context"], wakes ? 1 : 0
         ]);
       });
 
@@ -1170,8 +1163,7 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       const button = Required.of(statsButton());
 
-      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")])
-        .toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expect([button.textContent?.trim(), button.getAttribute("aria-label")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel]);
       AppearanceFixture.expectPixels(box(".nol-message-footer").top, tools.top);
       AppearanceFixture.expectPixels(box(".nol-message-footer").height, tools.height);
       AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
@@ -1984,34 +1976,6 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       return running;
     };
-
-    it("rings a woken reply's note that the keyboard reached in the accent, or Highlight in forced colors, inside its edge", async () => {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" })
-      ]));
-      const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-      const probe = document.createElement("span");
-      probe.style.color = forcedColors === "active" ? "Highlight" : "var(--nol-accent)";
-      element().append(probe);
-      const accent = getComputedStyle(probe).color;
-      probe.remove();
-      document.body.tabIndex = -1;
-      try {
-        document.body.focus();
-        for (let step = 0; step < 10 && document.activeElement !== note; step++)
-          await userEvent.tab();
-        const style = getComputedStyle(note);
-        const width = AppearanceFixture.measureLook("border-width") * 2;
-
-        expect(document.activeElement).toBe(note);
-        expect([style.outlineStyle, style.outlineColor]).toEqual(["solid", accent]);
-        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineWidth), width);
-        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineOffset), -width);
-      } finally {
-        document.body.removeAttribute("tabindex");
-      }
-    });
 
     it("says a reply is stopping from the first Enter on its Stop, which keeps its focus, box and place, asks once, and drops the word when the stop fails", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
@@ -3078,73 +3042,20 @@ describe("HistoryMessageComponent", () => {
     HeaderChipLook.expectAsTime(element());
   });
 
-  it("opens a reply that a background task's end started with its mark, the command as code, and keeps the mark out of its Activity", async () => {
+  it("opens a reply that a background task's end started with no mark, and keeps the mark out of its Activity", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" }),
       detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
       detail(2, DetailKind.Text, "The tests passed.")
     ]));
 
-    expect(textOf(".wake-note")).toBe("Started when the background task npm test ended.");
-    expect(textOf(".wake-note code")).toBe("npm test");
+    expect([element().querySelector(".wake-note"), element().textContent?.includes("Started when")]).toEqual([null, false]);
     await click(element().querySelector(".run-toggle"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")).not.toBeNull());
     expect(element().querySelector("nol-teamrun-activity-block")?.textContent).not.toContain("Started when");
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" })]));
-    expect(textOf(".wake-note")).toBe("Started when a background task ended.");
-    expect(element().querySelector(".wake-note code")).toBeNull();
-
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No mark")]));
-    expect(element().querySelector(".wake-note")).toBeNull();
-  });
-
-  it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
-    const command = `node scripts/probe.ts ${"--target example-linux-host ".repeat(20)}\nnode scripts/report.ts`;
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
-      detail(1, DetailKind.Text, "The probes ran.")
-    ]));
-    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-    const line = parseFloat(getComputedStyle(note).lineHeight);
-
-    expect(note.getBoundingClientRect().height).toBeLessThan(line * 1.5);
-    expect(note.scrollWidth).toBeGreaterThan(note.clientWidth);
-    expect([getComputedStyle(note).whiteSpace, getComputedStyle(note).textOverflow, note.tabIndex]).toEqual(["nowrap", "ellipsis", 0]);
-    try {
-      await userEvent.hover(note);
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(command));
-    } finally {
-      await userEvent.unhover(note);
-    }
-
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when the background task Run the probes ended.",
-        { source: "wake", taskId: "t1", command, description: "Run the probes" })
-    ]));
-    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run the probes ended.", null]);
-    const plain = detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" });
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [plain]));
-    expect(element().querySelector<HTMLElement>(".wake-note")?.tabIndex).toBe(-1);
-  });
-
-  it("shows a woken reply's note as plain text when it names the task by a description that holds code spans", async () => {
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when the background task Run `a` and `b` ended.",
-        { source: "wake", taskId: "t1", command: "npm run a && npm run b", description: "Run `a` and `b`" })
-    ]));
-
-    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run `a` and `b` ended.", null]);
-  });
-
-  it("keeps a woken reply's note out of the focus order, with no tooltip, when its command is blank", async () => {
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake", taskId: "t1", command: " " })
-    ]));
-    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-
-    expect([note.tabIndex, note.hasAttribute("tabindex")]).toEqual([-1, false]);
-    expect(fixture.debugElement.query(By.css(".wake-note")).injector.get(TooltipDirective, null, { self: true })).toBeNull();
+    expect([element().querySelector(".wake-note"), element().textContent?.includes("Started when")]).toEqual([null, false]);
   });
 
   it("opens a reply that a chat's wake brought replies to with no wake row, as the replies show as their own messages, and one whose replies all failed with a closed row that names the chat and opens it, with no ID", async () => {
@@ -6596,37 +6507,6 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".wake-replies")).not.toBeNull());
       expect([one(".wake-replies").getAttribute("aria-label"), one(".wake-reply-text").textContent]).toEqual([label, text]);
       expect(rect(".wake-replies").right).toBeLessThanOrEqual(right + 0.5);
-    });
-
-    it("shows a woken reply's mark as its first muted line, below its header and above its Activity and answer, in the label size behind a muted bar, from its start edge, with the command in the code font", async () => {
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" }),
-        detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
-        detail(2, DetailKind.Text, "The tests passed.")
-      ]));
-      await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1));
-      const answer = Required.of(element().querySelector(".nol-markdown-view"));
-      const reply = Required.of(element().querySelector("nol-message"));
-      const header = Required.of(element().querySelector(".nol-message-header")).getBoundingClientRect();
-      const toggle = Required.of(element().querySelector(".activity-label")).getBoundingClientRect();
-      const line = Required.of(element().querySelector(".wake-note"));
-      const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = "var(--nol-text-muted)";
-      probe.style.fontFamily = "var(--nol-font-mono)";
-      const mark = line.getBoundingClientRect();
-
-      expect(reply.contains(line)).toBe(true);
-      expect(mark.height).toBeGreaterThan(0);
-      expect(mark.top).toBeGreaterThanOrEqual(header.bottom);
-      expect(toggle.top).toBeGreaterThanOrEqual(mark.bottom);
-      expect(answer.getBoundingClientRect().top).toBeGreaterThan(mark.bottom);
-      AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
-      expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
-      const shownLook = noteLook(line);
-      expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
-      expect(getComputedStyle(Required.of(line.querySelector("code"))).fontFamily).toBe(getComputedStyle(probe).fontFamily);
-      probe.remove();
     });
 
     for (const flashed of [

@@ -173,16 +173,16 @@ describe("RewindDialogComponent", () => {
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
   });
 
-  it("asks for the count without the wakes' replies the chat doesn't show, and for every reply while it shows why one started", async () => {
+  it("asks for the count without the wakes' replies the chat doesn't show, also under an old saved on value of the removed Why a reply started", async () => {
     await create();
     context.changeSetting(Resources.emptyRepliesSetting, ["."]);
     ChatDetails.register(context);
     await store.readRewindScope(SampleData.userMessage);
-    context.changeSetting(Resources.showWakeReasonSetting, true);
+    context.changeSetting("teamrun.showWakeReason", true);
     await store.readRewindScope(SampleData.userMessage);
     ChatDetails.release(context);
 
-    expect(context.allParametersOf(MethodName.ChatRewindScope).map(t => ChatRewindParams.fromJson(t).emptyTexts)).toEqual([[], ["."], null]);
+    expect(context.allParametersOf(MethodName.ChatRewindScope).map(t => ChatRewindParams.fromJson(t).emptyTexts)).toEqual([[], ["."], ["."]]);
   });
 
   it("names the replies of its chat that show a question or a permission, answered or not, so they are counted also when they say nothing", async () => {

@@ -300,8 +300,6 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly ungroupedBlocks: Signal<readonly MessageBlock[]> = computed(() => this.replyBlocks());
   protected readonly sentGroups: Signal<readonly SentGroup[]> = computed(() => {
-    if (!ChatDetails.groupsSent())
-      return [];
     const sent = new Map(this.sentMessages().filter(t => !t.isReply).map(t => [Resources.formatSentSlot(t.sequence), t]));
     const runs: SentMessage[][] = [];
     let run: SentMessage[] = [];
@@ -715,8 +713,6 @@ export class HistoryMessageComponent implements OnInit {
 
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(id) ?? null);
   });
-  protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
-  protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
@@ -1476,8 +1472,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
-    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
-      ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
+    const wake = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
     return [...wake, ...resume, ...sustain];

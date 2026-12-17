@@ -56,17 +56,6 @@
       "group": "Chat details"
     },
     {
-      "name": "teamrun.showWakeReason",
-      "title": "Why a reply started",
-      "description": "Opens a reply that you didn't ask for with the line that says what started it: a background task that ended, or the compaction of a session left idle.",
-      "type": { "kind": "Boolean" },
-      "default": false,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
       "name": "teamrun.showTokenCounts",
       "title": "Token counts",
       "description": "Shows the tokens in and out in a reply's footer. Off, the footer keeps a button that shows the reply's stats, tokens included.",
@@ -111,28 +100,6 @@
         ]
       },
       "default": "Folded",
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
-      "name": "teamrun.groupOtherChatMessages",
-      "title": "Group messages from other chats in a row",
-      "description": "Folds two or more messages in a row that come from other chats, with the replies to them that count as empty or only send messages to other chats, into one line with how many it hides, who sent them and when. The line opens to every message. A reply with something to read ends the group, and the message it answers stays in view above it. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
-      "type": { "kind": "Boolean" },
-      "default": true,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
-      "name": "teamrun.groupSentMessages",
-      "title": "Group messages sent to other chats in a row",
-      "description": "Folds two or more messages a reply sends to other chats, with nothing to read between them, into one line with how many there are and who they went to. The line opens to every message. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
-      "type": { "kind": "Boolean" },
-      "default": true,
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",

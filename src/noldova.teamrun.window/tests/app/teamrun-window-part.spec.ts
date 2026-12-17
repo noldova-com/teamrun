@@ -369,18 +369,17 @@ describe("TeamRun's window part", () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.showLiveStepSetting, false);
     const part = createPart();
-    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+    const before = [ChatDetails.liveStep(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
 
     await part.activateAsync(context);
-    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+    const active = [ChatDetails.liveStep(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
-    context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     context.changeSetting(Resources.openFailedStepsSetting, true);
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+    const changed = [ChatDetails.liveStep(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
     const minutes = [ChatDetails.groupMinutes()];
     context.changeSetting(Resources.groupMinutesSetting, 3);
@@ -394,23 +393,21 @@ describe("TeamRun's window part", () => {
     footer.push(ChatDetails.footerAlways());
     context.changeSetting(Resources.messageFooterSetting, "On hover");
     footer.push(ChatDetails.footerAlways());
-    const others = [ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]];
-    context.changeSetting(Resources.groupOtherChatMessagesSetting, false);
-    context.changeSetting(Resources.groupSentMessagesSetting, false);
+    const others = [[...ChatDetails.emptyReplies()]];
     context.changeSetting(Resources.emptyRepliesSetting, [" . ", "ok"]);
-    others.push(ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]);
+    others.push([...ChatDetails.emptyReplies()]);
     await part.deactivateAsync();
-    others.push(ChatDetails.groupsOtherChats(), ChatDetails.groupsSent(), [...ChatDetails.emptyReplies()]);
+    others.push([...ChatDetails.emptyReplies()]);
 
-    const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+    const after = [ChatDetails.liveStep(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
 
-    expect(others).toEqual([true, true, [], false, false, [".", "ok"], true, true, []]);
+    expect(others).toEqual([[], [".", "ok"], []]);
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
         || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
-      .toEqual([[true, false, false, false, false, false], [false, false, false, false, false, false], [false, true, true, true, true, true],
-        [true, false, false, false, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
+      .toEqual([[true, false, false, false, false], [false, false, false, false, false], [false, true, true, true, true],
+        [true, false, false, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {

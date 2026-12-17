@@ -181,8 +181,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
-**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
-**Group messages sent to other chats in a row** does the same for the messages one reply sends.
+**Messages from other chats** also sets whether groups start folded or open, both for messages from other chats and for the messages one reply sends.
 
 ## Write while a reply runs
 

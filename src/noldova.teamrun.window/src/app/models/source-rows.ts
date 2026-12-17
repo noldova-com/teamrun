@@ -81,12 +81,12 @@ export class SourceRows {
   }
 
   public runOf(message: Message): SourceRun | null {
-    return ChatDetails.groupsOtherChats() ? this.arrangement().runOf(message.id) : null;
+    return this.arrangement().runOf(message.id);
   }
 
   public placeOf(message: Message): SourcePlace {
     const place = this.arrangement().placeOf(message.id);
-    const run = ChatDetails.groupsOtherChats() ? this.arrangement().runBefore(message.id) : null;
+    const run = this.arrangement().runBefore(message.id);
     return Object.isNull(run) || run.replies.length === 0 || this.isOpen(run) ? place : new SourcePlace(run.lineCount, null);
   }
 
@@ -289,7 +289,7 @@ export class SourceRows {
     if (!Object.isUndefined(source))
       return source;
     const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
-    return isQuiet && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    return isQuiet || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {
