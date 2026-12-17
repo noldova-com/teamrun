@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { TestBed } from "@angular/core/testing";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { DetailKind, MessageDetail } from "@noldova/teamrun.protocol";
@@ -36,11 +37,11 @@ describe("HistoryComponent's system lines", () => {
   afterEach(() => feed.release());
 
   it.each([[ThemeMode.Light, "rgb(114, 114, 114)"], [ThemeMode.Dark, "rgb(136, 136, 136)"]])(
-    "draws steps, From and To lines, a chat's name in them, and times in one gray that reads on the panel, and leaves what a person must read, in %s", (mode, gray) => {
+    "draws steps, the line of messages from other chats, its time, a reply's work and times in one gray that reads on the panel, and leaves what a person must read, in %s", (mode, gray) => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const panel = AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel");
-      const selectors = ["nol-teamrun-reply-line .sent-toggle", ".reply-time", ".run-toggle", "nol-teamrun-sent-message .sent-toggle", ".sent-chat",
-        ".nol-message-header .nol-message-time", ".footer-work .activity-label"];
+      const selectors = ["nol-teamrun-work-line .sent-toggle", "nol-teamrun-work-line .work-time", ".run-toggle", ".nol-message-header .nol-message-time",
+        ".nol-message-header .name-text"];
       const colors = selectors.map(t => TokenColor.paint(getComputedStyle(Required.of(feed.all(t)[0])).color));
 
       expect(colors).toEqual(selectors.map(() => gray));
@@ -53,8 +54,12 @@ describe("HistoryComponent's system lines", () => {
     });
 
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {
-    const name = Required.of(feed.all("nol-teamrun-sent-message .sent-chat")[0]);
-    const toggle = Required.of(feed.all("nol-teamrun-sent-message .sent-toggle")[0]);
+    feed.release();
+    TestBed.resetTestingModule();
+    feed = new OtherChatsFeed().fromWithNote("Alice", "Second.", "Alice's message was cut.", 1);
+    await feed.openAsync();
+    const name = Required.of(feed.all("nol-teamrun-reply-line .sent-chat")[0]);
+    const toggle = Required.of(feed.all("nol-teamrun-reply-line .sent-toggle")[0]);
     const link = TokenColor.read("--nol-link", feed.view.element());
     const rest = getComputedStyle(name).color;
     await userEvent.hover(name);
