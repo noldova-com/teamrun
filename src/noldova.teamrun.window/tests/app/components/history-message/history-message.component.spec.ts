@@ -94,7 +94,6 @@ import { AuthorLook } from "../../../fixtures/author-look.fixture";
 import { AvatarLook } from "../../../fixtures/avatar-look.fixture";
 import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
-import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -309,7 +308,6 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext();
-    context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
@@ -1056,7 +1054,7 @@ describe("HistoryMessageComponent", () => {
       new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [note, ...ran, detail(ran.length + 1, DetailKind.Text, "The tests passed.")],
         new Provenance("a1", new RequestedSettings("codex", "gpt-5", "high"), new ObservedSettings("codex", "gpt-5", null, "1.0"), "s1", false, null, null, everyFigure),
         SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
-    const lines = (): (string | null)[] => [textOf(".wake-note"), textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
+    const lines = (): (string | null)[] => [textOf(".activity-step-title"), statsButton()?.textContent?.trim() ?? null];
     const expectSameBox = (actual: DOMRect, expected: DOMRect): void => {
       AppearanceFixture.expectPixels(actual.left, expected.left);
       AppearanceFixture.expectPixels(actual.top, expected.top);
@@ -1064,7 +1062,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(actual.height, expected.height);
     };
 
-    it("shows a running reply's live step and hides why a reply started and its token counts by default, keeping the stats button as an icon", async () => {
+    it("shows a running reply's live step and hides its token counts by default, keeping the stats button as an icon", async () => {
       ChatDetails.release(context);
       const fresh = SampleData.createContext();
       ChatDetails.register(fresh);
@@ -1074,47 +1072,43 @@ describe("HistoryMessageComponent", () => {
       await show(reply(MessageStatus.Completed));
 
       expect([running, lines(), statsButton()?.getAttribute("aria-label")])
-        .toEqual([[null, "Running a command", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+        .toEqual([["Running a command", null], [null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
-    it.each([
-      new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
-      new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
-      new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
-    ])("drops only $line with its switch off and moves what follows up, preserving its text start and the summary gap", async ({ setting, selector, status, note }) => {
-      render(reply(status, note, [detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" })]));
+    it("drops only the live step with its switch off and moves what follows up, preserving its text start and the summary gap", async () => {
+      render(reply(MessageStatus.Running, wake, [detail(1, DetailKind.Command, "> ls", { tool: "Bash" }),
+        detail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" })]));
       await fixture.whenStable();
-      const line = box(selector);
-      const next = selector === ".activity-step" ? one(".nol-message-content") : one(".run-toggle");
+      const line = box(".activity-step");
+      const next = one(".nol-message-content");
       const text = box(".nol-markdown-view");
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
-      const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
+      const stats = statsButton()?.textContent?.trim() ?? null;
 
-      context.changeSetting(setting, false);
+      context.changeSetting(Resources.showLiveStepSetting, false);
       fixture.detectChanges();
       const after = next.getBoundingClientRect();
 
-      expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
-        .toEqual([null, ...others]);
-      if (selector === ".activity-step") {
-        const gap = line.top - text.bottom;
-        AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
-      } else {
-        const gap = AppearanceFixture.measureLook("message-block-gap");
-        const underName = parseFloat(getComputedStyle(one(".nol-message-header")).marginBottom) + parseFloat(getComputedStyle(Required.of(next.closest(".nol-message-part"))).marginTop);
-        AppearanceFixture.expectPixels(before.top, line.bottom + gap);
-        AppearanceFixture.expectPixels(after.top, header.bottom + underName);
-        AppearanceFixture.expectPixels(after.height, before.height);
-      }
+      expect([element().querySelector(".activity-step"), statsButton()?.textContent?.trim() ?? null]).toEqual([null, stats]);
+      AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - (line.top - text.bottom));
       AppearanceFixture.expectPixels(after.left, before.left);
       expectSameBox(box(".nol-message-header"), header);
 
-      context.changeSetting(setting, true);
+      context.changeSetting(Resources.showLiveStepSetting, true);
       fixture.detectChanges();
-      expectSameBox(box(selector), line);
+      expectSameBox(box(".activity-step"), line);
     });
+
+    it.each([["a background task's end", wake], ["an idle compaction", compaction]])("never opens a reply that %s started with why it started, also under an old saved on value",
+      async (_name, note) => {
+        context.changeSetting("teamrun.showWakeReason", true);
+        render(reply(MessageStatus.Completed, note));
+        await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
+
+        expect([element().querySelector(".wake-note"), element().textContent?.includes(note.text)]).toEqual([null, false]);
+      });
 
     it.each([
       new ChatDetailProviderCase("claude", "claude-opus-5", "> npm test", { tool: "Bash", input: { command: "npm test" }, toolUseId: "t1" }, true, true),
@@ -1133,7 +1127,7 @@ describe("HistoryMessageComponent", () => {
         rawInput: { CommandLine: "npm test", Cwd: "D:\\repo", NotificationTimeoutSeconds: 0, WaitMsBeforeAsync: 0 }, files: [], tool: "execute" }, false, false),
       ...["muse", "my-agent"].map(provider => new ChatDetailProviderCase(provider, "model-1", "Run npm test", { toolCallId: "call-1", kind: "execute",
         status: "in_progress", title: "Run npm test", rawInput: { command: "npm test" }, files: [], tool: "execute" }, true, false))
-    ])("shows $provider's live step from its own step, its token counts where it reports them and why it started where it can wake, each only while its switch is on",
+    ])("shows $provider's live step from its own step and its token counts where it reports them, each only while its switch is on, and never why it started",
       async ({ provider, model, text, step, reportsTokens, wakes }) => {
         const usage = reportsTokens ? everyFigure : new ReplyUsage(null, null, 0.0213, new ContextUsage(84_000, 200_000, null));
         const made = (status: MessageStatus, details: MessageDetail[]): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
@@ -1155,15 +1149,14 @@ describe("HistoryMessageComponent", () => {
         const listed = titles().at(-1);
 
         await show(made(MessageStatus.Completed, [...notes, earlier, detail(2, DetailKind.Command, text, step), detail(3, DetailKind.Text, "The tests passed.")]));
-        const finished = [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
-        context.changeSetting(Resources.showWakeReasonSetting, false);
+        const finished = [element().querySelector(".wake-note"), statsButton()?.textContent?.trim() ?? null];
         context.changeSetting(Resources.showTokenCountsSetting, false);
         fixture.detectChanges();
 
         expect([shown !== null && shown.length > 0, shown, hidden]).toEqual([true, listed, null]);
-        expect([finished, [textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null]]).toEqual([
-          [wakes ? "Started when the background task npm test ended." : null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
-          [null, reportsTokens ? Resources.statsGlyph : "42% context"]
+        expect([finished, [element().querySelector(".wake-note"), statsButton()?.textContent?.trim() ?? null], notes.length]).toEqual([
+          [null, reportsTokens ? "260K in · 1.5K out" : "42% context"],
+          [null, reportsTokens ? Resources.statsGlyph : "42% context"], wakes ? 1 : 0
         ]);
       });
 
@@ -1178,8 +1171,7 @@ describe("HistoryMessageComponent", () => {
       fixture.detectChanges();
       const button = Required.of(statsButton());
 
-      expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")])
-        .toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
+      expect([button.textContent?.trim(), button.getAttribute("aria-label")]).toEqual([Resources.statsGlyph, Resources.showStatsLabel]);
       AppearanceFixture.expectPixels(box(".nol-message-footer").top, tools.top);
       AppearanceFixture.expectPixels(box(".nol-message-footer").height, tools.height);
       AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
@@ -1993,34 +1985,6 @@ describe("HistoryMessageComponent", () => {
       return running;
     };
 
-    it("rings a woken reply's note that the keyboard reached in the accent, or Highlight in forced colors, inside its edge", async () => {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" })
-      ]));
-      const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-      const probe = document.createElement("span");
-      probe.style.color = forcedColors === "active" ? "Highlight" : "var(--nol-accent)";
-      element().append(probe);
-      const accent = getComputedStyle(probe).color;
-      probe.remove();
-      document.body.tabIndex = -1;
-      try {
-        document.body.focus();
-        for (let step = 0; step < 10 && document.activeElement !== note; step++)
-          await userEvent.tab();
-        const style = getComputedStyle(note);
-        const width = AppearanceFixture.measureLook("border-width") * 2;
-
-        expect(document.activeElement).toBe(note);
-        expect([style.outlineStyle, style.outlineColor]).toEqual(["solid", accent]);
-        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineWidth), width);
-        AppearanceFixture.expectPixels(Number.parseFloat(style.outlineOffset), -width);
-      } finally {
-        document.body.removeAttribute("tabindex");
-      }
-    });
-
     it("says a reply is stopping from the first Enter on its Stop, which keeps its focus, box and place, asks once, and drops the word when the stop fails", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2));
@@ -2114,15 +2078,14 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("shows a waiting reply's approval in the reply with its choices and a Waiting for permission chip, matching its steps, and resumes once it is answered", async () => {
+  it("shows a waiting reply's approval in the reply with its choices and no waiting chip above it, since the card says so, and resumes once it is answered", async () => {
     context.answer(MethodName.ApprovalDecide, () => SampleData.approval.withDecision("yes", decidedAt).toJson());
     await openConversation();
     render(awaiting());
 
     await Wait.until(() => expect(cards()).toHaveLength(1));
     expect([...element().querySelectorAll("[data-nol-option]")].map(t => t.textContent?.trim())).toEqual(["Approve", "Deny"]);
-    expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
-    HeaderChipLook.expectAsTime(element());
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
 
     await click(element().querySelector<HTMLElement>("[data-nol-option=\"yes\"]"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-reply-approvals")).toBeNull());
@@ -2133,7 +2096,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
   });
 
-  it("says an open step waits for your answer, in the reply chip's words, once only questions wait", async () => {
+  it("says an open step waits for your answer once only questions wait, with no chip above the question that says it", async () => {
     const command = detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" });
     await openConversation();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [command]));
@@ -2144,7 +2107,7 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".nol-tool-call-status")).toBe("Waiting for permission");
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
     await Wait.until(() => expect(textOf(".nol-tool-call-status")).toBe("Waiting for your answer"));
-    expect(textOf(".nol-message-header .nol-chip")).toBe(textOf(".nol-tool-call-status"));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     expect(textOf(".activity-step .step-live-waiting")).toBe("Waiting for your answer");
   });
 
@@ -2167,7 +2130,7 @@ describe("HistoryMessageComponent", () => {
       .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
 
     expect(statuses).toEqual([["Waiting for your answer"], ["Running"]]);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer");
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("brings the chat's page forward from a Browser step's page, in the chat's project's workspace, and says so when it can't", async () => {
@@ -2189,7 +2152,7 @@ describe("HistoryMessageComponent", () => {
     expect(Resources.chatPageNotShown).toBe("Couldn't bring the chat's page forward.");
   });
 
-  it("shows a waiting reply's questions beside its request, its chip Waiting for your answer once only questions wait, and keeps them folded in the finished reply", async () => {
+  it("shows a waiting reply's questions beside its request with no chip while they say it, its status once nothing is left to answer, and keeps them folded in the finished reply", async () => {
     const asking = question();
     await openConversation();
     render(awaiting());
@@ -2197,9 +2160,10 @@ describe("HistoryMessageComponent", () => {
     context.emit(EventName.ApprovalCreated, asking.toJson());
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
     expect(cards()).toHaveLength(1);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for permission");
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer"));
+    await Wait.until(() => expect(cards()).toEqual([]));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withDecision("yes", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
     await Wait.until(() => expect(textOf(".nol-teamrun-question-card-reply")).toBe("Web"));
     expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
@@ -2210,17 +2174,20 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
-  it("shows that a finished reply waits while a late request or question waits in it, and stops once none does", async () => {
+  it("shows a late request or question in a finished reply by its card alone, with no waiting chip, and nothing once none waits", async () => {
     const asking = question();
     await openConversation();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 3)));
 
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for permission"));
+    await Wait.until(() => expect(cards()).toHaveLength(1));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalCreated, asking.toJson());
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withCancellation(decidedAt).toJson());
-    await Wait.until(() => expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull());
+    await Wait.until(() => expect(textOf(".nol-teamrun-question-card-heading")).toContain("withdrawn"));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("shows the reply's second request once the first is answered", async () => {
@@ -2312,7 +2279,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(cards()).toHaveLength(1));
     expect(textOf(".nol-permission-card-requester")).toBe("Alice, Teammate");
     expect(textOf(".nol-message-author")).toBe("Alice");
-    expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("names an unnamed teammate's approval by its provider, as the reply's header does", async () => {
@@ -2756,7 +2723,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().textContent).toContain("Done.");
   });
 
-  it("shows a failed reply's error in its place in the error colour, says the reply failed in its header with no retry it cannot offer, and marks stopped replies", async () => {
+  it("shows a failed reply's error in its place in the error colour with no Failed chip above it and no retry it cannot offer, says Failed only with no error, and marks stopped replies", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Partial."), detail(1, DetailKind.Error, "The provider refused.")]));
     await Wait.until(() => expect(element().textContent).toContain("Partial."));
 
@@ -2768,20 +2735,19 @@ describe("HistoryMessageComponent", () => {
     expect(getComputedStyle(probe).color).not.toBe(getComputedStyle(element()).color);
     expect(box(".reply-error-glyph").right).toBeLessThanOrEqual(box(".reply-error-text").left);
     expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Failed");
-    expect(element().querySelector(".nol-message-header .nol-chip")?.classList.contains("nol-chip-failed")).toBe(true);
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     expect(element().querySelector(".nol-message-error, .nol-message-retry, .nol-message-status")).toBeNull();
     probe.remove();
 
     const marks: StatusMark[] = [];
-    for (const status of [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Cancelled, MessageStatus.Interrupted]) {
+    for (const status of [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed]) {
       await show(SampleData.withStatus(SampleData.reply, status, []));
       const chip = element().querySelector(".nol-message-header .nol-chip");
       marks.push(new StatusMark(status, chip?.textContent?.trim() ?? null, chip?.classList.contains("nol-chip-failed") ?? null));
     }
     expect(marks).toEqual([
       new StatusMark(MessageStatus.Pending, null, null), new StatusMark(MessageStatus.AwaitingApproval, "Waiting for permission", false), new StatusMark(MessageStatus.Cancelled, "Cancelled", false),
-      new StatusMark(MessageStatus.Interrupted, "Interrupted", false)
+      new StatusMark(MessageStatus.Interrupted, "Interrupted", false), new StatusMark(MessageStatus.Failed, "Failed", true)
     ]);
     expect(element().querySelector(".activity-label")).toBeNull();
   });
@@ -2817,35 +2783,14 @@ describe("HistoryMessageComponent", () => {
     expect(notes()[0]).toMatch(/^Codex · Work: was used up until [^.]+[.]$/);
   });
 
-  it("offers Choose a model under the error of a reply that failed for its model, opening the teammate's dialog or else the composer's settings", async () => {
-    const teammates = new TeammateFixture(context);
-    const opened: string[] = [];
-    const withdraw = CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => false, () => opened.push("c1"));
+  it("says once that a reply failed for its model, in its red error, with no model button and no Failed chip", async () => {
     const unavailable = detail(1, DetailKind.Error, "Grok doesn't offer the model grok-4.7.", { action: ReplyAction.ChooseModel });
-    const failed = (teammate: Teammate | null, error: MessageDetail = unavailable): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
-      MessageStatus.Failed, [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammate?.id ?? null, teammate?.name ?? null);
-    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
-    render(failed(null, detail(1, DetailKind.Error, "The provider refused.", { action: "Retry" })));
-    expect(textOf(".reply-error-text")).toBe("The provider refused.");
-    expect(element().querySelector(".choose-model")).toBeNull();
+    render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed, [unavailable], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp, [], null, null));
+    await fixture.whenStable();
 
-    await show(failed(null));
-    expect(textOf(".choose-model")).toBe(Resources.chooseModelLabel);
-    expect(box(".choose-model").left).toBeCloseTo(box(".reply-error-text").left, 1);
-    expect(box(".choose-model").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
-    expect(box(".choose-model").right).toBeLessThanOrEqual(box(".reply-error").right);
-    await click(element().querySelector(".choose-model"));
-    expect(opened).toEqual(["c1"]);
-    expect(document.querySelector(".nol-dialog-title")).toBeNull();
-
-    await show(failed(teammates.alice));
-    await click(element().querySelector(".choose-model"));
-    expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.editTeammateLabel);
-    expect(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value).toBe("Alice");
-    expect(opened).toEqual(["c1"]);
-    document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
-    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
-    withdraw();
+    expect([textOf(".reply-error-text"), element().querySelectorAll(".reply-error").length, element().querySelector(".reply-error button"),
+      element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
   });
 
   it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
@@ -3149,73 +3094,20 @@ describe("HistoryMessageComponent", () => {
     HeaderChipLook.expectAsTime(element());
   });
 
-  it("opens a reply that a background task's end started with its mark, the command as code, and keeps the mark out of its Activity", async () => {
+  it("opens a reply that a background task's end started with no mark, and keeps the mark out of its Activity", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" }),
       detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
       detail(2, DetailKind.Text, "The tests passed.")
     ]));
 
-    expect(textOf(".wake-note")).toBe("Started when the background task npm test ended.");
-    expect(textOf(".wake-note code")).toBe("npm test");
+    expect([element().querySelector(".wake-note"), element().textContent?.includes("Started when")]).toEqual([null, false]);
     await click(element().querySelector(".run-toggle"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")).not.toBeNull());
     expect(element().querySelector("nol-teamrun-activity-block")?.textContent).not.toContain("Started when");
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" })]));
-    expect(textOf(".wake-note")).toBe("Started when a background task ended.");
-    expect(element().querySelector(".wake-note code")).toBeNull();
-
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "No mark")]));
-    expect(element().querySelector(".wake-note")).toBeNull();
-  });
-
-  it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
-    const command = `node scripts/probe.ts ${"--target example-linux-host ".repeat(20)}\nnode scripts/report.ts`;
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
-      detail(1, DetailKind.Text, "The probes ran.")
-    ]));
-    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-    const line = parseFloat(getComputedStyle(note).lineHeight);
-
-    expect(note.getBoundingClientRect().height).toBeLessThan(line * 1.5);
-    expect(note.scrollWidth).toBeGreaterThan(note.clientWidth);
-    expect([getComputedStyle(note).whiteSpace, getComputedStyle(note).textOverflow, note.tabIndex]).toEqual(["nowrap", "ellipsis", 0]);
-    try {
-      await userEvent.hover(note);
-      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(command));
-    } finally {
-      await userEvent.unhover(note);
-    }
-
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when the background task Run the probes ended.",
-        { source: "wake", taskId: "t1", command, description: "Run the probes" })
-    ]));
-    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run the probes ended.", null]);
-    const plain = detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" });
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [plain]));
-    expect(element().querySelector<HTMLElement>(".wake-note")?.tabIndex).toBe(-1);
-  });
-
-  it("shows a woken reply's note as plain text when it names the task by a description that holds code spans", async () => {
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when the background task Run `a` and `b` ended.",
-        { source: "wake", taskId: "t1", command: "npm run a && npm run b", description: "Run `a` and `b`" })
-    ]));
-
-    expect([textOf(".wake-note"), element().querySelector(".wake-note code")]).toEqual(["Started when the background task Run `a` and `b` ended.", null]);
-  });
-
-  it("keeps a woken reply's note out of the focus order, with no tooltip, when its command is blank", async () => {
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      detail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake", taskId: "t1", command: " " })
-    ]));
-    const note = Required.of(element().querySelector<HTMLElement>(".wake-note"));
-
-    expect([note.tabIndex, note.hasAttribute("tabindex")]).toEqual([-1, false]);
-    expect(fixture.debugElement.query(By.css(".wake-note")).injector.get(TooltipDirective, null, { self: true })).toBeNull();
+    expect([element().querySelector(".wake-note"), element().textContent?.includes("Started when")]).toEqual([null, false]);
   });
 
   it("opens a reply that a chat's wake brought replies to with no wake row, as the replies show as their own messages, and one whose replies all failed with a closed row that names the chat and opens it, with no ID", async () => {
@@ -3591,7 +3483,7 @@ describe("HistoryMessageComponent", () => {
     const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
     expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
       .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-time").left - box(".nol-message-header .nol-chip").right)))
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-time").right - (box(".nol-message-time").left - box(".nol-message-author").right)))
       .toBeLessThanOrEqual(1);
   });
 
@@ -5492,7 +5384,8 @@ describe("HistoryMessageComponent", () => {
       expect(rect(underSecond).top).toBeGreaterThanOrEqual(rect(blocks()[1]).bottom);
       AppearanceFixture.expectPixels(rect(underSecond).left, rect(blocks()[1]).left);
       AppearanceFixture.expectPixels(rect(underSecond).right, rect(blocks()[1]).right);
-      AppearanceFixture.expectPixels(rect(underSecond).height, 48);
+      const edge = getComputedStyle(Required.of(underSecond?.querySelector(".live")));
+      AppearanceFixture.expectPixels(rect(underSecond).height, 48 + Number.parseFloat(edge.borderTopWidth) + Number.parseFloat(edge.borderBottomWidth));
 
       await click(Required.of(element().querySelectorAll<HTMLElement>(".nol-code-block-run")[0]));
       await Wait.until(() => expect(rect(hosts()[0]).bottom).toBeLessThanOrEqual(rect(blocks()[1]).top));
@@ -6226,17 +6119,19 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the time that follows the teammate's name, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
+      const time = one(".nol-message-time");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
-        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+        expect(time.getBoundingClientRect().left).toBeGreaterThan(author.getBoundingClientRect().right);
+        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - time.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
         expect(Math.abs(middleOf(place.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
         expect(getComputedStyle(place).color).toBe(getComputedStyle(probe).color);
         expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
@@ -6774,37 +6669,6 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".wake-replies")).not.toBeNull());
       expect([one(".wake-replies").getAttribute("aria-label"), one(".wake-reply-text").textContent]).toEqual([label, text]);
       expect(rect(".wake-replies").right).toBeLessThanOrEqual(right + 0.5);
-    });
-
-    it("shows a woken reply's mark as its first muted line, below its header and above its Activity and answer, in the label size behind a muted bar, from its start edge, with the command in the code font", async () => {
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-        detail(0, DetailKind.Note, "Started when the background task `npm test` ended.", { source: "wake", taskId: "t1", command: "npm test" }),
-        detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
-        detail(2, DetailKind.Text, "The tests passed.")
-      ]));
-      await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1));
-      const answer = Required.of(element().querySelector(".nol-markdown-view"));
-      const reply = Required.of(element().querySelector("nol-message"));
-      const header = Required.of(element().querySelector(".nol-message-header")).getBoundingClientRect();
-      const toggle = Required.of(element().querySelector(".activity-label")).getBoundingClientRect();
-      const line = Required.of(element().querySelector(".wake-note"));
-      const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = "var(--nol-text-muted)";
-      probe.style.fontFamily = "var(--nol-font-mono)";
-      const mark = line.getBoundingClientRect();
-
-      expect(reply.contains(line)).toBe(true);
-      expect(mark.height).toBeGreaterThan(0);
-      expect(mark.top).toBeGreaterThanOrEqual(header.bottom);
-      expect(toggle.top).toBeGreaterThanOrEqual(mark.bottom);
-      expect(answer.getBoundingClientRect().top).toBeGreaterThan(mark.bottom);
-      AppearanceFixture.expectPixels(mark.left, answer.getBoundingClientRect().left);
-      AppearanceFixture.expectPixels(textStart(line) - textStart(answer), AppearanceFixture.measureLook("space-3") + 2 * AppearanceFixture.measureLook("border-width"));
-      expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color);
-      const shownLook = noteLook(line);
-      expect(shownLook.slice(0, 3)).toEqual(shownLook.slice(3));
-      expect(getComputedStyle(Required.of(line.querySelector("code"))).fontFamily).toBe(getComputedStyle(probe).fontFamily);
-      probe.remove();
     });
 
     for (const flashed of [

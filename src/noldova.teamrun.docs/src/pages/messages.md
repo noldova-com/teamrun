@@ -45,6 +45,10 @@ Choose it to change them:
   With none chosen, the provider's own default applies.
 - **Speed:** only for a model with speeds, such as Standard and Fast.
 
+The picker follows what you write: once you mention a teammate, it shows that teammate, and when you take the mention out, it shows the one before.
+With two or more teammates mentioned, it names them all, such as `@Bob, @Carol`, and its menu lists them, so you can open each one's model and permissions on its own.
+The permissions button then shows the permissions they share, or **Mixed permissions**, and warns while any of them can act without asking.
+
 For a named teammate, what you choose applies to that teammate in this chat only.
 **Make it @Codex's default** saves it to the teammate, **Edit @Codex…** opens its dialog, and **Answer without a teammate** goes back to the default teammate.
 Without a teammate, the picker also lets you switch to another provider.
@@ -196,8 +200,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
 They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
 
-**Messages from other chats** also sets whether groups start folded or open, and **Group messages from other chats in a row** turns grouping off.
-**Group messages sent to other chats in a row** does the same for the messages one reply sends.
+**Messages from other chats** also sets whether groups start folded or open, both for messages from other chats and for the messages one reply sends.
 
 ## Write while a reply runs
 
@@ -213,7 +216,9 @@ A message you send then goes one of three ways:
 Enter does what **While a reply runs, Enter** in [Settings](settings.md#composer) says: **Steer** by default, **Queue** or **Stop and send**.
 These keys hold while you send with Enter.
 With **Send a message with** set to Ctrl+Enter, Enter's way takes Ctrl+Enter (Cmd+Enter on macOS), and **Stop and send** takes Ctrl+Shift+Enter (Cmd+Shift+Enter); Alt+Enter stays **Queue**.
-While a reply runs, the Send button turns into a split button, and its menu, **Other ways to send**, lists each way with its key.
+While a reply runs, the Send button turns into a button that names Enter's way, such as **Steer**, next to **Stop**.
+Its arrow opens **Other ways to send**, which lists each way with its key.
+**Stop** stops the reply without sending what you wrote.
 
 Codex, Grok and Pi take a steered message into the running reply.
 fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
@@ -221,7 +226,10 @@ On other providers, a steered message waits as a queued one, and the list says w
 
 ### Waiting messages
 
-Messages waiting their turn show above the box, under **Waiting** with their count.
+Messages waiting their turn show above the box, each as your message with **Waiting** under it.
+A message with files also shows how many beside it, and one with only files shows the count as its text.
+Point at **Waiting** to see how it goes: queued, steered, or why a steered message waits for the reply to end.
+A message that couldn't be sent shows why in its place.
 
 Your messages go first: each is answered right after the running reply, in the order you wrote them.
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
@@ -229,11 +237,12 @@ A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
 
-Each one's menu has:
+Each one's menu, which shows when you point at the message, has:
 
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
-  Enter saves; Escape or **Cancel** leaves it as it was.
+  While you edit, **Cancel** and **Save** take the place of the buttons under the box.
+  Enter or **Save** saves; Escape or **Cancel** leaves it as it was.
   If you close the tab or open another chat first, your changed text goes into the message box as a draft.
   You can't add files to a waiting message.
 - **Send now:** stop the replies and send it at once.
@@ -244,10 +253,9 @@ If TeamRun shows only a preview of a long waiting message, you can send the whol
 
 Waiting messages stay through a restart.
 
-### A message with a red label
+### A message with a red note
 
-A red label means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then.
-Point at the label to read which.
+A red note in place of **Waiting** means the message didn't go, or TeamRun couldn't tell whether the running reply got it, such as when TeamRun stopped right then; the note says which.
 TeamRun never sends such a message again by itself, so the reply can't get it twice without you knowing.
 
 If TeamRun couldn't tell, check the reply first:
@@ -258,9 +266,9 @@ If TeamRun couldn't tell, check the reply first:
 
 While the disk is too full to save what happened to a message, TeamRun refuses all three; free some space and try again.
 
-![Two waiting messages above the message box: the first one's Steer label is red, since TeamRun couldn't tell whether the reply got it, and the second one waits as Queue](/screenshots/messages-waiting-uncertain.png)
+![Two waiting messages above the message box: under the first one a red note says TeamRun couldn't tell whether the reply got it, and the second one shows Waiting](/screenshots/messages-waiting-uncertain.png)
 
-![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
+![Two waiting messages above the message box, each with Waiting under it, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
 
 ## Flags for you
 

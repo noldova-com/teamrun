@@ -36,7 +36,7 @@ See [Providers](providers.md).
 
 **The model isn't offered.**
 When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply says so.
-Choose **Choose a model** in the reply, or open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
+Open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
 Claude Code and Codex say this in their own words.
 
 **"Not in catalog".**

@@ -145,7 +145,6 @@ import { ShownCardReferences } from "../../services/shown-card-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
-import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -168,7 +167,6 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
-import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentGroupLineComponent } from "../sent-group-line/sent-group-line.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
@@ -303,8 +301,6 @@ export class HistoryMessageComponent implements OnInit {
     this.isActive() ? [] : this.formatter.unsentOf(this.message(), this.activitySegments().flatMap(t => t.entries)));
   private readonly ungroupedBlocks: Signal<readonly MessageBlock[]> = computed(() => this.replyBlocks());
   protected readonly sentGroups: Signal<readonly SentGroup[]> = computed(() => {
-    if (!ChatDetails.groupsSent())
-      return [];
     const sent = new Map(this.sentMessages().filter(t => !t.isReply).map(t => [Resources.formatSentSlot(t.sequence), t]));
     const runs: SentMessage[][] = [];
     let run: SentMessage[] = [];
@@ -718,8 +714,6 @@ export class HistoryMessageComponent implements OnInit {
 
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers(), this.store.retryingReplies().get(id) ?? null);
   });
-  protected readonly wakeNote: Signal<readonly string[] | null> = computed(() => ChatDetails.wakeReason() ? this.formatter.wakeNoteOf(this.message()) : null);
-  protected readonly wakeCommand: Signal<string | null> = computed(() => this.formatter.wakeCommandOf(this.message()));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
@@ -1359,10 +1353,6 @@ export class HistoryMessageComponent implements OnInit {
       void this.store.cancel(reply.id);
   }
 
-  protected offersModelChoice(segment: ReplySegment): boolean {
-    return !Object.isNull(segment.detail) && this.formatter.offersModelChoice(segment.detail);
-  }
-
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
@@ -1380,19 +1370,6 @@ export class HistoryMessageComponent implements OnInit {
       return null;
     const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
     return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
-  }
-
-  protected chooseModel(): void {
-    const message = this.message();
-    const teammate = this.store.teammates().find(t => t.id === message.teammateId);
-    if (Object.isUndefined(teammate)) {
-      CommandTargetsService.of(this.context).openComposerSettings(message.chatId);
-      return;
-    }
-    const dialog = this.dialogs.open(TeammateDialogComponent, ".nol-teamrun-teammate-name");
-    dialog.componentRef?.setInput("store", this.store);
-    dialog.componentRef?.setInput("teammate", teammate);
-    dialog.componentInstance?.closed.subscribe(() => dialog.close());
   }
 
   protected rewind(): void {
@@ -1493,8 +1470,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
-    const wake = [...Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)],
-      ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
+    const wake = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
     return [...wake, ...resume, ...sustain];

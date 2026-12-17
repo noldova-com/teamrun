@@ -89,11 +89,11 @@ export class SourceRows {
   }
 
   public runOf(message: Message): SourceRun | null {
-    return ChatDetails.groupsOtherChats() ? this.arrangement().runOf(message.id) : null;
+    return this.arrangement().runOf(message.id);
   }
 
   public lineOf(message: Message): SourceRun | null {
-    return ChatDetails.groupsOtherChats() ? this.arrangement().lineOf(message.id) : null;
+    return this.arrangement().lineOf(message.id);
   }
 
   public workingIn(line: SourceRun): readonly Message[] {
@@ -102,13 +102,13 @@ export class SourceRows {
 
   public leavesLine(message: Message): boolean {
     const origin = this.originOf(message);
-    return ChatDetails.groupsOtherChats() && !Object.isNull(origin) && !Object.isNull(this.arrangement().lineOf(origin))
+    return !Object.isNull(origin) && !Object.isNull(this.arrangement().lineOf(origin))
       && Object.isNull(this.arrangement().lineOf(message.id));
   }
 
   public placeOf(message: Message): SourcePlace {
     const place = this.arrangement().placeOf(message.id);
-    const run = ChatDetails.groupsOtherChats() ? this.arrangement().lineBefore(message.id) : null;
+    const run = this.arrangement().lineBefore(message.id);
     return Object.isNull(run) || run.replies.length === 0 || this.showsReplies(run) ? place : new SourcePlace(run.lineCount, null);
   }
 
@@ -342,7 +342,7 @@ export class SourceRows {
     if (!Object.isUndefined(source))
       return source;
     const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
-    return isQuiet && !ChatDetails.wakeReason() || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
+    return isQuiet || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {

@@ -93,7 +93,7 @@ test("attaches the split Send button's state for a test that failed while a repl
   await app.sendAsync(`${CodexDouble.HOLD_PREFIX}${working}`);
   await expect(page.locator("nol-teamrun-history-message").filter({ has: page.getByText(working, { exact: true }) })).toHaveCount(1, { timeout: 60_000 });
   await app.composer.fill("A message for after it.");
-  await expect(page.locator(".nol-teamrun-composer-deliver .nol-split-button-main")).toBeEnabled();
+  await expect(page.locator(".nol-teamrun-composer-deliver .nol-split-text-button-main")).toBeEnabled();
 
   await app.attachAsync(testInfo, true);
   await page.locator(".nol-teamrun-composer-stop").click();

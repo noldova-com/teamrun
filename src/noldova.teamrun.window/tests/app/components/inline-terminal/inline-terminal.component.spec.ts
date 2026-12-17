@@ -31,16 +31,37 @@ describe("InlineTerminalComponent", () => {
       .toEqual([0, "none", null, 0]);
   });
 
-  it("holds the chat's terminal at the block it ran from, at the terminal's height", async () => {
+  it("holds the chat's terminal at the block it ran from, at the terminal's height inside its edge", async () => {
     part = await InlineTerminalPart.createAsync(["session-1"]);
 
     await part.runAsync(0);
     await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
     const terminal = part.fakes.opened[0]?.element;
     terminal?.style.setProperty("height", "48px");
+    const style = getComputedStyle(part.live);
 
     expect([part.fakes.opened.map(t => t.sessionId), part.live.firstElementChild === terminal]).toEqual([["session-1"], true]);
-    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, 48);
+    AppearanceFixture.expectPixels(part.root.getBoundingClientRect().height, 48 + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth));
+  });
+
+  it("gives the chat's terminal the code block's look: its fill, an edge and the card's corners, and the code's text colour", async () => {
+    part = await InlineTerminalPart.createAsync(["session-1"]);
+
+    await part.runAsync(0);
+    await Wait.until(() => expect(part.live.firstElementChild).not.toBeNull());
+    const style = getComputedStyle(part.live);
+    const probe = part.root.appendChild(document.createElement("span"));
+    probe.style.setProperty("background-color", "var(--nol-code)");
+    probe.style.setProperty("border", "var(--nol-border-width) solid var(--nol-card-border)");
+    probe.style.setProperty("border-radius", "var(--nol-radius-medium)");
+    probe.style.setProperty("--nol-terminal-foreground", "var(--nol-text)");
+    probe.style.setProperty("--nol-content-padding-inline", "calc(0.875rem * var(--nol-type-scale))");
+    const expected = getComputedStyle(probe);
+    const looks = [style, expected].map(t => [t.backgroundColor, t.borderTopLeftRadius, t.borderTopStyle, t.borderTopWidth, t.borderTopColor,
+      t.getPropertyValue("--nol-terminal-foreground"), t.getPropertyValue("--nol-content-padding-inline")]);
+
+    expect([looks[0], style.overflow, style.boxSizing]).toEqual([looks[1], "hidden", "border-box"]);
+    probe.remove();
   });
 
   it("gives the terminal up when it runs from another block", async () => {
