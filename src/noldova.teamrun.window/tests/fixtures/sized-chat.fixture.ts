@@ -71,15 +71,15 @@ export class SizedChat {
   }
 
   public get outputSelector(): string {
-    return this.isLastTextOnly ? ".step-body" : ".nol-tool-call-output";
+    return ".nol-tool-call-output";
   }
 
   public get outputScale(): number {
-    return this.isLastTextOnly ? 1 : 11 / 12;
+    return 11 / 12;
   }
 
   public get output(): string {
-    return this.isLastTextOnly ? "Passed." : "3 passed";
+    return "3 passed";
   }
 
   public async openAsync(): Promise<void> {
@@ -87,11 +87,11 @@ export class SizedChat {
     for (const part of SizedChat.shown)
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0), MarkdownWait.coldImport);
     await this.openClosedAsync(this.isLastTextOnly ? ".activity-toggle" : ".run-toggle");
-    await this.openClosedAsync(this.isLastTextOnly ? ".step" : "button.call-row");
+    await this.openClosedAsync("button.call-row");
     await this.openClosedAsync("nol-teamrun-edited-files .header");
     await this.openClosedAsync("nol-teamrun-edited-files .name");
     await this.mountBoxAsync();
-    for (const part of [this.outputSelector, ".diff", ...this.isLastTextOnly ? [] : [".step-screenshot img"]])
+    for (const part of [this.outputSelector, ".diff", ".step-screenshot img"])
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0));
     await this.feed.view.settleAsync();
   }
