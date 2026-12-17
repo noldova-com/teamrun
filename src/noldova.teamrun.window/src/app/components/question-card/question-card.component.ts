@@ -97,7 +97,7 @@ export class QuestionCardComponent {
 
   public constructor() {
     afterEveryRender(() => {
-      const found = this.host.nativeElement.querySelector(Resources.questionActionsSelector) !== null;
+      const found = !Object.isNull(this.host.nativeElement.querySelector(Resources.questionActionsSelector));
       if (found !== untracked(() => this.hasActions()))
         this.hasActions.set(found);
     });
