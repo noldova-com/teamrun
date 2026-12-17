@@ -44,6 +44,8 @@ export class ChatPagesResources {
     [ChatPagesResources.reviseArtboardTool, { running: "Revising an artboard", done: "Revised an artboard", failed: "Couldn't revise an artboard" }],
     [ChatPagesResources.arrangeCanvasTool, { running: "Arranging the canvas", done: "Arranged the canvas", failed: "Couldn't arrange the canvas" }]
   ]);
+  public static readonly shownTools: readonly string[] = [ChatPagesResources.showPageTool, ChatPagesResources.editPageTool,
+    ChatPagesResources.createCanvasTool, ChatPagesResources.addArtboardTool, ChatPagesResources.reviseArtboardTool, ChatPagesResources.arrangeCanvasTool];
   public static readonly canvasTitledTools: readonly string[] = [ChatPagesResources.createCanvasTool, ChatPagesResources.addArtboardTool,
     ChatPagesResources.reviseArtboardTool];
   public static readonly canvasField: string = "canvas";
