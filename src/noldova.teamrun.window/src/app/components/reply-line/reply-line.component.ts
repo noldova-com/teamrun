@@ -41,7 +41,7 @@ import { TimeFormatService } from "../../services/time-format.service";
   imports: [ButtonComponent, EmptyReplyCheckComponent, LineWorkComponent, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./reply-line.component.css"],
+  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
   host: {
     class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()", "[class.nol-teamrun-reply-line-grouped]": "isGrouped()",
     "[class.nol-teamrun-reply-line-tight]": "isTight()", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",

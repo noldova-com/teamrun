@@ -643,3 +643,37 @@ span.sender-place {
 :host(.nol-teamrun-column:is(.after-source, .empty-reply-shown)) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
   display: none;
 }
+
+:host(:has(> nol-message.nol-message-flashing)) {
+  anchor-scope: --nol-teamrun-mark-avatar, --nol-teamrun-mark-content, --nol-teamrun-mark-footer;
+}
+
+:host > nol-message.nol-message-flashing:not(.nol-message-bubble) {
+  animation: none;
+}
+
+:host > nol-message.nol-message-flashing ::ng-deep > .nol-message-gutter > .nol-message-avatar {
+  anchor-name: --nol-teamrun-mark-avatar;
+}
+
+:host > nol-message.nol-message-flashing ::ng-deep > .nol-message-main > .nol-message-content {
+  anchor-name: --nol-teamrun-mark-content;
+}
+
+:host > nol-message.nol-message-flashing ::ng-deep > .nol-message-main > .nol-message-footer:has(> .nol-message-footer-end > [data-nol-placement="End"]),
+:host > nol-message.nol-message-flashing.nol-message-actions-shown:not(.nol-message-bubble) ::ng-deep > .nol-message-main > .nol-message-footer:has(> [nolMessageFooterStart]) {
+  anchor-name: --nol-teamrun-mark-footer;
+}
+
+:host > nol-message.nol-message-flashing::after {
+  inset-block: calc(min(anchor(--nol-teamrun-mark-avatar top, 100%), anchor(--nol-teamrun-name-time top, 100%), anchor(--nol-teamrun-mark-content top)) - var(--nol-space-3))
+    calc(min(anchor(--nol-teamrun-mark-footer bottom, 100%), anchor(--nol-teamrun-mark-content bottom)) - var(--nol-space-3));
+  inset-inline: calc(min(anchor(--nol-teamrun-mark-avatar start, 100%), anchor(--nol-teamrun-mark-content start)) - var(--nol-space-3))
+    calc(anchor(--nol-teamrun-mark-content end) - var(--nol-space-3));
+}
+
+@media (forced-colors: active) {
+  :host > nol-message.nol-message-flashing.nol-message-bubble ::ng-deep > .nol-message-main > .nol-message-content::after {
+    content: none;
+  }
+}

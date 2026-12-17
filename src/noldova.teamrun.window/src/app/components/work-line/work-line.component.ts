@@ -45,7 +45,7 @@ import { LineWorkComponent } from "../line-work/line-work.component";
   imports: [ActivityBlockComponent, CutNamesDirective, EditedFilesComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
-  styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./work-line.component.css"],
+  styleUrls: ["../column.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./work-line.component.css"],
   host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {

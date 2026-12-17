@@ -1,0 +1,42 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host(.nol-teamrun-reply-line-flashing),
+.work-entry-flashing {
+  position: relative;
+}
+
+:host(.nol-teamrun-reply-line-flashing)::after,
+.work-entry-flashing::after,
+:host > nol-message.nol-message-flashing::after {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-space-3) * -1);
+  border-radius: var(--nol-radius-medium);
+  background-color: color-mix(in srgb, var(--nol-accent) 18%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  content: "";
+  animation: nol-teamrun-jump-mark 1.6s ease-out var(--nol-teamrun-reply-flash-delay, var(--nol-message-flash-delay, 0ms));
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+    background: none;
+  }
+}
+
+@keyframes nol-teamrun-jump-mark {
+  from {
+    opacity: 1;
+  }
+}

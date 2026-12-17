@@ -195,7 +195,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "./history-message.component.css"]
+  styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "../jump-mark.css", "./history-message.component.css"]
 })
 export class HistoryMessageComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

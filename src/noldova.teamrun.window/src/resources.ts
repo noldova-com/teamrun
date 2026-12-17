@@ -1352,6 +1352,7 @@ export class Resources {
   public static readonly acpToolCallIdField: string = "toolCallId";
   public static readonly clockIntervalMilliseconds: number = 1000;
   public static readonly flashMilliseconds: number = 1600;
+  public static readonly jumpMarkRoom: number = 12;
   public static readonly viewMoveEvents: readonly string[] = ["wheel", "touchstart", "pointerdown", "keydown"];
   public static readonly positionSaveMilliseconds: number = 2000;
   public static readonly shownFileCount: number = 3;
