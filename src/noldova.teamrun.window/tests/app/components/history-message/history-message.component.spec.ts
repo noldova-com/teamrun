@@ -255,14 +255,6 @@ describe("HistoryMessageComponent", () => {
     probe.remove();
     return margin;
   };
-  const capIn = (within: Element): number => {
-    const probe = within.appendChild(document.createElement("span"));
-    probe.style.cssText = "display: block; text-box: trim-both cap alphabetic";
-    probe.textContent = "H";
-    const cap = probe.getBoundingClientRect().height;
-    probe.remove();
-    return cap;
-  };
   const partGap = (): number => lengthIn(one(".nol-message-content"), "var(--nol-teamrun-part-gap)");
   const awaitingPlan = (approved: boolean = false): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [detail(0, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, approved).toJson())],
@@ -6250,7 +6242,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(Required.of(lines()[2]).getBoundingClientRect().top - opened.bottom, AppearanceFixture.measureLook("space-2"));
     });
 
-    it("starts a To line's and a Reply to line's opened text one block gap below its line, its paragraphs a reply's own gap apart, moved by the difference in cap height", async () => {
+    it("starts a To line's and a Reply to line's opened text one paragraph gap below its line", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       const text = "First.\n\nSecond.";
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -6275,19 +6267,9 @@ describe("HistoryMessageComponent", () => {
       await click(Required.of(toggles()[1]));
       const reply = await gaps(Required.of(toggles()[1]), 1);
 
-      const sentCap = capIn(Required.of(element().querySelector(".sent-text .nol-markdown-view p")));
-      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]));
-      const [own, ownCap] = await Wait.until(() => {
-        const shown = [...element().querySelectorAll<HTMLElement>(".nol-markdown-view p")];
-        expect(shown).toHaveLength(2);
-        const [first, second] = shown.map(t => t.getBoundingClientRect());
-        return [Required.of(second).top - Required.of(first).bottom, capIn(Required.of(shown[0]))];
-      }, MarkdownWait.coldImport);
-      expect(own).not.toBe(AppearanceFixture.measureLook("space-2"));
-      for (const [lineGap, paragraphGap] of [sent, reply]) {
-        AppearanceFixture.expectPixels(Number(lineGap), AppearanceFixture.measureLook("space-2"));
-        AppearanceFixture.expectPixels(Number(paragraphGap), own + sentCap - ownCap);
-      }
+      for (const [lineGap, paragraphGap] of [sent, reply])
+        AppearanceFixture.expectPixels(Number(lineGap), Number(paragraphGap));
+      AppearanceFixture.expectPixels(Number(sent[1]), AppearanceFixture.measureLook("space-2"));
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
     });
 

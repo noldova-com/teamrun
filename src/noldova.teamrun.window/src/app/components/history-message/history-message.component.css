@@ -645,7 +645,6 @@ span.sender-place {
   --nol-teamrun-text-step: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2) - var(--nol-text-message) * var(--nol-line-message) + 1cap);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view :is(:is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote) + :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote), .nol-markdown-item + .nol-markdown-item),
-:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view .nol-markdown-block-run:has(> :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):last-child) + .nol-markdown-block-run > :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):first-child {
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view .nol-markdown-item + .nol-markdown-item {
   margin-block-start: var(--nol-teamrun-text-step);
 }

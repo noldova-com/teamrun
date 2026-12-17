@@ -19,6 +19,7 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
@@ -45,6 +46,14 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
   afterEach(() => feed.release());
 
+  const cardRoom = (): number => {
+    const probe = Required.of(Required.of(feed.all("nol-teamrun-edited-files").at(-1)).parentElement).appendChild(document.createElement("span"));
+    probe.style.cssText = "display: block; margin-block-start: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2))";
+    const room = Number.parseFloat(getComputedStyle(probe).marginBlockStart);
+    probe.remove();
+    return room;
+  };
+
   it("shows one card, under the last of the replies, that lists each file once with its counts added up", async () => {
     joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2).reply("I added a test.", 3, second, added);
     await feed.openAsync();
@@ -66,7 +75,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
   });
 
-  it.each([1, 3])("keeps the gap between two texts from the last text to the card, and from the card to the footer, with %i replies", async count => {
+  it.each([1, 3])("puts the card the copy's part gap further below the last text than two texts are apart, and the gap between two texts above the footer, with %i replies", async count => {
     for (let minute = 1; minute <= count; minute++)
       joined.reply("I fixed the link.", minute, first);
     await feed.openAsync();
@@ -74,21 +83,24 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
     const lastTextOnly = joined.gaps;
 
+    const room = cardRoom();
+
+    expect(room).toBeGreaterThan(0);
     for (const gaps of [open, lastTextOnly]) {
       expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
-      AppearanceFixture.expectPixels(gaps.text, gaps.expected);
+      AppearanceFixture.expectPixels(gaps.text, gaps.expected + room);
       AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
     }
   });
 
-  it("keeps that gap under the reply above too, while the reply with the card has no text yet", async () => {
+  it("keeps that distance under the reply above too, while the reply with the card has no text yet", async () => {
     joined.reply("I checked it.", 1);
     await feed.openAsync();
     await feed.playAsync(JoinedFiles.momentOf("edits", 2, [first], MessageStatus.Running));
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
 
     expect(joined.owners).toEqual(["m2"]);
-    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected);
+    AppearanceFixture.expectPixels(joined.gaps.text, joined.gaps.expected + cardRoom());
   });
 
   it("starts a new card after another teammate's reply and after a message from the person", async () => {
