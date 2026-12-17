@@ -799,7 +799,7 @@ describe("HistoryComponent", () => {
       });
 
       it.each([{ place: "at the feed's end", isAtEnd: true, id: "left-step-end" }, { place: "on a paragraph of it, scrolled up", isAtEnd: false, id: "left-step-inside" }])(
-        "moves nothing in any painted frame as a waiting line comes under a reply's text, says waited, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
+        "moves nothing in any painted frame as a waiting line comes under a reply's text, changes its sign once answered, shows the footer and goes, with the reader $place", async ({ isAtEnd, id }) => {
           const ask = SampleData.approval;
           const asking = (status: ApprovalStatus, option: string | null, decidedAt: string | null): JsonObject =>
             new Approval("ap9", "r9", ask.kind, ask.nativeKind, ask.summary, null, ask.options, status, option, ask.createdAt, decidedAt).toJson();
@@ -819,13 +819,13 @@ describe("HistoryComponent", () => {
             leaving.create(new Message("n12", id, 12, MessageAuthor.TeamRun, null, MessageStatus.Completed,
               [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" }, SampleData.timestamp)],
               null, SampleData.timestamp, null, SampleData.timestamp));
-            await says("Bob is waiting");
+            await says(`${Resources.waitingGlyph}Bob${Resources.waitingLineWaits}`);
             await feed.settleAsync();
           }, part);
           const message = Required.of(Required.of(feed.slotOf(11)).querySelector(".nol-message"));
           const changed = await steps.paintedAsync(last, async () => {
             context.emit(EventName.ApprovalUpdated, asking(ApprovalStatus.Approved, "yes", SampleData.timestamp));
-            await says("Bob waited");
+            await says(`${Resources.usageStoppedGlyph}Bob${Resources.waitingLineWaited}`);
             await feed.settleAsync();
             for (const words of isAtEnd ? ["Paragraph 28", "Paragraph 29"] : ["Paragraph 5", "Paragraph 4"])
               await userEvent.hover(Required.of(steps.paragraph(words)));
@@ -2138,7 +2138,9 @@ describe("HistoryComponent", () => {
       const reply = ReplyRows.bounds(rows.replyOf("Capped it."));
       const texts = [".nol-teamrun-waiting-text", ".nol-teamrun-usage-hand-off-text"].map(t => Required.of(feed.element().querySelector<HTMLElement>(t)));
 
-      expect(texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim().split(" · ")[0])).toEqual(["Bob waited for your answer in Second", "The lake detour is marked."]);
+      const words = texts.map(t => t.textContent?.replaceAll(/\s+/gu, " ").trim());
+      expect([words[0]?.startsWith(`Bob${Resources.waitingLineWaited}`), words[0]?.endsWith(" · Second"), words[1]?.split(" · ")[0]])
+        .toEqual([true, true, "The lake detour is marked."]);
       expect(texts.map(t => document.getElementById(Required.of(Required.of(t.closest("[role='article']")).getAttribute("aria-labelledby"))))).toEqual(texts);
       for (const glyph of [".nol-teamrun-waiting-glyph", ".nol-teamrun-usage-hand-off-glyph"])
         AppearanceFixture.expectPixels(Required.of(feed.element().querySelector(glyph)).getBoundingClientRect().left, reply.left);
@@ -3175,9 +3177,10 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect(rows.wakeLines().length).toBe(7);
 
-      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\" ended as completed"],
-        ["Background command \"Run the tests\" exited with code 1"], ["Background command \"Build\" was stopped"], ["Sub-agent \"Plan\" didn't come back"],
-        ["Sub-agent \"Quiet\" ended as failed"], ["A background command of this chat was stopped"], ["A sub-agent of this chat didn't come back"]]);
+      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-toggle, .wake-label"))).toEqual([["Sub-agent \"Search\""],
+        ["Background command \"Run the tests\" · Failed (exit code 1)"], ["Background command \"Build\" · Stopped"],
+        ["Sub-agent \"Plan\" · Didn't come back"],
+        ["Sub-agent \"Quiet\" · Failed"], ["A background command of this chat · Stopped"], ["A sub-agent of this chat · Didn't come back"]]);
       expect(rows.wakeLines().map(t => [t.querySelector(".wake-toggle")?.getAttribute("aria-expanded") ?? null, t.querySelectorAll(".wake-chevron").length]))
         .toEqual([["false", 1], ["false", 1], ["false", 1], ["false", 1], [null, 0], ["false", 1], ["false", 1]]);
       expect(rows.wakeLines().map(t => t.querySelectorAll(".wake-replies, .wake-chat, .wake-chat-gone").length)).toEqual([0, 0, 0, 0, 0, 0, 0]);

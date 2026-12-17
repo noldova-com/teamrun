@@ -226,9 +226,6 @@ LICENSE file in the root directory of this source tree.
               <p class="reply-error-text reply-error-used-up">{{ note }}</p>
             }
             <p class="reply-error-text">{{ segment.detail?.text }}</p>
-            @if (offersModelChoice(segment)) {
-              <button type="button" nol-button class="choose-model" [variant]="secondary" (click)="chooseModel()">{{ resources.chooseModelLabel }}</button>
-            }
             @if (newSessionOf(segment); as failed) {
               <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession(failed)">
                 {{ resources.startNewSessionLabel }}

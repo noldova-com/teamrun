@@ -2106,15 +2106,14 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("shows a waiting reply's approval in the reply with its choices and a Waiting for permission chip, matching its steps, and resumes once it is answered", async () => {
+  it("shows a waiting reply's approval in the reply with its choices and no waiting chip above it, since the card says so, and resumes once it is answered", async () => {
     context.answer(MethodName.ApprovalDecide, () => SampleData.approval.withDecision("yes", decidedAt).toJson());
     await openConversation();
     render(awaiting());
 
     await Wait.until(() => expect(cards()).toHaveLength(1));
     expect([...element().querySelectorAll("[data-nol-option]")].map(t => t.textContent?.trim())).toEqual(["Approve", "Deny"]);
-    expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
-    HeaderChipLook.expectAsTime(element());
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
 
     await click(element().querySelector<HTMLElement>("[data-nol-option=\"yes\"]"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-reply-approvals")).toBeNull());
@@ -2125,7 +2124,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
   });
 
-  it("says an open step waits for your answer, in the reply chip's words, once only questions wait", async () => {
+  it("says an open step waits for your answer once only questions wait, with no chip above the question that says it", async () => {
     const command = detail(0, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" });
     await openConversation();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, [command]));
@@ -2136,7 +2135,7 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".nol-tool-call-status")).toBe("Waiting for permission");
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
     await Wait.until(() => expect(textOf(".nol-tool-call-status")).toBe("Waiting for your answer"));
-    expect(textOf(".nol-message-header .nol-chip")).toBe(textOf(".nol-tool-call-status"));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     expect(textOf(".activity-step .step-live-waiting")).toBe("Waiting for your answer");
   });
 
@@ -2159,7 +2158,7 @@ describe("HistoryMessageComponent", () => {
       .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
 
     expect(statuses).toEqual([["Waiting for your answer"], ["Running"]]);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer");
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("brings the chat's page forward from a Browser step's page, in the chat's project's workspace, and says so when it can't", async () => {
@@ -2181,7 +2180,7 @@ describe("HistoryMessageComponent", () => {
     expect(Resources.chatPageNotShown).toBe("Couldn't bring the chat's page forward.");
   });
 
-  it("shows a waiting reply's questions beside its request, its chip Waiting for your answer once only questions wait, and keeps them folded in the finished reply", async () => {
+  it("shows a waiting reply's questions beside its request with no chip while they say it, its status once nothing is left to answer, and keeps them folded in the finished reply", async () => {
     const asking = question();
     await openConversation();
     render(awaiting());
@@ -2189,9 +2188,10 @@ describe("HistoryMessageComponent", () => {
     context.emit(EventName.ApprovalCreated, asking.toJson());
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
     expect(cards()).toHaveLength(1);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for permission");
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer"));
+    await Wait.until(() => expect(cards()).toEqual([]));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withDecision("yes", decidedAt, [new QuestionAnswer("platform", ["Web"], null)]).toJson());
     await Wait.until(() => expect(textOf(".nol-teamrun-question-card-reply")).toBe("Web"));
     expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
@@ -2202,17 +2202,20 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
-  it("shows that a finished reply waits while a late request or question waits in it, and stops once none does", async () => {
+  it("shows a late request or question in a finished reply by its card alone, with no waiting chip, and nothing once none waits", async () => {
     const asking = question();
     await openConversation();
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 3)));
 
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for permission"));
+    await Wait.until(() => expect(cards()).toHaveLength(1));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalCreated, asking.toJson());
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withDecision("no", decidedAt).toJson());
-    await Wait.until(() => expect(textOf(".nol-message-header .nol-chip")).toBe("Waiting for your answer"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     context.emit(EventName.ApprovalUpdated, asking.withCancellation(decidedAt).toJson());
-    await Wait.until(() => expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull());
+    await Wait.until(() => expect(textOf(".nol-teamrun-question-card-heading")).toContain("withdrawn"));
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("shows the reply's second request once the first is answered", async () => {
@@ -2304,7 +2307,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(cards()).toHaveLength(1));
     expect(textOf(".nol-permission-card-requester")).toBe("Alice, Teammate");
     expect(textOf(".nol-message-author")).toBe("Alice");
-    expect(textOf(".nol-message-header .nol-chip")).toBe(Resources.awaitingApprovalLabel);
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
   it("names an unnamed teammate's approval by its provider, as the reply's header does", async () => {
@@ -2728,7 +2731,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().textContent).toContain("Done.");
   });
 
-  it("shows a failed reply's error in its place in the error colour, says the reply failed in its header with no retry it cannot offer, and marks stopped replies", async () => {
+  it("shows a failed reply's error in its place in the error colour with no Failed chip above it and no retry it cannot offer, says Failed only with no error, and marks stopped replies", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Partial."), detail(1, DetailKind.Error, "The provider refused.")]));
     await Wait.until(() => expect(element().textContent).toContain("Partial."));
 
@@ -2740,20 +2743,19 @@ describe("HistoryMessageComponent", () => {
     expect(getComputedStyle(probe).color).not.toBe(getComputedStyle(element()).color);
     expect(box(".reply-error-glyph").right).toBeLessThanOrEqual(box(".reply-error-text").left);
     expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(1);
-    expect(textOf(".nol-message-header .nol-chip")).toBe("Failed");
-    expect(element().querySelector(".nol-message-header .nol-chip")?.classList.contains("nol-chip-failed")).toBe(true);
+    expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
     expect(element().querySelector(".nol-message-error, .nol-message-retry, .nol-message-status")).toBeNull();
     probe.remove();
 
     const marks: StatusMark[] = [];
-    for (const status of [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Cancelled, MessageStatus.Interrupted]) {
+    for (const status of [MessageStatus.Pending, MessageStatus.AwaitingApproval, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed]) {
       await show(SampleData.withStatus(SampleData.reply, status, []));
       const chip = element().querySelector(".nol-message-header .nol-chip");
       marks.push(new StatusMark(status, chip?.textContent?.trim() ?? null, chip?.classList.contains("nol-chip-failed") ?? null));
     }
     expect(marks).toEqual([
       new StatusMark(MessageStatus.Pending, null, null), new StatusMark(MessageStatus.AwaitingApproval, "Waiting for permission", false), new StatusMark(MessageStatus.Cancelled, "Cancelled", false),
-      new StatusMark(MessageStatus.Interrupted, "Interrupted", false)
+      new StatusMark(MessageStatus.Interrupted, "Interrupted", false), new StatusMark(MessageStatus.Failed, "Failed", true)
     ]);
     expect(element().querySelector(".activity-label")).toBeNull();
   });
@@ -2789,35 +2791,14 @@ describe("HistoryMessageComponent", () => {
     expect(notes()[0]).toMatch(/^Codex · Work: was used up until [^.]+[.]$/);
   });
 
-  it("offers Choose a model under the error of a reply that failed for its model, opening the teammate's dialog or else the composer's settings", async () => {
-    const teammates = new TeammateFixture(context);
-    const opened: string[] = [];
-    const withdraw = CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => false, () => opened.push("c1"));
+  it("says once that a reply failed for its model, in its red error, with no model button and no Failed chip", async () => {
     const unavailable = detail(1, DetailKind.Error, "Grok doesn't offer the model grok-4.7.", { action: ReplyAction.ChooseModel });
-    const failed = (teammate: Teammate | null, error: MessageDetail = unavailable): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1",
-      MessageStatus.Failed, [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammate?.id ?? null, teammate?.name ?? null);
-    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
-    render(failed(null, detail(1, DetailKind.Error, "The provider refused.", { action: "Retry" })));
-    expect(textOf(".reply-error-text")).toBe("The provider refused.");
-    expect(element().querySelector(".choose-model")).toBeNull();
+    render(new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed, [unavailable], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp, [], null, null));
+    await fixture.whenStable();
 
-    await show(failed(null));
-    expect(textOf(".choose-model")).toBe(Resources.chooseModelLabel);
-    expect(box(".choose-model").left).toBeCloseTo(box(".reply-error-text").left, 1);
-    expect(box(".choose-model").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
-    expect(box(".choose-model").right).toBeLessThanOrEqual(box(".reply-error").right);
-    await click(element().querySelector(".choose-model"));
-    expect(opened).toEqual(["c1"]);
-    expect(document.querySelector(".nol-dialog-title")).toBeNull();
-
-    await show(failed(teammates.alice));
-    await click(element().querySelector(".choose-model"));
-    expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.editTeammateLabel);
-    expect(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value).toBe("Alice");
-    expect(opened).toEqual(["c1"]);
-    document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
-    await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
-    withdraw();
+    expect([textOf(".reply-error-text"), element().querySelectorAll(".reply-error").length, element().querySelector(".reply-error button"),
+      element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
   });
 
   it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
@@ -3563,7 +3544,7 @@ describe("HistoryMessageComponent", () => {
     const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
     expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
       .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-time").left - box(".nol-message-header .nol-chip").right)))
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-time").right - (box(".nol-message-time").left - box(".nol-message-author").right)))
       .toBeLessThanOrEqual(1);
   });
 
@@ -5336,7 +5317,8 @@ describe("HistoryMessageComponent", () => {
       expect(rect(underSecond).top).toBeGreaterThanOrEqual(rect(blocks()[1]).bottom);
       AppearanceFixture.expectPixels(rect(underSecond).left, rect(blocks()[1]).left);
       AppearanceFixture.expectPixels(rect(underSecond).right, rect(blocks()[1]).right);
-      AppearanceFixture.expectPixels(rect(underSecond).height, 48);
+      const edge = getComputedStyle(Required.of(underSecond?.querySelector(".live")));
+      AppearanceFixture.expectPixels(rect(underSecond).height, 48 + Number.parseFloat(edge.borderTopWidth) + Number.parseFloat(edge.borderBottomWidth));
 
       await click(Required.of(element().querySelectorAll<HTMLElement>(".nol-code-block-run")[0]));
       await Wait.until(() => expect(rect(hosts()[0]).bottom).toBeLessThanOrEqual(rect(blocks()[1]).top));
@@ -6092,17 +6074,19 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the header's muted colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the time that follows the teammate's name, centred, in the header's muted colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
+      const time = one(".nol-message-time");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-text-muted)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
-        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+        expect(time.getBoundingClientRect().left).toBeGreaterThan(author.getBoundingClientRect().right);
+        AppearanceFixture.expectPixels(place.getBoundingClientRect().left - time.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
         expect(Math.abs(middleOf(place.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
         expect(getComputedStyle(place).color).toBe(getComputedStyle(probe).color);
         expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");

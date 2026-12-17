@@ -250,13 +250,18 @@ describe("Resources", () => {
       .toEqual(["Bob replied without text.", "Bob replied:"]);
   });
 
-  it("names a sub-agent's or command's wake by its kind, name and ending, one with no ending by how it was lost, and one with no name by its chat", () => {
+  it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
-      .toEqual(["Sub-agent \"Search\" ended as completed", "Background command \"Search\" ended as completed"]);
+      .toEqual(["Sub-agent \"Search\"", "Background command \"Search\""]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", null)))
-      .toEqual(["Sub-agent \"Search\" didn't come back", "Background command \"Search\" was stopped"]);
+      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background command \"Search\" · Stopped"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, null, null)))
-      .toEqual(["A sub-agent of this chat didn't come back", "A background command of this chat was stopped"]);
+      .toEqual(["A sub-agent of this chat · Didn't come back", "A background command of this chat · Stopped"]);
+    expect(["exited with code 0", "exited with code 1", "exited with code -2", "was ended by SIGTERM", "couldn't run: spawn npm ENOENT", "ended as failed",
+      "timed out"].map(t => Resources.formatTaskWakeLabel("command", "Build", t)))
+      .toEqual(["Background command \"Build\"", "Background command \"Build\" · Failed (exit code 1)",
+        "Background command \"Build\" · Failed (exit code -2)", "Background command \"Build\" · Stopped (SIGTERM)",
+        "Background command \"Build\" · Failed: spawn npm ENOENT", "Background command \"Build\" · Failed", "Background command \"Build\" · Timed out"]);
   });
 
   it("words a reply's activity for one and for many", () => {
