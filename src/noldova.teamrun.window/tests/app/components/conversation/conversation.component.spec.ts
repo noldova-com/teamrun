@@ -12,6 +12,7 @@ import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
+  AttachmentInput,
   ChatFolderAttachParams,
   Chat,
   ChatListParams,
@@ -424,27 +425,31 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each([1_400, 600])("lines the waiting list's title, chips and menus up with the reply text's edges, %d px wide", async width => {
-      element().style.width = `${width}px`;
-      shown.set(true);
-      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
-      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
-        new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1"), SampleData.timestamp),
-        new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
-      ]).toJson());
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
-      await settle();
-      const start = WaitingListEdges.replyTextStartOf(element());
-      const end = WaitingListEdges.replyColumnEndOf(element());
-      const starts = [...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-title"), ...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-delivery")];
-      const ends = WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-menu");
+    it.each([1_400, 600])("ends each waiting bubble and its Waiting at the reply column's end, and starts a file count at the message box's, %d px wide",
+      async width => {
+        element().style.width = `${width}px`;
+        shown.set(true);
+        await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+        const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
+          new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1", [file]),
+            SampleData.timestamp),
+          new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
+        ]).toJson());
+        await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
+        await settle();
+        const end = WaitingListEdges.replyColumnEndOf(element());
+        const start = WaitingListEdges.startsOf(element(), ".nol-teamrun-composer-card");
+        const ends = [...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-bubble .nol-message-content"),
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-state")];
+        const starts = WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-files");
 
-      for (const edge of starts)
-        AppearanceFixture.expectPixels(edge, start);
-      for (const edge of ends)
-        AppearanceFixture.expectPixels(edge, end);
-      expect([starts.length, ends.length]).toEqual([3, 2]);
-    });
+        for (const edge of ends)
+          AppearanceFixture.expectPixels(edge, end);
+        for (const edge of starts)
+          AppearanceFixture.expectPixels(edge, start[0] ?? Number.NaN);
+        expect([ends.length, starts.length, start.length]).toEqual([4, 1, 1]);
+      });
   });
 
   it("shows its conversation while its tab is open, even while another document covers it, and no longer once the tab closes", async () => {

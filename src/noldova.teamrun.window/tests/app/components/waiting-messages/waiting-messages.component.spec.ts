@@ -47,26 +47,31 @@ describe("WaitingMessagesComponent", () => {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it("shows nothing until a message waits, then each one as your bubble with its whole text, its files and Waiting under it, for its own chat only", async () => {
+  it("shows nothing until a message waits, then each one as your bubble with its whole text, or its file count in plain text when it has only files, its other files and Waiting under it, for its own chat only", async () => {
     await list.renderAsync();
     expect(list.section).toBeNull();
 
-    await list.listAsync("c1", Waiting.waiting("w1", "\n  look again  \nand the docs"), Waiting.waiting("w2", "", MessageDelivery.Steer, [file, file]));
+    await list.listAsync("c1", Waiting.waiting("w1", "\n  look again  \nand the docs"), Waiting.waiting("w2", "", MessageDelivery.Steer, [file, file]),
+      Waiting.waiting("w3", "then the map", MessageDelivery.Queue, [file]));
     expect([list.section?.getAttribute("aria-label"), list.section?.querySelector("h2")]).toEqual([Resources.waitingMessagesLabel, null]);
-    expect(list.bubbles.map(t => [t.querySelector(".nol-message-author"), t.querySelectorAll(".nol-message-avatar").length])).toEqual([[null, 0], [null, 0]]);
+    expect(list.bubbles.map(t => [t.querySelector(".nol-message-author"), t.querySelectorAll(".nol-message-avatar").length]))
+      .toEqual([[null, 0], [null, 0], [null, 0]]);
     await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-message-content")?.textContent?.replace(/\s+/g, " ").trim() ?? ""))
-      .toEqual(["look again and the docs", "No text"]), MarkdownWait.coldImport);
-    expect(list.bubbles.map(t => [t.querySelector(".nol-message-footer"), t.querySelector(".nol-message-copy")])).toEqual([[null, null], [null, null]]);
-    expect(list.partsOf(".nol-teamrun-waiting-files")).toEqual([undefined, "2 files"]);
+      .toEqual(["look again and the docs", "2 files", "then the map"]), MarkdownWait.coldImport);
+    expect(list.bubbles.map(t => [t.querySelector(".nol-message-content em, .nol-message-content i"),
+      getComputedStyle(Waiting.present(t.querySelector(".nol-message-content p"))).fontStyle])).toEqual([[null, "normal"], [null, "normal"], [null, "normal"]]);
+    expect(list.bubbles.map(t => [t.querySelector(".nol-message-footer"), t.querySelector(".nol-message-copy")]))
+      .toEqual([[null, null], [null, null], [null, null]]);
+    expect(list.partsOf(".nol-teamrun-waiting-files")).toEqual([undefined, undefined, "1 file"]);
     expect(list.states.map(t => [t.textContent?.trim(), t.getAttribute("tabindex"), t.getAttribute("role")]))
-      .toEqual([[Resources.waitingTurnWord, "0", null], [Resources.waitingTurnWord, "0", null]]);
+      .toEqual([[Resources.waitingTurnWord, "0", null], [Resources.waitingTurnWord, "0", null], [Resources.waitingTurnWord, "0", null]]);
     expect(list.rows.map(t => t.querySelector(".nol-teamrun-waiting-menu")?.getAttribute("aria-label")))
-      .toEqual([Resources.formatWaitingMenu("look again"), Resources.formatWaitingMenu("2 files")]);
+      .toEqual([Resources.formatWaitingMenu("look again"), Resources.formatWaitingMenu("2 files"), Resources.formatWaitingMenu("then the map")]);
     expect(list.root.querySelector("nol-chip")).toBeNull();
 
     await list.listAsync("c2", new WaitingMessage("w9", MessageDelivery.Queue, new MessageSendParams("c2", "elsewhere", SampleData.provenance.requested, "a1"),
       SampleData.timestamp));
-    expect(list.rows).toHaveLength(2);
+    expect(list.rows).toHaveLength(3);
     list.fixture.componentRef.setInput("chatId", null);
     await list.fixture.whenStable();
     expect(list.section).toBeNull();
@@ -106,7 +111,8 @@ describe("WaitingMessagesComponent", () => {
 
     await list.menuOfAsync(0);
     const menu = Waiting.present([...document.querySelectorAll("nol-menu")].at(-1));
-    expect([...menu.querySelectorAll("button[nol-menu-item], nol-menu-separator")].map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? t.localName))
+    expect([...menu.querySelectorAll("button[nol-menu-item], nol-menu-separator")]
+      .map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? t.localName))
       .toEqual([Resources.editWaitingLabel, Resources.sendWaitingNowLabel, "nol-menu-separator", Resources.removeWaitingLabel]);
     expect(menu.getAttribute("aria-label")).toBe(Resources.formatWaitingMenu("look again"));
     await list.clickAsync(Waiting.action("send-now"));
@@ -127,7 +133,8 @@ describe("WaitingMessagesComponent", () => {
 
   it("offers no Edit for a message whose text the runtime clipped, since saving its preview would lose the rest, but still Send now and Remove", async () => {
     await list.renderAsync();
-    const clipped = WaitingMessage.fromJson({ ...Waiting.waiting("w1", "x".repeat(4_096)).toJson(), clips: [{ path: "$.\"message\".\"text\"", length: 300_000 }] });
+    const clipped = WaitingMessage.fromJson({ ...Waiting.waiting("w1", "x".repeat(4_096)).toJson(),
+      clips: [{ path: "$.\"message\".\"text\"", length: 300_000 }] });
     await list.listAsync("c1", clipped);
 
     await list.menuOfAsync(0);
@@ -194,16 +201,48 @@ describe("WaitingMessagesComponent", () => {
       expect(section.scrollHeight).toBeGreaterThan(section.clientHeight);
     });
 
-    it("rings Waiting with the kit's focus ring, the accent one border wide or Highlight two wide under forced colors", async () => {
-      await list.renderAsync();
-      await list.listAsync("c1", Waiting.waiting("w1", "wrong file"));
-      const isForced = forcedColors === "active";
-      const unit = FocusRing.borderWidthOf(list.root);
-      const color = FocusRing.colorOf(list.root, isForced ? "Highlight" : "var(--nol-accent)");
-      const rings = await AccessibilityFixture.focusRingsAsync(list.root);
+    it("rings Waiting inside its own box and clear of its text, the accent one border wide or Highlight two wide under forced colors, so the list's clipped edge cuts none of it",
+      async () => {
+        await list.renderAsync();
+        await list.listAsync("c1", Waiting.waiting("w1", "wrong file"));
+        const isForced = forcedColors === "active";
+        const unit = FocusRing.borderWidthOf(list.root);
+        const color = FocusRing.colorOf(list.root, isForced ? "Highlight" : "var(--nol-accent)");
+        const rings = await AccessibilityFixture.focusRingsAsync(list.root);
+        const section = Waiting.present(list.section);
+        const clip = Waiting.box(section);
+        const state = Waiting.box(list.states[0]);
 
-      expect(rings.filter(t => t.element.classList.contains("nol-teamrun-waiting-state")).map(t => [t.style, t.width, t.color]))
-        .toEqual([["solid", (isForced ? 2 : 1) * unit, color]]);
+        expect(rings.filter(t => t.element.classList.contains("nol-teamrun-waiting-state")).map(t => [t.style, t.width, t.color, t.offset]))
+          .toEqual([["solid", (isForced ? 2 : 1) * unit, color, -(isForced ? 2 : 1) * unit]]);
+        const text = document.createRange();
+        text.selectNodeContents(Waiting.present(list.states[0]));
+        const glyphs = text.getBoundingClientRect();
+        const reach = (isForced ? 2 : 1) * unit;
+
+        expect([glyphs.left >= state.left + reach - 0.5, glyphs.right <= state.right - reach + 0.5]).toEqual([true, true]);
+        expect([state.left >= clip.left + section.clientLeft - 0.5, state.right <= clip.left + section.clientLeft + section.clientWidth + 0.5,
+          state.top >= clip.top - 0.5, state.bottom <= clip.bottom + 0.5]).toEqual([true, true, true, true]);
+      });
+
+    it("starts a failure in Waiting's place at the row's left at 26rem, with the menu at the right, across the free width, and the last row's clear of the middle", async () => {
+      await list.renderAsync();
+      list.root.style.width = `${AppearanceFixture.toPixels(26)}px`;
+      const failure = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
+      await list.listAsync("c1", Waiting.waiting("w1", "look again", MessageDelivery.Steer, [], failure),
+        Waiting.waiting("w2", "then the docs", MessageDelivery.Queue, [], failure));
+      const box = Waiting.box(list.section);
+      const [first, last] = list.states.map(t => Waiting.box(t));
+      const menus = list.rows.map(t => Waiting.box(t.querySelector(".nol-teamrun-waiting-menu")));
+
+      expect(list.states.map(t => [t.classList.contains("failed"), getComputedStyle(t).textAlign])).toEqual([[true, "start"], [true, "start"]]);
+      for (const [index, note] of [first, last].entries()) {
+        AppearanceFixture.expectPixels(Waiting.present(note).left, box.left);
+        AppearanceFixture.expectPixels(Waiting.present(menus[index]).right, box.right);
+        expect(Waiting.present(note).right).toBeLessThanOrEqual(Waiting.present(menus[index]).left - Waiting.space(1) + 0.5);
+      }
+      expect(Waiting.present(first).right).toBeGreaterThan(box.left + box.width / 2);
+      expect(Waiting.present(last).right).toBeLessThanOrEqual(box.left + box.width / 2 - AppearanceFixture.measureLook("button-height") / 2 + 0.5);
     });
   });
 });

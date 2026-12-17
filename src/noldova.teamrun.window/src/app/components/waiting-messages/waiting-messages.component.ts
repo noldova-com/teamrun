@@ -64,11 +64,18 @@ export class WaitingMessagesComponent {
   }
 
   protected blocksOf(waiting: WaitingMessage): readonly MessageBlock[] {
-    return String.isNullOrWhitespace(waiting.message.text) ? [] : [new MessageText(waiting.message.text)];
+    if (!String.isNullOrWhitespace(waiting.message.text))
+      return [new MessageText(waiting.message.text)];
+    return waiting.message.attachments.length > 0 ? [new MessageText(Resources.formatFileCount(waiting.message.attachments.length))] : [];
+  }
+
+  protected countsFilesBelow(waiting: WaitingMessage): boolean {
+    return waiting.message.attachments.length > 0 && !String.isNullOrWhitespace(waiting.message.text);
   }
 
   protected firstLineOf(waiting: WaitingMessage): string {
-    return waiting.message.text.split(Resources.lineSeparator).find(t => !String.isNullOrWhitespace(t))?.trim() ?? Resources.formatFileCount(waiting.message.attachments.length);
+    return waiting.message.text.split(Resources.lineSeparator).find(t => !String.isNullOrWhitespace(t))?.trim()
+      ?? Resources.formatFileCount(waiting.message.attachments.length);
   }
 
   protected noteOf(waiting: WaitingMessage): string {

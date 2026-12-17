@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
           <nol-message class="nol-teamrun-waiting-bubble" [author]="author" [time]="timeOf(waiting)" [blocks]="blocksOf(waiting)" [key]="waiting.id"
             [layout]="layout" [hanging]="true" [actionsShown]="false" [footer]="false" [copyable]="false" [timeFormat]="clockTime" [mentions]="mentions()" />
           <div class="nol-teamrun-waiting-foot">
-            @if (waiting.message.attachments.length > 0) {
+            @if (countsFilesBelow(waiting)) {
               <span class="nol-teamrun-waiting-files">{{ resources.formatFileCount(waiting.message.attachments.length) }}</span>
             }
             <button type="button" nol-icon-button class="nol-teamrun-waiting-menu" [icon]="resources.providerMenuIcon"
@@ -28,7 +28,8 @@ LICENSE file in the root directory of this source tree.
           </div>
           <ng-template #waitingMenu>
             <nol-menu [attr.aria-label]="resources.formatWaitingMenu(line)">
-              <button nol-menu-item class="nol-teamrun-waiting-edit" [icon]="resources.editIcon" [label]="resources.editWaitingLabel" [disabled]="!editable() || waiting.clips.length > 0" (triggered)="edit.emit(waiting)"></button>
+              <button nol-menu-item class="nol-teamrun-waiting-edit" [icon]="resources.editIcon" [label]="resources.editWaitingLabel"
+                [disabled]="!editable() || waiting.clips.length > 0" (triggered)="edit.emit(waiting)"></button>
               <button nol-menu-item class="nol-teamrun-waiting-send-now" [icon]="resources.sendGlyph" [label]="resources.sendWaitingNowLabel"
                 (triggered)="sendNow(waiting)"></button>
               <nol-menu-separator />

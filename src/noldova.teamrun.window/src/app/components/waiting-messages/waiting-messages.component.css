@@ -68,17 +68,24 @@
   margin-inline-end: auto;
 }
 
+.nol-teamrun-waiting-state[tabindex] {
+  padding-inline: calc(var(--nol-border-width) * 2);
+}
+
 .nol-teamrun-waiting-state:focus-visible {
   border-radius: var(--nol-radius-small);
   outline: var(--nol-border-width) solid var(--nol-accent);
-  outline-offset: var(--nol-border-width);
+  outline-offset: calc(var(--nol-border-width) * -1);
 
   @media (forced-colors: active) {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
   }
 }
 
 .nol-teamrun-waiting-state.failed {
+  order: -1;
+  margin-inline-end: auto;
   color: var(--nol-error);
   overflow-wrap: anywhere;
 }

@@ -206,6 +206,7 @@ On other providers, a steered message waits as a queued one, and the list says w
 ### Waiting messages
 
 Messages waiting their turn show above the box, each as your message with **Waiting** under it.
+A message with files also shows how many beside it, and one with only files shows the count as its text.
 Point at **Waiting** to see how it goes: queued, steered, or why a steered message waits for the reply to end.
 A message that couldn't be sent shows why in its place.
 
