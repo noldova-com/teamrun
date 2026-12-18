@@ -19,7 +19,6 @@ import { BackgroundCase } from "../../../fixtures/background-case.fixture";
 import { EarlierRead } from "../../../fixtures/earlier-read.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { LineGap } from "../../../fixtures/line-gap.fixture";
-import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -201,40 +200,32 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(footerOf("m3").getBoundingClientRect().top - last.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4"), 0);
   });
 
-  it("puts one gap from a joined reply's last line to the next reply's time row, and the gap from a name row to its text between that time row and its text", async () => {
+  it("puts the same visible gap between the last line of a reply and the next reply's first as between two paragraphs of one reply", async () => {
     await feed.reply("The build passed.\n\nThe docs are live.", 1).reply("Bob fixed the link.", 2).reply("Nothing is left.", 3).openAsync();
-    const texts = feed.all("[data-message-id]:not([data-message-id=m0]) .nol-markdown-paragraph").map(t => VisibleText.edgesOf(t));
-    const times = feed.all("[data-message-id]:not([data-message-id=m0]) .nol-message-header .nol-message-time").map(t => VisibleText.edgesOf(t));
-    const [first, second, third, fourth] = texts;
-    const [named, joined, last] = times;
-    const paragraphs = Required.of(second).capitals - Required.of(first).baseline;
-    const toJoined = Required.of(joined).capitals - Required.of(second).baseline;
-    const toLast = Required.of(last).capitals - Required.of(third).baseline;
-    const toTexts = [Required.of(first).capitals - Required.of(named).baseline, Required.of(third).capitals - Required.of(joined).baseline,
-      Required.of(fourth).capitals - Required.of(last).baseline];
+    const edges = feed.all("[data-message-id]:not([data-message-id=m0]) .nol-markdown-paragraph").map(t => VisibleText.edgesOf(t));
+    const gaps = edges.slice(1).map((t, index) => t.capitals - Required.of(edges[index]).baseline);
 
-    expect([texts.length, times.length]).toEqual([4, 3]);
-    expect(Math.abs(paragraphs - MessageGlyphs.textGapOf(Required.of(feed.all("[data-message-id=m1] nol-message")[0])))).toBeLessThan(1);
-    expect(Math.abs(toJoined - toLast)).toBeLessThan(1);
-    expect(Math.min(toJoined, toLast)).toBeGreaterThan(paragraphs);
-    expect(Math.max(...toTexts) - Math.min(...toTexts)).toBeLessThan(1);
+    expect(gaps).toHaveLength(3);
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThan(17);
+      expect(gap).toBeLessThan(19);
+    }
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
   });
 
   it("puts the same visible gap above and below the line of an ended background command, before a text or a step, under a reply or a header", async () => {
     const ran = new MessageDetail(1, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     await feed.reply(texts[0], 1).taskWake(texts[1], 2).taskWake(texts[2], 3, "m0", [ran]).own("Thanks.", 4).taskWake("It's out.", 5, "m6").openAsync();
     const place = (row: HTMLElement): Element | null => row.closest("[data-message-id]");
-    const parts = feed.all("[data-message-id]:not([data-message-id=m0], [data-message-id=m6]) :is(.nol-message-header .nol-message-time, .wake-line .fold-text, .run-text, .nol-markdown-paragraph)")
-      .filter(t => t.getClientRects().length > 0);
+    const parts = feed.all("[data-message-id]:not([data-message-id=m0], [data-message-id=m6]) :is(.nol-message-author, .wake-line .fold-text, .run-text, .nol-markdown-paragraph)");
     const edges = parts.map(t => VisibleText.edgesOf(t));
     const gaps = parts.slice(1).map((t, index) => new LineGap(
       `${Required.of(parts[index]).className} to ${t.className}${place(t) === place(Required.of(parts[index])) ? "" : " of the next reply"}`,
       Required.of(edges[index + 1]).capitals - Required.of(edges[index]).baseline)).filter(t => t.between.includes("fold-text"));
 
-    expect(gaps.map(t => t.between)).toEqual(["nol-message-time to fold-text", "fold-text to nol-markdown-paragraph",
-      "nol-message-time to fold-text", "fold-text to run-text", "nol-message-time to fold-text", "fold-text to nol-markdown-paragraph"]);
-    expect(gaps.filter(t => t.size <= 15.5 || t.size >= 17)).toEqual([]);
-    expect(Math.max(...gaps.map(t => t.size)) - Math.min(...gaps.map(t => t.size))).toBeLessThan(1);
+    expect(gaps.map(t => t.between)).toEqual(["nol-markdown-paragraph to fold-text of the next reply", "fold-text to nol-markdown-paragraph",
+      "nol-markdown-paragraph to fold-text of the next reply", "fold-text to run-text", "nol-message-author to fold-text", "fold-text to nol-markdown-paragraph"]);
+    expect(gaps.filter(t => t.size <= 17 || t.size >= 19)).toEqual([]);
   });
 
   it("starts a new row of buttons at a reply that failed, whose header the next reply shares, and at one ten minutes on", async () => {

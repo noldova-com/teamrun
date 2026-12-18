@@ -33,7 +33,7 @@ export class HeaderGroups {
       const run = known ?? [];
       if (Object.isUndefined(known))
         runs.push(run);
-      else if (!Object.isNull(before) && this.followsLine(before, message))
+      else if (!Object.isNull(before) && (this.followsLine(before, message) || this.rows.work.isUnderLine(message)))
         breaks.add(message.id);
       run.push(message);
       runOf.set(message.id, run);
