@@ -367,7 +367,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     const before = feed.messageIds().filter(t => replies.includes(String(t)));
     await feed.readEarlierAsync();
 
-    expect(before).toEqual(cut > 3 ? [] : [replies[1]]);
+    expect(before).toEqual([replies[1]]);
     expect(feed.messageIds().filter(t => replies.includes(String(t)))).toEqual([replies[1]]);
     expect(outline().filter(t => /^(From|\d+ messages? from) /.test(t)))
       .toEqual(["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM", "2 messages from Bob, Alice · worked for 1s · 12:03–12:04 PM"]);

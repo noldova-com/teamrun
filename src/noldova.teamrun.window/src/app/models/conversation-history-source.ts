@@ -24,7 +24,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private earlierRead: EarlierPageRead | null = null;
   private wantedStart: number = 0;
   private wantedEnd: number = 0;
-  private wantedAbort: AbortSignal = new AbortController().signal;
+  private readonly stays: AbortSignal = new AbortController().signal;
+  private wantedAbort: AbortSignal = this.stays;
   private landedStart: number = 0;
   private landedEnd: number = 0;
 
@@ -61,6 +62,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public holdsNewest(): boolean {
     return !Object.isNull(this.slice(Math.max(0, this.length() - Resources.messagePageSize), this.length()));
+  }
+
+  public override knownAt(index: number): Message | undefined {
+    const held = this.rows.get(index);
+    if (!Object.isUndefined(held))
+      this.reach(index - index % Resources.messagePageSize);
+    return held;
   }
 
   public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
@@ -192,6 +200,15 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     this.holdRead(messages, first, before);
     this.forget(first, before);
     this.tellKept(messages);
+  }
+
+  private reach(start: number): void {
+    const end = Math.min(start + Resources.messagePageSize, this.length());
+    this.wantedStart = start;
+    this.wantedEnd = end;
+    this.wantedAbort = this.stays;
+    this.landedStart = start;
+    this.landedEnd = end;
   }
 
   private land(start: number, end: number, abort: AbortSignal): void {

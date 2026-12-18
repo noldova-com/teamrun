@@ -2587,7 +2587,7 @@ describe("HistoryComponent", () => {
       const buttons = buttonsOf(earlier);
 
       if (isJoined) {
-        expect([earlier?.contains(first), buttons.length, buttonsOf(rows.lastRow()).length, rows.lastRow()?.classList.contains("time-row")])
+        expect([earlier?.contains(first), buttons.length, buttonsOf(rows.lastRow()).length, rows.lastRow()?.classList.contains("in-work-line")])
           .toEqual([false, 2, 0, false]);
         return;
       }
@@ -2784,7 +2784,7 @@ describe("HistoryComponent", () => {
 
       expect([...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")))
         .toEqual(["q0", "r1", "w2", "q3", "w4"]);
-      expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("time-row")))
+      expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("in-work-line")))
         .toEqual([false, false, false]);
       expect(["Started the build.", "The build passed."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim()))
         .toEqual([Resources.formatWorkedFor(Resources.formatDuration(90_000)), undefined]);

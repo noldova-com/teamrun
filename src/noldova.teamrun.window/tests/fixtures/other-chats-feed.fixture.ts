@@ -23,6 +23,7 @@ import { HistoryComponent } from "../../src/app/components/history/history.compo
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
+import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
 import { EarlierRead } from "./earlier-read.fixture";
@@ -50,7 +51,7 @@ export class OtherChatsFeed {
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
 
-  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false, formats: TimeFormats = TimeFormats.none) {
+  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false) {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
@@ -60,12 +61,13 @@ export class OtherChatsFeed {
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, t => this.pageOf(t));
     ChatDetails.register(this.context);
+    TimeFormatService.register(this.context);
     const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
       ChatStoreService.provider];
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
-        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(formats))]
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(TimeFormats.none))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
@@ -473,6 +475,7 @@ export class OtherChatsFeed {
   public release(): void {
     this.view.disconnect();
     ChatDetails.release(this.context);
+    TimeFormatService.release(this.context);
     ChatStoreService.release(this.context);
     AppearanceFixture.reset();
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);

@@ -5,8 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { DatePattern } from "@noldova/desktop.protocol";
-import { TimeFormats } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
@@ -348,7 +346,7 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(names).toEqual(["Lead", "Lead", "Lead", "Dana", "Dana", "Dana", "Dana"]);
   });
 
-  it("sets the first text of a reply joined to a line its message text gap under the line's words, and a reply after a later line its time row beside its work",
+  it("sets the first text of a reply joined to a line its message text gap under the line's words, and gives a reply to the person after a later line no row of its own",
     async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)),
       SampleData.detail(1, DetailKind.Text, "Second.")];
@@ -357,9 +355,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
     const after = Required.of(feed.all("nol-teamrun-history-message.after-work")[0]);
-    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m5]")[0]);
-    const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-header > .nol-message-time")).getBoundingClientRect();
-    const work = Required.of(continued.querySelector<HTMLElement>(".nol-message-header .name-text")).getBoundingClientRect();
+    const later = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m5]")[0]);
 
     const words = Required.of(feed.all("nol-teamrun-work-line .sent-toggle")[0]);
     const text = Required.of(after.querySelector<HTMLElement>(".nol-markdown-view p"));
@@ -368,8 +364,8 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect([after.classList.contains("in-work-line"), names.length]).toEqual([true, 0]);
     expect(Math.abs(MessageGlyphs.capsTopOf(text) - MessageGlyphs.capsBottomOf(words) - gap)).toBeLessThan(1);
-    AppearanceFixture.expectPixels((time.top + time.bottom) / 2, (work.top + work.bottom) / 2);
-    expect(time.right).toBeLessThanOrEqual(work.left);
+    expect([later.classList.contains("in-work-line"), later.querySelector(".nol-message-header")?.checkVisibility()]).toEqual([true, false]);
+    expect(feed.all("nol-teamrun-work-line .work-time").at(-1)?.textContent).toContain("12:03 PM");
   });
 
   it.each([
@@ -379,30 +375,28 @@ describe("HistoryComponent with messages from other chats", () => {
     new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
-  ])("shows the time $shown of a reply after another chat's line whole at its time row's start, beside its work, with Message text size $size",
+  ])("shows the time $shown of a reply to the person after another chat's line whole at the end of the line's words, with Message text size $size",
     async ({ size, format, shown }) => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(55)),
       SampleData.detail(1, DetailKind.Text, "Third.")];
-    feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
+    feed = new OtherChatsFeed("600px").set(Resources.timeFormatSetting, format)
       .own("Go.", 55).reply("First.", 55).from("Bob", "More?", 55).put(3, "m0", steps, MessageStatus.Completed, 55);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
     const history = feed.view.element().getBoundingClientRect();
-    const row = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m3]")[0]);
-    const header = Required.of(row.querySelector<HTMLElement>(".nol-message-header")).getBoundingClientRect();
-    const label = Required.of(row.querySelector<HTMLElement>(".nol-message-header > .nol-message-time"));
-    const work = Required.of(row.querySelector<HTMLElement>(".nol-message-header .name-text")).getBoundingClientRect();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const label = Required.of(line.querySelector<HTMLElement>(".work-time"));
+    const words = Required.of(line.querySelector<HTMLElement>(".sent-toggle")).getBoundingClientRect();
     const time = label.getBoundingClientRect();
     const look = getComputedStyle(label);
     const range = document.createRange();
     range.selectNodeContents(label);
 
-    expect([label.textContent?.trim(), look.visibility, new Set([...range.getClientRects()].map(t => Math.round(t.top))).size]).toEqual([shown, "visible", 1]);
-    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
-    expect(time.right).toBeLessThanOrEqual(Math.min(history.right, work.left));
-    AppearanceFixture.expectPixels(time.left, header.left);
-    AppearanceFixture.expectPixels((time.top + time.bottom) / 2, (work.top + work.bottom) / 2);
+    expect([label.textContent?.trim(), look.visibility, new Set([...range.getClientRects()].map(t => Math.round(t.top))).size]).toEqual([`· ${shown}`, "visible", 1]);
+    expect(label.scrollWidth).toBeLessThanOrEqual(Math.ceil(time.width));
+    expect(time.right).toBeLessThanOrEqual(history.right);
+    expect(time.left >= words.right - 1 || time.top >= words.bottom - 1).toBe(true);
   });
 
   it("keeps one column of times and one of texts for every message an opened line lists, wherever its sender's name ends", async () => {

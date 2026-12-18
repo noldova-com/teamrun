@@ -187,7 +187,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       .woken([], 2, [], { wakeChats: chats }).openAsync();
     await feed.scrollToEndAsync();
     const paragraph = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]);
-    const gap = (): number => Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect().top - VisibleText.edgesOf(paragraph()).baseline;
+    const gap = (): number => VisibleText.edgesOf(Required.of(feed.all("nol-teamrun-work-line .sent-toggle")[0])).capitals - VisibleText.edgesOf(paragraph()).baseline;
     const covers = (): boolean => {
       const { left } = paragraph().getBoundingClientRect();
       return document.elementFromPoint(left + 2, VisibleText.edgesOf(paragraph()).baseline - 1)?.closest("nol-teamrun-work-line") !== null;
@@ -199,7 +199,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-entry")).toHaveLength(2));
     const part = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1");
 
-    expect([closedGap, gap()].map(t => Math.round(t - part))).toEqual([0, 0]);
+    expect([closedGap, gap()].map(t => Math.round(Math.abs(t - part)))).toEqual([0, 0]);
     expect([VisibleText.edgesOf(paragraph()).capitals - closedCapitals, closedCovers, covers()]).toEqual([0, false, false]);
   });
 
@@ -293,17 +293,16 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(feed.context.parametersOf(MethodName.MessageCancel)).toEqual({ messageId: "m6" });
   });
 
-  it("puts each set of buttons beside its row's time: a group's on its name row, a reply's under another chat's line on that line's row, and a reply's after a line on its own time row, and moves nothing as the pointer comes to each", async () => {
+  it("puts each set of buttons beside its row's time: a group's on its name row, and the replies' under each line from another chat, also one to the person that starts with a step, on that line's row, and moves nothing as the pointer comes to each", async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)), SampleData.detail(1, DetailKind.Text, "Second.")];
     await feed.reply(texts[0], 1).reply(texts[1], 1).from("Bob", "More?", 2).reply(texts[2], 2).from("Carol", "Also?", 3).put(6, "m0", steps, MessageStatus.Completed, 3)
       .openAsync();
     await Wait.until(() => expect(rowOf("m6").querySelectorAll(".nol-markdown-paragraph")).toHaveLength(1));
-    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const lines = feed.all("nol-teamrun-work-line");
     const sets = (): DOMRect[][] => [
-      ["m1", ".nol-message-header .nol-message-time", ".nol-message-copy", ".stats-button"],
-      ["m6", ".nol-message-header > .nol-message-time", ".nol-message-copy", ".stats-button"]
-    ].map(([id, ...parts]) => parts.map(t => Required.of(rowOf(`${id}`).querySelector(`${t}`)).getBoundingClientRect()))
-      .concat([[".work-time", ".work-copy", ".work-stats"].map(t => Required.of(line.querySelector(t)).getBoundingClientRect())]);
+      [".nol-message-header .nol-message-time", ".nol-message-copy", ".stats-button"].map(t => Required.of(rowOf("m1").querySelector(t)).getBoundingClientRect()),
+      ...lines.map(line => [".work-time", ".work-copy", ".work-stats"].map(t => Required.of(line.querySelector(t)).getBoundingClientRect()))
+    ];
     const beside = (set: DOMRect[]): boolean[] => {
       const [time, ...tools] = set;
       return tools.map(t => t.top < Required.of(time).bottom && t.bottom > Required.of(time).top && t.left >= Required.of(time).right);
@@ -318,8 +317,68 @@ describe("HistoryComponent with replies joined under one header", () => {
     }
 
     expect(sets().map(t => beside(t))).toEqual([[true, true], [true, true], [true, true]]);
-    expect(["m2", "m4"].map(id => rowOf(id).querySelectorAll(".nol-message-copy, .stats-button").length)).toEqual([0, 0]);
+    expect(["m2", "m4", "m6"].map(id => rowOf(id).querySelectorAll(".nol-message-copy, .stats-button").length)).toEqual([0, 0, 0]);
     expect(seen).toEqual([rested, rested, rested]);
+  });
+
+  it.each([true, false])("gives a reply to the person that starts with a step under another chat's line no row of its own: its time joins the line's range, its buttons stand at the end of the line's row, and nothing moves on hover, with only the last text shown: %s",
+    async isLastTextOnly => {
+    const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)), SampleData.detail(1, DetailKind.Text, texts[1])];
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).reply(texts[0], 1).from("Bob", "More?", 2).put(3, "m0", steps, MessageStatus.Completed, 3).openAsync();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+    const boxes = (): DOMRect[] => [".work-time", ".work-copy", ".work-stats"].map(t => Required.of(line.querySelector(t)).getBoundingClientRect());
+    const spots = (): number[][] => [places(), boxes().flatMap(t => [t.top, t.left])];
+    await userEvent.hover(Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph")));
+    const rested = spots();
+    const stepsShown = (): number => feed.all("[data-message-id=m3] .run-toggle, .work-entry:nth-child(2) .work-text").length;
+    const closed = stepsShown();
+    await userEvent.hover(Required.of(rowOf("m3").querySelector(".nol-markdown-paragraph")));
+    await Wait.until(() => expect(getComputedStyle(Required.of(line.querySelector(".work-tools"))).opacity).toBe("1"));
+    const hovered = spots();
+    const [time, copy, stats] = boxes();
+    await feed.clickAsync(".work-open");
+
+    expect([rowOf("m3").classList.contains("in-work-line"), rowOf("m3").querySelector(".nol-message-header")?.checkVisibility()]).toEqual([true, false]);
+    expect(line.querySelector(".work-time")?.textContent).toContain("2\u201312:03");
+    expect(hovered).toEqual(rested);
+    expect(Required.of(time).right <= Required.of(copy).left && Required.of(copy).right <= Required.of(stats).left).toBe(true);
+    expect(rowOf("m3").querySelectorAll(".nol-message-copy, .stats-button")).toHaveLength(0);
+    expect([closed, stepsShown()]).toEqual(isLastTextOnly ? [0, 1] : [1, 1]);
+  });
+
+  it.each([true, false])("shows the work and the one Stop of a running reply to the person under another chat's line on the line's row, with only the last text shown: %s", async isLastTextOnly => {
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).reply(texts[0], 1).from("Bob", "More?", 2)
+      .put(3, "m0", [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(3))], MessageStatus.Running, 3).openAsync();
+    const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
+
+    expect([line.querySelectorAll(".work-live .work-words").length, line.querySelectorAll(".work-stop").length, feed.all(".cancel").length, rowOf("m3").classList.contains("in-work-line")])
+      .toEqual([1, 1, 0, true]);
+    feed.context.answer(MethodName.MessageCancel, () => new Promise(() => undefined));
+    Required.of(line.querySelector<HTMLElement>(".work-stop")).click();
+    await feed.view.settleAsync();
+    expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([{ messageId: "m3" }]);
+  });
+
+  it("puts the part gap from the text above to the step a running joined reply starts with, as in a reply on its own", async () => {
+    const running = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(2));
+    await feed.reply(texts[0], 1).put(2, "m0", [running], MessageStatus.Running, 2).openAsync();
+    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
+    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
+    const row = Required.of(rowOf("m2").querySelector(".nol-message-part-line")).getBoundingClientRect();
+
+    expect(row.top - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+  });
+
+  it("stands every line the same 1.25rem under the text above it: an ended command's with no reply, another chat's, one right after a reply under another line, and one under joined replies", async () => {
+    await feed.reply(texts[0], 1).claudeWake(String.empty, 2).own("And now?", 3).reply(texts[1], 4).from("Bob", "More?", 5).reply(texts[2], 6).claudeWake(String.empty, 7).reply("Done.", 8)
+      .own("Go on.", 9).reply(texts[0], 10).reply(texts[1], 11).claudeWake(String.empty, 12)
+      .own("And then?", 13).reply(texts[0], 14).reply(texts[1], 15).from("Bob", "More?", 16).reply(texts[2], 17).claudeWake(String.empty, 18).openAsync();
+    const gaps = feed.all("nol-teamrun-work-line .sent-toggle").map(line => {
+      const above = Required.of(feed.all(".nol-markdown-paragraph").findLast(t => (t.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0));
+      return VisibleText.edgesOf(line).capitals - VisibleText.edgesOf(above).baseline;
+    });
+
+    expect(gaps.map(t => Math.round(Math.abs(t - AppearanceFixture.measureLook("space-4") - AppearanceFixture.measureLook("space-1"))))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it("reads the rest of a joined reply's long text before Copy takes all the replies' texts", async () => {
@@ -443,6 +502,24 @@ describe("HistoryComponent with replies joined under one header", () => {
     await Wait.until(() => expect(blocks()).toEqual(hasSteps ? ["m1", "m2"] : ["m2"]));
   });
 
+  it("opens, closes and finds by search the steps of two replies and of the command's reply the second one started, all from the one Worked for on the name row they share, with only the last text shown", async () => {
+    feed.set(Resources.showLastTextOnlySetting, true).replyWithStep(texts[0], 1).replyWithStep(texts[1], 2)
+      .put(3, "m2", [woke, SampleData.detail(1, DetailKind.Text, "The linker needs a flag."), new MessageDetail(2, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
+        SampleData.detail(3, DetailKind.Text, texts[2])], MessageStatus.Completed, 3);
+    await feed.openAsync();
+    const shown = (): string => `${ownersOf(".activity-toggle")}: ${[...new Set(ownersOf("nol-teamrun-activity-block").split(" "))].join(" ")}`;
+    const seen = [shown()];
+    for (const expected of ["m1: m1 m2 m3", "m1: none"]) {
+      await feed.clickAsync(".activity-toggle");
+      await Wait.until(() => expect(shown()).toBe(expected));
+      seen.push(shown());
+    }
+    await feed.showAsync(3, "linker");
+    await Wait.until(() => expect(shown()).toBe("m1: m1 m2 m3"));
+
+    expect(seen).toEqual(["m1: none", "m1: m1 m2 m3", "m1: none"]);
+  });
+
   it("opens the steps of a reply joined below a line of this chat's own work with the line, and with a search for its folded text, with only the last text shown", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).reply("One.", 1).claudeWake(String.empty, 2).reply("Two.", 3)
       .replyWith([SampleData.detail(0, DetailKind.Text, "The linker needs a flag."), new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
@@ -543,7 +620,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
     feed.claudeWake(String.empty, 16);
-    const later = Array.from({ length: 49 }, (_, index) => `Reply ${index + 61}.`);
+    const later = Array.from({ length: 29 }, (_, index) => `Reply ${index + 61}.`);
     later.forEach((text, index) => feed.reply(text, index / 4 + 17));
     await feed.holdEarlier().openAsync();
     const first = firstLoaded();

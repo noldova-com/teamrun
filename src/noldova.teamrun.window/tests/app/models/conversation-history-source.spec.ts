@@ -343,6 +343,39 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m2950")?.sequence).toBe(2950);
   });
 
+  it("gives the rows it holds without reading, and nothing for the others", () => {
+    const reads: string[] = [];
+    const source = new ConversationHistorySource(page(range(8, 10), 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(start, end));
+    });
+
+    expect(source.knownAt(9)?.id).toBe("m9");
+    expect(source.knownAt(7)).toBeUndefined();
+    expect(reads).toEqual([]);
+  });
+
+  it("measures from the page the list drew last out of held rows, and not from one it doesn't hold", () => {
+    const source = new ConversationHistorySource(page(range(2950, 3000), 3000), (start, end) => Promise.resolve(range(start, end)));
+
+    source.knownAt(2999);
+    source.knownAt(10);
+
+    expect([2999, 2950, 2949, 10].map(t => source.distanceOf(t))).toEqual([0, 0, 1, 2940]);
+  });
+
+  it("keeps the rows around the place drawn from held rows when a reply far from it reads its earlier ones", async () => {
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+    await source.readAsync(3000, 3050);
+    for (let before = 1050; before > 100; before -= 50)
+      await source.readEarlierAsync(before - 50, before, kept);
+
+    source.knownAt(1020);
+    await source.readEarlierAsync(4850, 4950, kept);
+
+    expect(["m1020", "m100", "m3000", "m4850"].map(t => source.find(t)?.sequence)).toEqual([1020, 100, undefined, 4850]);
+  });
+
   it("keeps the rows near the newest place asked for, also when a read of an older place ends after it", async () => {
     const answers: (() => void)[] = [];
     let isHeldBack = false;

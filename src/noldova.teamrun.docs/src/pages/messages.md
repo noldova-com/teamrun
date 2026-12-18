@@ -351,10 +351,13 @@ With more than about 950 messages from the first of them to the last, **Copy** a
 While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
-A reply right under a line from another chat stays under the same name, and its **Copy** and **Show stats** are at the end of that line's row, after its time.
+A reply right under a line from another chat has no name row of its own, also when it answers your message or starts with a step.
+The line speaks for it: its time joins the line's, and its **Copy** and **Show stats** are at the end of the line's row, after the time.
+While it is still being written, the line's row shows how long the work has taken, with **Stop**.
+Only a reply that needs its own name keeps it there, such as one that failed or one that came much later.
 That **Copy** takes only the replies below the line, up to the next line or name.
-Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no time row of their own: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
-With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it.
+Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
+With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it; with it off, their steps stay in their place under the line.
 
 The files these replies edited are in one card under the last of them.
 

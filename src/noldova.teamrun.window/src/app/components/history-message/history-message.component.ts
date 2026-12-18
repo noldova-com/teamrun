@@ -189,7 +189,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
+    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -576,8 +576,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly firstSharer: Signal<Message> = computed(() => this.headerSharers().reduce(first => first));
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly offLineSharers: Signal<readonly Message[]> = computed(() => this.sharers().filter(t => this.isOffLine(t)));
-  private readonly choiceHead: Signal<Message | null> = computed(() => this.head()
-    ?? (this.isSharing() && !this.isInLine() ? this.offLineSharers().reduce(first => first) : null));
+  private readonly choiceHead: Signal<Message | null> = computed(() =>
+    this.isSharing() && !this.isInLine() ? this.offLineSharers().reduce(first => first) : this.head());
   private readonly partLine: Signal<WorkRun | null> = computed(() => {
     const rows = this.rows();
     const first = this.sharers().reduce(sharer => sharer);
@@ -593,8 +593,6 @@ export class HistoryMessageComponent implements OnInit {
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.sharers().reduceRight((first, t) => this.groupActivity?.isBlank(t.id) === true ? first : t).id === this.message().id);
-  protected readonly hasTimeRow: Signal<boolean> = computed(() => !this.isPerson() && Object.isNull(this.replyRow())
-    && this.hasRow(this.message()) && !this.hasNameRow(this.message()) && this.startsRow(this.message()));
   private readonly areOwnActive: Signal<boolean> = computed(() => {
     const running = this.runningMember();
     return this.sharers().some(t => t.id === running?.id || this.formatter.isActive(t));
@@ -1641,7 +1639,7 @@ export class HistoryMessageComponent implements OnInit {
     const kept = new AbortController().signal;
     for (let before = this.readableBefore(), last = Infinity; !Object.isNull(rows) && !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
       await this.readEarlierAsync(rows, before, kept).catch(() => undefined);
-    const messages = this.copied();
+    const messages = this.sharers().map(t => this.clipped.withLoaded(t));
     await Promise.all(messages.filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
     const loaded = messages.map(t => this.clipped.withLoaded(t));
     return loaded.some(t => this.partialsOf(t).length > 0) || !Object.isNull(this.readableBefore()) ? null : this.copyTextsOf(loaded);

@@ -104,7 +104,7 @@ describe("the messages page's docs shot of joined replies' one time on their nam
       expect(shot.copy()).toBeInstanceOf(HTMLElement);
       const joined = Required.of(shot.rows().find(t => t.getAttribute("data-message-id") === "r2"));
       const hidden = Required.of(joined.querySelector(".nol-message-gutter > .nol-message-time"));
-      expect([joined.classList.contains("time-row"), joined.querySelectorAll(".nol-message-header, .nol-message-copy").length, getComputedStyle(hidden).opacity]).toEqual([false, 0, "0"]);
+      expect([joined.classList.contains("in-work-line"), joined.querySelectorAll(".nol-message-header, .nol-message-copy").length, getComputedStyle(hidden).opacity]).toEqual([false, 0, "0"]);
     }, MarkdownWait.coldImport);
     await Wait.until(() => {
       const look = getComputedStyle(shot.time());

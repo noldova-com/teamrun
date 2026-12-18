@@ -82,6 +82,7 @@ export class HistoryComponent implements IRowReveal {
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
+  private isOpening: boolean = false;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
 
@@ -176,6 +177,10 @@ export class HistoryComponent implements IRowReveal {
       untracked(() => this.holdReader(rows));
     });
     effect(() => {
+      if (this.list()?.isSettled() === true)
+        this.isOpening = false;
+    });
+    effect(() => {
       const id = this.flashRowId();
       const source = this.source();
       const rows = this.rows();
@@ -236,6 +241,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected remember(position: VirtualListPosition): void {
+    this.isOpening = false;
     this.isReaderAtEnd.set(position.isFollowing);
     if (!Object.isNull(position.key))
       this.store.rememberPosition(this.chatId(), new ReadingPosition(position.key, position.index, position.distance, position.isFollowing));
@@ -305,7 +311,7 @@ export class HistoryComponent implements IRowReveal {
   private holdReader(rows: SourceRows): void {
     const list = this.list();
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isUndefined(list) || Object.isNull(view) || this.isAtReveal || list.isAligning())
+    if (Object.isUndefined(list) || Object.isNull(view) || this.isOpening || this.isAtReveal || list.isAligning())
       return;
     const shown = view.getBoundingClientRect();
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
@@ -321,6 +327,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private start(source: ConversationHistorySource): void {
+    this.isOpening = true;
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),

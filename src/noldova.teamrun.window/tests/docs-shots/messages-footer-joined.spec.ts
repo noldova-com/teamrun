@@ -100,7 +100,7 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     await Wait.until(() => {
       fixture.detectChanges();
       expect(["r1", "r2"].map(t => shownReply(t)?.querySelectorAll(".nol-message-copy").length)).toEqual([1, 0]);
-      expect(["time-row", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([false, true]);
+      expect(["in-work-line", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([false, true]);
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
     const rows = DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows");
