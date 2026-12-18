@@ -7,10 +7,13 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { Chat, DetailKind, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import {
+  Chat, CommandMoveParams, DetailKind, EventName, MessageDetail, MessageIdParams, MessageStatus, MethodName, ProviderKind
+} from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -87,6 +90,32 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     expect(feed.context.links).toEqual(["https://example.com/guide"]);
     await Wait.until(() => expect(feed.context.openedFiles).toEqual(["D:\\repo\\x.ts"]));
     expect([body.textContent.includes("Design"), body.textContent.includes(known), body.textContent.includes(unknown)]).toEqual([true, false, true]);
+  });
+
+  it("names a line of chats that sent no reply by what it holds, when it counts no message, command or work", async () => {
+    const chats = [{ wakeChatId: "c2", count: 2, wakeEnd: "lost" }, { wakeChatId: "c3", count: 1, wakeEnd: "lost" }];
+    feed.woken([], 1, [], { wakeChats: chats }).woken([], 2, [], { wakeChats: chats });
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.shownTexts(`${WorkingGroup.line} .work-open .work-fixed`)[0]).toBe(Resources.formatNoReplyChats(2)));
+  });
+
+  it("asks once to move a running command when the person presses its Move again before the first move is done", async () => {
+    const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+    const moved = new DeferredResponse();
+    feed.context.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.MessageCommandMove, () => moved.promise);
+    feed.put(1, "m0", [WorkingGroup.command("Run the tests")], running, 0).put(2, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0)
+      .put(3, "m0", [WorkingGroup.woke, WorkingGroup.command("Check the style")], running, 0);
+    await feed.openAsync();
+    feed.context.emit(EventName.ProviderKindsChanged, null);
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".work-move")).toHaveLength(1));
+    await feed.clickAsync(".work-move");
+    await feed.clickAsync(".work-move");
+    const moves = feed.context.allParametersOf(MethodName.MessageCommandMove);
+    moved.resolve(feed.messageAt(3).toJson());
+
+    expect(moves).toEqual([new CommandMoveParams("m3", 1).toJson()]);
   });
 
   it("shows a running command's output so far in its opened entry on the line", async () => {

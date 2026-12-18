@@ -190,13 +190,11 @@ export class WorkLineComponent {
   }
 
   private revealFlashed(): void {
-    const entry = this.host.querySelector(Resources.flashedEntrySelector);
-    const row = entry?.querySelector(Resources.workRowSelector) ?? null;
-    if (Object.isNull(entry) || Object.isNull(row))
-      return;
-    const top = entry.getBoundingClientRect().top - this.host.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(row).scrollMarginBlockStart);
-    this.rowReveal?.revealAt(this.run().first.sequence, Math.max(0, top));
-    this.flashReady.emit();
+    for (const row of this.host.querySelectorAll<HTMLElement>(`${Resources.flashedEntrySelector} > ${Resources.workRowSelector}`)) {
+      const top = row.getBoundingClientRect().top - this.host.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(row).scrollMarginBlockStart);
+      this.rowReveal?.revealAt(this.run().first.sequence, Math.max(0, top));
+      this.flashReady.emit();
+    }
   }
 
   protected async copy(tools: ReplyTools): Promise<void> {
