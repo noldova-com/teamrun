@@ -418,12 +418,27 @@ describe("HistoryComponent with the work of replies to other chats on their line
       expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width < 1).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;
+      const namesCut = names.width < 1 || Required.of(feed.all(".work-names")[0]).scrollWidth > Required.of(feed.all(".work-names")[0]).clientWidth + 1;
+      expect([!showsTime || width > 22, !showsTime || !namesCut]).toEqual([true, true]);
+      expect(!showsTime || times.right <= chevron.left + 1).toBe(true);
       expect(chevron.left - (showsTime ? times : label.getBoundingClientRect()).right).toBeLessThan(6);
       AppearanceFixture.expectPixels(Required.of(feed.all(stop)[0]).getBoundingClientRect().right, line.getBoundingClientRect().right);
       await feed.putAsync(3, "m2", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
 
       AppearanceFixture.expectPixels(Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect().height, working);
     });
+  });
+
+  it.each([12, 13])("shows the clock whole before the arrow when the names leave it room, with Message text size %d", async size => {
+    SizedChat.paint(TextSizeCase.default.withMessage(size));
+    feed.view.element().style.width = `${60 * Math.max(1, size / 13)}rem`;
+    feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1).from("Ann", "Second.", 2).replyWith(at(LineSteps.ran.slice(0, 2), 2), 2, MessageStatus.Running);
+    await feed.openAsync();
+    const label = Required.of(feed.all(".work-head .sent-toggle")[0]).getBoundingClientRect();
+    const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+    const chevron = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
+
+    expect([times.height > 0, times.top < label.bottom, times.right <= chevron.left + 1, chevron.left - times.right < 6]).toEqual([true, true, true, true]);
   });
 
   it("lets a long command's words take half of a chat 32 rem wide and cuts the rest", async () => {

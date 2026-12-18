@@ -227,6 +227,15 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(await copiedAsync("m3")).toEqual([`${texts[0]}\n\n${texts[1]}`]);
   });
 
+  it("keeps a background task's reply that had nothing to say on a line of its own, named by the command whose end woke it", async () => {
+    await feed.reply(texts[0], 1).openAsync();
+    await feed.putAsync(2, "m1", [new MessageDetail(0, DetailKind.Note, woke.text, { source: "wake", command: "npm run build" }, SampleData.timestamp)],
+      MessageStatus.Completed, 2);
+    await feed.clickAsync("nol-teamrun-work-line .work-open");
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:ended']").map(t => t.textContent.trim())).toEqual(["npm run build"]));
+  });
+
   it.each([
     new BackgroundCase("adds up the work of each", [91, 141], Resources.formatDuration(50_000)),
     new BackgroundCase("counts work that ran at the same time once", [181, 191], Resources.formatDuration(130_000)),

@@ -91,7 +91,7 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     AppearanceFixture.reset();
   });
 
-  it("shows two replies under one name, the second on its own time row, each with a Copy of its own text, in light and dark", async () => {
+  it("shows two replies under one name, the second on its own time row, with one Copy under it that takes both texts, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -99,7 +99,7 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(["r1", "r2"].map(t => shownReply(t)?.querySelectorAll(".nol-message-copy").length)).toEqual([1, 1]);
+      expect(["r1", "r2"].map(t => shownReply(t)?.querySelectorAll(".nol-message-copy").length)).toEqual([0, 1]);
       expect(["time-row", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([true, true]);
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
@@ -109,11 +109,9 @@ describe("the messages page's docs shot of two replies joined over one footer", 
     const writer = TestBed.inject(ClipboardWriter);
     if (!(writer instanceof ClipboardWriterFixture))
       throw new Error("The clipboard is not the fixture's.");
-    for (const id of ["r1", "r2"]) {
-      Required.of(shownReply(id)?.querySelector<HTMLElement>(".nol-message-copy")).click();
-      await Wait.until(() => expect(writer.texts).toHaveLength(id === "r1" ? 1 : 2));
-    }
-    expect(writer.texts).toEqual(["47 pages pass. The changelog link on the install page fails: it points to a page that moved.",
-      "I pointed the link to the new page. All 48 pages pass now."]);
+    Required.of(shownReply("r2")?.querySelector<HTMLElement>(".nol-message-copy")).click();
+    await Wait.until(() => expect(writer.texts).toHaveLength(1));
+    expect(writer.texts).toEqual(["47 pages pass. The changelog link on the install page fails: it points to a page that moved.\n\n"
+      + "I pointed the link to the new page. All 48 pages pass now."]);
   });
 });
