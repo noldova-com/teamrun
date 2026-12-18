@@ -851,22 +851,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsFooter() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);
-  private readonly afterOpenSent: Signal<ReadonlySet<string>> = computed(() => {
-    const lines = this.lineOpens();
-    const sent = new Set(this.sentMessages().map(t => Resources.formatSentSlot(t.sequence)));
-    const spaced = new Set<string>();
-    let previous: string | null = null;
-    for (const block of this.blocks()) {
-      const id = block instanceof MessageSlot ? block.id : null;
-      if (!Object.isNull(id) && !Object.isNull(previous) && sent.has(previous) && lines.get(previous) === true)
-        spaced.add(id);
-      previous = id;
-    }
-    return spaced;
-  });
   protected readonly liveStepGap: Signal<string | null> = computed(() => {
     if (!this.listsLiveStep())
-      return this.gapOf(Resources.liveStepSlot);
+      return null;
     return this.openStepEntries().length === 0 ? Resources.firstListedStepGap : Resources.listedStepGap;
   });
   private readonly copied: Signal<readonly Message[]> = computed(() =>
@@ -1079,10 +1066,6 @@ export class HistoryMessageComponent implements OnInit {
 
   protected areStepsGrowing(): boolean {
     return this.isActive() && this.segments().at(-1)?.kind === SegmentKind.Activity;
-  }
-
-  protected gapOf(slot: string): string | null {
-    return this.afterOpenSent().has(slot) ? Resources.openSentAttachedGap : null;
   }
 
   protected unsentTextOf(unsent: SentMessage): string {
