@@ -157,6 +157,7 @@ import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { AloneImageDirective } from "../alone-image.directive";
 import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
@@ -176,7 +177,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   selector: "nol-teamrun-history-message",
   imports: [
     FileBadgeComponent,
-    ActivityBlockComponent, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
+    ActivityBlockComponent, AloneImageDirective, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
@@ -447,8 +448,6 @@ export class HistoryMessageComponent implements OnInit {
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
   });
-  protected readonly aloneImageSources: Signal<ReadonlySet<string>> = computed(() => new Set(this.message().details.filter(t => t.kind === DetailKind.Text)
-    .flatMap(t => t.text.split(Resources.paragraphBreak)).flatMap(t => Resources.aloneImagePattern.exec(t.trim())?.slice(1) ?? [])));
   protected readonly markdownImages: Signal<readonly ViewedImage[]> = computed(() => this.markdownImageSources().map(t => t.image)
     .filter((t, i, all) => all.findIndex(u => u.key === t.key) === i));
   protected readonly generatedImages: Signal<ReadonlyMap<number, ViewedImage>> = computed(() => {
@@ -1137,10 +1136,6 @@ export class HistoryMessageComponent implements OnInit {
     const rootPath = this.rootPath();
     const path = sources.length === 0 || Object.isNull(rootPath) ? null : new WrittenImageReader().markdownImagePathIn(source, rootPath, this.otherFolders());
     return sources.find(t => Object.isNull(path) ? t.source === source.trim() : t.image.path === path)?.image ?? null;
-  }
-
-  protected isAloneImage(source: string): boolean {
-    return this.aloneImageSources().has(source.trim());
   }
 
   protected outsideImageOf(source: string): string | null {

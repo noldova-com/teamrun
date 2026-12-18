@@ -7,13 +7,14 @@
  */
 
 import {
-  ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
@@ -94,6 +95,18 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
     }
   });
+
+  it.each([["inline in its last sentence", "See ![the chart](out/chart.png) here."], ["alone in its last paragraph", "Visitors rose:\n\n![the chart](out/chart.png)"]])(
+    "puts the card the copy's part gap below a picture %s, as below a text", async (_, words) => {
+      feed.context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("chart.png", "image/png", 4, ImagePixels.png(160, 90, "teal")).toJson());
+      joined.reply(words, 1, JoinedFiles.edit("D:\\repo\\out\\chart.png", String.empty, "add", 0), JoinedFiles.edit("D:\\repo\\notes.md", "+a\n", "add", 1));
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".nol-teamrun-image-frame img")).toHaveLength(1));
+      const frame = Required.of(feed.all(".markdown-image .nol-teamrun-image-frame")[0]).getBoundingClientRect();
+      const card = Required.of(feed.all("nol-teamrun-edited-files").at(-1)).getBoundingClientRect();
+
+      AppearanceFixture.expectPixels(card.top - frame.bottom, lengthOf("var(--nol-teamrun-part-gap)"));
+    });
 
   it("puts the card the card's room under the header of the reply it is in, while that reply runs with no text yet", async () => {
     joined.reply("I checked it.", 1);

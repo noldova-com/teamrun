@@ -4403,6 +4403,29 @@ describe("HistoryMessageComponent", () => {
     expect(after.capitals - frame.bottom).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
   });
 
+  it("gives the part gap under a picture by its own paragraph: not inline in a text or in a table, though the same file stands alone, and alone with a title", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 40;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("map.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const drew = [
+      detail(0, DetailKind.FileChange, "Wrote the map", { changes: [{ path: "D:\\repo\\out\\map.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "See ![map](out/map.png) here.\n\n![map](out/map.png)\n\n![map](out/map.png \"Route\")\n\n| ![map](out/map.png) |\n| --- |\n\nThe end.")
+    ];
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, drew));
+    await Wait.until(() => expect(element().querySelectorAll(".markdown-image")).toHaveLength(4), MarkdownWait.coldImport);
+    fixture.detectChanges();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+    expect([...element().querySelectorAll<HTMLElement>(".markdown-image")].map(t => [t.classList.contains("markdown-image-alone"),
+      parseFloat(getComputedStyle(t).marginBottom) / rem])).toEqual([[false, 0.75], [true, 0.25], [true, 0.25], [false, 0.75]]);
+  });
+
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));

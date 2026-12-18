@@ -217,6 +217,20 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       .toEqual([["m19"], [1, 1], ["m20"]]);
   });
 
+  it("draws a running empty wake, a note that later replies went ahead, and a reply to another chat's message after them, with the wake's one Stop", async () => {
+    feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
+    await feed.own("Build it.", 9).put(17, "m16", [built, told], MessageStatus.Completed, 9).put(18, "m17", [woke], MessageStatus.Running, 9)
+      .noted("wentAhead", "Later replies went ahead.", 9).from("Bob", "Is it out?", 9)
+      .put(21, "m20", [SampleData.detail(0, DetailKind.Text, "Yes, it's out.")], MessageStatus.Completed, 9).openAsync();
+    await feed.scrollToEndAsync();
+    const shown = feed.messageIds().includes("m21");
+    const stops = feed.all(".cancel, .work-stop").length;
+    await feed.clickAsync(".cancel, .work-stop");
+
+    expect([shown, stops, feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)])
+      .toEqual([true, 1, ["m18"]]);
+  });
+
   it("gives a running empty wake a line of its own when it continues an older reply, though a quiet wake from the reply above ended just before it", async () => {
     await feed.own("Build it.", 9).openAsync();
     await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);

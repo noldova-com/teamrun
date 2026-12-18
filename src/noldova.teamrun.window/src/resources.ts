@@ -41,6 +41,8 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
+  public static readonly markdownParagraphSelector: string = ".nol-markdown-paragraph";
+  public static readonly markdownImageSelector: string = ".nol-markdown-image";
   public static readonly flashedEntrySelector: string = ".work-entry-flashed";
   public static readonly workAddressPattern: RegExp = /^\s*(?:@[\p{L}\p{N}_-]+[,:]?\s*)+/u;
   public static readonly workBackgroundCommand: string = "Background command";
@@ -426,7 +428,6 @@ export class Resources {
   public static readonly markdownImageKey: string = "markdown";
   public static readonly dataImageUrlPattern: RegExp = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/i;
   public static readonly webAddressPattern: RegExp = /^https?:\/\/\S+$/i;
-  public static readonly aloneImagePattern: RegExp = /^!\[[^\]\n]*\]\(([^()\s]+)\)$/;
   public static readonly onlyMarkdownLinkPattern: RegExp = /^\[([^\]\n]*)\]\(<?([^()<>\s]+)>?\)$/u;
   public static readonly fileUrlPattern: RegExp = /^file:/iu;
   public static readonly fileReferenceKind: string = "File";

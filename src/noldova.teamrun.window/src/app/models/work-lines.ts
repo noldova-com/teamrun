@@ -96,6 +96,9 @@ export class WorkLines {
     return joined;
   });
 
+  private readonly followerIds: Signal<ReadonlySet<string>> = computed(() =>
+    new Set([...this.found().followers].filter(([run]) => !this.isAway(run)).map(([, follower]) => follower.id)));
+
   private readonly openWaiting: WritableSignal<boolean> = signal(false);
   private readonly direct: Signal<Message | null> = computed(() => {
     this.source.revision();
@@ -237,7 +240,7 @@ export class WorkLines {
     const active = replies.filter(t => this.formatter.isActive(t));
     const above = this.rowAbove(run.first.sequence - 1);
     return run.entries.length + run.waiting.length === 0 && active.length > 0 && !Object.isNull(above) && Object.isNull(this.runOf(above))
-      && Object.isNull(this.lineWith(above)) && active.every(t => t.inReplyTo === above.id)
+      && !this.followerIds().has(above.id) && active.every(t => t.inReplyTo === above.id)
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
   }
 

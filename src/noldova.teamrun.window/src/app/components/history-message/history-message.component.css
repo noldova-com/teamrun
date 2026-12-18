@@ -383,6 +383,12 @@
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages)) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks > .nol-markdown-paragraph:last-child:has(.markdown-image),
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages)) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks > .nol-markdown-block-run:last-child > .nol-markdown-paragraph:last-child:has(.markdown-image) {
+  text-box-trim: trim-end;
+  text-box-edge: cap alphabetic;
+}
+
 :host ::ng-deep .nol-message-part-last-shown > :is(.reply-plan, .reply-files, .link-card, .reply-image, .markdown-image) {
   margin-block-end: 0;
 }
