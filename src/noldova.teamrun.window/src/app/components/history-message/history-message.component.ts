@@ -571,6 +571,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly firstSharer: Signal<Message> = computed(() => this.headerSharers().reduce(first => first));
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly offLineSharers: Signal<readonly Message[]> = computed(() => this.sharers().filter(t => this.isOffLine(t)));
+  private readonly partWork: Signal<readonly Message[]> = computed(() => {
+    const head = this.offLineSharers().reduce(first => first);
+    return [head, ...this.workers().filter(t => t.id !== head.id && this.isOffLine(t))];
+  });
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
   private readonly lastShown: Signal<Message> = computed(() =>
     this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true ? last : t));
@@ -604,9 +608,9 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(live) || this.isInLine() ? 0 : this.rows()?.work.waitingOn(live) ?? 0;
   });
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
-    const members = [this.lineHead(), ...this.lineFollowers()];
+    const members = this.partWork();
     const place = members.findIndex(t => t.id === this.message().id);
-    const shown = new Set(this.groupRows().map(t => t.id));
+    const shown = new Set(this.offLineSharers().map(t => t.id));
     const starts = members.flatMap((t, index) => index === place || shown.has(t.id) && this.startsRow(t) ? [index] : []);
     const at = starts.indexOf(place);
     return members.slice(at === 0 ? 0 : place, starts[at + 1] ?? members.length);
@@ -702,7 +706,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
     const head = this.lineHead();
     if (!this.fold().isLastTextOnly)
-      return this.workers().filter(t => t.id !== head.id && this.isOffLine(t));
+      return this.partWork().slice(1);
     const groups = this.groups();
 
     return Object.isNull(groups) ? this.followers() : groups.workersAfter(head);
