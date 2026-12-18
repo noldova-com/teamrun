@@ -364,11 +364,15 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.set(Resources.showLastTextOnlySetting, false).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "Please check the release link too.", 1)
       .put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1)
       .reply("The build passed.", 2).reply("Bob fixed the link.", 3).reply("Nothing is left, and the release can go out today.", 4);
+    feed.context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
     await feed.openAsync();
+    const ownerOf = (selector: string): (string | undefined)[] => feed.all(selector).map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]);
 
-    expect(feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes(Resources.awaitingApprovalLabel)).map(t => t.dataset["messageId"])).toEqual(["m3"]);
-    expect(feed.all("nol-teamrun-history-message :is(.activity-step, .live-step-card)").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])
-      .filter(t => t !== "m3")).toEqual([]);
+    expect(feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes(Resources.awaitingApprovalLabel)).map(t => t.dataset["messageId"])).toEqual([]);
+    expect(ownerOf("nol-teamrun-history-message :is(.activity-step, .live-step-card, .footer-work)").filter(t => t !== "m3")).toEqual([]);
+    expect([feed.all(`nol-teamrun-work-line ${stop}`).length, feed.all(`:is(${stop}, .cancel)`).length]).toEqual([1, 1]);
+    expect([".nol-message-copy", ".stats-button"].map(t => ownerOf(t).includes("m6"))).toEqual([true, true]);
   });
 
   it.each([[30, true], [8, false]])("keeps the person's place as they close a line pinned at the top, %s entries down, with the next answer in sight: %s", async (entry, isAnswerShown) => {
@@ -418,8 +422,9 @@ describe("HistoryComponent with the work of replies to other chats on their line
       expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width < 1).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;
-      const namesCut = names.width < 1 || Required.of(feed.all(".work-names")[0]).scrollWidth > Required.of(feed.all(".work-names")[0]).clientWidth + 1;
-      expect([!showsTime || width > 22, !showsTime || !namesCut]).toEqual([true, true]);
+      const namesShown = Required.of(feed.all(".work-names")[0]);
+      const namesCut = names.width < 1 || namesShown.scrollWidth > namesShown.clientWidth + 1 || namesShown.textContent.includes("…");
+      expect([!showsTime || width > 22, showsTime || namesCut]).toEqual([true, true]);
       expect(!showsTime || times.right <= chevron.left + 1).toBe(true);
       expect(chevron.left - (showsTime ? times : label.getBoundingClientRect()).right).toBeLessThan(6);
       AppearanceFixture.expectPixels(Required.of(feed.all(stop)[0]).getBoundingClientRect().right, line.getBoundingClientRect().right);
