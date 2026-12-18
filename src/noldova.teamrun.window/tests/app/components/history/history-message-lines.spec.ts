@@ -30,7 +30,7 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
   it("sets the steps after a text that went back to another chat right under the steps before it while those are closed, and apart once they open", async () => {
     const back = new MessageDetail(1, DetailKind.Text, "It's done.", { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp);
     feed = new OtherChatsFeed().from("Alice", "Is it done?", 1).replyWith([new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
-      back, new MessageDetail(2, DetailKind.Command, "> npm run lint", { tool: "Bash" }, SampleData.timestamp)], 1);
+      back, new MessageDetail(2, DetailKind.Command, "> npm run lint", { tool: "Bash" }, SampleData.timestamp), SampleData.detail(3, DetailKind.Text, "Lint passed.")], 1);
     await feed.openAsync();
 
     expect([feed.messageIds(), feed.outline(), feed.all(".run-toggle").map(t => t.textContent?.trim()), feed.all(".nol-message-part-attached").length]).toEqual([]);
