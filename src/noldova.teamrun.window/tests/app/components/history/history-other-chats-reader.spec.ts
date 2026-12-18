@@ -88,8 +88,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     const first = feed.messageIds()[0];
     const before = Math.round(feed.topOf("m200"));
     await feed.readEarlierAsync();
+    const landed = feed.messageIds().indexOf("m200");
 
-    expect([first, before, Math.round(feed.topOf("m200"))]).toEqual(["m200", 605, 605]);
+    expect([first, before, landed > 0, Math.round(feed.topOf("m200"))]).toEqual(["m200", 605, true, 605]);
   });
 
   it("keeps the words of a long answer where they were when an earlier page takes away its name line, also while a search hit's flash still runs", async () => {
