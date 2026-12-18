@@ -12,7 +12,6 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { NgTemplateOutlet } from "@angular/common";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness, Announcer, ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
@@ -150,7 +149,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly movableSteps: Signal<ReadonlySet<string>> = computed(() => {
     if (!this.movesCommands())
       return new Set();
-    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command && ActivityBlockComponent.isMovable(t.detail.payload))
+    const commands = new Set(this.entries().filter(t => FormatterService.isMovable(t.detail))
       .map(t => String(t.detail.sequence)));
     return new Set(this.calls().filter(t => t.status === ToolCallStatus.Running && commands.has(t.id)).map(t => t.id));
   });
@@ -366,13 +365,6 @@ export class ActivityBlockComponent implements OnInit {
     this.frame.update(t => t + 1);
   }
 
-  private static isMovable(payload: JsonValue): boolean {
-    return ActivityBlockComponent.isJsonObject(payload) && payload[Resources.movableField] === true;
-  }
-
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
-  }
 
   private static titlesIn(call: ToolCall, titles: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
     return new Map(ActivityBlockComponent.treeOf(call).flatMap(t => {

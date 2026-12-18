@@ -1179,6 +1179,10 @@ export class FormatterService {
     });
   }
 
+  public static isMovable(detail: MessageDetail | undefined): boolean {
+    return detail?.kind === DetailKind.Command && FormatterService.payloadOf(detail)?.[Resources.movableField] === true;
+  }
+
   private static payloadOf(detail: MessageDetail): JsonObject | null {
     return FormatterService.isJsonObject(detail.payload) ? detail.payload : null;
   }

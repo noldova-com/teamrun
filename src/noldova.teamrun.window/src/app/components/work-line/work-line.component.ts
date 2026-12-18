@@ -11,7 +11,6 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { AbilityAnswer, ContentClip, DetailKind, type Message, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
@@ -292,7 +291,7 @@ export class WorkLineComponent {
     if (kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer !== AbilityAnswer.Works)
       return null;
     const command = reply.details.find(t => t.sequence === sequence);
-    return command?.kind === DetailKind.Command && WorkLineComponent.isJsonObject(command.payload) && command.payload[Resources.movableField] === true ? sequence : null;
+    return FormatterService.isMovable(command) ? sequence : null;
   }
 
   protected isMoving(entry: WorkEntry, sequence: number): boolean {
@@ -381,9 +380,5 @@ export class WorkLineComponent {
 
   protected openFile(target: string, entry: WorkEntry): void {
     this.links.openFile(target, entry.message, this.folder());
-  }
-
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
   }
 }

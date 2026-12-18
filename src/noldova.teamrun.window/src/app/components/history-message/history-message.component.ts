@@ -29,7 +29,6 @@ import {
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
@@ -679,7 +678,7 @@ export class HistoryMessageComponent implements OnInit {
     if (Object.isNull(step) || !this.movesCommandsOf(running) || this.liveStatus() !== ToolCallStatus.Running)
       return null;
     const detail = running.details.find(t => t.sequence === step.sequence);
-    const movable = detail?.kind === DetailKind.Command && HistoryMessageComponent.isJsonObject(detail.payload) && detail.payload[Resources.movableField] === true;
+    const movable = FormatterService.isMovable(detail);
     return movable ? step.sequence : null;
   });
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasNameWork() && !this.stopsInFooter() || this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
@@ -1678,10 +1677,6 @@ export class HistoryMessageComponent implements OnInit {
 
   private static joined(texts: readonly string[]): string {
     return texts.filter(t => !String.isNullOrWhitespace(t)).join(Resources.paragraphSeparator);
-  }
-
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static statusOf(status: MessageStatus): Status {
