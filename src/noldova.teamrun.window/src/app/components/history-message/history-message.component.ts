@@ -187,7 +187,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
+    "[class.blank]": "isBlank()", "[class.time-row]": "hasTimeRow()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -1584,7 +1584,8 @@ export class HistoryMessageComponent implements OnInit {
 
   private isOffLine(message: Message): boolean {
     const rows = this.rows();
-    return message.id === this.message().id || Object.isNull(rows) || !rows.isWork(message) && Object.isNull(rows.work.lineWith(message));
+    return message.id === this.message().id || Object.isNull(rows) || !rows.isWork(message) && Object.isNull(rows.work.lineWith(message))
+      || rows.work.isOnReplyAbove(message);
   }
 
   private isOwnLive(message: Message): boolean {

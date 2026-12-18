@@ -146,7 +146,8 @@ A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, G
 
 ![A working reply's steps: Listed the teammates, Read a chat's messages, Checked the Git status, Read the changes, Started a sub-agent, Committed changes and Sending a message to Bob and Ana](/screenshots/messages-steps.png)
 
-**Settings › TeamRun › Messages from other chats** decides whether **Reply to** lines, and the rows of messages from other chats, start folded or open.
+**Settings › TeamRun › Messages from other chats** decides whether **Reply to** lines, and the lines that messages from other chats fold into, start folded or open.
+**Open** shows a line's rows, while a long message in it still opens with its own **›**.
 Click **›** or press Enter on one to open or fold it.
 It stays that way while the chat is open.
 
@@ -156,7 +157,7 @@ Messages to other chats count toward **Teammate hand-offs** too.
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
 Click it to see a row for each message, in order, and again to fold them into one.
-Each row then shows as **Messages from other chats** says: folded until you click it, or open with its text.
+Each row shows a short message whole, and a long one's first words until you click it.
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.

@@ -31,6 +31,7 @@ import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { SentRow } from "../../models/sent-row";
 import type { StepRoster } from "../../models/step-roster";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
@@ -167,10 +168,9 @@ export class ActivityBlockComponent implements OnInit {
     this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
 
   protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
-  protected readonly sentRows: Signal<ReadonlyMap<string, { readonly lead: string; readonly words: string; readonly text: string; readonly isWhole: boolean }>> = computed(() =>
-    new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence), {
-      lead: Resources.formatSentNames(t.recipientsIn(this.teammates())), words: WorkLines.firstWords(t.text), text: t.text, isWhole: WorkLines.isWhole(t.text)
-    }] as const)));
+  protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
+    new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
+      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, WorkLines.isWhole(t.text))] as const)));
   private readonly cutSent: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));

@@ -46,7 +46,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
 - **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
-  It sets the same for the rows of messages and answers that come from another chat.
+  It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
   Messages from other chats in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.

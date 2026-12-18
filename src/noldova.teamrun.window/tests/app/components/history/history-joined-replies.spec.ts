@@ -8,15 +8,16 @@
 
 import { TestBed } from "@angular/core/testing";
 import {
-  Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
+  Approval, ApprovalKind, ApprovalStatus, AttachmentContent, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
   MessageStatus, MethodName, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
-import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
 import { EarlierRead } from "../../../fixtures/earlier-read.fixture";
+import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { LineGap } from "../../../fixtures/line-gap.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -100,6 +101,40 @@ describe("HistoryComponent with replies joined under one header", () => {
 
     expect(copying()).toEqual(["m0", "m3", "m4", "m5"]);
     expect(await copiedAsync("m3")).toEqual([texts.join("\n\n")]);
+  });
+
+  it("puts the joined replies' one row of buttons under the last reply's text, clear of every time row, while a reply on its own keeps its buttons on its name row", async () => {
+    await joined().own("Thanks.", 4).reply("You're welcome.", 5).openAsync();
+    const box = (messageId: string, selector: string): DOMRect => Required.of(rowOf(messageId).querySelector(selector)).getBoundingClientRect();
+    const last = Required.of(feed.all("[data-message-id=m3] .nol-markdown-paragraph").at(-1)).getBoundingClientRect();
+    const tools = [".nol-message-copy", ".stats-button"].map(t => box("m3", t));
+    const times = ["m2", "m3"].map(t => box(t, ".nol-message-header .nol-message-time"));
+    const alone = [".nol-message-copy", ".stats-button"].map(t => box("m5", t));
+    const named = box("m5", ".nol-message-header .nol-message-time");
+    const footer = footerOf("m3").getBoundingClientRect();
+
+    expect([footer.top >= last.bottom, ...tools.map(t => (t.top + t.bottom) / 2 > last.bottom)]).toEqual([true, true, true]);
+    expect(times.flatMap(time => tools.map(t => t.bottom <= time.top || t.top >= time.bottom))).toEqual([true, true, true, true]);
+    expect(alone.map(t => t.top < named.bottom && t.bottom > named.top && t.left >= named.right)).toEqual([true, true]);
+  });
+
+  it("puts the text gap from a running reply's name row to the picture it starts with, as to a text, and the part gap from the picture's name to the text after it", async () => {
+    const picture = new MessageDetail(0, DetailKind.Note, "Generated image (completed): trail-map.png",
+      { itemType: "imageGeneration", status: "completed", savedPath: "trail-map.png", revisedPrompt: "A trail map", failure: null, imageData: null,
+        mediaType: "image/png", storedPath: "D:\\TeamRun\\images\\m3-0.png" }, OtherChatsFeed.at(1));
+    const words = new MessageDetail(1, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null, OtherChatsFeed.at(1));
+    feed.set(Resources.emptyRepliesSetting, ["."]).reply("The route is ready.", 0).own("Draw the trail map.", 0).replyWith([picture, words, step], 1, MessageStatus.Running);
+    feed.context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("m3-0.png", "image/png", 4, ImagePixels.png(320, 180, "teal")).toJson());
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m3] .nol-teamrun-image-frame img")).toHaveLength(1));
+    const header = (messageId: string): number => VisibleText.edgesOf(Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-header .nol-message-time"))).baseline;
+    const first = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
+    const frame = Required.of(rowOf("m3").querySelector(".nol-teamrun-image-frame")).getBoundingClientRect();
+    const caption = VisibleText.edgesOf(Required.of(rowOf("m3").querySelector<HTMLElement>(".nol-teamrun-image-caption")));
+    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m3] .nol-markdown-paragraph")[0]));
+
+    expect(frame.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
+    expect(text.capitals - caption.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
   });
 
   it("puts one gap from a joined reply's last line to the next reply's time row, and the gap from a name row to its text between that time row and its text", async () => {

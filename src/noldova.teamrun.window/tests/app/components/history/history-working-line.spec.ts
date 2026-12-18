@@ -82,16 +82,25 @@ describe("HistoryComponent's line of a group of replies", () => {
         if (isOpen)
           await feed.clickAsync("[data-message-id=m4] .activity-toggle");
         toggle.focus();
+        const under = (): number[] => {
+          const third = Required.of(group.textBottoms()[3]);
+          const parts = ["[data-message-id=m4] .activity-toggle", ...isOpen ? ["[data-message-id=m4] nol-teamrun-activity-block"] : []];
+          return parts.map(t => Required.of(feed.all(t)[0]).getBoundingClientRect().top - third);
+        };
         const bottoms = [group.textBottoms()];
+        const below = [under()];
         const said = SampleData.detail(2, DetailKind.Text, "Part 4 is done.");
         for (const status of [running, ended]) {
           await feed.putAsync(5, "m1", [WorkingGroup.woke, WorkingGroup.tested, said], status, 0);
           bottoms.push(group.textBottoms().slice(0, 4));
+          below.push(under());
         }
         await Wait.until(() => expect(feed.all("[data-message-id=m5] .nol-markdown-view")).toHaveLength(1), MarkdownWait.coldImport);
         const distances = bottoms.map(t => t.map(u => u - Required.of(t[0])));
 
         distances.forEach(t => t.forEach((distance, index) => expect(Math.abs(distance - Required.of(Required.of(distances[0])[index]))).toBeLessThan(0.5)));
+        below.forEach(t => t.forEach((distance, index) => expect(Math.abs(distance - Required.of(Required.of(below[0])[index]))).toBeLessThan(0.5)));
+        expect(below.map(t => t.length)).toEqual([0, 1, 2].map(() => isOpen ? 2 : 1));
         expect(document.activeElement).toBe(toggle);
         expect(feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(group.rows.map(() => String(isOpen)));
         expect(group.ownersOf("nol-teamrun-activity-block")).toEqual(isOpen ? group.rows : []);

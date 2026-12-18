@@ -151,6 +151,23 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view").join()).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
   });
 
+  it("shows the whole of a cut answer from another chat in its opened row while the reply to it waits for its turn", async () => {
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(whole, whole.length, true).toJson());
+    const wake = new MessageDetail(0, DetailKind.Text, "Woken.", { source: "chatWake", wakeId: "wake-2", wakeSourceMessageId: "q0", wakeChatId: "c2",
+      wakeReplies: [{ name: "Bob", status: ended, text: LineActions.shown }] }, OtherChatsFeed.at(2), null,
+    [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "text"]), whole.length)]);
+    feed.from("Alice", "Before.", 1).fromWith("Bob", [wake], 2).put(3, "m2", [], MessageStatus.Pending, 3);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-waiting");
+    await feed.clickAsync(".work-entry button.work-row");
+    await Wait.until(() => expect(feed.context.count(MethodName.MessageContentRead)).toBe(1));
+    await feed.view.settleAsync();
+
+    await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view").join()).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+    expect(feed.all(".work-remove")).toHaveLength(1);
+  });
+
   it("keeps a line that starts before the shown page, with the messages it has, when the earlier page can't be read", async () => {
     feed.failEarlier();
     for (let index = 0; index < 48; index++)

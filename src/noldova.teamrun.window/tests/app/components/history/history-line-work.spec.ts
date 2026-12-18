@@ -10,6 +10,7 @@ import {
   Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, ChatSearchHit, DetailKind, EventName, MessageDetail, MessageSender, MessageStatus,
   MethodName
 } from "@noldova/teamrun.protocol";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
@@ -23,6 +24,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
@@ -277,7 +279,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Dan", feed.messageAt(1).createdAt, 1), "Dan");
 
     await Wait.until(() => expect(feed.all(".work-open[aria-expanded=true]")).toHaveLength(1));
-    expect([hidden, feed.messageIds(), feed.all(".work-entry").length > 0]).toEqual([[], [], true]);
+    expect([hidden, feed.messageIds(), feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])]).toEqual([[], [], ["m1"]]);
   });
 
   it("opens a closed line at the message a search finds in the reply that joins it, when only a reply's last text shows", async () => {
@@ -371,6 +373,18 @@ describe("HistoryComponent with the work of replies to other chats on their line
       .toEqual(["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM", "2 messages from Bob, Alice · worked for 1s · 12:03–12:04 PM"]);
   });
 
+  it.each([true, false])("puts the part gap from a reply's last text to the line under it that asks for permission, with only the last text shown: %s", async isLastTextOnly => {
+    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Get the release ready.", 0).reply("I'll get it ready.", 0)
+      .from("Bob", "Please check the release link too.", 1).put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1);
+    feed.context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
+    await feed.openAsync();
+    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph").at(-1)));
+    const line = VisibleText.edgesOf(Required.of(feed.all("nol-teamrun-work-line .work-open .sent-toggle")[0]));
+
+    expect(line.capitals - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+  });
+
   it("keeps a line's request for permission off the replies under the header above it, with every text shown", async () => {
     feed.set(Resources.showLastTextOnlySetting, false).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "Please check the release link too.", 1)
       .put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1)
@@ -383,6 +397,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(feed.all("nol-teamrun-history-message").filter(t => t.textContent.includes(Resources.awaitingApprovalLabel)).map(t => t.dataset["messageId"])).toEqual([]);
     expect(ownerOf("nol-teamrun-history-message :is(.activity-step, .live-step-card, .footer-work)").filter(t => t !== "m3")).toEqual([]);
     expect([feed.all(`nol-teamrun-work-line ${stop}`).length, feed.all(`:is(${stop}, .cancel)`).length]).toEqual([1, 1]);
+    expect(feed.shownTexts(`nol-teamrun-work-line ${words}`)).toEqual([Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]);
     expect([".nol-message-copy", ".stats-button"].map(t => ownerOf(t).includes("m6"))).toEqual([true, true]);
   });
 
@@ -431,6 +446,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
       expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
       const names = Required.of(feed.all(".work-names")[0]).getBoundingClientRect();
       expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width < 1).toBe(true);
+      expect(names.width > 12 || width < 38).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;
       const namesShown = Required.of(feed.all(".work-names")[0]);

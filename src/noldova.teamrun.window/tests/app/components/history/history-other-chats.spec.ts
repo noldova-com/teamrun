@@ -174,6 +174,7 @@ describe("HistoryComponent with messages from other chats", () => {
       expect(listed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
       expect(feed.all(".nol-virtual-list-row").filter(t => t.textContent.includes("Started when a background task ended."))).toHaveLength(0);
       await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Thought once"]));
+      expect(feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])).toEqual(["m2"]);
     });
 
   it("gives a finished task's reply with steps and an empty text no row of its own but the line's work, with only the last text shown, and its steps once the line opens", async () => {
@@ -324,12 +325,11 @@ describe("HistoryComponent with messages from other chats", () => {
   it("keeps the gap under an opened line what it is under its folded line, and every line head's height", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 2).reply("Yes.", 2).from("Alice", "Second.", 3);
     await feed.openAsync();
-    const edges = (): readonly [DOMRect[], DOMRect[]] => [feed.all("nol-teamrun-work-line").map(t => t.getBoundingClientRect()),
-      feed.all(".work-open").map(t => t.getBoundingClientRect())];
-    const [lines, heads] = edges();
+    const boxes = (selector: string): DOMRect[] => feed.all(selector).map(t => t.getBoundingClientRect());
+    const [lines, heads] = [boxes("nol-teamrun-work-line"), boxes(".work-open")];
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(1), MarkdownWait.coldImport);
-    const [openLines, openHeads] = edges();
+    const [openLines, openHeads] = [boxes("nol-teamrun-work-line"), boxes(".work-open")];
 
     AppearanceFixture.expectPixels(Required.of(openHeads[1]).top - Required.of(openLines[0]).bottom, Required.of(heads[1]).top - Required.of(lines[0]).bottom);
     AppearanceFixture.expectPixels(Required.of(openHeads[0]).top, Required.of(heads[0]).top);
@@ -577,7 +577,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m2", "ok", feed.messageAt(2).createdAt, 2), "ok");
 
     await Wait.until(() => expect(feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]));
-    expect(feed.messageIds()).toEqual(["m0", "m4"]);
+    expect([feed.messageIds(), feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])]).toEqual([["m0", "m4"], ["m2"]]);
   });
 
   it("names each row of the feed by its first line shown, with a line closed and open", async () => {

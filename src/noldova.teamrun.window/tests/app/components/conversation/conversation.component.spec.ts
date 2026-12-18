@@ -383,20 +383,17 @@ describe("ConversationComponent", () => {
       shown.set(true);
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
       await settle();
-      const ends = (): readonly [number, number, number] => {
+      const fits = (): boolean[] => {
         const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
         const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
         const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
-        return [Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom,
-          Number.parseFloat(getComputedStyle(last).paddingBlockEnd),
-          viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")))];
+        const gap = Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom;
+        const room = Number.parseFloat(getComputedStyle(last).paddingBlockEnd);
+        const under = viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+        return [Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0];
       };
 
-      await Wait.until(() => {
-        const [gap, room, under] = ends();
-        expect([Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0])
-          .toEqual([true, true, true]);
-      });
+      await Wait.until(() => expect(fits()).toEqual([true, true, true]));
     });
 
     it("starts the history right under the teammate row, with no line between them", async () => {

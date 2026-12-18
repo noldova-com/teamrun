@@ -41,17 +41,18 @@ describe("HistoryComponent's replies without a text", () => {
       expect([...closed, ...opened, ...feed.missingTexts()]).toEqual([]);
     });
 
-  it.each(QuietReplyCase.single())("shows no word for a missing text in a single reply with $name, which shows once, under its name or on its line", async ({ details, status }) => {
-    feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0).replyWith(details, 1, status);
+  it.each(QuietReplyCase.single())("shows no word for a missing text in a single reply with $name, which shows once, on a line only when a wake started it and else under its name",
+    async ({ details, status, isOnLine }) => {
+      feed.set(Resources.showLastTextOnlySetting, true).own("Is the guide merged?", 0).replyWith(details, 1, status);
 
-    await feed.openAsync();
-    const first = feed.missingTexts();
-    feed.set(Resources.showLastTextOnlySetting, false);
-    await feed.reopenAsync();
+      await feed.openAsync();
+      const first = feed.missingTexts();
+      feed.set(Resources.showLastTextOnlySetting, false);
+      await feed.reopenAsync();
 
-    expect([...first, ...feed.missingTexts()]).toEqual([]);
-    expect([...feed.shownTexts("[data-message-id=m1] .nol-message-author"), ...feed.lines()]).toHaveLength(1);
-  });
+      expect([...first, ...feed.missingTexts()]).toEqual([]);
+      expect([feed.shownTexts("[data-message-id=m1] .nol-message-author"), feed.lines().length]).toEqual(isOnLine ? [[], 1] : [["Lead"], 0]);
+    });
 
   it.each([...StoredNoteCase.inReplies(), ...StoredNoteCase.afterWakes()])("shows no word for a missing text in a closed or opened reply with the note of $name",
     async ({ addTo, line }) => {

@@ -361,6 +361,10 @@
   margin: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2)) 0;
 }
 
+:host ::ng-deep .nol-message-part:not(:has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .reply-image, .written-images, .pages, .reply-error))) > .reply-image {
+  margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) * 2);
+}
+
 .reply-plan,
 .reply-files,
 .link-card {
@@ -474,16 +478,16 @@
   color: var(--nol-error);
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) {
   anchor-scope: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header > .nol-message-time {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header > .nol-message-time {
   margin-inline-end: calc(var(--nol-icon-button-target) * 2);
   anchor-name: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions {
   position: absolute;
   inset-block: 0;
   inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1));
@@ -493,7 +497,7 @@
   margin: 0;
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-footer-end > .stats-button {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-footer-end > .stats-button {
   position: absolute;
   inset-block: 0;
   inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1));
@@ -503,7 +507,7 @@
   margin: 0;
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions:not(:empty) + .nol-message-footer-end > .stats-button {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-footer > .nol-message-actions:not(:empty) + .nol-message-footer-end > .stats-button {
   inset-inline-start: calc(anchor(--nol-teamrun-name-time end) + var(--nol-space-1) + var(--nol-icon-button-target));
 }
 
@@ -512,7 +516,8 @@
   display: none;
 }
 
-:host(.nol-teamrun-column.holds-tools-only) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.holds-tools-only:not(.follows-text)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
+:host(.nol-teamrun-column.before-work:not(.from-person, .follows-text)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) .nol-message-content ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   height: 0;
   margin-block: 0;
 }
@@ -692,6 +697,10 @@ span.sender-place {
 
 :host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2);
+}
+
+:host(.nol-teamrun-column:not(.in-work-line)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .reply-image {
+  margin-block-start: 0;
 }
 
 :host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-image-missing, .pages, .written-images) {

@@ -112,7 +112,7 @@ export class WorkLines {
   private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
     new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => Math.max(...t.messages.map(u => u.sequence)) + 1)));
   private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
+    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t) && !this.startsOnReplyAbove(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
   private readonly waitingCount: Signal<number> = computed(() => [...new Set(this.runs().values())].reduce((sum, t) => sum + t.waiting.length, 0));
 
   public readonly isWaitingOpen: Signal<boolean> = computed(() => this.openWaiting() && this.waitingCount() > 0);
@@ -161,7 +161,12 @@ export class WorkLines {
 
   public hides(message: Message): boolean {
     const run = this.runOf(message);
-    return !Object.isNull(run) && (this.hostOf(run).id !== message.id || this.isAway(run));
+    return !Object.isNull(run) && (this.hostOf(run).id !== message.id || this.isAway(run) || this.startsOnReplyAbove(run));
+  }
+
+  public isOnReplyAbove(message: Message): boolean {
+    const run = this.runOf(message);
+    return !Object.isNull(run) && this.startsOnReplyAbove(run);
   }
 
   public isAfterRun(message: Message): boolean {
@@ -227,6 +232,19 @@ export class WorkLines {
     this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
   }
 
+  private startsOnReplyAbove(run: WorkRun): boolean {
+    const replies = run.messages.filter(t => !WorkLines.isNote(t));
+    const above = this.rowAbove(run.first.sequence - 1);
+    return run.entries.length + run.waiting.length === 0 && replies.some(t => this.formatter.isActive(t)) && !Object.isNull(above)
+      && Object.isNull(this.runOf(above)) && replies.some(t => t.inReplyTo === above.id)
+      && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
+  }
+
+  private rowAbove(sequence: number): Message | null {
+    const row = this.source.heldAt(sequence);
+    return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
+  }
+
   private isAway(run: WorkRun): boolean {
     return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run) === 0 && (run.waiting.length === 0 || !this.isWaitingOpen());
   }
@@ -246,7 +264,8 @@ export class WorkLines {
     const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
     const key = `${reply.id}:waiting`;
     return Object.isUndefined(entry) ? new WorkEntry(key, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty)
-      : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole);
+      : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
+        entry.files, entry.runningCall, entry.sourceKey);
   }
 
   private unreadBefore(run: WorkRun): number | null {
@@ -415,8 +434,7 @@ export class WorkLines {
   }
 
   private static sorted(entries: readonly WorkEntry[]): readonly WorkEntry[] {
-    return entries.map((entry, index) => ({ entry, index }))
-      .sort((a, b) => Date.parse(a.entry.time) - Date.parse(b.entry.time) || a.index - b.index).map(t => t.entry);
+    return [...entries].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
   }
 
   private static isOnlyAwaited(message: Message, messages: readonly Message[], pending: readonly Message[]): boolean {

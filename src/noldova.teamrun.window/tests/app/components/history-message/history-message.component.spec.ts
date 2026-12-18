@@ -148,6 +148,7 @@ import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeCase } from "../../../fixtures/wake-case.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { HistoryMessageComponent } from "../../../../src/app/components/history-message/history-message.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -4288,7 +4289,9 @@ describe("HistoryMessageComponent", () => {
     expect([frame(1).width, frame(1).height, frame(3).width, frame(3).height].map(t => t / rem))
       .toEqual([24, 24, column / rem, column / 4 / rem].map(t => expect.closeTo(t, 1)));
     expect(column / rem).toBeGreaterThan(30);
-    expect([sun.top - sunText.bottom, moonText.top - sun.bottom, moon.top - moonText.bottom, done.top - failed.bottom].map(t => t / rem))
+    const caption = VisibleText.edgesOf(Required.of(Required.of(blocks[1]).querySelector<HTMLElement>(".nol-teamrun-image-caption")));
+    const moonWords = VisibleText.edgesOf(Required.of(blocks[2]));
+    expect([sun.top - sunText.bottom, moonWords.capitals - caption.baseline, moon.top - moonText.bottom, done.top - failed.bottom].map(t => t / rem))
       .toEqual([1.25, 1.25, 1.25, 1.25].map(t => expect.closeTo(t, 1)));
     expect(failed.top).toBeGreaterThan(gone.bottom);
     expect((Required.of(Required.of(blocks[5]).querySelector(".reply-error-glyph")).getBoundingClientRect().left - sunText.left) / rem).toBeCloseTo(0, 1);

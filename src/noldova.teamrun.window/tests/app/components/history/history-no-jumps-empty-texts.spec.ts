@@ -70,7 +70,7 @@ describe("HistoryComponent with texts and checks that change while a person read
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Completed, 9))
       ];
 
-      expect(moments).toEqual([["line 40.0 px", "text 40.0 px"], ["line 0 px", "text 0 px"], ["line 0 px", "text 0 px"]]);
+      expect(moments).toEqual([["line 26.0 px", "text 26.0 px"], ["line 0 px", "text 0 px"], ["line 0 px", "text 0 px"]]);
       expect(feed.messageIds().at(-1)).toBe("m17");
     });
 

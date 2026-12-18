@@ -47,14 +47,15 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       if (isUp)
         await feed.scrollByAsync(-250);
       const read = new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0]);
-      const parts = isUp ? [read] : [new AnchoredPart("step", () => feed.all("[data-message-id=m17] .activity-step").at(-1), header), words(), stop()];
+      const parts = isUp ? [read]
+        : [new AnchoredPart("step", () => feed.all("[data-message-id=m17] .activity-step").at(-1), header), words(), stop(), new WatchedPart("text", header)];
       const moments = [
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke], MessageStatus.Pending, 9)),
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke], MessageStatus.Running, 9)),
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", [woke], MessageStatus.Completed, 9))
       ];
       const ended = await PartShifts.duringAsync(feed.view, [read], () => feed.putAsync(17, "m16", [built, told, testing], MessageStatus.Completed, 9));
-      const still = isUp ? ["read 0 px"] : ["step 0 px", "words 0 px", "stop 0 px"];
+      const still = isUp ? ["read 0 px"] : ["step 0 px", "words 0 px", "stop 0 px", "text 0 px"];
 
       expect(moments).toEqual([still, still, still]);
       if (isUp)
@@ -64,7 +65,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
 
   it.each([["every step folded", false, false], ["only the last text", true, false], ["every step folded, after a note line", false, true],
     ["only the last text, after a note line", true, true]])(
-    "%s: a wake that starts after the reply ended gets a line of its own under it with a dot, Thinking… and Stop, moving the reply at the chat's end by that line, and back as it ends with nothing",
+    "%s: a wake that starts after the reply ended works on the reply's name row with a dot and Stop, and moves no row as it ends with nothing",
     async (_, isLastTextOnly, hasNote) => {
       await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).openAsync();
       await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);
@@ -72,16 +73,15 @@ describe("HistoryComponent with replies that change while a person reads", () =>
         await feed.noted("wentAhead", "Later replies went ahead.", 9).receiveAsync();
       await feed.scrollToEndAsync();
       const next = hasNote ? 19 : 18;
-      const parts = [new WatchedPart("text", header)];
+      const parts = [new WatchedPart("line", () => feed.all("[data-message-id=m17] .name-work")[0]), new WatchedPart("text", header)];
       const started = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Running, 9));
-      const marks = [feed.messageIds().at(-1), feed.all(".work-dot").length, feed.all(".work-stop").length,
-        feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent.trim())];
+      const marks = [feed.messageIds().at(-1), feed.all("[data-message-id=m17] .name-work .activity-dot").length, feed.all("[data-message-id=m17] .cancel").length,
+        feed.all("nol-teamrun-work-line").length];
       const ended = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Completed, 9));
-      const moved = [`text ${hasNote ? 52 : 40}.0 px`];
 
-      expect([started, ended]).toEqual([moved, moved]);
+      expect([started, ended]).toEqual([1, 2].map(() => ["line 0 px", "text 0 px"]));
       expect(feed.all("[data-message-id=m17] .reply-note-line")).toHaveLength(hasNote ? 1 : 0);
-      expect([marks, feed.messageIds().at(-1), feed.all(".work-dot").length]).toEqual([["m17", 1, 1, ["Thinking…"]], "m17", 0]);
+      expect([marks, feed.messageIds().at(-1), feed.all(".activity-dot").length]).toEqual([["m17", 1, 1, 0], "m17", 0]);
     });
 
   it.each([
