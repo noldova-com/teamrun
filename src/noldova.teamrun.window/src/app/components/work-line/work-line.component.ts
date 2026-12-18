@@ -200,9 +200,7 @@ export class WorkLineComponent {
   protected async copy(tools: ReplyTools, clipboard: ClipboardWriter): Promise<void> {
     const source = tools.copySource();
     const text = Object.isNull(source) ? tools.copyText() : await source();
-    if (Object.isNull(text))
-      return;
-    const isTaken = await clipboard.writeTextAsync(text);
+    const isTaken = !Object.isNull(text) && await clipboard.writeTextAsync(text);
     if (isTaken)
       this.copied.show(true);
   }
