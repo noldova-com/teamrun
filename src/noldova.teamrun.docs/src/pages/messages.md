@@ -195,7 +195,7 @@ A reply to another chat's message or to a background task that ran steps, change
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Two messages from Bob and Carol and one sent message folded into one line, the reply to Alice with its two messages to Bob and Carol in one line, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them, and a later reply under the same name has its own time.
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
