@@ -345,6 +345,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
+  public markNote(_name: string, _note: string, _instance?: string): () => void {
+    throw new Error("The fixture keeps no notes.");
+  }
+
   public isAllowed(_name: string): boolean {
     throw new Error("The fixture allows nothing.");
   }
