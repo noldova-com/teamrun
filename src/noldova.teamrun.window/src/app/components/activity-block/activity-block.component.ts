@@ -202,8 +202,10 @@ export class ActivityBlockComponent implements OnInit {
     effect(onCleanup => {
       if (this.sentRows().size === 0)
         return;
-      const sizes = new ResizeObserver(() => this.cutSent.set(new Set([...this.host.querySelectorAll<HTMLElement>(Resources.sentRowSelector)]
-        .filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["sent"] ?? String.empty))));
+      const sizes = new ResizeObserver(() => {
+        const cut = [...this.host.querySelectorAll<HTMLElement>(Resources.sentRowSelector)].filter(t => t.scrollWidth > t.clientWidth);
+        this.cutSent.set(new Set([...this.sentRows().keys()].filter(key => cut.some(t => t.dataset["sent"] === key))));
+      });
       sizes.observe(this.host);
       onCleanup(() => sizes.disconnect());
     });
@@ -305,8 +307,6 @@ export class ActivityBlockComponent implements OnInit {
     const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
     this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
     this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), v.status === ToolCallStatus.Failed && !views.isExpanded(v)), t));
-    const widened = tree.filter(t => before.showsAllLines(t) !== views.showsAllLines(t));
-    this.expansion().activityBodies.update(t => widened.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.showsAllLines(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
       this.expansion().activityChildren.update(t => new Map([...t, ...shown.map(u => [Number(u.id), views.shownChildrenOf(u, Resources.activityChildrenStep)] as const)]));

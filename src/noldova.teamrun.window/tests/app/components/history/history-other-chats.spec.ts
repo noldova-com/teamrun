@@ -456,6 +456,24 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(feed.all(".work-entry-flashed .work-text").map(t => t.textContent.trim())).toEqual(["From Alice · Second?"]);
   });
 
+  it("gives a finished task's wake that carries a note a wake line of its own, outside every line", async () => {
+    feed = new OtherChatsFeed().own("Run the tests.", 0).woken([], 1, ["The reply was stopped."],
+      { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } });
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-wake-line").map(t => t.textContent.includes("Run the tests"))).toEqual([true]), MarkdownWait.coldImport);
+    expect(feed.all("nol-teamrun-work-line")).toHaveLength(0);
+  });
+
+  it("flashes only the reply a search hit names among the replies of a wake that carries a note", async () => {
+    feed = new OtherChatsFeed().own("Ask the team.", 0).woken(["Bob", "Carol"], 1, ["The reply was stopped."]);
+    await feed.openAsync();
+    await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Carol answers.", feed.messageAt(1).createdAt, 1), "carol answers");
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-reply-line").map(t => t.classList.contains("nol-teamrun-reply-line-flashing"))).toEqual([false, true]),
+      MarkdownWait.coldImport);
+  });
+
   it("shows a reply with no text that answers no message, with no check on the line above it", async () => {
     feed = new OtherChatsFeed().from("Bob", "First.", 1).unasked("", 2);
     await feed.openAsync();
@@ -483,6 +501,23 @@ describe("HistoryComponent with messages from other chats", () => {
 
     expect(Math.abs(before)).toBeLessThan(1);
     expect(tops.filter(t => Math.abs(t - before) >= 1)).toEqual([]);
+  });
+
+  it("keeps the rows under an open message's text in place, not the text, when the messages from other chats fold while a reader is in the text", async () => {
+    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").own("First?", 0).reply("Yes.", 0).own("Second?", 0).reply("Yes.", 0).own("Third?", 0).reply("Yes.", 0)
+      .fromWithNote("Alice", "A long message. ".repeat(60), "Alice's message was cut.", 1)
+      .own("Here.", 2).reply("Yes.", 2);
+    for (let minute = 3; minute < 12; minute++)
+      feed.own("More?", minute).reply("Yes.", minute);
+    await feed.openAsync();
+    await feed.scrollToAsync("m5");
+    await feed.readAsync("nol-teamrun-reply-line .sent-text", 0, 20);
+    const before = [feed.all("nol-teamrun-reply-line .sent-text").length, feed.placeOf("nol-teamrun-reply-line .sent-text"), feed.topOf("m7")];
+    await feed.changeAsync(Resources.otherChatMessagesSetting, "Folded");
+
+    expect([before[0], Required.of(before[1]) < 0]).toEqual([1, true]);
+    expect(Math.abs(feed.topOf("m7") - Required.of(before[2]))).toBeLessThan(1);
+    expect(feed.all("nol-teamrun-reply-line .sent-text")).toHaveLength(0);
   });
 
   it("keeps the words a reader is on in a long answer, under its name, where they were as the empty replies above it come and go", async () => {

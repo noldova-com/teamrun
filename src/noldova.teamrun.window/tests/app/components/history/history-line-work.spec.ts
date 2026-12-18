@@ -280,6 +280,17 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect([hidden, feed.messageIds(), feed.all(".work-entry").length > 0]).toEqual([[], [], true]);
   });
 
+  it("opens a closed line at the message a search finds in the reply that joins it, when only a reply's last text shows", async () => {
+    feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "First.", 1)
+      .replyWith([...at(LineSteps.all, 1), ...at([SampleData.detail(5, DetailKind.Text, "Both know the plan.")], 1)], 1);
+    await feed.openAsync();
+    const closed = [feed.lines(), feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))];
+    await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m3", "Please check it, Dan.", feed.messageAt(3).createdAt, 3), "check it, dan");
+
+    await Wait.until(() => expect(feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]));
+    expect([closed, feed.all(".work-entry-flashed .work-text").map(t => t.textContent.includes("Dan"))]).toEqual([[["1 message from Bob · 1 sent · worked for 1s · 12:01 PM"], ["false"]], [true]]);
+  });
+
   it("keeps a reply that a finished task starts on the line, with the text it writes, until it ends saying something, and leaves the first one there", async () => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(at(LineSteps.all, 2), 2);
     await feed.openAsync();

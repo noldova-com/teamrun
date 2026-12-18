@@ -66,24 +66,22 @@ export class WorkLines {
     groups.push(group);
     const runs = new Map<string, WorkRun>();
     const followers = new Map<WorkRun, Message>();
-    const hosts = new Map<string, Message>();
     for (const messages of groups) {
       const first = messages[0];
       if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
         continue;
       const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
+      const host = messages.find(t => this.heads.has(t.id)) ?? first;
       const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending))),
-        pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), this.workedIn(messages));
+        pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), this.workedIn(messages), null, host);
       for (const { id } of messages)
         runs.set(id, run);
-      const host = messages.find(t => this.heads.has(t.id)) ?? first;
-      hosts.set(run.id, host);
       this.heads.add(host.id);
       const follower = followed.get(messages);
       if (!Object.isUndefined(follower) && WorkLines.endsWithStartOf(run, follower))
         followers.set(run, follower);
     }
-    return new FoundRuns(runs, followers, hosts);
+    return new FoundRuns(runs, followers);
   });
   private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() => this.found().runs);
   private readonly joined: Signal<ReadonlyMap<string, WorkRun>> = computed(() => {
@@ -92,7 +90,7 @@ export class WorkLines {
       if (this.isAway(run) || !this.hasTimeRow(follower))
         return;
       const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower)]);
-      const line = new WorkRun(run.first, run.messages, entries, run.waiting, this.workedIn([...run.messages, follower]), follower);
+      const line = new WorkRun(run.first, run.messages, entries, run.waiting, this.workedIn([...run.messages, follower]), follower, run.host);
       joined.set(run.id, line).set(follower.id, line);
     });
     return joined;
@@ -153,7 +151,7 @@ export class WorkLines {
   }
 
   public hostOf(run: WorkRun): Message {
-    return this.found().hosts.get(run.id) ?? run.first;
+    return run.host;
   }
 
   public lineWith(message: Message): WorkRun | null {
@@ -200,8 +198,7 @@ export class WorkLines {
 
   public isOpen(run: WorkRun): boolean {
     const choices = this.openRuns();
-    const chosen = run.messages.flatMap(t => choices.get(t.id) ?? (this.heads.has(t.id) ? ChatDetails.otherChatsOpen() : []));
-    return chosen.length === 0 ? ChatDetails.otherChatsOpen() : chosen.includes(true);
+    return run.messages.flatMap(t => choices.get(t.id) ?? (this.heads.has(t.id) ? ChatDetails.otherChatsOpen() : [])).includes(true);
   }
 
   public toggle(run: WorkRun): void {
@@ -277,13 +274,9 @@ export class WorkLines {
   }
 
   private entriesOf(messages: readonly Message[]): readonly WorkEntry[] {
-    const ids = new Set(messages.map(t => t.id));
     const chatId = messages[0]?.chatId ?? String.empty;
-    const running = this.runningOf(chatId).filter(t => ids.has(t.messageId)).flatMap(t => {
-      const started = messages.find(u => u.id === t.messageId);
-      return Object.isUndefined(started) ? [] : [new WorkEntry(`${t.messageId}:task:${t.id}`, WorkEntryKind.Command, started, t.startedAt,
-        t.description ?? t.command, String.empty, null, t.output, [], [], true)];
-    });
+    const running = this.runningOf(chatId).flatMap(t => messages.filter(u => u.id === t.messageId).map(started => new WorkEntry(`${t.messageId}:task:${t.id}`,
+      WorkEntryKind.Command, started, t.startedAt, t.description ?? t.command, String.empty, null, t.output, [], [], true)));
     return WorkLines.sorted([...messages.flatMap(t => this.entriesIn(t)), ...running]);
   }
 
@@ -307,7 +300,7 @@ export class WorkLines {
     if (!Object.isUndefined(known))
       return [...known, ...steers];
     const entries = message.author === MessageAuthor.User ? this.fromEntries(message) : message.author === MessageAuthor.Provider ? this.replyEntries(message)
-      : [this.noteEntry(message, NoteRows.noteOf(message)?.text ?? String.empty, message.createdAt, "note")];
+      : [NoteRows.noteOf(message)].filter(t => !Object.isNull(t)).map(t => this.noteEntry(message, t.text, message.createdAt, "note"));
     if (!this.formatter.isActive(message))
       this.entriesHeld.set(message, entries);
     return [...entries, ...steers];
@@ -357,10 +350,7 @@ export class WorkLines {
       entries.push(new WorkEntry(`${reply.id}:ended`, WorkEntryKind.Command, reply, reply.createdAt, ended, String.empty));
     const activity = this.formatter.activity(reply);
     const sent = this.formatter.sentOf(reply, activity);
-    for (const message of sent) {
-      const time = activity.find(t => t.detail.sequence === message.sequence)?.detail.createdAt ?? reply.createdAt;
-      entries.push(this.toEntry(reply, message, time));
-    }
+    entries.push(...activity.flatMap(entry => sent.filter(t => t.sequence === entry.detail.sequence).map(t => this.toEntry(reply, t, entry.detail.createdAt))));
     const sequences = new Set(sent.map(t => t.sequence));
     const steps = activity.filter(t => t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail) && !sequences.has(t.detail.sequence));
     const tools = steps.filter(t => t.detail.kind !== DetailKind.Reasoning);
@@ -369,26 +359,26 @@ export class WorkLines {
       const calls = this.formatter.callsOf(reply, tools, this.store.folderOf(reply.chatId));
       const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
       const isRunning = calls.some(t => t.status === ToolCallStatus.Running);
-      const runningCall = call?.status === ToolCallStatus.Running ? tools[calls.indexOf(call)]?.detail.sequence ?? null : null;
+      const runningCall = call?.status === ToolCallStatus.Running ? Number(call.id) : null;
       const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
       const lead = !Object.isUndefined(call) && (steps.length === 1 || isRunning) ? call.title : this.formatter.activitySummary(steps);
-      const ending = isRunning ? String.empty
-        : steps.length > 1 || tools.length === 0 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
-        : Resources.formatStepEnding(call?.status ?? ToolCallStatus.Succeeded, call?.error ?? null);
+      const ending = isRunning || Object.isUndefined(call) ? String.empty
+        : steps.length > 1 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
+        : Resources.formatStepEnding(call.status, call.error);
       entries.push(new WorkEntry(`${reply.id}:steps`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
         steps.length === 1 && !Object.isUndefined(call) && !FormatterService.hasBody(call) ? [] : steps, [], isRunning, false, [], runningCall));
     }
     const returned = SentMessage.returnedBy(reply);
-    if (!Object.isNull(returned))
-      entries.push(this.toEntry(reply, returned, reply.endedAt ?? reply.createdAt));
+    if (!Object.isNull(returned) && !Object.isNull(reply.endedAt))
+      entries.push(this.toEntry(reply, returned, reply.endedAt));
     for (const remark of reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence
       && !ChatDetails.startsEmptyText(t.text.trim())))
       entries.push(this.noteEntry(reply, remark.text, remark.createdAt, `text:${remark.sequence}`, WorkEntryKind.Note));
     for (const note of reply.details.filter(t => this.formatter.isLineNote(t) && !this.formatter.isFolderNotice(t)))
       entries.push(this.noteEntry(reply, note.text, note.createdAt, `note:${note.sequence}`));
     const files = this.formatter.isActive(reply) ? [] : this.reasons.changedFilesOf(reply);
-    if (files.length > 0)
-      entries.push(new WorkEntry(`${reply.id}:files`, WorkEntryKind.Command, reply, reply.endedAt ?? reply.createdAt,
+    if (files.length > 0 && !Object.isNull(reply.endedAt))
+      entries.push(new WorkEntry(`${reply.id}:files`, WorkEntryKind.Command, reply, reply.endedAt,
         Resources.formatActivitySummary(this.formatter.fileChangeParts(files.map(t => t.kind))), String.empty, null, null, [], [], false, false, files));
     return entries;
   }

@@ -171,6 +171,33 @@ describe("ConversationHistorySource", () => {
     expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it("reads the later rows missing after a row up to the next one it holds, one later read at a time, and none for a left read or past the last row", async () => {
+    const reads: string[] = [];
+    let answer: () => void = () => undefined;
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end, _abort, isWhole) => {
+      if (!isWhole)
+        reads.push(`${start}-${end}`);
+      return isWhole || reads.length > 1
+        ? Promise.resolve(reads.length > 2 ? [] : range(start, end))
+        : new Promise(resolve => answer = () => resolve(range(start, end)));
+    });
+    await source.readAsync(8, 10);
+    const left = new AbortController();
+    left.abort();
+
+    const first = source.readLaterAsync(3, 12, kept);
+    const second = source.readLaterAsync(3, 12, kept);
+    answer();
+    await Promise.all([first, second]);
+    await source.readLaterAsync(10, 12, left.signal);
+    await source.readLaterAsync(20, 25, kept);
+    await source.readLaterAsync(10, 12, kept);
+    await source.readLaterAsync(12, 14, kept);
+
+    expect(reads).toEqual(["3-8", "10-12", "12-14"]);
+    expect(source.held.map(t => t.sequence)).toEqual(range(0, 12).map(t => t.sequence));
+  });
+
   it("keeps a row a change reached during a read, and holds no row a removal took meanwhile", async () => {
     let answer: (messages: readonly Message[]) => void = () => undefined;
     const source = new ConversationHistorySource(page([], 3), () => new Promise(resolve => answer = resolve));

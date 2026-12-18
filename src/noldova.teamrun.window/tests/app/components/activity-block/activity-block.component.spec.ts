@@ -25,6 +25,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
@@ -492,6 +493,18 @@ describe("ActivityBlockComponent", () => {
     expect(element.querySelector(".nol-tool-call-more")).toBeNull();
   });
 
+  it("shows an opened failed step that has no output with its error alone", async () => {
+    const failed = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Command, "$ npm test\n",
+      { command: "npm test", cwd: "D:\\repo", exitCode: 1, status: "failed" }, SampleData.timestamp)]);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0]));
+    const fixture = render(expansion, failed);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect([element.querySelectorAll("nol-tool-call").length, element.querySelector(".nol-tool-call-output"), new CallRows(element).opened()]).toEqual([1, null, ["true"]]);
+  });
+
   it("keeps a failed call the person closes closed, also when drawn again from the reply's expansion, opens it again, and opens a failed call no one has touched, with Open failed steps on", async () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.openFailedStepsSetting, true);
@@ -654,6 +667,23 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, rows()[0]);
     expect(element.querySelector(".step-thought")).toBeNull();
     expect([...expansion.activity()]).toEqual([1, 3]);
+  });
+
+  it("lets a sent message's row open only while its whole words are cut at the block's width", async () => {
+    const fixture = render(new ReplyExpansion(), SendSteps.reply(SendSteps.sent(0, "Dan")));
+    const element = fixture.nativeElement as HTMLElement;
+    const opens = (): string | undefined => element.querySelector("[data-sent]")?.closest(".call-row")?.localName;
+    const read: (string | undefined)[] = [];
+    for (const width of ["8rem", "7rem", "40rem"]) {
+      element.style.width = width;
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(opens()).toBe(width === "40rem" ? "div" : "button");
+      });
+      read.push(opens());
+    }
+
+    expect(read).toEqual(["button", "button", "div"]);
   });
 
   it("ends the row of a step the person denied with Denied, and shows its body as no failure", async () => {

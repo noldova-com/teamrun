@@ -1,0 +1,41 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { WorkEntryKind } from "../../../src/app/enums/work-entry-kind";
+import { WorkEntry } from "../../../src/app/models/work-entry";
+import { WorkRun } from "../../../src/app/models/work-run";
+
+describe("WorkRun", () => {
+  const asked = new Message("m1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Check the links.")], null,
+    SampleData.timestamp, null, SampleData.timestamp);
+  const follower = new Message("m2", "c1", 2, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Thanks.")], null,
+    SampleData.timestamp, null, SampleData.timestamp);
+  const quiet = new WorkEntry("m1:0", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty);
+  const said = new WorkEntry("m1:1", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty, "Check the links.");
+  const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty);
+
+  it("sorts a line's entries into messages from other chats, sent messages, commands, notes and notices", () => {
+    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Note", "Notice"]);
+  });
+
+  it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {
+    expect([new WorkRun(asked, [asked], [quiet, said]).entryHolding(["m1"], null, null)?.key,
+      new WorkRun(asked, [asked], [quiet]).entryHolding(["m1"], null, null)?.key]).toEqual(["m1:1", "m1:0"]);
+  });
+
+  it("holds no entry for a search hit in a message the line has no entry of", () => {
+    expect(new WorkRun(asked, [asked], [said]).entryHolding(["m9", null], null, "links")).toBeNull();
+  });
+
+  it("leaves a search hit without words in the joined follower to the follower's own row", () => {
+    expect(new WorkRun(asked, [asked], [said, followed], [], null, follower).entryHolding(["m2"], null, null)).toBeNull();
+  });
+});

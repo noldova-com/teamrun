@@ -74,6 +74,10 @@ describe("Resources", () => {
     expect(["Running a command", "Reading a long file…"].map(t => Resources.formatOngoing(t))).toEqual(["Running a command…", "Reading a long file…"]);
   });
 
+  it("names whom a teammate's sent messages went to, and a teammate when it can't name them", () => {
+    expect([[], ["Ada"], ["Ada", "Bob"]].map(t => Resources.formatNamesTo("Lead", t))).toEqual(["Lead to a teammate", "Lead to Ada", "Lead to Ada, Bob"]);
+  });
+
   it("names an Organization chat after whom it talks to", () => {
     expect(Resources.formatOrganizationChat("Ada")).toBe("Chat with Ada");
   });
