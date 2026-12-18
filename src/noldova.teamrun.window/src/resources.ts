@@ -45,7 +45,6 @@ export class Resources {
   public static readonly workAddressPattern: RegExp = /^\s*(?:@[\p{L}\p{N}_-]+[,:]?\s*)+/u;
   public static readonly workBackgroundCommand: string = "Background command";
   public static readonly workFailedWord: string = "Failed";
-  public static readonly workHeadSelector: string = ".work-head";
   public static readonly workRowSelector: string = ".work-row";
   public static readonly workSpacePattern: RegExp = /\s+/gu;
   public static readonly workSubAgent: string = "Sub-agent";
@@ -763,7 +762,6 @@ export class Resources {
   public static readonly liveStepSlot: string = "live-step";
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
-  public static readonly openSentAttachedGap: string = "var(--nol-space-2)";
   public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
   public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly nothingSlot: string = "nothing";
