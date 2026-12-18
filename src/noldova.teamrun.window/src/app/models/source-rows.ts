@@ -53,7 +53,6 @@ export class SourceRows {
     }
     return new SourceArrangement(rows);
   });
-  public readonly lastShownId: Signal<string | undefined> = computed(() => this.lastShownWhere(() => false));
   public readonly shape: Signal<string> = computed(() => `${this.arrangement().shape}${Resources.lineSeparator}${this.work.shape()}`);
   public readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => {
     const labels = new Map<string, SourceLabel>();
@@ -126,18 +125,6 @@ export class SourceRows {
       || !Object.isNull(asked) && !Object.isNull(this.memberOf(asked));
   }
 
-  public isEmptyWake(message: Message): boolean {
-    return this.arrangement().answeredBy(message.id)?.id === message.id;
-  }
-
-  public isQuietWake(message: Message): boolean {
-    return this.isEmptyWake(message) && Object.isNull(this.emptyWakeOf(message));
-  }
-
-  public emptyWakeOf(message: Message): WakeReceived | null {
-    return this.isEmptyWake(message) ? FormatterService.wakeReceivedOf(message) : null;
-  }
-
   public isWork(message: Message): boolean {
     return !Object.isNull(this.work.runOf(message));
   }
@@ -156,32 +143,18 @@ export class SourceRows {
   }
 
   public hides(message: Message): boolean {
-    if (this.isWork(message))
-      return this.work.hides(message) && !this.isShownEmptyReply(message);
-    const source = this.arrangement().answeredBy(message.id);
-    if (Object.isNull(source))
-      return false;
-    if (source.id === message.id)
-      return this.isQuietWake(message) && !this.isReplyOpen(message);
-    return !this.isReplyOpen(message);
+    return this.isWork(message) && this.work.hides(message) && !this.isShownEmptyReply(message);
   }
 
   public isFolded(message: Message): boolean {
     const work = this.work.runOf(message);
-    if (!Object.isNull(work))
-      return !this.work.isOpen(work) || this.isHiddenEmptyReply(message);
-    return this.hides(message) || this.isEmptyReply(message) && !this.isReplyOpen(message);
+    return !Object.isNull(work) && (!this.work.isOpen(work) || this.isHiddenEmptyReply(message));
   }
 
   public show(message: Message): void {
     const source = this.arrangement().answeredBy(message.id);
-    if (this.isWork(message)) {
-      this.work.show(message);
-      if (!Object.isNull(source) && source.id !== message.id)
-        this.showReply(message);
-      return;
-    }
-    if (!Object.isNull(source))
+    this.work.show(message);
+    if (!Object.isNull(source) && source.id !== message.id)
       this.showReply(message);
   }
 
@@ -216,7 +189,7 @@ export class SourceRows {
   }
 
   private startsQuiet(reply: Message, shown: Message | null): boolean {
-    return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && this.formatter.isActive(reply) && this.isSessionWake(reply)
+    return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && reply.attachments.length === 0 && this.formatter.isActive(reply) && this.isSessionWake(reply)
       && this.isQuietSoFar(reply) && (shown.status === MessageStatus.Completed || this.formatter.isActive(shown))
       && this.sessionStartOf(reply) === this.sessionStartOf(shown);
   }

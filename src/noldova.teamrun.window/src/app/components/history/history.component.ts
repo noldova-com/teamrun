@@ -117,17 +117,10 @@ export class HistoryComponent implements IRowReveal {
     item.id === this.flashRowId() ? received.repliesHolding(this.flashText()) : [];
   protected readonly flashedEntryOf: (run: WorkRun) => string | null = (run: WorkRun): string | null =>
     run.entryHolding([this.flashId(), this.flashRowId()], this.flashStep(), this.flashText())?.key ?? null;
-  protected readonly flashedLine: Signal<WorkRun | null> = computed(() => {
-    const id = this.flashRowId();
-    const source = this.source();
-    const rows = this.rows();
-    if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows))
-      return null;
-    source.revision();
-    const message = source.find(id);
-    const line = Object.isNull(message) ? null : rows.work.lineWith(message);
+  protected readonly flashedLineOf: (message: Message, rows: SourceRows) => WorkRun | null = (message: Message, rows: SourceRows): WorkRun | null => {
+    const line = rows.work.lineWith(message);
     return Object.isNull(line) || Object.isNull(this.flashedEntryOf(line)) ? null : line;
-  });
+  };
   protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);
@@ -190,12 +183,13 @@ export class HistoryComponent implements IRowReveal {
         return;
       source.revision();
       const message = source.find(id);
-      if (!Object.isNull(message) && rows.isFolded(message))
+      const run = Object.isNull(message) ? null : rows.work.runOf(message);
+      if (!Object.isNull(message) && !Object.isNull(run) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
-          this.revealAt(rows.work.runOf(message)?.first.sequence ?? message.sequence, 0);
+          this.revealAt(run.first.sequence, 0);
         });
-      const line = this.flashedLine();
+      const line = Object.isNull(message) ? null : this.flashedLineOf(message, rows);
       if (!Object.isNull(line) && !rows.work.isOpen(line))
         untracked(() => {
           rows.work.toggle(line);
@@ -336,9 +330,9 @@ export class HistoryComponent implements IRowReveal {
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
-    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t) || rows.isEmptyWake(t)
+    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
       || !Object.isNull(this.replyBefore(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t), t => !rows.isWork(t) && rows.isQuietWake(t));
+      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t));
     this.groups.set(groups);
     this.headerGroups.set(new HeaderGroups(rows, groups, new MessageHeaders(this.store, this.formatter, this.tasks), this.formatter, this.isHidden));
     this.source.set(source);

@@ -64,10 +64,6 @@ nol-teamrun-history-message.after-work.from-person {
   padding-block-start: calc(var(--nol-space-2) - var(--nol-space-half));
 }
 
-nol-teamrun-wake-line + nol-teamrun-history-message.empty-reply-shown {
-  padding-block-start: var(--nol-space-2);
-}
-
 .note-row {
   padding-block: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) - var(--nol-space-half) - var(--nol-line-label) / 2) calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * var(--nol-text-label));
 }
