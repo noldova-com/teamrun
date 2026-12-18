@@ -348,19 +348,20 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(names).toEqual(["Lead", "Lead", "Lead", "Dana", "Dana", "Dana", "Dana"]);
   });
 
-  it("sets the first text of a reply joined to a line its message text gap under the line's words, and a reply after the line its time row beside its work",
+  it("sets the first text of a reply joined to a line its message text gap under the line's words, and a reply after a later line its time row beside its work",
     async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)),
       SampleData.detail(1, DetailKind.Text, "Second.")];
-    feed = new OtherChatsFeed().own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).reply("Third.", 2).put(4, "m0", steps, MessageStatus.Completed, 3);
+    feed = new OtherChatsFeed().own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).reply("Third.", 2).from("Carol", "Also?", 3)
+      .put(5, "m0", steps, MessageStatus.Completed, 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
     const after = Required.of(feed.all("nol-teamrun-history-message.after-work")[0]);
-    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m4]")[0]);
+    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m5]")[0]);
     const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-header > .nol-message-time")).getBoundingClientRect();
     const work = Required.of(continued.querySelector<HTMLElement>(".nol-message-header .name-text")).getBoundingClientRect();
 
-    const words = Required.of(feed.all("nol-teamrun-work-line .sent-toggle").at(-1));
+    const words = Required.of(feed.all("nol-teamrun-work-line .sent-toggle")[0]);
     const text = Required.of(after.querySelector<HTMLElement>(".nol-markdown-view p"));
     const gap = MessageGlyphs.textGapOf(Required.of(after.querySelector(".nol-message-content")));
     const names = [...after.querySelectorAll(".nol-message-author")].filter(t => t.checkVisibility());

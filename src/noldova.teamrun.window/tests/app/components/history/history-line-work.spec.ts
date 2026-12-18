@@ -385,7 +385,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(line.capitals - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
   });
 
-  it("keeps a line's request for permission off the replies under the header above it, with every text shown", async () => {
+  it("keeps a line's request for permission off the replies under the header above it, with every text shown, and their Copy off the line until it ends",
+    async () => {
     feed.set(Resources.showLastTextOnlySetting, false).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "Please check the release link too.", 1)
       .put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1)
       .reply("The build passed.", 2).reply("Bob fixed the link.", 3).reply("Nothing is left, and the release can go out today.", 4);
@@ -398,8 +399,12 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(ownerOf("nol-teamrun-history-message :is(.activity-step, .live-step-card, .footer-work)").filter(t => t !== "m3")).toEqual([]);
     expect([feed.all(`nol-teamrun-work-line ${stop}`).length, feed.all(`:is(${stop}, .cancel)`).length]).toEqual([1, 1]);
     expect(feed.shownTexts(`nol-teamrun-work-line ${words}`)).toEqual([Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]);
-    expect([".nol-message-copy", ".stats-button"].map(t => ownerOf(t).some(u => ["m4", "m5", "m6"].includes(`${u}`)))).toEqual([false, false]);
-    expect([".work-copy", ".work-stats"].map(t => feed.all(`nol-teamrun-work-line ${t}`).length)).toEqual([1, 1]);
+    expect(ownerOf(":is(.nol-message-copy, .stats-button)").filter(t => !["m0", "m1"].includes(`${t}`))).toEqual([]);
+    expect([".work-copy", ".work-stats"].map(t => feed.all(`nol-teamrun-work-line ${t}`).length)).toEqual([0, 0]);
+    feed.context.answer(MethodName.ApprovalList, () => []);
+    await feed.putAsync(3, "m2", at([LineSteps.command], 1), MessageStatus.Completed, 1);
+    await Wait.until(() => expect([".work-copy", ".work-stats"].map(t => feed.all(`nol-teamrun-work-line ${t}`).length)).toEqual([1, 1]));
+    expect(ownerOf(":is(.nol-message-copy, .stats-button)").filter(t => !["m0", "m1"].includes(`${t}`))).toEqual([]);
   });
 
   it.each([[30, true], [8, false]])("keeps the person's place as they close a line pinned at the top, %s entries down, with the next answer in sight: %s", async (entry, isAnswerShown) => {
