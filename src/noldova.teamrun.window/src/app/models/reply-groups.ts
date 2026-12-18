@@ -22,7 +22,7 @@ export class ReplyGroups {
   private seen: unknown = null;
 
   public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
-    isPlain: (message: Message) => boolean, isQuiet: (message: Message) => boolean = () => false) {
+    isPlain: (message: Message) => boolean, isQuiet: (message: Message) => boolean) {
     this.heldAt = heldAt;
     this.revision = revision;
     this.isHidden = isHidden;
