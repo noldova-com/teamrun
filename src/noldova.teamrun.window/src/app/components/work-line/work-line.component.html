@@ -25,9 +25,9 @@ LICENSE file in the root directory of this source tree.
   }
   @if (tools(); as tools) {
     <span class="work-tools" [class.shown]="showsTools()">
-      @if (tools.isCopyable()) {
+      @if (tools.isCopyable() && clipboard; as writer) {
         <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
-          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(tools)"></button>
+          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(tools, writer)"></button>
       }
       @if (tools.stats(); as stats) {
         @if (tools.label(); as label) {

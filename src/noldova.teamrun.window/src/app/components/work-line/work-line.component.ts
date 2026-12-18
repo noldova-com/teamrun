@@ -67,7 +67,7 @@ export class WorkLineComponent {
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
-  private readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
+  protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
   protected readonly copied: CopiedMoment<boolean> = new CopiedMoment<boolean>(this.clock);
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly start: OverlayAlignment = OverlayAlignment.Start;
@@ -197,10 +197,13 @@ export class WorkLineComponent {
     }
   }
 
-  protected async copy(tools: ReplyTools): Promise<void> {
+  protected async copy(tools: ReplyTools, clipboard: ClipboardWriter): Promise<void> {
     const source = tools.copySource();
     const text = Object.isNull(source) ? tools.copyText() : await source();
-    if (!Object.isNull(text) && await this.clipboard?.writeTextAsync(text) === true)
+    if (Object.isNull(text))
+      return;
+    const isTaken = await clipboard.writeTextAsync(text);
+    if (isTaken)
       this.copied.show(true);
   }
 

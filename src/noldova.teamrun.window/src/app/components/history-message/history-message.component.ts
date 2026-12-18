@@ -921,9 +921,8 @@ export class HistoryMessageComponent implements OnInit {
     });
     effect(onCleanup => {
       const id = this.messageId();
-      if (!this.isInLine())
-        return;
-      const release = untracked(() => this.groupActivity?.holdTools(id, new ReplyTools(this.isCopyable, this.copyText, this.copySource, this.stats, this.statsLabel)));
+      const activity = this.isInLine() ? this.groupActivity : null;
+      const release = untracked(() => activity?.holdTools(id, new ReplyTools(this.isCopyable, this.copyText, this.copySource, this.stats, this.statsLabel)));
       if (!Object.isUndefined(release))
         onCleanup(release);
     });
