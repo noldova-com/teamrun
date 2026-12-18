@@ -267,7 +267,7 @@ export class ActivityBlockComponent implements OnInit {
   protected viewsOf(call: ToolCall): ToolCallViews {
     const expansion = this.expansion();
     const opensFailed = ChatDetails.openFailedSteps();
-    return ActivityBlockComponent.treeOf(call).reduce((views, t) => {
+    const found = ActivityBlockComponent.treeOf(call).reduce((views, t) => {
       const sequence = Number(t.id);
       const isOpen = expansion.activity().has(sequence);
       const isFolded = expansion.activityClosed().has(sequence) || (t.status === ToolCallStatus.Failed && !opensFailed);
@@ -276,6 +276,7 @@ export class ActivityBlockComponent implements OnInit {
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
       return more.withAllLines(t);
     }, ToolCallViews.empty);
+    return this.bodyOnly() ? found.withExpanded(call, true) : found;
   }
 
   protected isThought(row: ActivityRow): boolean {
