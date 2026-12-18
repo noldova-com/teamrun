@@ -47,7 +47,7 @@ describe("HistoryComponent's line of a group of replies", () => {
 
   describe.each([new TextShownCase("every step folded", false), new TextShownCase("only the last text shown", true)])("with $name", ({ isLastTextOnly }) => {
     it.each([...states.keys()].flatMap(state => [...background.keys()].map(between => new GroupStateCase(state, between))))(
-      "shows each ended reply of $state, with $between between, under its own working time or a quiet reply's line, and the rest on a working line",
+      "shows the ended replies of $state, with $between between, under one working time per run or a quiet reply's line, and the rest on a working line",
       async ({ state, between }) => {
         const statuses = Required.of(states.get(state));
         const hidden = Required.of(background.get(between));
@@ -57,9 +57,15 @@ describe("HistoryComponent's line of a group of replies", () => {
         const isQuiet = hidden.includes(WorkingGroup.quiet);
         const isUnderLine = shown.map((t, index) => t === ended && index > 0 && isQuiet && shown[index - 1] === ended);
         const waitingCount = statuses.filter(t => t === waiting).length;
+        const runs = shown.map(() => 0);
+        for (let index = shown.length - 1; index >= 0; index--) {
+          const isJoined = index + 1 < shown.length && isUnderLine[index + 1] === false;
+          runs[index] = shown[index] !== ended || isUnderLine[index] ? 0 : 1 + (isJoined ? Required.of(runs[index + 1]) : 0);
+        }
+        const opens = shown.map((t, index) => t === ended && !isUnderLine[index] && shown[index - 1] !== ended);
 
-        expect(group.endedRows.map(t => feed.shownTexts(`[data-message-id=${t}] .name-text`)))
-          .toEqual(shown.flatMap((t, index) => t === ended ? [isUnderLine[index] ? [] : [Resources.formatWorkedFor(Resources.formatDuration(1_000))]] : []));
+        expect(group.endedRows.map(t => feed.shownTexts(`[data-message-id=${t}] .name-text`))).toEqual(shown.flatMap((t, index) => t === ended
+          ? [opens[index] ? [Resources.formatWorkedFor(Resources.formatDuration(Required.of(runs[index]) * 1_000))] : []] : []));
         expect(group.ownersOf(".in-work-line")).toEqual(group.rows.filter((_, index) => isUnderLine[index]));
         expect(feed.shownTexts(`${WorkingGroup.line}.in-run .sent-toggle`))
           .toEqual(isUnderLine.filter(t => t).map(() => Resources.formatWorkedFor(Resources.formatDuration((hidden.length + 1) * 1_000))));
@@ -74,17 +80,17 @@ describe("HistoryComponent's line of a group of replies", () => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, true));
 
     it.each([new StepsOpenCase("closed", false), new StepsOpenCase("open", true)])(
-      "keeps the earlier texts' spacing, the last ended reply's focus and its run's steps in place as the newest reply writes and ends, with the steps $name",
+      "keeps the earlier texts' spacing, the group's steps toggle's focus and its steps in place as the newest reply writes and ends, with the steps $name",
       async ({ isOpen }) => {
         const group = new WorkingGroup(feed, [ended, ended, ended, ended, running]);
         await group.openAsync();
-        const toggle = Required.of(feed.all("[data-message-id=m4] .activity-toggle")[0]);
+        const toggle = Required.of(feed.all("[data-message-id=m1] .activity-toggle")[0]);
         if (isOpen)
-          await feed.clickAsync("[data-message-id=m4] .activity-toggle");
+          await feed.clickAsync("[data-message-id=m1] .activity-toggle");
         toggle.focus();
         const under = (): number[] => {
           const third = Required.of(group.textBottoms()[3]);
-          const parts = ["[data-message-id=m4] .activity-toggle", ...isOpen ? ["[data-message-id=m4] nol-teamrun-activity-block"] : []];
+          const parts = ["[data-message-id=m1] .activity-toggle", ...isOpen ? ["[data-message-id=m4] nol-teamrun-activity-block"] : []];
           return parts.map(t => Required.of(feed.all(t)[0]).getBoundingClientRect().top - third);
         };
         const bottoms = [group.textBottoms()];
@@ -102,22 +108,22 @@ describe("HistoryComponent's line of a group of replies", () => {
         below.forEach(t => t.forEach((distance, index) => expect(Math.abs(distance - Required.of(Required.of(below[0])[index]))).toBeLessThan(0.5)));
         expect(below.map(t => t.length)).toEqual([0, 1, 2].map(() => isOpen ? 2 : 1));
         expect(document.activeElement).toBe(toggle);
-        expect(feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(group.rows.map(() => String(isOpen)));
+        expect(feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual([String(isOpen)]);
         expect(group.ownersOf("nol-teamrun-activity-block")).toEqual(isOpen ? group.rows : []);
       });
 
-    it("opens the newest ended reply's run of steps from its row, its own right under it, and moves the row by nothing", async () => {
+    it("opens the group's run of steps from its name row, the first reply's right under it, and moves the row by nothing", async () => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       const group = new WorkingGroup(feed, [ended, ended, ended, ended, ended], [], 17);
       await group.openAsync();
       await feed.scrollToEndAsync();
-      const parts = [new WatchedPart("row", () => feed.all("[data-message-id=m21] .activity-toggle")[0])];
-      const opened = await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync("[data-message-id=m21] .activity-toggle"));
+      const parts = [new WatchedPart("row", () => feed.all("[data-message-id=m17] .activity-toggle")[0])];
+      const opened = await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync("[data-message-id=m17] .activity-toggle"));
       const owners = group.ownersOf("nol-teamrun-activity-block");
-      const gap = Required.of(feed.all("[data-message-id=m21] nol-teamrun-activity-block")[0]).getBoundingClientRect().top
-        - Required.of(feed.all("[data-message-id=m21] .name-work")[0]).getBoundingClientRect().bottom;
-      const closed = await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync("[data-message-id=m21] .activity-toggle"));
+      const gap = Required.of(feed.all("[data-message-id=m17] nol-teamrun-activity-block")[0]).getBoundingClientRect().top
+        - Required.of(feed.all("[data-message-id=m17] .name-work")[0]).getBoundingClientRect().bottom;
+      const closed = await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync("[data-message-id=m17] .activity-toggle"));
 
       expect([opened, closed]).toEqual([["row 0 px"], ["row 0 px"]]);
       expect(owners).toEqual(group.rows);
@@ -148,7 +154,7 @@ describe("HistoryComponent's line of a group of replies", () => {
 
     it.each([new StepsOpenCase("closed, at the end", false), new StepsOpenCase("open, at the end", true),
       new StepsOpenCase("closed, reading the answer", false, -200), new StepsOpenCase("open, reading the answer", true, -200)])(
-      "keeps the newest reply's long answer in place as the earlier reply ends last and its line gives way to its own row, with the line $name",
+      "keeps the newest reply's long answer in place as the earlier reply ends last and its line gives way to the group's one name row, with the line $name",
       async ({ isOpen, distance }) => {
         const group = new WorkingGroup(feed, [running, running]);
         const answer = [WorkingGroup.woke, WorkingGroup.tested,
@@ -167,7 +173,8 @@ describe("HistoryComponent's line of a group of replies", () => {
 
         if (distance < 0)
           expect(shifts).toEqual(["answer 0 px"]);
-        expect(group.ownersOf(".name-work")).toEqual(["m1", "m2"]);
+        expect(group.ownersOf(".name-work")).toEqual(["m1"]);
+        expect(feed.shownTexts("[data-message-id=m1] .name-text")).toEqual([Resources.formatWorkedFor(Resources.formatDuration(2_000))]);
         expect([feed.all(WorkingGroup.line), feed.all(".work-dot")]).toEqual([[], []]);
       });
 
@@ -327,22 +334,26 @@ describe("HistoryComponent's line of a group of replies", () => {
       }
     });
 
-    it("keeps a run's steps open, and closed again, across leaving and showing the chat, when its first reply has scrolled out of the list", async () => {
-      const long = [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
-      feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", WorkingGroup.answered(3), ended, 0);
-      await feed.openAsync();
-      const seen: string[] = [];
-      for (let round = 0; round < 2; round++) {
-        await feed.scrollToEndAsync();
-        await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
-        await feed.clickAsync(".activity-toggle");
-        await feed.reopenAsync();
-        await feed.scrollToEndAsync();
-        seen.push(...feed.all(".activity-toggle").map(t => `${t.getAttribute("aria-expanded")}`));
-      }
+    it("keeps a run's steps open, and closed again, across leaving and showing the chat, while its first reply with the toggle has scrolled out of the list",
+      async () => {
+        const long = [WorkingGroup.woke, WorkingGroup.tested,
+          SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
+        feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", WorkingGroup.answered(3), ended, 0);
+        await feed.openAsync();
+        const seen: string[] = [];
+        for (let round = 0; round < 2; round++) {
+          for (let page = 0; page < 40 && !feed.messageIds().includes("m1"); page++)
+            await feed.scrollByAsync(-1_500);
+          await feed.clickAsync("[data-message-id=m1] .activity-toggle");
+          await feed.scrollToEndAsync();
+          await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
+          await feed.reopenAsync();
+          await feed.scrollToEndAsync();
+          seen.push(String(feed.all("[data-message-id=m3] nol-teamrun-activity-block").length > 0));
+        }
 
-      expect(seen).toEqual(["true", "true", "false", "false"]);
-    });
+        expect(seen).toEqual(["true", "false"]);
+      });
 
     it("keeps a run's steps open as the next reply joins, starts and ends, and opens the new reply's steps with them", async () => {
       const group = new WorkingGroup(feed, [ended, ended]);
@@ -354,7 +365,7 @@ describe("HistoryComponent's line of a group of replies", () => {
         seen.push(`${group.ownersOf(".activity-toggle").join(" ")} ${feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded")).join(" ")}`);
       }
 
-      expect(seen).toEqual(["m1 m2 true true", "m1 m2 true true", "m1 m2 m3 true true true"]);
+      expect(seen).toEqual(["m1 true", "m1 true", "m1 true"]);
       expect(group.ownersOf("nol-teamrun-activity-block")).toEqual(["m1", "m2", "m3"]);
     });
 
@@ -369,7 +380,7 @@ describe("HistoryComponent's line of a group of replies", () => {
 
       await Wait.until(() => expect(feed.all("[data-message-id=m2] .step-text").map(t => t.textContent.trim())).toEqual(["The linker needs a flag."]),
         MarkdownWait.coldImport);
-      expect([before, feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))]).toEqual([["false", "false"], ["true", "true"]]);
+      expect([before, feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"))]).toEqual([["false"], ["true"]]);
     });
   });
 

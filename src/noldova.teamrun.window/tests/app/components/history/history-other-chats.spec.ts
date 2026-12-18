@@ -128,10 +128,10 @@ describe("HistoryComponent with messages from other chats", () => {
 
   it.each([["a period", ".", false, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
     ["no text", "", false, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
-      "Lead | 12:02 PM | The build fails."], 0],
+      "no name | no time | The build fails."], 0],
     ["a period", ".", true, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
     ["no text", "", true, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
-      "Lead | 12:02 PM | The build fails."], 0]])(
+      "no name | no time | The build fails."], 0]])(
     "shows the answer a reply wrote before its last step as a row only when it ends on no text, and lists it in the line when it ends on %s (\"%s\"), with only the last text shown %s",
     async (_, text, isLastTextOnly, rows, listed) => {
       const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
@@ -348,13 +348,15 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(names).toEqual(["Lead", "Lead", "Lead", "Dana", "Dana", "Dana", "Dana"]);
   });
 
-  it("sets the first text of a reply joined to a line its message text gap under the line's words, and a later reply's time on its time row beside its work",
+  it("sets the first text of a reply joined to a line its message text gap under the line's words, and a reply after the line its time row beside its work",
     async () => {
-    feed = new OtherChatsFeed().own("Go.", 0).reply("First.", 0).replyWithStep("Second.", 1).from("Bob", "More?", 2).reply("Third.", 2);
+    const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)),
+      SampleData.detail(1, DetailKind.Text, "Second.")];
+    feed = new OtherChatsFeed().own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).reply("Third.", 2).put(4, "m0", steps, MessageStatus.Completed, 3);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
     const after = Required.of(feed.all("nol-teamrun-history-message.after-work")[0]);
-    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m2]")[0]);
+    const continued = Required.of(feed.all("nol-teamrun-history-message[data-message-id=m4]")[0]);
     const time = Required.of(continued.querySelector<HTMLElement>(".nol-message-header > .nol-message-time")).getBoundingClientRect();
     const work = Required.of(continued.querySelector<HTMLElement>(".nol-message-header .name-text")).getBoundingClientRect();
 
@@ -376,9 +378,12 @@ describe("HistoryComponent with messages from other chats", () => {
     new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
     new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
-  ])("shows a later reply's time $shown whole at its time row's start, beside its work, with Message text size $size", async ({ size, format, shown }) => {
+  ])("shows the time $shown of a reply after another chat's line whole at its time row's start, beside its work, with Message text size $size",
+    async ({ size, format, shown }) => {
+    const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(55)),
+      SampleData.detail(1, DetailKind.Text, "Third.")];
     feed = new OtherChatsFeed("600px", "Second", false, new TimeFormats(t => DatePattern.format(t, format)))
-      .own("Go.", 55).reply("First.", 55).reply("Second.", 55).replyWithStep("Third.", 55);
+      .own("Go.", 55).reply("First.", 55).from("Bob", "More?", 55).put(3, "m0", steps, MessageStatus.Completed, 55);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Third."), MarkdownWait.coldImport);

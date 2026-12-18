@@ -398,7 +398,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(ownerOf("nol-teamrun-history-message :is(.activity-step, .live-step-card, .footer-work)").filter(t => t !== "m3")).toEqual([]);
     expect([feed.all(`nol-teamrun-work-line ${stop}`).length, feed.all(`:is(${stop}, .cancel)`).length]).toEqual([1, 1]);
     expect(feed.shownTexts(`nol-teamrun-work-line ${words}`)).toEqual([Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]);
-    expect([".nol-message-copy", ".stats-button"].map(t => ownerOf(t).includes("m6"))).toEqual([true, true]);
+    expect([".nol-message-copy", ".stats-button"].map(t => ownerOf(t).some(u => ["m4", "m5", "m6"].includes(`${u}`)))).toEqual([false, false]);
+    expect([".work-copy", ".work-stats"].map(t => feed.all(`nol-teamrun-work-line ${t}`).length)).toEqual([1, 1]);
   });
 
   it.each([[30, true], [8, false]])("keeps the person's place as they close a line pinned at the top, %s entries down, with the next answer in sight: %s", async (entry, isAnswerShown) => {
