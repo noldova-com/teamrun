@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="headChecks().length > 0" [style.--nol-teamrun-work-checks]="headChecks().length">
+  <div #head class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="headChecks().length > 0" [style.--nol-teamrun-work-checks]="headChecks().length">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
@@ -15,14 +15,12 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-  @if (rows(); as rows) {
-    @if (headChecks().length > 0) {
-      <span class="work-checks">
-        @for (source of headChecks(); track source.id) {
-          <nol-teamrun-empty-reply-check [message]="source" [rows]="rows" />
-        }
-      </span>
-    }
+  @if (headChecks().length > 0) {
+    <span class="work-checks">
+      @for (source of headChecks(); track source.id) {
+        <nol-teamrun-empty-reply-check [message]="source" [rows]="rows()" />
+      }
+    </span>
   }
   @if (tools(); as tools) {
     <span class="work-tools" [class.shown]="showsTools()">
@@ -73,10 +71,8 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
             (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
         }
-        @if (rows(); as rows) {
-          @if (entryCheckOf(entry); as source) {
-            <nol-teamrun-empty-reply-check class="work-check" [message]="source" [rows]="rows" />
-          }
+        @if (entryCheckOf(entry); as source) {
+          <nol-teamrun-empty-reply-check class="work-check" [message]="source" [rows]="rows()" />
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
@@ -98,7 +94,7 @@ LICENSE file in the root directory of this source tree.
             }
             @if (entry.output; as output) {
               @let call = outputOf(entry, output);
-              <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(entry, call)" [titleTooltip]="null" (viewsChange)="remember(entry, $event)" />
+              <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(call)" [titleTooltip]="null" />
             }
             @if (entry.files.length > 0) {
               <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />

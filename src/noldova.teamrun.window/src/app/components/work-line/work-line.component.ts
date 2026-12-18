@@ -77,13 +77,12 @@ export class WorkLineComponent {
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
-  private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
   private readonly moving: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly outputs: Map<string, ToolCall> = new Map();
 
   public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
   public readonly lines: InputSignal<WorkLines> = input.required<WorkLines>();
-  public readonly rows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
+  public readonly rows: InputSignal<SourceRows> = input.required<SourceRows>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly flashedEntry: InputSignal<string | null> = input<string | null>(null);
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
@@ -96,7 +95,7 @@ export class WorkLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly checked: Signal<readonly Message[]> = computed(() => {
     const rows = this.rows();
-    return Object.isNull(rows) ? [] : this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
+    return this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
   });
   protected readonly headChecks: Signal<readonly Message[]> = computed(() => this.checked().length > Resources.workChecksShown ? [] : this.checked());
   protected readonly flashDelay: Signal<number | null> = computed(() => {
@@ -117,7 +116,7 @@ export class WorkLineComponent {
     if (sent > 0)
       return Resources.formatWorkSent(sent);
     if (commands === 0)
-      return entries[0]?.lead ?? String.empty;
+      return entries.reduce(first => first).lead;
     const agents = entries.filter(t => t.kind === WorkEntryKind.Command && FormatterService.wakeReceivedOf(t.message)?.task?.kind === ProtocolResources.wakeSubAgentTask).length;
     if (agents === 0)
       return Resources.formatWorkCommands(commands);
@@ -129,10 +128,10 @@ export class WorkLineComponent {
     return received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
   protected readonly time: Signal<string> = computed(() => {
-    const { entries, first, follower } = this.run();
-    const last = entries.at(-1)?.time ?? first.createdAt;
+    const { entries, follower } = this.run();
+    const last = entries.reduce((_, entry) => entry).time;
     const end = Object.isNull(follower) || Date.parse(follower.createdAt) < Date.parse(last) ? last : follower.createdAt;
-    return Resources.formatGroupedTimes(this.times.timeRange(entries[0]?.time ?? first.createdAt, end));
+    return Resources.formatGroupedTimes(this.times.timeRange(entries.reduce(earliest => earliest).time, end));
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
@@ -145,9 +144,11 @@ export class WorkLineComponent {
     return ChatDetails.footerAlways() || !Object.isNull(follower) && this.groupActivity?.isApproached([follower]) === true;
   });
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
+  private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
   protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting()}`);
-  private readonly cut: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+  private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
+    { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 
   public constructor() {
     const unread = computed(() => this.lines().unreadAround(this.run()));
@@ -209,7 +210,7 @@ export class WorkLineComponent {
     const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
     const isPinned = this.isOpen() && !Object.isNull(viewport) && this.host.getBoundingClientRect().top < viewport.getBoundingClientRect().top;
     const end = this.host.getBoundingClientRect().bottom;
-    const pinnedAt = this.host.querySelector(Resources.workHeadSelector)?.getBoundingClientRect().top ?? 0;
+    const pinnedAt = this.head().nativeElement.getBoundingClientRect().top;
     this.lines().toggle(this.run());
     if (isPinned)
       afterNextRender({
@@ -225,7 +226,7 @@ export class WorkLineComponent {
 
   private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {
     const line = this.host.getBoundingClientRect();
-    const lift = (this.host.querySelector(Resources.workHeadSelector)?.getBoundingClientRect().top ?? line.top) - line.top;
+    const lift = this.head().nativeElement.getBoundingClientRect().top - line.top;
     const top = end < viewport.getBoundingClientRect().bottom ? Math.max(pinnedAt - lift, end - line.height) : pinnedAt - lift;
     this.rowReveal?.placeAt(this.lines().hostOf(this.run()).sequence, top - viewport.getBoundingClientRect().top);
   }
@@ -358,16 +359,12 @@ export class WorkLineComponent {
     return call;
   }
 
-  protected viewsOf(entry: WorkEntry, call: ToolCall): ToolCallViews {
-    return this.views().get(entry.key) ?? ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
-  }
-
-  protected remember(entry: WorkEntry, views: ToolCallViews): void {
-    this.views.update(t => new Map(t).set(entry.key, views));
+  protected viewsOf(call: ToolCall): ToolCallViews {
+    return ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
   }
 
   private measure(list: HTMLElement): void {
-    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["entry"] ?? String.empty)));
+    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["entry"])));
   }
 
   protected linked(text: string): string {
