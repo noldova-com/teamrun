@@ -106,7 +106,7 @@ describe("the messages page's docs shot of a later reply's time on its footer's 
     }, MarkdownWait.coldImport);
     await Wait.until(() => {
       const look = getComputedStyle(shot.time());
-      expect([shot.time().textContent.trim(), look.opacity, look.visibility]).toEqual(["1:05 AM", "1", "visible"]);
+      expect([shot.time().textContent.trim(), look.opacity, look.visibility]).toEqual([DatePattern.format(new Date(FooterTimeShot.at(312)), Resources.defaultTimeFormat), "1", "visible"]);
     });
     const name = Required.of(shot.row().querySelector(".name-work")).getBoundingClientRect();
     const time = shot.time().getBoundingClientRect();
