@@ -6,15 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { TestBed } from "@angular/core/testing";
 import {
   BackgroundTask, BackgroundTaskStatus, Chat, CommandMoveParams, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams,
   MessageStatus, MethodName, ProviderKind
 } from "@noldova/teamrun.protocol";
-import { ClipboardWriter } from "@noldova/ui.components.angular";
-import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { LineActions } from "../../../fixtures/line-actions.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -24,13 +22,10 @@ import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's work line, as the person acts on it", () => {
-  const { Completed: ended, Pending: waiting, Running: running } = MessageStatus;
+  const { Completed: ended, Running: running } = MessageStatus;
   const known = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
   const unknown = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
-  const paragraphs = Array.from({ length: 40 }, (_, index) => `Paragraph ${String(index)} of the answer.`);
-  const whole = paragraphs.join("\n\n");
-  const cut = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.Text, paragraphs.slice(0, 3).join("\n\n"), null, SampleData.timestamp,
-    null, [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
+  const { whole } = LineActions;
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
@@ -39,36 +34,24 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
 
   afterEach(() => feed.release());
 
-  const clipboard = (): ClipboardWriterFixture => {
-    const writer = TestBed.inject(ClipboardWriter);
-    if (!(writer instanceof ClipboardWriterFixture))
-      throw new Error("The clipboard is not the fixture's.");
-    return writer;
-  };
-  const lines = (): readonly string[] => feed.all("nol-teamrun-work-line .work-words").map(t => [...t.children].map(part => part.textContent).join(" "));
-  const queued = (): void => {
-    for (let index = 0; index < 3; index++)
-      feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
-    feed.put(7, "m5", [], waiting, 3);
-  };
-
   it.each([{ name: "takes it", isTaken: true }, { name: "refuses it", isTaken: false }])(
     "copies the replies joined under the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
-      const writer = clipboard();
+      const writer = LineActions.clipboard();
       writer.answer = () => Promise.resolve(isTaken);
       await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
-      const copy = (): HTMLElement => Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]);
-      const before = copy().getAttribute("aria-label");
-      copy().click();
+      const copy = Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]);
+      const before = copy.getAttribute("aria-label");
+      copy.click();
       await Wait.until(() => expect(writer.texts).toHaveLength(1));
       await feed.view.settleAsync();
+      const after = Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]).getAttribute("aria-label");
 
-      expect([before, copy().getAttribute("aria-label")]).toEqual([Resources.copyMessageLabel, isTaken ? Resources.copiedLabel : Resources.copyMessageLabel]);
+      expect([before, after]).toEqual([Resources.copyMessageLabel, isTaken ? Resources.copiedLabel : Resources.copyMessageLabel]);
       expect(writer.texts).toEqual(["Part 0 is done.\n\nPart 1 is done."]);
     });
 
   it("takes a reply that waits for its turn out of the queue from its Remove on the opened line", async () => {
-    queued();
+    LineActions.queue(feed);
     feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());
     await feed.openAsync();
     await feed.clickAsync(".work-open");
@@ -131,7 +114,8 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all(".work-entry").some(t => t.textContent.includes("Run the tests"))).toBe(true));
-    Required.of(feed.all(".work-entry").find(t => t.textContent.includes("Run the tests"))?.querySelector<HTMLElement>("button.work-row")).click();
+    const entry = Required.of(feed.all(".work-entry").find(t => t.textContent.includes("Run the tests")));
+    Required.of(entry.querySelector<HTMLElement>("button.work-row")).click();
     await feed.view.settleAsync();
 
     await Wait.until(() => expect(feed.shownTexts(".work-body .raw-output .nol-tool-call-output")).toEqual(["2 passed so far"]));
@@ -139,11 +123,11 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
 
   it.each([{ name: "can", isRead: true }, { name: "can't", isRead: false }])(
     "copies the joined replies from the line's Copy only once the rest of a cut reply is read, when it $name be read", async ({ isRead }) => {
-      const writer = clipboard();
+      const writer = LineActions.clipboard();
       feed.context.answer(MethodName.MessageContentRead,
         () => isRead ? new ContentRange(whole, whole.length, true).toJson() : Promise.reject(new Error("Gone.")));
       feed.put(1, "m0", WorkingGroup.answered(0), ended, 0).put(2, "m1", WorkingGroup.quiet, ended, 0)
-        .put(3, "m1", [WorkingGroup.woke, WorkingGroup.tested, cut(2)], ended, 0);
+        .put(3, "m1", [WorkingGroup.woke, WorkingGroup.tested, LineActions.cut(2)], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(`${WorkingGroup.line} .work-copy`)).toHaveLength(1), MarkdownWait.coldImport);
       Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]).click();
@@ -157,7 +141,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   it("shows the whole of a cut reply in a woken message's opened entry on the line", async () => {
     feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(whole, whole.length, true).toJson());
     const wake = new MessageDetail(0, DetailKind.Text, "Woken.", { source: "chatWake", wakeId: "wake-1", wakeSourceMessageId: "q0", wakeChatId: "c2",
-      wakeReplies: [{ name: "Bob", status: ended, text: paragraphs.slice(0, 3).join("\n\n") }] }, OtherChatsFeed.at(1), null,
+      wakeReplies: [{ name: "Bob", status: ended, text: LineActions.shown }] }, OtherChatsFeed.at(1), null,
     [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "text"]), whole.length)]);
     feed.fromWith("Bob", [wake], 1).from("Bob", "And one more.", 2);
     await feed.openAsync();
@@ -178,6 +162,6 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.openAsync();
     await feed.view.settleAsync();
 
-    expect(lines()).toEqual(["3 messages from Alice, Bob · 12:02–12:04 PM"]);
+    expect(LineActions.linesOf(feed)).toEqual(["3 messages from Alice, Bob · 12:02–12:04 PM"]);
   });
 });
