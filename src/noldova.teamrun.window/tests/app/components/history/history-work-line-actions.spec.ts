@@ -8,7 +8,8 @@
 
 import { TestBed } from "@angular/core/testing";
 import {
-  Chat, CommandMoveParams, DetailKind, EventName, MessageDetail, MessageIdParams, MessageStatus, MethodName, ProviderKind
+  BackgroundTask, BackgroundTaskStatus, Chat, CommandMoveParams, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams,
+  MessageStatus, MethodName, ProviderKind
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -26,6 +27,10 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   const { Completed: ended, Pending: waiting, Running: running } = MessageStatus;
   const known = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
   const unknown = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
+  const paragraphs = Array.from({ length: 40 }, (_, index) => `Paragraph ${String(index)} of the answer.`);
+  const whole = paragraphs.join("\n\n");
+  const cut = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.Text, paragraphs.slice(0, 3).join("\n\n"), null, SampleData.timestamp,
+    null, [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
@@ -118,10 +123,11 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     expect(moves).toEqual([new CommandMoveParams("m3", 1).toJson()]);
   });
 
-  it("shows a running command's output so far in its opened entry on the line", async () => {
-    const partial = new MessageDetail(1, DetailKind.Command, "> npm test\n2 passed so far", { tool: "Bash", toolUseId: "b9", title: "Run the tests" },
-      SampleData.timestamp);
-    feed.put(1, "m0", [WorkingGroup.command("Check the style")], running, 0).put(2, "m0", [WorkingGroup.woke, partial], running, 0);
+  it("shows a running background command's output so far in its opened entry on the line", async () => {
+    const task = new BackgroundTask("b0", "c1", "m2", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(0), null,
+      "2 passed so far", null, false, "Run the tests");
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+    feed.put(1, "m0", [WorkingGroup.command("Check the style")], running, 0).put(2, "m0", [WorkingGroup.woke, WorkingGroup.testing], running, 0);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all(".work-entry").some(t => t.textContent.includes("Run the tests"))).toBe(true));
@@ -129,6 +135,46 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.view.settleAsync();
 
     await Wait.until(() => expect(feed.shownTexts(".work-body .raw-output .nol-tool-call-output")).toEqual(["2 passed so far"]));
+  });
+
+  it.each([{ name: "can", isRead: true }, { name: "can't", isRead: false }])(
+    "copies the joined replies from the line's Copy only once the rest of a cut reply is read, when it $name be read", async ({ isRead }) => {
+      const writer = clipboard();
+      feed.context.answer(MethodName.MessageContentRead,
+        () => isRead ? new ContentRange(whole, whole.length, true).toJson() : Promise.reject(new Error("Gone.")));
+      feed.put(1, "m0", WorkingGroup.answered(0), ended, 0).put(2, "m1", WorkingGroup.quiet, ended, 0)
+        .put(3, "m1", [WorkingGroup.woke, WorkingGroup.tested, cut(2)], ended, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(`${WorkingGroup.line} .work-copy`)).toHaveLength(1), MarkdownWait.coldImport);
+      Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]).click();
+      await Wait.until(() => expect(feed.context.allParametersOf(MethodName.MessageContentRead).length).toBeGreaterThan(0));
+      await feed.view.settleAsync();
+      await feed.view.settleAsync();
+
+      expect(writer.texts).toEqual(isRead ? [`Part 0 is done.\n\n${whole}`] : []);
+    });
+
+  it("shows the whole of a cut reply in a woken message's opened entry on the line", async () => {
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(whole, whole.length, true).toJson());
+    const wake = new MessageDetail(0, DetailKind.Text, "Woken.", { source: "chatWake", wakeId: "wake-1", wakeSourceMessageId: "q0", wakeChatId: "c2",
+      wakeReplies: [{ name: "Bob", status: ended, text: paragraphs.slice(0, 3).join("\n\n") }] }, OtherChatsFeed.at(1), null,
+    [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "text"]), whole.length)]);
+    feed.fromWith("Bob", [wake], 1).from("Bob", "And one more.", 2);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-entry button.work-row");
+
+    await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view").join()).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+  });
+
+  it("opens a message that carries a note to its text alone, with no note of a cut", async () => {
+    feed.fromWithNote("Bob", "First part.\n\nSecond part.", "Sent from the build chat.", 1).from("Bob", "And one more.", 2);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-entry button.work-row");
+
+    await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view")).toEqual(["First part.\n\nSecond part."]), MarkdownWait.coldImport);
+    expect(feed.all(".work-body .clipped-note")).toEqual([]);
   });
 
   it("keeps a line that starts before the shown page, with the messages it has, when the earlier page can't be read", async () => {

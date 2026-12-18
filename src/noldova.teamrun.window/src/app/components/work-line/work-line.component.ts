@@ -239,7 +239,7 @@ export class WorkLineComponent {
       return text;
     const wake = FormatterService.wakeReceivedOf(loaded);
     return Object.isNull(wake) ? loaded.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator)
-      : wake.replies[Number(entry.key.split(":").at(-1))]?.text ?? text;
+      : wake.replies.filter((_, index) => entry.key === `${entry.message.id}:from:${String(index)}`).map(t => t.text).join(String.empty);
   }
 
   protected clipOf(entry: WorkEntry): ClippedNote | null {
