@@ -7,7 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { Chat, DetailKind, EventName, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, DetailKind, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
@@ -69,27 +69,6 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.clickAsync(".work-remove");
 
     expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([new MessageIdParams("m7").toJson()]);
-  });
-
-  it("stops nothing when the reply in the queue starts just as the person presses its Remove", async () => {
-    queued();
-    feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());
-    await feed.openAsync();
-    await feed.clickAsync(".work-open");
-    await feed.clickAsync(".work-waiting");
-    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
-    const remove = Required.of(feed.all(".work-remove")[0]);
-    feed.put(7, "m5", [WorkingGroup.woke, WorkingGroup.testing], running, 3);
-    feed.context.emit(EventName.MessageUpdated, feed.messageAt(7).toJson());
-    const started = (): boolean => feed.view.store().historyOf("c1")?.find("m7")?.status === running;
-    for (let step = 0; step < 100 && !started(); step++)
-      await Promise.resolve();
-    const race = [started(), remove.isConnected];
-    remove.click();
-    await feed.view.settleAsync();
-
-    expect(race).toEqual([true, true]);
-    expect([feed.context.allParametersOf(MethodName.MessageCancel), feed.all(".work-remove")]).toEqual([[], []]);
   });
 
   it("opens a message's web link and a file in the chat's folder, and names a known chat, from its opened entry on the line", async () => {

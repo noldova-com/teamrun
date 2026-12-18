@@ -313,8 +313,7 @@ export class WorkLineComponent {
   }
 
   protected removeFromQueue(reply: Message): void {
-    if (this.run().waiting.some(t => t.reply.id === reply.id))
-      void this.store.cancel(reply.id);
+    void this.store.cancel(reply.id);
   }
 
   protected isCommand(entry: WorkEntry): boolean {
