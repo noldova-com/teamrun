@@ -58,7 +58,7 @@ export class WorkLines {
         group.push(message);
         continue;
       }
-      if (isElsewhere && message.author === MessageAuthor.Provider)
+      if (message.author === MessageAuthor.Provider && (isElsewhere || group.length > 0 && group.every(t => t.author === MessageAuthor.Provider)))
         followed.set(group, message);
       groups.push(group);
       group = [];
@@ -112,8 +112,9 @@ export class WorkLines {
     this.source.revision();
     return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
   });
-  private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => Math.max(...t.messages.map(u => u.sequence)) + 1)));
+  private readonly nextRuns: Signal<ReadonlyMap<number, WorkRun>> = computed(() =>
+    new Map([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map((t): [number, WorkRun] => [Math.max(...t.messages.map(u => u.sequence)) + 1, t])));
+  private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() => new Set(this.nextRuns().keys()));
   private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
     new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t) && !this.startsOnReplyAbove(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
   private readonly waitingCount: Signal<number> = computed(() => [...new Set(this.runs().values())].reduce((sum, t) => sum + t.waiting.length, 0));
@@ -174,6 +175,11 @@ export class WorkLines {
 
   public isAfterRun(message: Message): boolean {
     return this.nextSequences().has(message.sequence);
+  }
+
+  public isUnderLine(message: Message): boolean {
+    const run = this.nextRuns().get(message.sequence);
+    return !Object.isUndefined(run) && !this.startsOnReplyAbove(run);
   }
 
   public editsOf(message: Message): readonly FileEdit[] {

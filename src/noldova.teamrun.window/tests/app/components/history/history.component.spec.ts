@@ -2543,7 +2543,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(reply.querySelector("nol-teamrun-activity-block .step-text")?.textContent?.trim()).toBe("Looked at the build cache."), MarkdownWait.coldImport);
     });
 
-    it("groups a person's messages under one avatar and name line, starts a new one at another sender, on a new day or after a gap of 10 minutes or more, and gives each reply its own name row", async () => {
+    it("groups a person's messages under one avatar and name line, starts a new one at another sender, on a new day or after a gap of 10 minutes or more, and joins a reply to the one before it under that reply's name row", async () => {
       const start = Date.parse(SampleData.timestamp);
       const day = new Date(start + 1_200_000);
       day.setHours(24, 0, 0, 0);
@@ -2562,12 +2562,12 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
 
       expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
-        .toEqual([[false, 0], [true, 0], [false, 0], [false, 1], [false, 1], [false, 0], [false, 0]]);
+        .toEqual([[false, 0], [true, 0], [false, 0], [false, 1], [true, 0], [false, 0], [false, 0]]);
     });
 
     it.each(FooterFollowerCase.every)(
       "starts the row after a reply, with $first first, $place, with the footer shown $shown",
-      async ({ next, footerAlways, isTimeRow }) => {
+      async ({ next, footerAlways, isJoined }) => {
       const messages = [WakeChat.asked("q0", 0, "Tidy the notes.", 0), WakeChat.reply("r1", 1, "q0", "Sent it to DEV4.", 1, 10, []), next];
       context
         .answer(MethodName.MessagePage,
@@ -2577,7 +2577,7 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      const firstOf = (): HTMLElement | null => !isTimeRow ? feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-head")
+      const firstOf = (): HTMLElement | null => !isJoined ? feed.element().querySelector<HTMLElement>("nol-teamrun-work-line .work-head")
         : rows.lastRow()?.querySelector<HTMLElement>(".nol-message-content > .nol-message-part:not(:empty)") ?? null;
       await Wait.until(() => expect([rows.replyOf("Sent it to DEV4."), firstOf()]).toEqual([expect.anything(), expect.anything()]));
       await feed.settleAsync();
@@ -2586,9 +2586,9 @@ describe("HistoryComponent", () => {
       const buttonsOf = (row: HTMLElement | undefined): DOMRect[] => [...row?.querySelectorAll(".nol-message-footer .nol-icon-button-glyph") ?? []].map(t => t.getBoundingClientRect());
       const buttons = buttonsOf(earlier);
 
-      if (isTimeRow) {
-        expect([earlier?.contains(first), buttons.length, buttonsOf(rows.lastRow()).length > 0, rows.lastRow()?.classList.contains("time-row")])
-          .toEqual([false, 0, true, true]);
+      if (isJoined) {
+        expect([earlier?.contains(first), buttons.length, buttonsOf(rows.lastRow()).length, rows.lastRow()?.classList.contains("time-row")])
+          .toEqual([false, 2, 0, false]);
         return;
       }
       expect([earlier?.contains(first), buttons.length > 0]).toEqual([false, true]);
@@ -2618,7 +2618,7 @@ describe("HistoryComponent", () => {
       expect(none).toEqual([false, false, false]);
     });
 
-    it("gives each reply 9 minutes 59 seconds apart its own name row, a send from outside its own avatar and name line, and lists sends from other chats on one line",
+    it("joins a reply 9 minutes 59 seconds after the one before under that reply's name row, gives a stopped reply and the one after it their own, a send from outside its own avatar and name line, and lists sends from other chats on one line",
       async () => {
         const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Nearly ten minutes on.", "Stopped there.",
           "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
@@ -2648,7 +2648,7 @@ describe("HistoryComponent", () => {
         const sent: readonly string[] = [asked, again, elsewhere];
 
         expect(texts.filter(t => !sent.includes(t)).map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
-          .toEqual([[false, 1], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1]]);
+          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [false, 1]]);
         expect([ReplyRows.textOf(opened, ".sent-toggle").map(t => t.replaceAll(/\s+/gu, " ")),
           ReplyRows.textOf(opened, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")),
           opened.querySelectorAll(".nol-avatar, .nol-message-author").length]).toEqual([["3 messages from Alice"], sent.map(t => `From Alice · ${t}`), 0]);
@@ -2762,7 +2762,7 @@ describe("HistoryComponent", () => {
     });
 
     it.each([["every step folded", false], ["only a reply's last text shown", true]])(
-      "draws each ended wake reply on a row of its own, a time row after the reply it follows and a name row after a person's message, and a running one on a line that counts its commands and streams its newest text with one dot and Stop, with %s", async (_, isLastTextOnly) => {
+      "draws each ended wake reply on a row of its own, joined under the name row of the reply it follows with one Worked for for both, and on a name row after a person's message, and a running one on a line that counts its commands and streams its newest text with one dot and Stop, with %s", async (_, isLastTextOnly) => {
       context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
       const step = new MessageDetail(2, DetailKind.Command, "> npm run build\nBuilt.", { tool: "Bash", toolUseId: "b1" }, WakeChat.at(100));
@@ -2785,15 +2785,16 @@ describe("HistoryComponent", () => {
       expect([...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")))
         .toEqual(["q0", "r1", "w2", "q3", "w4"]);
       expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("time-row")))
-        .toEqual([false, true, false]);
-      expect(rows.replyOf("The build passed.")?.querySelector(".name-text")?.textContent?.trim()).toBe(Resources.formatWorkedFor("30s"));
+        .toEqual([false, false, false]);
+      expect(["Started the build.", "The build passed."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim()))
+        .toEqual([Resources.formatWorkedFor(Resources.formatDuration(90_000)), undefined]);
       expect([ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""), line.querySelectorAll(".work-dot").length,
         line.querySelectorAll(".work-stop").length,
         feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["2 commands"], 1, 1, 0]);
     });
 
     it.each([["every step folded", false], ["only a reply's last text shown", true]])(
-      "puts a wake reply that comes while the chat is open on a line of its own under the reply it continues, streaming its newest text with one dot and Stop, lists its steps when opened, and gives it a row of its own with its Worked for once it ends, with %s", async (_, isLastTextOnly) => {
+      "puts a wake reply that comes while the chat is open on a line of its own under the reply it continues, streaming its newest text with one dot and Stop, lists its steps when opened, and once it ends gives it a row of its own joined under that reply's name row, whose Worked for counts both, with %s", async (_, isLastTextOnly) => {
       context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
       const testing = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, WakeChat.at(110));
@@ -2832,8 +2833,8 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf("The tests are running.")).toBeDefined());
       await feed.settleAsync();
       expect([feed.element().querySelectorAll("nol-teamrun-line-work").length,
-        rows.replyOf("The tests are running.")?.querySelector(".name-text")?.textContent?.trim()])
-        .toEqual([0, Resources.formatWorkedFor("40s")]);
+        ...["Started the build.", "The tests are running."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim())])
+        .toEqual([0, Resources.formatWorkedFor(Resources.formatDuration(100_000)), undefined]);
     });
 
     it.each([
@@ -2961,7 +2962,7 @@ describe("HistoryComponent", () => {
       });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(
-      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, and lists in its stats how long the work went on after the woken reply, with $name", async fold => {
+      "shows a woken reply whose own background task still runs in the group of the reply it continues from its first frame, counts the task on the group's header, and moves no reply when the task ends, and lists in the group's stats on the name row how long the work went on after the woken reply, with $name", async fold => {
         context.changeSetting(Resources.showLastTextOnlySetting, fold.isLastTextOnly);
         const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));
         const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "Started the build.", 0, 60, []),
@@ -3004,7 +3005,8 @@ describe("HistoryComponent", () => {
           Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5)))
           .toEqual([[true, true], [true, true]]);
         expect(Math.abs(contentBottom() - contentBefore)).toBeLessThan(0.5);
-        Required.of(rows.replyOf("The build passed.")?.querySelector<HTMLElement>(".stats-button")).click();
+        expect(rows.replyOf("The build passed.")?.querySelector(".stats-button")).toBeNull();
+        Required.of(rows.replyOf("Started the build.")?.querySelector<HTMLElement>(".stats-button")).click();
         await Wait.until(() => expect([...document.querySelectorAll(".cdk-overlay-container .stats-row")].map(t => t.textContent.trim()))
           .toContainEqual(expect.stringMatching(new RegExp(`${Resources.timeInBackgroundLabel}\\s*${Resources.formatDuration(70_000)}`, "u"))));
       });

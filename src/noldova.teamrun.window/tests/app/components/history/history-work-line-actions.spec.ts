@@ -35,7 +35,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   afterEach(() => feed.release());
 
   it.each([{ name: "takes it", isTaken: true }, { name: "refuses it", isTaken: false }])(
-    "copies the replies joined under the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
+    "copies only the reply joined under the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
       const writer = LineActions.clipboard();
       writer.answer = () => Promise.resolve(isTaken);
       await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
@@ -47,7 +47,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
       const after = Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]).getAttribute("aria-label");
 
       expect([before, after]).toEqual([Resources.copyMessageLabel, isTaken ? Resources.copiedLabel : Resources.copyMessageLabel]);
-      expect(writer.texts).toEqual(["Part 0 is done.\n\nPart 1 is done."]);
+      expect(writer.texts).toEqual(["Part 1 is done."]);
     });
 
   it("takes a reply that waits for its turn out of the queue from its Remove on the opened line", async () => {
@@ -122,7 +122,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   });
 
   it.each([{ name: "can", isRead: true }, { name: "can't", isRead: false }])(
-    "copies the joined replies from the line's Copy only once the rest of a cut reply is read, when it $name be read", async ({ isRead }) => {
+    "copies only the reply joined under the line from the line's Copy once the rest of its cut text is read, when it $name be read", async ({ isRead }) => {
       const writer = LineActions.clipboard();
       feed.context.answer(MethodName.MessageContentRead,
         () => isRead ? new ContentRange(whole, whole.length, true).toJson() : Promise.reject(new Error("Gone.")));
@@ -135,7 +135,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
       await feed.view.settleAsync();
       await feed.view.settleAsync();
 
-      expect(writer.texts).toEqual(isRead ? [`Part 0 is done.\n\n${whole}`] : []);
+      expect(writer.texts).toEqual(isRead ? [whole] : []);
     });
 
   it("shows the whole of a cut reply in a woken message's opened entry on the line", async () => {

@@ -194,7 +194,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 
 ![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
-One teammate's replies in a row stand under one avatar and name, also with a line between them, and a later reply under the same name has its own time.
+One teammate's replies in a row stand under one avatar and name, also with a line between them, and the name row's time and buttons speak for all of them.
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open.
@@ -339,17 +339,20 @@ Its **Show stats** takes Copy's place, as it does on a reply still being written
 ![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
 Replies of one teammate that stand under one name read as one answer.
-Their lines are as far apart as two paragraphs of one reply, and one footer comes under the last of them.
-It shows when you point at or focus any of them.
+Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them.
+It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
+**Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
 **Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
 With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
-While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
+A reply right under a line from another chat stays under the same name, and its **Copy** and **Show stats** are at the end of that line's row, after its time.
+That **Copy** takes only the replies below the line, up to the next line or name.
 
 The files these replies edited are in one card under the last of them.
 
@@ -361,13 +364,14 @@ What you opened in the card stays open when another reply joins.
 
 ![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)
 
-![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
+![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
-A reply without its own name line shows its time only while something in it has the focus, such as **Copy** right after you click it.
+The time on the name row is the first reply's.
+A reply without its own name line shows its time only while something in it has the focus, such as a link you tab to.
 The time is to the left of the reply's text wherever it fits there.
-In a window too narrow for that, it's after **Copy** and **Show stats**, and it isn't shown when the footer has no room for it or the reply has no footer.
+In a window too narrow for that, it isn't shown.
 
-![Two replies from Builder under one name in a narrow window, the second one's footer with how long it worked, Copy with the focus, Show stats and the time](/screenshots/messages-footer-time.png)
+![Two replies from Builder under one name in a narrow window, the name row with the first reply's time and how long both worked, and no time beside the second](/screenshots/messages-footer-time.png)
 
 ## Attach files
 

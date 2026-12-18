@@ -142,23 +142,23 @@ describe("HistoryComponent's steps that sent a message", () => {
     });
 
     it.each([
-      new SentStepsCase("a step", [listed], [Resources.formatWorkedFor("1s"), workedAndSent]),
-      new SentStepsCase("a text before its send", [SampleData.detail(0, DetailKind.Text, "Sending it on."), ...sent], [workedAndSent, workedAndSent]),
-      new SentStepsCase("only a send", sent, [workedAndSent, workedAndSent])
-    ])("names each reply's work on its own row when an earlier reply in a group has $name", async ({ details, work }) => {
+      new SentStepsCase("a step", [listed], [`${Resources.formatWorkedFor("2s")} · 1 message to a teammate`]),
+      new SentStepsCase("a text before its send", [SampleData.detail(0, DetailKind.Text, "Sending it on."), ...sent], [`${Resources.formatWorkedFor("2s")} · 2 messages to a teammate`]),
+      new SentStepsCase("only a send", sent, [`${Resources.formatWorkedFor("2s")} · 2 messages to a teammate`])
+    ])("names the joined replies' work once, on the name row they share, when the earlier reply has $name", async ({ details, work }) => {
       feed.put(1, "m0", [...details, SampleData.detail(5, DetailKind.Text, "First.")], ended, 0)
         .put(2, "m1", [WorkingGroup.woke, ...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
 
-      expect([feed.shownTexts(summaries), feed.all(".activity-toggle").length]).toEqual([work, 2]);
+      expect([feed.shownTexts(summaries), feed.all(".activity-toggle").length]).toEqual([work, 1]);
     });
 
     it.each([
       new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Sending it on."]),
       new SentStepsCase("an answer sent back to its chat", [new MessageDetail(4, DetailKind.Text, "Sending it on.",
         { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], [])
-    ])("shows a group's first reply that ended with $name while the reader was scrolled up on its own row, with its work", async ({ details, work: folded }) => {
+    ])("joins a group's first reply that ended with $name while the reader was scrolled up with the next under one name row, whose steps hold its folded text", async ({ details, work: folded }) => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       feed.put(17, "m16", sent, running, 0).put(18, "m17", [WorkingGroup.woke, ...sent], running, 0);
@@ -171,13 +171,14 @@ describe("HistoryComponent's steps that sent a message", () => {
       await feed.putAsync(18, "m17", [WorkingGroup.woke, ...sent, SampleData.detail(4, DetailKind.Text, "Second.")], ended, 0);
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toContain("Second."), MarkdownWait.coldImport);
 
-      const row = feed.outline().slice(-2, -1);
+      const row = feed.outline().slice(-3);
       const work = feed.shownTexts(summaries).slice(-2);
-      await feed.clickAsync(".activity-toggle", feed.all(".activity-toggle").length - 2);
+      await feed.clickAsync(".activity-toggle", feed.all(".activity-toggle").length - 1);
 
       await Wait.until(() => expect(feed.shownTexts("nol-teamrun-activity-block .nol-markdown-view")).toEqual(folded),
         MarkdownWait.coldImport);
-      expect([row, work]).toEqual([["Lead | 12:00 PM"], [workedAndSent, workedAndSent]]);
+      expect([row, work]).toEqual([["no name | no time | Go.", "Lead | 12:00 PM", "no name | no time | Second."],
+        [`${Resources.formatWorkedFor("2s")} · 2 messages to a teammate`]]);
     });
   });
 });

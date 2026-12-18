@@ -65,6 +65,22 @@ describe("ConversationHistorySource", () => {
     expect(reads).toEqual(["0-3"]);
   });
 
+  it("reads only the rows of a range it doesn't hold, each gap once, and serves the range whole with the rows it held", async () => {
+    const reads: string[] = [];
+    const held = [...range(2, 4), ...range(6, 8)];
+    const source = new ConversationHistorySource(page(held, 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(start, end));
+    });
+
+    const rows = await source.readAsync(0, 10);
+
+    expect(rows.map(t => t.id)).toEqual(range(0, 10).map(t => t.id));
+    expect([rows[2], rows[7]]).toEqual([held[0], held[3]]);
+    expect([rows[2] === held[0], rows[7] === held[3]]).toEqual([true, true]);
+    expect(reads).toEqual(["0-2", "4-6", "8-10"]);
+  });
+
   it("fails a read whose messages are not the range's, in order", async () => {
     const answers: Message[][] = [[message(0), message(2)], [message(0)]];
     const source = new ConversationHistorySource(page([], 10), () => Promise.resolve(answers.shift() ?? []));

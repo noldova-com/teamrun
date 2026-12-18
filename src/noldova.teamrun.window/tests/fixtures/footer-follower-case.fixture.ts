@@ -22,17 +22,17 @@ export class FooterFollowerCase {
   public readonly first: string;
   public readonly next: Message;
   public readonly footerAlways: boolean;
-  public readonly isTimeRow: boolean;
+  public readonly isJoined: boolean;
   public readonly shown: string;
   public readonly place: string;
 
-  public constructor(first: string, next: Message, footerAlways: boolean, isTimeRow: boolean) {
+  public constructor(first: string, next: Message, footerAlways: boolean, isJoined: boolean) {
     this.first = first;
     this.next = next;
     this.footerAlways = footerAlways;
-    this.isTimeRow = isTimeRow;
+    this.isJoined = isJoined;
     this.shown = footerAlways ? "Always" : "On hover";
-    this.place = isTimeRow ? "on a time row of its own that takes over that reply's buttons" : "the block gap below that reply's footer row and clear of its buttons";
+    this.place = isJoined ? "joined under that reply's name row, which keeps the buttons for both" : "the block gap below that reply's footer row and clear of its buttons";
   }
 
   private static note(): Message {

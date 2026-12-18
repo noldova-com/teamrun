@@ -28,6 +28,10 @@ export class HeaderGroup {
     return this.members.slice(Math.max(start, 0), end < 0 ? this.members.length : end);
   }
 
+  public startsPart(message: Message): boolean {
+    return this.members.reduce(first => first).id === message.id || this.breaks.has(message.id);
+  }
+
   public workersOf(message: Message): readonly Message[] {
     const part = new Set(this.partOf(message).map(t => t.id));
     return this.workers.filter(t => part.has(this.members.reduce((owner, member) => member.sequence <= t.sequence ? member : owner).id));

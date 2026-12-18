@@ -296,7 +296,7 @@ export class Resources {
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
-  public static readonly messageFooterSelector: string = ".nol-message-footer";
+  public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
   public static readonly statsButtonSelector: string = ".stats-button";
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
   public static readonly replyLineSelector: string = "nol-teamrun-reply-line";

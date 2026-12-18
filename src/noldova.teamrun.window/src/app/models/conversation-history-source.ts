@@ -73,10 +73,12 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return held;
     }
 
-    const messages = await this.readAndHoldAsync(start, end, abort);
+    const rows = new Map(this.held.filter(t => t.sequence >= start && t.sequence < end).map((t): [number, Message] => [t.sequence, t]));
+    const read = await this.readMissingAsync(start, end, rows, abort);
     this.land(start, end, abort);
-    this.tellKept(messages);
-    return messages;
+    this.tellKept(read);
+    read.forEach(t => rows.set(t.sequence, t));
+    return [...rows].toSorted(([a], [b]) => a - b).map(([, t]) => t);
   }
 
   public async readEarlierAsync(start: number, before: number, left: AbortSignal): Promise<void> {
@@ -164,8 +166,18 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return messages;
   }
 
-  private async readAndHoldAsync(start: number, end: number, abort: AbortSignal): Promise<readonly Message[]> {
-    return this.holdRead(await this.reader(start, end, abort, true), start, end);
+  private async readMissingAsync(start: number, end: number, rows: ReadonlyMap<number, Message>, abort: AbortSignal): Promise<readonly Message[]> {
+    const read: Message[] = [];
+    for (let first = start; first < end; first++) {
+      if (rows.has(first))
+        continue;
+      let last = first + 1;
+      while (last < end && !rows.has(last))
+        last++;
+      read.push(...this.holdRead(await this.reader(first, last, abort, true), first, last));
+      first = last;
+    }
+    return read;
   }
 
   private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {
