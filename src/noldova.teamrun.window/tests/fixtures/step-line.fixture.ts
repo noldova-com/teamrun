@@ -17,6 +17,7 @@ import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
 
 export class StepLine {
+  public static readonly upFromEnd: number = 200;
   public static readonly text: MessageDetail = SampleData.detail(0, DetailKind.Text, Array.from({ length: 30 }, (_, index) => `Paragraph ${index}`).join("\n\n"));
   public static readonly step: MessageDetail = new MessageDetail(1, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t9" }, SampleData.timestamp);
   public static readonly answer: MessageDetail = SampleData.detail(2, DetailKind.Text, Array.from({ length: 30 }, (_, index) => `Answer ${index}`).join("\n\n"));
@@ -97,6 +98,12 @@ export class StepLine {
     await Wait.until(() => expect(Math.abs(inside.read() - at)).toBeLessThan(1));
     await this.view.settleAsync();
 
+    return inside;
+  }
+
+  public async readUpAsync(part: () => Element | undefined): Promise<PartOffset> {
+    const inside = await this.readAsync(part, StepLine.upFromEnd);
+    expect(this.view.fromEnd()).toBeGreaterThan(StepLine.upFromEnd / 2);
     return inside;
   }
 

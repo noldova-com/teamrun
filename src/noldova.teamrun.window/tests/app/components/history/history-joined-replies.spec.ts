@@ -18,6 +18,7 @@ import { userEvent } from "vitest/browser";
 import { BackgroundCase } from "../../../fixtures/background-case.fixture";
 import { EarlierRead } from "../../../fixtures/earlier-read.fixture";
 import { LineGap } from "../../../fixtures/line-gap.fixture";
+import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -114,8 +115,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       Required.of(fourth).capitals - Required.of(last).baseline];
 
     expect([texts.length, times.length]).toEqual([4, 3]);
-    expect(paragraphs).toBeGreaterThan(17);
-    expect(paragraphs).toBeLessThan(19);
+    expect(Math.abs(paragraphs - MessageGlyphs.textGapOf(Required.of(feed.all("[data-message-id=m1] nol-message")[0])))).toBeLessThan(1);
     expect(Math.abs(toJoined - toLast)).toBeLessThan(1);
     expect(Math.min(toJoined, toLast)).toBeGreaterThan(paragraphs);
     expect(Math.max(...toTexts) - Math.min(...toTexts)).toBeLessThan(1);

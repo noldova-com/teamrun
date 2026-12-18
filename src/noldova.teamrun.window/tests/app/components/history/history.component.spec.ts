@@ -808,7 +808,7 @@ describe("HistoryComponent", () => {
           await Wait.until(() => expect(feed.store().pendingApprovalsOf("r9")).toHaveLength(1));
           await feed.settleAsync();
           if (!isAtEnd)
-            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+            await steps.readUpAsync(() => steps.paragraph("Paragraph 4"));
           const part = (): Element | null => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null;
           const last = (): number => steps.paragraph("Paragraph 29")?.getBoundingClientRect().top ?? Number.NaN;
 
@@ -855,7 +855,7 @@ describe("HistoryComponent", () => {
           await Wait.until(() => expect(feed.store().isWorking(id)).toBe(true));
           await feed.settleAsync();
           if (!isAtEnd)
-            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+            await steps.readUpAsync(() => steps.paragraph("Paragraph 4"));
           const part = (): Element | null => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null;
 
           const became = await feed.paintedAsync(async () => {
@@ -895,7 +895,7 @@ describe("HistoryComponent", () => {
               .toEqual(["Thinking…"]));
           await feed.settleAsync();
           if (!isAtEnd)
-            await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+            await steps.readUpAsync(() => steps.paragraph("Paragraph 4"));
 
           const checked = await feed.paintedAsync(async () => {
             context.emit(EventName.MessageUpdated, woken(MessageStatus.Completed, at).toJson());
@@ -1036,7 +1036,7 @@ describe("HistoryComponent", () => {
       it("keeps a working reply's text shown and the paragraph a reader is on where it was in every painted frame as its next step starts while they are scrolled up, and draws no run for the step still running, only its live step line, once they are back", async () => {
         const id = "left-step-later";
         await steps.workAsync(id);
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+        const inside = await steps.readUpAsync(() => steps.paragraph("Paragraph 4"));
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync(id));
         const scrolledUp = [Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Paragraph 29")), steps.runsOpen()];
@@ -1054,12 +1054,12 @@ describe("HistoryComponent", () => {
       it("keeps a reply's text shown and the paragraph a reader is on where it was in every painted frame when the reply ends while they are scrolled up, and opens no run once they are back", async () => {
         const id = "left-step-ended";
         await steps.workAsync(id);
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+        const inside = await steps.readUpAsync(() => steps.paragraph("Paragraph 4"));
         await steps.appearAsync(id);
 
         const moved = await steps.paintedAsync(() => inside.onScreen(), () => steps.finishAsync(id));
         expect(moved).toEqual([0]);
-        expect(Math.abs(inside.read() - 40)).toBeLessThan(1);
+        expect(Math.abs(inside.read() - StepLine.upFromEnd)).toBeLessThan(1);
         expect([Object.isUndefined(steps.paragraph("Paragraph 4")), Object.isUndefined(steps.paragraph("Answer 29"))]).toEqual([false, false]);
 
         await steps.backToEndAsync();
