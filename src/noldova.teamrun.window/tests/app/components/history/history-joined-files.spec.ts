@@ -46,13 +46,15 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
   afterEach(() => feed.release());
 
-  const cardRoom = (): number => {
+  const lengthOf = (value: string): number => {
     const probe = Required.of(Required.of(feed.all("nol-teamrun-edited-files").at(-1)).parentElement).appendChild(document.createElement("span"));
-    probe.style.cssText = "display: block; margin-block-start: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2))";
-    const room = Number.parseFloat(getComputedStyle(probe).marginBlockStart);
+    probe.style.cssText = `display: block; margin-block-start: ${value}`;
+    const length = Number.parseFloat(getComputedStyle(probe).marginBlockStart);
     probe.remove();
-    return room;
+    return length;
   };
+
+  const cardRoom = (): number => lengthOf("calc(var(--nol-teamrun-part-gap) - var(--nol-space-2))");
 
   it("shows one card, under the last of the replies, that lists each file once with its counts added up", async () => {
     joined.reply("I fixed the link.", 1, first).reply("I checked it.", 2).reply("I added a test.", 3, second, added);
@@ -75,7 +77,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect([open, [joined.owners, joined.summaries]]).toEqual([[["m2"], ["Edited 1 file +2 -1"]], [["m2"], ["Edited 1 file +2 -1"]]]);
   });
 
-  it.each([1, 3])("puts the card the copy's part gap further below the last text than two texts are apart, and the gap between two texts above the footer, with %i replies", async count => {
+  it.each([1, 3])("puts the card the copy's part gap below the last text, and the gap between two texts above the footer, with %i replies", async count => {
     for (let minute = 1; minute <= count; minute++)
       joined.reply("I fixed the link.", minute, first);
     await feed.openAsync();
@@ -83,12 +85,12 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
     const lastTextOnly = joined.gaps;
 
-    const room = cardRoom();
+    const partGap = lengthOf("var(--nol-teamrun-part-gap)");
 
-    expect(room).toBeGreaterThan(0);
+    expect([cardRoom() > 0, partGap > AppearanceFixture.measureLook("message-block-gap")]).toEqual([true, true]);
     for (const gaps of [open, lastTextOnly]) {
       expect(gaps.expected).toBeGreaterThan(AppearanceFixture.measureLook("message-block-gap"));
-      AppearanceFixture.expectPixels(gaps.text, gaps.expected + room);
+      AppearanceFixture.expectPixels(gaps.text, partGap);
       AppearanceFixture.expectPixels(gaps.footer, gaps.expected);
     }
   });
