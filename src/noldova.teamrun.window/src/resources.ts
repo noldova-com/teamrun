@@ -41,7 +41,8 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
-  public static readonly markdownParagraphSelector: string = ".nol-markdown-paragraph";
+  public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
+  public static readonly markdownCellSelector: string = "td, th";
   public static readonly markdownImageSelector: string = ".nol-markdown-image";
   public static readonly flashedEntrySelector: string = ".work-entry-flashed";
   public static readonly workAddressPattern: RegExp = /^\s*(?:@[\p{L}\p{N}_-]+[,:]?\s*)+/u;

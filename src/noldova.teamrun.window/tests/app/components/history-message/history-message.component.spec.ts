@@ -4403,7 +4403,7 @@ describe("HistoryMessageComponent", () => {
     expect(after.capitals - frame.bottom).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
   });
 
-  it("gives the part gap under a picture by its own paragraph: not inline in a text or in a table, though the same file stands alone, and alone with a title", async () => {
+  it("gives the part gap under a picture by its own paragraph: not inline in a text, a table cell's text or a heading, though the same file stands alone, and alone with a title", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 40;
     canvas.height = 20;
@@ -4414,16 +4414,64 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     const drew = [
       detail(0, DetailKind.FileChange, "Wrote the map", { changes: [{ path: "D:\\repo\\out\\map.png", kind: "add" }] }),
-      detail(1, DetailKind.Text, "See ![map](out/map.png) here.\n\n![map](out/map.png)\n\n![map](out/map.png \"Route\")\n\n| ![map](out/map.png) |\n| --- |\n\nThe end.")
+      detail(1, DetailKind.Text, "See ![map](out/map.png) here.\n\n![map](out/map.png)\n\n![map](out/map.png \"Route\")\n\n"
+        + "| ![map](out/map.png) | See ![map](out/map.png) |\n| --- | --- |\n\n## ![map](out/map.png)\n\nThe end.")
     ];
 
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, drew));
-    await Wait.until(() => expect(element().querySelectorAll(".markdown-image")).toHaveLength(4), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelectorAll(".markdown-image")).toHaveLength(6), MarkdownWait.coldImport);
     fixture.detectChanges();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
 
     expect([...element().querySelectorAll<HTMLElement>(".markdown-image")].map(t => [t.classList.contains("markdown-image-alone"),
-      parseFloat(getComputedStyle(t).marginBottom) / rem])).toEqual([[false, 0.75], [true, 0.25], [true, 0.25], [false, 0.75]]);
+      t.classList.contains("markdown-image-cell"), parseFloat(getComputedStyle(t).marginBottom) / rem]))
+      .toEqual([[false, false, 0.75], [true, false, 0.25], [true, false, 0.25], [false, true, 0], [false, false, 0.75], [false, false, 0.75]]);
+  });
+
+  it("puts a picture that is a table cell's only content inside the cell's padding alone, with no margin or space under its baseline", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 40;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("map.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.FileChange, "Wrote the map", { changes: [{ path: "D:\\repo\\out\\map.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "| ![map](out/map.png) |\n| --- |")]));
+    await Wait.until(() => expect(element().querySelectorAll(".markdown-image-cell .nol-teamrun-image-frame img")).toHaveLength(1), MarkdownWait.coldImport);
+    fixture.detectChanges();
+    const frame = Required.of(element().querySelector(".nol-teamrun-image-frame"));
+    const cell = Required.of(frame.closest("th, td"));
+    const [box, room, look] = [frame.getBoundingClientRect(), cell.getBoundingClientRect(), getComputedStyle(cell)];
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+    expect([box.top - room.top - parseFloat(look.borderTopWidth), room.bottom - parseFloat(look.borderBottomWidth) - box.bottom,
+      box.left - room.left - parseFloat(look.borderLeftWidth)].map(t => t / rem)).toEqual([0.25, 0.25, 0.5].map(t => expect.closeTo(t, 1)));
+  });
+
+  it("takes the part gap under a picture back when text comes beside it in the same paragraph, as when the rest of a long answer arrives", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 40;
+    canvas.height = 20;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () => new AttachmentContent("map.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const drawn = (words: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed,
+      [detail(0, DetailKind.FileChange, "Wrote the map", { changes: [{ path: "D:\\repo\\out\\map.png", kind: "add" }] }), detail(1, DetailKind.Text, words)]);
+    const picture = (): HTMLElement | null => element().querySelector<HTMLElement>(".markdown-image");
+    render(drawn("![map](out/map.png)"));
+    await Wait.until(() => expect(picture()?.classList.contains("markdown-image-alone")).toBe(true), MarkdownWait.coldImport);
+    const first = picture();
+
+    await show(drawn("![map](out/map.png) in the park"));
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-paragraph")?.textContent).toContain("in the park"));
+    await Wait.until(() => expect(picture()?.classList.contains("markdown-image-alone")).toBe(false));
+
+    expect(picture()).toBe(first);
   });
 
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {

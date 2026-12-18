@@ -231,6 +231,19 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       .toEqual([true, 1, ["m18"]]);
   });
 
+  it("works on the name row of a reply to another chat's message that has a name row of its own, with no line of its own, and moves nothing as the wake ends", async () => {
+    await feed.own("Build it.", 9).from("Bob", "Is it out?", 9).put(18, "m17", [SampleData.detail(0, DetailKind.Text, "Yes, it's out.")], MessageStatus.Completed, 9)
+      .openAsync();
+    await feed.scrollToEndAsync();
+    const lines = feed.all("nol-teamrun-work-line").length;
+    const parts = [new WatchedPart("text", () => feed.all("[data-message-id=m18] .nol-markdown-paragraph")[0])];
+    const started = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(19, "m18", [woke], MessageStatus.Running, 9));
+    const marks = [feed.all("nol-teamrun-work-line").length - lines, feed.all("[data-message-id=m18] .name-work .activity-dot").length];
+    const ended = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(19, "m18", [woke], MessageStatus.Completed, 9));
+
+    expect([marks, started, ended]).toEqual([[0, 1], ["text 0 px"], ["text 0 px"]]);
+  });
+
   it("gives a running empty wake a line of its own when it continues an older reply, though a quiet wake from the reply above ended just before it", async () => {
     await feed.own("Build it.", 9).openAsync();
     await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);

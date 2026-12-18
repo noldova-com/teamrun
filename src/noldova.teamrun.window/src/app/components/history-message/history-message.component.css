@@ -365,6 +365,15 @@
   margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) * 2);
 }
 
+.markdown-image-cell {
+  margin: 0;
+}
+
+:host ::ng-deep .nol-markdown-image:has(> .markdown-image-cell),
+:host ::ng-deep .markdown-image-cell .nol-teamrun-image-preview {
+  display: block;
+}
+
 :host ::ng-deep .nol-message-part:not(:has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .reply-image, .written-images, .pages, .reply-error))) > .reply-image {
   margin-block-end: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) * 2);
 }
