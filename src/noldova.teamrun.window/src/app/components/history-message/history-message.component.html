@@ -104,8 +104,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @for (sent of sentMessages(); track sent.sequence) {
     <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)"
-      [nolMessageSlotAttached]="attachedSlots().has(resources.formatSentSlot(sent.sequence))" [nolMessageSlotLine]="true"
-      [nolMessageSlotAttachedGap]="gapOf(resources.formatSentSlot(sent.sequence))">
+      [nolMessageSlotAttached]="attachedSlots().has(resources.formatSentSlot(sent.sequence))" [nolMessageSlotLine]="true">
       <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
     </ng-template>
   }
@@ -210,8 +209,7 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
-    <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true"
-      [nolMessageSlotAttachedGap]="gapOf(runSlotOf(segment.key))">
+    <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true">
       @if (areSlotsShown()) {
         <button type="button" class="run-toggle" data-nol-resizes-row
           [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
@@ -231,8 +229,7 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (segment of errorSegments(); track segment.key) {
-    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)"
-      [nolMessageSlotAttachedGap]="gapOf(errorSlotOf(segment))">
+    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)">
       @if (areSlotsShown() && stoppedErrors().has(segment.detail)) {
         <p class="reply-stopped" role="status">{{ segment.detail?.text }}</p>
       } @else if (areSlotsShown()) {
