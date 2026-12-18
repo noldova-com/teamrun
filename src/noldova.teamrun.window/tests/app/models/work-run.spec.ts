@@ -10,6 +10,7 @@ import { DetailKind, Message, MessageAuthor, MessageStatus } from "@noldova/team
 
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { WorkEntryKind } from "../../../src/app/enums/work-entry-kind";
+import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { WorkEntry } from "../../../src/app/models/work-entry";
 import { WorkRun } from "../../../src/app/models/work-run";
 
@@ -29,6 +30,14 @@ describe("WorkRun", () => {
   it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {
     expect([new WorkRun(asked, [asked], [quiet, said]).entryHolding(["m1"], null, null)?.key,
       new WorkRun(asked, [asked], [quiet]).entryHolding(["m1"], null, null)?.key]).toEqual(["m1:1", "m1:0"]);
+  });
+
+  it("holds a search hit in a step in the entry that lists the step", () => {
+    const step = new ActivityEntry(SampleData.detail(4, DetailKind.Command, "> npm test"), null);
+    const ran = new WorkEntry("m1:steps", WorkEntryKind.Command, asked, SampleData.timestamp, "Ran npm test", String.empty, null, null, [step]);
+
+    expect([new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 4, "links")?.key,
+      new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 5, null)?.key]).toEqual(["m1:steps", "m1:1"]);
   });
 
   it("holds no entry for a search hit in a message the line has no entry of", () => {

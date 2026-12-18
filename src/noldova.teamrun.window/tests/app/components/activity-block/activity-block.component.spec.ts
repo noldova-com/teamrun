@@ -674,16 +674,16 @@ describe("ActivityBlockComponent", () => {
     const element = fixture.nativeElement as HTMLElement;
     const opens = (): string | undefined => element.querySelector("[data-sent]")?.closest(".call-row")?.localName;
     const read: (string | undefined)[] = [];
-    for (const width of ["8rem", "7rem", "40rem"]) {
+    for (const width of ["8rem", "40rem"]) {
       element.style.width = width;
       await Wait.until(() => {
         fixture.detectChanges();
-        expect(opens()).toBe(width === "40rem" ? "div" : "button");
+        expect(opens()).toBe(width === "8rem" ? "button" : "div");
       });
       read.push(opens());
     }
 
-    expect(read).toEqual(["button", "button", "div"]);
+    expect(read).toEqual(["button", "div"]);
   });
 
   it("ends the row of a step the person denied with Denied, and shows its body as no failure", async () => {

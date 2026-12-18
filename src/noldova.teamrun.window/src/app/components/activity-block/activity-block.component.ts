@@ -171,7 +171,7 @@ export class ActivityBlockComponent implements OnInit {
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence), {
       lead: Resources.formatSentNames(t.recipientsIn(this.teammates())), words: WorkLines.firstWords(t.text), text: t.text, isWhole: WorkLines.isWhole(t.text)
     }] as const)));
-  private readonly cutSent: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+  private readonly cutSent: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
 
