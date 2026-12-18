@@ -35,6 +35,7 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
       feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).own("Check the tests.", 0).reply("I'll look once they end.", 1)
         .claudeWake("", 2, [step]);
       await feed.openAsync();
+      expect([feed.messageIds(), feed.outline(), feed.all("nol-teamrun-history-message").map(t => `${String(t.getAttribute("data-message-id"))} ${t.className}`)]).toEqual([]);
       const toggle = Required.of(feed.all("[data-message-id=m1] .name-work .activity-toggle")[0]);
       toggle.click();
 
