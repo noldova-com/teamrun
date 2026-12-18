@@ -77,6 +77,24 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     expect(Math.abs(feed.placeOf(said) - before)).toBeLessThan(1);
   });
 
+  it("keeps the first loaded message where it was when the earlier page lands while a fast scroll has taken the view above every loaded message", async () => {
+    feed = new OtherChatsFeed().holdEarlier();
+    for (let index = 0; index < 120; index++)
+      feed.own(`Question ${String(index)}?`, index % 60).reply(`Answer ${String(index)}.\n\nA second paragraph for ${String(index)}.`, index % 60);
+    feed.view.element().style.height = "600px";
+    await feed.openAsync();
+    await feed.wheelAsync(-3000);
+    for (let step = 0; step < 20 && !(feed.topOf("m200") >= 455); step++)
+      await feed.wheelAsync(-150);
+    await feed.wheelAsync(feed.topOf("m200") - 605);
+    const first = feed.messageIds()[0];
+    const before = Math.round(feed.topOf("m200"));
+    await feed.readEarlierAsync();
+    const landed = feed.messageIds().indexOf("m200");
+
+    expect([first, before, landed > 0, Math.round(feed.topOf("m200"))]).toEqual(["m200", 605, true, 605]);
+  });
+
   it("keeps the words of a long answer, under its name, where they were when an earlier page arrives above its line, also while a search hit's flash still runs",
     async () => {
     feed = new OtherChatsFeed().holdEarlier();
