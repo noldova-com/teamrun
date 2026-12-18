@@ -297,7 +297,7 @@ describe("ConversationComponent", () => {
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>("nol-teamrun-history-message .cancel")!.click();
+      Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-history-message .cancel")).click();
       expect(await store().stopRunning("c1")).toBe(false);
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
