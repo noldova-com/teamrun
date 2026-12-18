@@ -48,8 +48,8 @@ export class HeaderGroups {
     private readonly formatter: FormatterService, private readonly isHidden: (message: Message) => boolean) {
   }
 
-  public joinsRun(message: Message): boolean {
-    return !Object.isNull(this.runBefore(message));
+  public joinsRun(message: Message, readsFollowers: boolean): boolean {
+    return !Object.isNull(this.runBefore(message, readsFollowers));
   }
 
   public spans(run: WorkRun): boolean {
@@ -91,7 +91,7 @@ export class HeaderGroups {
   }
 
   private earlierOf(message: Message): Message | null {
-    const before = this.groups.earlierOf(message) ?? this.runBefore(message);
+    const before = this.groups.earlierOf(message) ?? this.runBefore(message, true);
     return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
   }
 
@@ -99,18 +99,18 @@ export class HeaderGroups {
     return this.rows.isWork(row) || this.isHidden(row) || this.rows.isEmptyReply(row) || this.rows.isSource(row);
   }
 
-  private runBefore(message: Message): Message | null {
+  private runBefore(message: Message, readsFollowers: boolean): Message | null {
     const before = this.rows.shownBefore(message);
     if (Object.isNull(before))
       return null;
     const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && HeaderGroups.isSameRun(before, message)
-      && this.headers.authorOf(before).id === this.headers.authorOf(message).id && !this.hasOwnHeader(message);
+      && this.headers.authorOf(before).id === this.headers.authorOf(message).id && !this.hasOwnHeader(message, readsFollowers);
     return joins ? before : null;
   }
 
-  private hasOwnHeader(message: Message): boolean {
+  private hasOwnHeader(message: Message, readsFollowers: boolean): boolean {
     return !Object.isNull(this.headers.statusLabelOf(message)) || message.sender?.outside === true
-      || message.author !== MessageAuthor.User && this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]).length > 0;
+      || message.author !== MessageAuthor.User && this.headers.runningWorkOf([message, ...readsFollowers ? this.groups.followersOf(message) : []]).length > 0;
   }
 
   private static isSameRun(before: Message, message: Message): boolean {

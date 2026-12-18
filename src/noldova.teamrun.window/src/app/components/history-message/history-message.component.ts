@@ -561,7 +561,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly emptyText: Signal<number | null> = computed(() => this.unshownTextOf(this.message()));
   protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.isEmptyReply() || this.joinsRun());
   private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
-  private readonly joinsRun: Signal<boolean> = computed(() => this.headerGroups()?.joinsRun(this.message()) === true);
+  private readonly joinsRun: Signal<boolean> = computed(() => this.headerGroups()?.joinsRun(this.message(), true) === true);
   private readonly headerGroup: Signal<HeaderGroup> = computed(() => this.headerGroups()?.of(this.message()) ?? new HeaderGroup([this.message()], [this.message()]));
   private readonly headerSharers: Signal<readonly Message[]> = computed(() => this.withOwn(this.headerGroup().members),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
@@ -1594,7 +1594,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private hasNameRow(message: Message): boolean {
-    return this.hasRow(message) && this.groups()?.continues(message) !== true && this.headerGroups()?.joinsRun(message) !== true;
+    return this.hasRow(message) && this.groups()?.continues(message) !== true && this.headerGroups()?.joinsRun(message, true) !== true;
   }
 
   private copyTextsOf(messages: readonly Message[]): string {

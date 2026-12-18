@@ -87,7 +87,7 @@ export class WorkLines {
   private readonly joined: Signal<ReadonlyMap<string, WorkRun>> = computed(() => {
     const joined = new Map<string, WorkRun>();
     this.found().followers.forEach((follower, run) => {
-      if (this.isAway(run) || !this.hasTimeRow(follower))
+      if (this.isAway(run) || !this.hasTimeRow(follower, true))
         return;
       const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower)]);
       const line = new WorkRun(run.first, run.messages, entries, run.waiting, this.workedIn([...run.messages, follower]), follower, run.host);
@@ -125,7 +125,7 @@ export class WorkLines {
   public constructor(private readonly source: ConversationHistorySource, private readonly store: ChatStoreService, private readonly formatter: FormatterService,
     private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
-    private readonly hasTimeRow: (message: Message) => boolean) {
+    private readonly hasTimeRow: (message: Message, readsFollowers: boolean) => boolean) {
   }
 
   public runOf(message: Message): WorkRun | null {
@@ -184,6 +184,11 @@ export class WorkLines {
     return this.previousSequences().has(message.sequence);
   }
 
+  public runAfter(message: Message): WorkRun | null {
+    const next = this.isBeforeRun(message) ? this.source.heldAt(message.sequence + 1) : null;
+    return Object.isNull(next) ? null : this.runOf(next);
+  }
+
   public waitingOn(message: Message): number {
     return this.direct()?.id === message.id ? this.waitingCount() : 0;
   }
@@ -240,7 +245,7 @@ export class WorkLines {
     const active = replies.filter(t => this.formatter.isActive(t));
     const above = this.rowAbove(run.first.sequence - 1);
     return run.entries.length + run.waiting.length === 0 && active.length > 0 && !Object.isNull(above) && Object.isNull(this.runOf(above))
-      && !(this.followerIds().has(above.id) && this.hasTimeRow(above)) && active.every(t => t.inReplyTo === above.id)
+      && !(this.followerIds().has(above.id) && this.hasTimeRow(above, false)) && active.every(t => t.inReplyTo === above.id)
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
   }
 

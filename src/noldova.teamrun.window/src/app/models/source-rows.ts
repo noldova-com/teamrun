@@ -68,7 +68,7 @@ export class SourceRows {
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null,
-    runningOf: (chatId: string) => readonly BackgroundTask[], hasTimeRow: (message: Message) => boolean) {
+    runningOf: (chatId: string) => readonly BackgroundTask[], hasTimeRow: (message: Message, readsFollowers: boolean) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
     this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, hasTimeRow);
   }

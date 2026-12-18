@@ -149,6 +149,50 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(card.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
   });
 
+  it("starts the live step a running reply starts with where a text would start under its name row, a rem under the name row's time", async () => {
+    const running = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
+    await feed.reply("The route is ready.", 0).own("Run the tests.", 0).replyWith([running], 1, MessageStatus.Running).openAsync();
+    await Wait.until(() => expect(rowOf("m3").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
+    const header = (messageId: string): number => VisibleText.edgesOf(Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-header .nol-message-time"))).baseline;
+    const first = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
+    const row = Required.of(rowOf("m3").querySelector(".nol-message-part-line")).getBoundingClientRect();
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+    expect(row.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
+    expect((row.top - header("m3")) / rem).toBeCloseTo(1, 1);
+  });
+
+  it("puts the part gap from a running reply's text to the step row under it", async () => {
+    const words = new MessageDetail(0, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null, OtherChatsFeed.at(1));
+    const running = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
+    await feed.own("Draw the trail map.", 0).replyWith([words, running], 1, MessageStatus.Running).openAsync();
+    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
+    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m2] .nol-markdown-paragraph")[0]));
+    const row = Required.of(rowOf("m2").querySelector(".nol-message-part-line")).getBoundingClientRect();
+
+    expect(row.top - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+  });
+
+  it("stands a line of chats that sent no reply the part gap under the reply's text, closed and opened, and opening it moves and covers none of the text", async () => {
+    const chats = ["c2", "c3", "c4"].map(t => ({ wakeChatId: t, count: 1, wakeEnd: "lost" }));
+    await feed.replyWith([SampleData.detail(0, DetailKind.Text, "I asked Bob, Alice and Carol.")], 0).woken([], 1, [], { wakeChats: chats })
+      .woken([], 2, [], { wakeChats: chats }).openAsync();
+    await feed.scrollToEndAsync();
+    const paragraph = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]);
+    const gap = (): number => Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect().top - VisibleText.edgesOf(paragraph()).baseline;
+    const covers = (): boolean => {
+      const { left } = paragraph().getBoundingClientRect();
+      return document.elementFromPoint(left + 2, VisibleText.edgesOf(paragraph()).baseline - 1)?.closest("nol-teamrun-work-line") !== null;
+    };
+    const closed = [gap(), VisibleText.edgesOf(paragraph()).capitals, covers()] as const;
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-entry")).toHaveLength(2));
+    const part = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1");
+
+    expect([closed[0], gap()].map(t => Math.round(t - part))).toEqual([0, 0]);
+    expect([VisibleText.edgesOf(paragraph()).capitals - closed[1], closed[2], covers()]).toEqual([0, false, false]);
+  });
+
   it("puts the text gap from the joined replies' last line to the capitals' line of their one row of buttons shown Always", async () => {
     await joined().set(Resources.messageFooterSetting, Resources.messageFooterAlways).openAsync();
     await expectShownAsync("m3", "1");
