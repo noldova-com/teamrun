@@ -154,7 +154,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       "ended: m3, Added 1 file, edited 1 file +4 -2, m1 0 px, m2 0 px"]);
   });
 
-  it("keeps the card under the reply above while a woken reply runs and edits on the line, and after it ends lists its files on the line, with Show only a reply's last text on",
+  it("keeps the card under the reply above while a woken reply runs and edits on the line, and after it ends lists its files with its own change on the line, with Show only a reply's last text on",
     async () => {
     const woken = [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp)];
@@ -179,6 +179,13 @@ describe("HistoryComponent with the edited files of replies joined under one hea
       [["m1"], ["Edited 1 file +2 -1"]]]);
     expect(lines).toEqual(firstLines);
     expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:files']").map(t => t.textContent.trim())).toEqual(["Edited 1 file"]);
+    await feed.clickAsync("nol-teamrun-work-line .work-row:has([data-entry='m2:files'])");
+    for (const folded of feed.all("nol-teamrun-work-line .work-files button.header[aria-expanded=false]"))
+      folded.click();
+    await feed.view.settleAsync();
+    await feed.clickAsync("nol-teamrun-work-line .work-files button.name");
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-files .diff > div").map(t => t.textContent)).toEqual(["@@ -2 +2 @@", "-three", "+four"]));
   });
 
   it("keeps what the person opened when another reply joins, and what they folded", async () => {
