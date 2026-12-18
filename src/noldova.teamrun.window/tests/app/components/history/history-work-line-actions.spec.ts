@@ -45,7 +45,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   };
 
   it.each([{ name: "takes it", isTaken: true }, { name: "refuses it", isTaken: false }])(
-    "copies the reply on the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
+    "copies the replies joined under the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
       const writer = clipboard();
       writer.answer = () => Promise.resolve(isTaken);
       await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
@@ -56,7 +56,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
       await feed.view.settleAsync();
 
       expect([before, copy().getAttribute("aria-label")]).toEqual([Resources.copyMessageLabel, isTaken ? Resources.copiedLabel : Resources.copyMessageLabel]);
-      expect(writer.texts).toEqual(["Part 1 is done."]);
+      expect(writer.texts).toEqual(["Part 0 is done.\n\nPart 1 is done."]);
     });
 
   it("takes a reply that waits for its turn out of the queue from its Remove on the opened line", async () => {
@@ -81,13 +81,18 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     const remove = Required.of(feed.all(".work-remove")[0]);
     feed.put(7, "m5", [WorkingGroup.woke, WorkingGroup.testing], running, 3);
     feed.context.emit(EventName.MessageUpdated, feed.messageAt(7).toJson());
+    const started = (): boolean => feed.view.store().historyOf("c1")?.find("m7")?.status === running;
+    for (let step = 0; step < 100 && !started(); step++)
+      await Promise.resolve();
+    const race = [started(), remove.isConnected];
     remove.click();
     await feed.view.settleAsync();
 
+    expect(race).toEqual([true, true]);
     expect([feed.context.allParametersOf(MethodName.MessageCancel), feed.all(".work-remove")]).toEqual([[], []]);
   });
 
-  it("opens a message's web link, refuses a file outside the chat's folder, and names a known chat, from its opened entry on the line", async () => {
+  it("opens a message's web link and a file in the chat's folder, and names a known chat, from its opened entry on the line", async () => {
     feed.context.answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp),
       new Chat(known, "p1", "Design", SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()));
     feed.from("Bob", `Read [the guide](https://example.com/guide) and [x.ts](x.ts).\n\nAsk in ${known} or in ${unknown}, then come back.`, 1);
@@ -101,7 +106,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await feed.view.settleAsync();
 
     expect(feed.context.links).toEqual(["https://example.com/guide"]);
-    expect(feed.context.shownNotices().map(t => t.text)).toEqual([Resources.formatLinkedFileRefused("x.ts")]);
+    await Wait.until(() => expect(feed.context.openedFiles).toEqual(["D:\\repo\\x.ts"]));
     expect([body.textContent.includes("Design"), body.textContent.includes(known), body.textContent.includes(unknown)]).toEqual([true, false, true]);
   });
 
