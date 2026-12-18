@@ -1,0 +1,134 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+import { Chat, DetailKind, EventName, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ClipboardWriter } from "@noldova/ui.components.angular";
+import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
+
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+import { Resources } from "../../../../src/resources";
+
+describe("HistoryComponent's work line, as the person acts on it", () => {
+  const { Completed: ended, Pending: waiting, Running: running } = MessageStatus;
+  const known = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const unknown = "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
+  let feed: OtherChatsFeed;
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Build it.", 0);
+  });
+
+  afterEach(() => feed.release());
+
+  const clipboard = (): ClipboardWriterFixture => {
+    const writer = TestBed.inject(ClipboardWriter);
+    if (!(writer instanceof ClipboardWriterFixture))
+      throw new Error("The clipboard is not the fixture's.");
+    return writer;
+  };
+  const lines = (): readonly string[] => feed.all("nol-teamrun-work-line .work-words").map(t => [...t.children].map(part => part.textContent).join(" "));
+  const queued = (): void => {
+    for (let index = 0; index < 3; index++)
+      feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
+    feed.put(7, "m5", [], waiting, 3);
+  };
+
+  it.each([{ name: "takes it", isTaken: true }, { name: "refuses it", isTaken: false }])(
+    "copies the reply on the line from the line's Copy, and says Copied only when the clipboard $name", async ({ isTaken }) => {
+      const writer = clipboard();
+      writer.answer = () => Promise.resolve(isTaken);
+      await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
+      const copy = (): HTMLElement => Required.of(feed.all(`${WorkingGroup.line} .work-copy`)[0]);
+      const before = copy().getAttribute("aria-label");
+      copy().click();
+      await Wait.until(() => expect(writer.texts).toHaveLength(1));
+      await feed.view.settleAsync();
+
+      expect([before, copy().getAttribute("aria-label")]).toEqual([Resources.copyMessageLabel, isTaken ? Resources.copiedLabel : Resources.copyMessageLabel]);
+      expect(writer.texts).toEqual(["Part 1 is done."]);
+    });
+
+  it("takes a reply that waits for its turn out of the queue from its Remove on the opened line", async () => {
+    queued();
+    feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-waiting");
+    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
+    await feed.clickAsync(".work-remove");
+
+    expect(feed.context.allParametersOf(MethodName.MessageCancel)).toEqual([new MessageIdParams("m7").toJson()]);
+  });
+
+  it("stops nothing when the reply in the queue starts just as the person presses its Remove", async () => {
+    queued();
+    feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-waiting");
+    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
+    const remove = Required.of(feed.all(".work-remove")[0]);
+    feed.put(7, "m5", [WorkingGroup.woke, WorkingGroup.testing], running, 3);
+    feed.context.emit(EventName.MessageUpdated, feed.messageAt(7).toJson());
+    remove.click();
+    await feed.view.settleAsync();
+
+    expect([feed.context.allParametersOf(MethodName.MessageCancel), feed.all(".work-remove")]).toEqual([[], []]);
+  });
+
+  it("opens a message's web link, refuses a file outside the chat's folder, and names a known chat, from its opened entry on the line", async () => {
+    feed.context.answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp),
+      new Chat(known, "p1", "Design", SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()));
+    feed.from("Bob", `Read [the guide](https://example.com/guide) and [x.ts](x.ts).\n\nAsk in ${known} or in ${unknown}, then come back.`, 1);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-entry .work-row");
+    await Wait.until(() => expect(feed.all(".work-body a.nol-markdown-file-link")).toHaveLength(1), MarkdownWait.coldImport);
+    const body = Required.of(feed.all(".work-body")[0]);
+    Required.of(body.querySelector<HTMLElement>("a[href='https://example.com/guide']")).click();
+    Required.of(body.querySelector<HTMLElement>("a.nol-markdown-file-link")).click();
+    await feed.view.settleAsync();
+
+    expect(feed.context.links).toEqual(["https://example.com/guide"]);
+    expect(feed.context.shownNotices().map(t => t.text)).toEqual([Resources.formatLinkedFileRefused("x.ts")]);
+    expect([body.textContent.includes("Design"), body.textContent.includes(known), body.textContent.includes(unknown)]).toEqual([true, false, true]);
+  });
+
+  it("shows a running command's output so far in its opened entry on the line", async () => {
+    const partial = new MessageDetail(1, DetailKind.Command, "> npm test\n2 passed so far", { tool: "Bash", toolUseId: "b9", title: "Run the tests" },
+      SampleData.timestamp);
+    feed.put(1, "m0", [WorkingGroup.command("Check the style")], running, 0).put(2, "m0", [WorkingGroup.woke, partial], running, 0);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(feed.all(".work-entry").some(t => t.textContent.includes("Run the tests"))).toBe(true));
+    Required.of(feed.all(".work-entry").find(t => t.textContent.includes("Run the tests"))?.querySelector<HTMLElement>("button.work-row")).click();
+    await feed.view.settleAsync();
+
+    await Wait.until(() => expect(feed.shownTexts(".work-body .raw-output .nol-tool-call-output")).toEqual(["2 passed so far"]));
+  });
+
+  it("keeps a line that starts before the shown page, with the messages it has, when the earlier page can't be read", async () => {
+    feed.failEarlier();
+    for (let index = 0; index < 48; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
+    for (let index = 0; index < 47; index++)
+      feed.own("After.", 5);
+    feed.view.element().style.height = "12000px";
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect(lines()).toEqual(["3 messages from Alice, Bob · 12:02–12:04 PM"]);
+  });
+});
