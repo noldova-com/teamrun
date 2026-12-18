@@ -88,7 +88,7 @@ LICENSE file in the root directory of this source tree.
   }
   <ng-template nolMessageImage let-src="src" let-alt="alt">
     @if (markdownImageOf(src); as image) {
-      <nol-teamrun-image-preview class="markdown-image" [image]="image" [images]="markdownImages()" [showCaption]="false" [fallback]="alt" />
+      <nol-teamrun-image-preview class="markdown-image" [class.markdown-image-alone]="isAloneImage(src)" [image]="image" [images]="markdownImages()" [showCaption]="false" [fallback]="alt" />
     } @else if (isWebAddress(src)) {
       <a class="nol-markdown-link" [href]="src" draggable="false" (click)="openImageLink($event, src)"
         (auxclick)="openImageLink($event, src)">{{ alt || src }}</a>

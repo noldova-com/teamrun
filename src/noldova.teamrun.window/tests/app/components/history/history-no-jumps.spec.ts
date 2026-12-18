@@ -76,12 +76,12 @@ describe("HistoryComponent with replies that change while a person reads", () =>
       const parts = [new WatchedPart("line", () => feed.all("[data-message-id=m17] .name-work")[0]), new WatchedPart("text", header)];
       const started = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Running, 9));
       const marks = [feed.messageIds().at(-1), feed.all("[data-message-id=m17] .name-work .activity-dot").length, feed.all("[data-message-id=m17] .cancel").length,
-        feed.all("nol-teamrun-work-line").length];
+        feed.all("nol-teamrun-work-line").length, feed.shownTexts("[data-message-id=m17] .name-work .name-text").map(t => t.startsWith(Resources.thinkingLabel))];
       const ended = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(next, "m17", [woke], MessageStatus.Completed, 9));
 
       expect([started, ended]).toEqual([1, 2].map(() => ["line 0 px", "text 0 px"]));
       expect(feed.all("[data-message-id=m17] .reply-note-line")).toHaveLength(hasNote ? 1 : 0);
-      expect([marks, feed.messageIds().at(-1), feed.all(".activity-dot").length]).toEqual([["m17", 1, 1, 0], "m17", 0]);
+      expect([marks, feed.messageIds().at(-1), feed.all(".activity-dot").length]).toEqual([["m17", 1, 1, 0, [true]], "m17", 0]);
     });
 
   it.each([
@@ -187,6 +187,44 @@ describe("HistoryComponent with replies that change while a person reads", () =>
     await feed.putAsync(19, "lost", [woke], MessageStatus.Running, 9);
 
     expect([same, [feed.messageIds().at(-1), feed.all("nol-teamrun-line-work .work-dot").length]]).toEqual([["m17", 1], ["m17", 1]]);
+  });
+
+  it("with every text shown, stops a running empty wake from the one Stop of the joined replies above it, whose last reply started it", async () => {
+    feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
+    await feed.set(Resources.showLastTextOnlySetting, false).own("Build it.", 9).openAsync();
+    await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);
+    await feed.putAsync(18, "m16", [SampleData.detail(0, DetailKind.Text, "The tests pass too.")], MessageStatus.Completed, 9);
+    await feed.putAsync(19, "m18", [woke], MessageStatus.Running, 9);
+    await feed.scrollToEndAsync();
+    const stops = feed.all(".cancel, .work-stop").length;
+    await feed.clickAsync(".cancel, .work-stop");
+
+    expect([stops, feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)])
+      .toEqual([1, ["m19"]]);
+  });
+
+  it("keeps a line with a dot and Stop for an empty wake that a reply standing under a line from another chat started", async () => {
+    feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
+    await feed.own("Build it.", 9).put(17, "m16", [built, told], MessageStatus.Completed, 9).from("Bob", "Is it out?", 9)
+      .put(19, "m18", [SampleData.detail(0, DetailKind.Text, "Yes, it's out.")], MessageStatus.Completed, 9).openAsync();
+    const underLine = feed.all("nol-teamrun-history-message.in-work-line").map(t => t.dataset["messageId"]);
+    await feed.putAsync(20, "m19", [woke], MessageStatus.Running, 9);
+    await feed.scrollToEndAsync();
+    const marks = [feed.all(".activity-dot, .work-dot").length, feed.all(".cancel, .work-stop").length];
+    await feed.clickAsync(".cancel, .work-stop");
+
+    expect([underLine, marks, feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId)])
+      .toEqual([["m19"], [1, 1], ["m20"]]);
+  });
+
+  it("gives a running empty wake a line of its own when it continues an older reply, though a quiet wake from the reply above ended just before it", async () => {
+    await feed.own("Build it.", 9).openAsync();
+    await feed.putAsync(17, "m16", [built, told], MessageStatus.Completed, 9);
+    await feed.putAsync(18, "m17", [woke], MessageStatus.Completed, 9);
+    await feed.putAsync(19, "m13", [woke], MessageStatus.Running, 9);
+
+    expect([feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent.trim()), feed.all("[data-message-id=m17] .name-work .activity-dot").length])
+      .toEqual([[Resources.thinkingLabel], 0]);
   });
 
   it("gives an empty wake a line of its own while it runs under another teammate's words, and none once it ends", async () => {

@@ -281,7 +281,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly stoppable: Signal<readonly Message[]> = computed(() =>
     this.hasNameWork() && !this.stopsInFooter() ? this.formatter.stoppableOf(this.nameMembers())
       : this.hasWorkLine() ? this.formatter.stoppableOf([this.lineHead(), ...this.lineFollowers()])
-        : this.stopsInFooter() && this.holdsFooter() ? this.formatter.stoppableOf(this.offLineSharers()) : []);
+        : this.stopsInFooter() && this.holdsFooter() ? this.formatter.stoppableOf([...new Set([...this.offLineSharers(), ...this.lineFollowers()])]) : []);
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
@@ -447,6 +447,8 @@ export class HistoryMessageComponent implements OnInit {
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
   });
+  protected readonly aloneImageSources: Signal<ReadonlySet<string>> = computed(() => new Set(this.message().details.filter(t => t.kind === DetailKind.Text)
+    .flatMap(t => t.text.split(Resources.paragraphBreak)).flatMap(t => Resources.aloneImagePattern.exec(t.trim())?.slice(1) ?? [])));
   protected readonly markdownImages: Signal<readonly ViewedImage[]> = computed(() => this.markdownImageSources().map(t => t.image)
     .filter((t, i, all) => all.findIndex(u => u.key === t.key) === i));
   protected readonly generatedImages: Signal<ReadonlyMap<number, ViewedImage>> = computed(() => {
@@ -1135,6 +1137,10 @@ export class HistoryMessageComponent implements OnInit {
     const rootPath = this.rootPath();
     const path = sources.length === 0 || Object.isNull(rootPath) ? null : new WrittenImageReader().markdownImagePathIn(source, rootPath, this.otherFolders());
     return sources.find(t => Object.isNull(path) ? t.source === source.trim() : t.image.path === path)?.image ?? null;
+  }
+
+  protected isAloneImage(source: string): boolean {
+    return this.aloneImageSources().has(source.trim());
   }
 
   protected outsideImageOf(source: string): string | null {

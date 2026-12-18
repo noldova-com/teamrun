@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, AttachmentContent, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageDetail,
-  MessageStatus, MethodName, ReplyRetryingPayload, Resources as ProtocolResources
+  MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -135,6 +135,26 @@ describe("HistoryComponent with replies joined under one header", () => {
 
     expect(frame.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
     expect(text.capitals - caption.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+  });
+
+  it("puts the text gap from a reply's name row to the plan it starts with, as to a text", async () => {
+    const plan = new MessageDetail(0, DetailKind.Plan, "Compare the trails",
+      new ReplyPlan([new PlanStep("Read both counters", PlanStepStatus.Completed, null)], null).toJson(), OtherChatsFeed.at(1));
+    await feed.reply("The route is ready.", 0).own("Plan the comparison.", 0).replyWith([plan], 1).openAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m3] .reply-plan")).toHaveLength(1));
+    const header = (messageId: string): number => VisibleText.edgesOf(Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-header .nol-message-time"))).baseline;
+    const first = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
+    const card = Required.of(rowOf("m3").querySelector(".reply-plan")).getBoundingClientRect();
+
+    expect(card.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
+  });
+
+  it("puts the text gap from the joined replies' last line to the capitals' line of their one row of buttons shown Always", async () => {
+    await joined().set(Resources.messageFooterSetting, Resources.messageFooterAlways).openAsync();
+    await expectShownAsync("m3", "1");
+    const last = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m3] .nol-markdown-paragraph").at(-1)));
+
+    expect(footerOf("m3").getBoundingClientRect().top - last.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4"), 0);
   });
 
   it("puts one gap from a joined reply's last line to the next reply's time row, and the gap from a name row to its text between that time row and its text", async () => {

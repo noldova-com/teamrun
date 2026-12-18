@@ -426,6 +426,7 @@ export class Resources {
   public static readonly markdownImageKey: string = "markdown";
   public static readonly dataImageUrlPattern: RegExp = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/i;
   public static readonly webAddressPattern: RegExp = /^https?:\/\/\S+$/i;
+  public static readonly aloneImagePattern: RegExp = /^!\[[^\]\n]*\]\(([^()\s]+)\)$/;
   public static readonly onlyMarkdownLinkPattern: RegExp = /^\[([^\]\n]*)\]\(<?([^()<>\s]+)>?\)$/u;
   public static readonly fileUrlPattern: RegExp = /^file:/iu;
   public static readonly fileReferenceKind: string = "File";

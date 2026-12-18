@@ -4376,6 +4376,33 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector(".reply-image-missing"), element().querySelector("nol-teamrun-image-preview")]).toEqual([null, null]);
   });
 
+  it("puts the part gap from a picture of a reply's Markdown, standing alone between texts, to the text under it", async () => {
+    const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 90;
+    const url = canvas.toDataURL("image/png");
+    context.answer(MethodName.WrittenImageRead, () =>
+      new AttachmentContent("chart.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson());
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const drew = [
+      detail(0, DetailKind.FileChange, "Wrote the chart", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "Visitors rose:\n\n![the chart](out/chart.png)\n\nThe parking lot filled by nine.")
+    ];
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, drew));
+    await Wait.until(() => expect(element().querySelectorAll(".markdown-image.markdown-image-alone")).toHaveLength(1), MarkdownWait.coldImport);
+    await loads.settledAsync(1, "The chart's load");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-image-frame img")).toHaveLength(1));
+    const frame = Required.of(element().querySelector(".nol-teamrun-image-frame")).getBoundingClientRect();
+    const after = VisibleText.edgesOf(Required.of([...element().querySelectorAll<HTMLElement>(".nol-markdown-paragraph")].at(-1)));
+
+    expect(after.capitals - frame.bottom).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+  });
+
   it("draws each image a finished reply's Markdown takes from its project in its place in the text, opening in the viewer among them, and the alt text of any other", async () => {
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const loads = ImageLoads.of(ImageViewerService.of(context, TestBed.inject(ImageViewerService.clipboard)));

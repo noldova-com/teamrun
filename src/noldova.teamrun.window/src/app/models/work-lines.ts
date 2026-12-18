@@ -234,9 +234,10 @@ export class WorkLines {
 
   private startsOnReplyAbove(run: WorkRun): boolean {
     const replies = run.messages.filter(t => !WorkLines.isNote(t));
+    const active = replies.filter(t => this.formatter.isActive(t));
     const above = this.rowAbove(run.first.sequence - 1);
-    return run.entries.length + run.waiting.length === 0 && replies.some(t => this.formatter.isActive(t)) && !Object.isNull(above)
-      && Object.isNull(this.runOf(above)) && replies.some(t => t.inReplyTo === above.id)
+    return run.entries.length + run.waiting.length === 0 && active.length > 0 && !Object.isNull(above) && Object.isNull(this.runOf(above))
+      && Object.isNull(this.lineWith(above)) && active.every(t => t.inReplyTo === above.id)
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
   }
 
