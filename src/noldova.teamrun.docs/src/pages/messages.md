@@ -353,6 +353,8 @@ A panel you opened from **Show stats** stays open until you close it, also when 
 A reply with its own name line, such as one after a note, has its own footer.
 A reply right under a line from another chat stays under the same name, and its **Copy** and **Show stats** are at the end of that line's row, after its time.
 That **Copy** takes only the replies below the line, up to the next line or name.
+Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no time row of their own: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
+With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it.
 
 The files these replies edited are in one card under the last of them.
 

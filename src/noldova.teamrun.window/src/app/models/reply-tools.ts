@@ -7,11 +7,13 @@
  */
 
 import type { Signal } from "@angular/core";
+import type { Message } from "@noldova/teamrun.protocol";
 
 import type { ReplyStats } from "./reply-stats";
 
 export class ReplyTools {
   public constructor(public readonly isCopyable: Signal<boolean>, public readonly copyText: Signal<string | null>,
-    public readonly copySource: Signal<(() => Promise<string | null>) | null>, public readonly stats: Signal<ReplyStats | null>, public readonly label: Signal<string | null>) {
+    public readonly copySource: Signal<(() => Promise<string | null>) | null>, public readonly stats: Signal<ReplyStats | null>, public readonly label: Signal<string | null>,
+    public readonly members: Signal<readonly Message[]>) {
   }
 }

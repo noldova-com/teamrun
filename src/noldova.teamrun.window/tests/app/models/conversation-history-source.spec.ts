@@ -81,6 +81,26 @@ describe("ConversationHistorySource", () => {
     expect(reads).toEqual(["0-2", "4-6", "8-10"]);
   });
 
+  it("tells which rows it kept from the gaps it read before a later gap's read failed, and reads only the failed gap again", async () => {
+    const reads: string[] = [];
+    const told: string[][] = [];
+    let fails = true;
+    const source = new ConversationHistorySource(page(range(2, 4), 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return start === 4 && fails ? Promise.reject(new Error("The chat can't be read.")) : Promise.resolve(range(start, end));
+    }, messages => told.push(messages.map(t => t.id)));
+
+    await expect(source.readAsync(0, 6)).rejects.toThrow("The chat can't be read.");
+    const afterFailure = [...told];
+    fails = false;
+    const rows = await source.readAsync(0, 6);
+
+    expect(afterFailure).toEqual([["m0", "m1"]]);
+    expect(told).toEqual([["m0", "m1"], ["m4", "m5"]]);
+    expect(reads).toEqual(["0-2", "4-6", "4-6"]);
+    expect(rows.map(t => t.id)).toEqual(range(0, 6).map(t => t.id));
+  });
+
   it("fails a read whose messages are not the range's, in order", async () => {
     const answers: Message[][] = [[message(0), message(2)], [message(0)]];
     const source = new ConversationHistorySource(page([], 10), () => Promise.resolve(answers.shift() ?? []));

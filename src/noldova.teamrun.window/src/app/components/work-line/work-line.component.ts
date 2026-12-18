@@ -102,7 +102,7 @@ export class WorkLineComponent {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
   });
-  protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run()));
+  protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.tools()?.members() ?? []));
   protected readonly waiting: Signal<number> = computed(() => this.lines().waitingIn(this.run()));
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen() ? this.run().waiting.map(t => t.entry) : []]);

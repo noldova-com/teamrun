@@ -74,7 +74,14 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     }
 
     const rows = new Map(this.held.filter(t => t.sequence >= start && t.sequence < end).map((t): [number, Message] => [t.sequence, t]));
-    const read = await this.readMissingAsync(start, end, rows, abort);
+    const read: Message[] = [];
+    try {
+      await this.readMissingAsync(start, end, rows, read, abort);
+    }
+    catch (error) {
+      this.tellKept(read);
+      throw error;
+    }
     this.land(start, end, abort);
     this.tellKept(read);
     read.forEach(t => rows.set(t.sequence, t));
@@ -166,8 +173,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return messages;
   }
 
-  private async readMissingAsync(start: number, end: number, rows: ReadonlyMap<number, Message>, abort: AbortSignal): Promise<readonly Message[]> {
-    const read: Message[] = [];
+  private async readMissingAsync(start: number, end: number, rows: ReadonlyMap<number, Message>, read: Message[], abort: AbortSignal): Promise<void> {
     for (let first = start; first < end; first++) {
       if (rows.has(first))
         continue;
@@ -177,7 +183,6 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       read.push(...this.holdRead(await this.reader(first, last, abort, true), first, last));
       first = last;
     }
-    return read;
   }
 
   private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {

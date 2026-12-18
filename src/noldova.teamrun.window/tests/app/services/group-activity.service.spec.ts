@@ -59,7 +59,7 @@ describe("GroupActivityService", () => {
 
   it("gives a row's tools until the row that holds them last goes, and keeps the newer row's when the older one lets go", () => {
     const activity = TestBed.configureTestingModule({ providers: [GroupActivityService] }).inject(GroupActivityService);
-    const tools = (text: string): ReplyTools => new ReplyTools(signal(true), signal(text), signal(null), signal(null), signal(null));
+    const tools = (text: string): ReplyTools => new ReplyTools(signal(true), signal(text), signal(null), signal(null), signal(null), signal([]));
     const older = tools("Older.");
     const newer = tools("Newer.");
     const releaseOlder = activity.holdTools("m1", older);

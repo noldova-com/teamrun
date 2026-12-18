@@ -14,7 +14,7 @@ export class HeaderGroup {
   public readonly unreadBefore: number | null;
   private readonly breaks: ReadonlySet<string>;
   private readonly firstId: string;
-  private readonly owned: readonly (readonly [Message, string])[];
+  private readonly owners: ReadonlyMap<string, string>;
 
   public constructor(members: readonly Message[], workers: readonly Message[], unreadBefore: number | null = null, breaks: ReadonlySet<string> = new Set()) {
     this.members = members;
@@ -22,7 +22,7 @@ export class HeaderGroup {
     this.unreadBefore = unreadBefore;
     this.breaks = breaks;
     this.firstId = members.reduce(first => first).id;
-    this.owned = HeaderGroup.ownedOf(members, workers);
+    this.owners = HeaderGroup.ownersOf(members, workers);
   }
 
   public partOf(message: Message): readonly Message[] {
@@ -37,20 +37,22 @@ export class HeaderGroup {
   }
 
   public workersOf(message: Message): readonly Message[] {
-    const part = new Set(this.partOf(message).map(t => t.id));
-    return this.owned.filter(([, owner]) => part.has(owner)).map(([worker]) => worker);
+    const part = new Set<string | undefined>(this.partOf(message).map(t => t.id));
+    return this.workers.filter(t => part.has(this.owners.get(t.id)));
   }
 
-  private static ownedOf(members: readonly Message[], workers: readonly Message[]): readonly (readonly [Message, string])[] {
+  private static ownersOf(members: readonly Message[], workers: readonly Message[]): ReadonlyMap<string, string> {
+    const owners = new Map<string, string>();
     const ahead = members.values();
     let owner = members.reduce(first => first);
     let next = ahead.next();
-    return workers.map((worker): readonly [Message, string] => {
+    for (const worker of workers) {
       while (!next.done && next.value.sequence <= worker.sequence) {
         owner = next.value;
         next = ahead.next();
       }
-      return [worker, owner.id];
-    });
+      owners.set(worker.id, owner.id);
+    }
+    return owners;
   }
 }

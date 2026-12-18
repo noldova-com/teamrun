@@ -210,9 +210,11 @@ export class WorkLines {
     this.openWaiting.set(!this.isWaitingOpen());
   }
 
-  public workingIn(run: WorkRun): readonly Message[] {
+  public workingIn(run: WorkRun, joined: readonly Message[] = []): readonly Message[] {
     const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
-    return [...run.replies, ...Object.isNull(run.follower) ? [] : [run.follower]].filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
+    const own = [...run.replies, ...Object.isNull(run.follower) ? [] : [run.follower]];
+    const ids = new Set(own.map(t => t.id));
+    return [...own, ...joined.filter(t => !ids.has(t.id))].filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
   }
 
   public isOpen(run: WorkRun): boolean {
@@ -222,6 +224,11 @@ export class WorkLines {
 
   public toggle(run: WorkRun): void {
     this.setOpen(run, !this.isOpen(run));
+  }
+
+  public setOpen(run: WorkRun, isOpen: boolean): void {
+    const ids = new Set(run.messages.map(t => t.id));
+    this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
   }
 
   public isEntryOpen(entry: WorkEntry): boolean {
@@ -239,11 +246,6 @@ export class WorkLines {
     this.setOpen(run, true);
     const keys = run.entries.filter(t => t.message.id === message.id).map(t => t.key);
     this.openEntries.update(t => new Set([...t, ...keys]));
-  }
-
-  private setOpen(run: WorkRun, isOpen: boolean): void {
-    const ids = new Set(run.messages.map(t => t.id));
-    this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {

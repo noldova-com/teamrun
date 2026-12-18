@@ -349,10 +349,15 @@ describe("HistoryComponent's line of a group of replies", () => {
           await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
           await feed.reopenAsync();
           await feed.scrollToEndAsync();
-          seen.push(String(feed.all("[data-message-id=m3] nol-teamrun-activity-block").length > 0));
+          await Wait.until(() => expect(feed.messageIds()).toContain("m3"));
+          const last = feed.all("[data-message-id=m3] nol-teamrun-activity-block").length;
+          for (let page = 0; page < 40 && !feed.messageIds().includes("m2"); page++)
+            await feed.scrollByAsync(-1_500);
+          expect(feed.messageIds()).toContain("m2");
+          seen.push(`m2 ${feed.all("[data-message-id=m2] nol-teamrun-activity-block").length}, m3 ${last}`);
         }
 
-        expect(seen).toEqual(["true", "false"]);
+        expect(seen).toEqual(["m2 1, m3 1", "m2 0, m3 0"]);
       });
 
     it("keeps a run's steps open as the next reply joins, starts and ends, and opens the new reply's steps with them", async () => {

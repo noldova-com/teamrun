@@ -192,13 +192,15 @@ describe("HistoryComponent with replies joined under one header", () => {
       const { left } = paragraph().getBoundingClientRect();
       return document.elementFromPoint(left + 2, VisibleText.edgesOf(paragraph()).baseline - 1)?.closest("nol-teamrun-work-line") !== null;
     };
-    const closed = [gap(), VisibleText.edgesOf(paragraph()).capitals, covers()] as const;
+    const closedGap = gap();
+    const closedCapitals = VisibleText.edgesOf(paragraph()).capitals;
+    const closedCovers = covers();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all("nol-teamrun-work-line .work-entry")).toHaveLength(2));
     const part = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1");
 
-    expect([closed[0], gap()].map(t => Math.round(t - part))).toEqual([0, 0]);
-    expect([VisibleText.edgesOf(paragraph()).capitals - closed[1], closed[2], covers()]).toEqual([0, false, false]);
+    expect([closedGap, gap()].map(t => Math.round(t - part))).toEqual([0, 0]);
+    expect([VisibleText.edgesOf(paragraph()).capitals - closedCapitals, closedCovers, covers()]).toEqual([0, false, false]);
   });
 
   it("puts the next message the same gap under the joined replies' last line with the footer shown Always as under a reply on its own, with their buttons on the first reply's name row", async () => {
@@ -236,7 +238,10 @@ describe("HistoryComponent with replies joined under one header", () => {
 
     expect(gaps.map(t => t.between)).toEqual(["nol-markdown-paragraph to fold-text of the next reply", "fold-text to nol-markdown-paragraph",
       "nol-markdown-paragraph to fold-text of the next reply", "fold-text to run-text", "nol-message-author to fold-text", "fold-text to nol-markdown-paragraph"]);
-    expect(gaps.filter(t => t.size <= 15 || t.size >= 17)).toEqual([]);
+    const below = gaps.filter(t => t.between.startsWith("fold-text"));
+    expect(below.filter(t => t.size <= 15.5 || t.size >= 17)).toEqual([]);
+    expect(gaps.filter(t => !below.includes(t) && (t.size <= 15 || t.size >= 17))).toEqual([]);
+    expect(Math.max(...below.map(t => t.size)) - Math.min(...below.map(t => t.size))).toBeLessThan(1);
   });
 
   it("starts a new set of buttons at a reply that failed, on its name row with the next reply that shares it, and at one ten minutes on", async () => {
@@ -274,6 +279,18 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(headers).toEqual([0, 0]);
     expect(tools).toEqual([1, 1]);
     expect(fromLine).toEqual(["Four.\n\nFive.\n\nSix."]);
+  });
+
+  it("stops a reply still written after the first reply under a line of this chat's own work has ended, from the one Stop on the line's row", async () => {
+    ["One.", "Two.", "Three."].forEach((text, index) => feed.reply(text, index + 1));
+    await feed.claudeWake(String.empty, 4).reply("Four.", 5).openAsync();
+    await feed.putAsync(6, "m0", [step], MessageStatus.Running, 6);
+    await Wait.until(() => expect(feed.all(":is(.work-stop, .cancel)")).toHaveLength(1));
+    const stops = [feed.all("nol-teamrun-work-line .work-stop").length, rowOf("m6").querySelectorAll(".nol-message-header").length];
+    await feed.clickAsync(".work-stop");
+
+    expect(stops).toEqual([1, 0]);
+    expect(feed.context.parametersOf(MethodName.MessageCancel)).toEqual({ messageId: "m6" });
   });
 
   it("puts each set of buttons beside its row's time: a group's on its name row, a reply's under another chat's line on that line's row, and a reply's after a line on its own time row, and moves nothing as the pointer comes to each", async () => {
@@ -412,6 +429,37 @@ describe("HistoryComponent with replies joined under one header", () => {
     feed.context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload("m2", 2, 10, "HTTP 529: overloaded").toJson());
 
     await Wait.until(() => expect(rowOf("m1").querySelector(".nol-message-header")?.textContent).toContain(Resources.formatRetrying(2, 10, "HTTP 529: overloaded")));
+  });
+
+  it.each([["no steps", false], ["steps of its own", true]])("opens a later reply's steps from the one Worked for on the name row the replies share, with only the last text shown and the first reply having %s", async (_, hasSteps) => {
+    feed.set(Resources.showLastTextOnlySetting, true);
+    await (hasSteps ? feed.replyWithStep(texts[0], 1) : feed.reply(texts[0], 1)).replyWithStep(texts[1], 2).openAsync();
+    const toggles = feed.all(".activity-toggle");
+    const blocks = (): string[] => feed.all("nol-teamrun-activity-block").map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"] ?? "none");
+
+    expect(toggles.map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"])).toEqual(["m1"]);
+    expect(blocks()).toEqual([]);
+    Required.of(toggles[0]).click();
+    await Wait.until(() => expect(blocks()).toEqual(hasSteps ? ["m1", "m2"] : ["m2"]));
+  });
+
+  it("opens the steps of a reply joined below a line of this chat's own work with the line, and with a search for its folded text, with only the last text shown", async () => {
+    feed.set(Resources.showLastTextOnlySetting, true).reply("One.", 1).claudeWake(String.empty, 2).reply("Two.", 3)
+      .replyWith([SampleData.detail(0, DetailKind.Text, "The linker needs a flag."), new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
+        SampleData.detail(2, DetailKind.Text, "It builds.")], 4);
+    await feed.openAsync();
+    const open = (): number => rowOf("m4").querySelectorAll("nol-teamrun-activity-block").length;
+    const seen = [open()];
+    for (const count of [1, 0]) {
+      await feed.clickAsync(".work-open");
+      await Wait.until(() => expect(open()).toBe(count));
+      seen.push(open());
+    }
+    await feed.showAsync(4, "linker");
+    await Wait.until(() => expect(open()).toBe(1));
+
+    expect([rowOf("m3").classList.contains("in-work-line"), feed.all("[data-message-id=m4] .activity-toggle").length]).toEqual([true, 0]);
+    expect(seen).toEqual([0, 1, 0]);
   });
 
   it("reads the earlier replies of a run longer than a page, so that Copy on its first reply's name row takes them all", async () => {
