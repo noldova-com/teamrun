@@ -245,8 +245,8 @@ export class WorkLineComponent {
   protected clipOf(entry: WorkEntry): ClippedNote | null {
     if (entry.kind !== WorkEntryKind.From)
       return null;
-    for (const detail of this.clipped.withLoaded(entry.message).details) {
-      const clip = detail.kind === DetailKind.Text ? detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
+    for (const detail of this.clipped.withLoaded(entry.message).details.filter(t => t.kind === DetailKind.Text)) {
+      const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
       if (!Object.isUndefined(clip))
         return new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, clip.length));
     }

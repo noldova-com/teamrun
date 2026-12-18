@@ -606,16 +606,14 @@ export class HistoryMessageComponent implements OnInit {
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
     const members = [this.lineHead(), ...this.lineFollowers()];
     const place = members.findIndex(t => t.id === this.message().id);
-    if (place < 0)
-      return [this.message()];
     const shown = new Set(this.groupRows().map(t => t.id));
     const starts = members.flatMap((t, index) => index === place || shown.has(t.id) && this.hasRow(t) ? [index] : []);
     const at = starts.indexOf(place);
     return members.slice(at === 0 ? 0 : place, starts[at + 1] ?? members.length);
   }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly nameLive: Signal<Message | null> = computed(() => {
-    const [first, ...rest] = this.nameMembers();
-    return Object.isUndefined(first) ? null : this.formatter.liveOf(first, rest);
+    const members = this.nameMembers();
+    return this.formatter.liveOf(members.reduce(first => first), members.slice(1));
   });
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.hasRow(this.message())
     && !this.waitsForTurn() && (this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity))
@@ -624,10 +622,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     && this.nameMembers().some(t => t.id === this.message().id ? this.hasActivity() : this.opensStepsIn(t)));
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
-    const [first, ...rest] = this.nameMembers();
-    if (Object.isUndefined(first))
-      return [];
-    const label = this.labelOf(first, rest, this.nameLive());
+    const members = this.nameMembers();
+    const label = this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
     const sent = this.fold().isLastTextOnly ? this.nameMembers().flatMap(t => this.formatter.sentOf(t, this.formatter.activity(t))) : [];
     const named = sent.length === 0 ? [] : Resources.cutNamesOf(SentMessage.recipientsOf(sent, this.store.teammates()))
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
@@ -682,7 +678,7 @@ export class HistoryMessageComponent implements OnInit {
     return movable ? step.sequence : null;
   });
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasNameWork() && !this.stopsInFooter() || this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
-  private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.head() ?? this.message() : this.offLineSharers()[0] ?? this.message());
+  private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.head() ?? this.message() : this.offLineSharers().reduce(first => first));
   private readonly groupRows: Signal<readonly Message[]> = computed(() =>
     this.fold().isLastTextOnly ? [this.lineHead(), ...this.groups()?.followersOf(this.lineHead()) ?? []] : this.offLineSharers());
   private readonly activeRows: Signal<readonly Message[]> = computed(() => this.groupRows().filter(t => this.formatter.isActive(t)));

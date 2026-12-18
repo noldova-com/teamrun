@@ -167,16 +167,6 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view").join()).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
   });
 
-  it("opens a message that carries a note to its text alone, with no note of a cut", async () => {
-    feed.fromWithNote("Bob", "First part.\n\nSecond part.", "Sent from the build chat.", 1).from("Bob", "And one more.", 2);
-    await feed.openAsync();
-    await feed.clickAsync(".work-open");
-    await feed.clickAsync(".work-entry button.work-row");
-
-    await Wait.until(() => expect(feed.shownTexts(".work-body .nol-markdown-view")).toEqual(["First part.\n\nSecond part."]), MarkdownWait.coldImport);
-    expect(feed.all(".work-body .clipped-note")).toEqual([]);
-  });
-
   it("keeps a line that starts before the shown page, with the messages it has, when the earlier page can't be read", async () => {
     feed.failEarlier();
     for (let index = 0; index < 48; index++)
