@@ -174,6 +174,13 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public async wheelAsync(distance: number): Promise<void> {
+    const viewport = Required.of(this.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport.scrollTop += distance;
+    await HistoryView.renderedFrameAsync();
+  }
+
   public async scrollToEndAsync(): Promise<void> {
     const viewport = Required.of(this.view.viewport());
     if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop >= 1) {
