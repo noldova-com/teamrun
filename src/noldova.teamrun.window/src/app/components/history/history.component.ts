@@ -303,8 +303,9 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private holdReader(rows: SourceRows): void {
+    const list = this.list();
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isNull(view) || this.isAtReveal)
+    if (Object.isUndefined(list) || Object.isNull(view) || this.isAtReveal || list.isAligning())
       return;
     const shown = view.getBoundingClientRect();
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
