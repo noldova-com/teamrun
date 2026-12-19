@@ -73,14 +73,16 @@ describe("HistoryComponent with the time a line's work covers", () => {
 
   it.each([MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted])(
     "ends when a reply that is %s ended, long after its last row started, and doesn't follow the clock", async status => {
-      feed.put(1, "m0", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], status, 20, "Lead", 43);
+      feed.reply("I'll build it when Alice is ready.", 20).from("Alice", "I'm ready.", 20)
+        .put(3, "m2", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], status, 20, "Lead", 43);
       setClock(58);
       await feed.openAsync();
-      const shown = time();
+      const last = (): string | undefined => feed.shownTexts(".work-time").at(-1);
+      const shown = last();
       clock().advance(120_000);
       await feed.view.settleAsync();
 
-      expect([shown, time()]).toEqual(["· 12:20–12:43 PM", "· 12:20–12:43 PM"]);
+      expect([shown, last()]).toEqual(["· 12:20–12:43 PM", "· 12:20–12:43 PM"]);
     });
 
   it.each([[MessageStatus.Completed, "a command alone"], [MessageStatus.Running, "a reply and a command"]])(

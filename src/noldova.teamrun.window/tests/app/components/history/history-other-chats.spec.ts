@@ -373,9 +373,9 @@ describe("HistoryComponent with messages from other chats", () => {
     new FooterTimeCase(12, "h:mm a", "12:55 PM"),
     new FooterTimeCase(13, "h:mm a", "12:55 PM"),
     new FooterTimeCase(18, "h:mm a", "12:55 PM"),
-    new FooterTimeCase(12, "HH:mm:ss", "12:55:00"),
-    new FooterTimeCase(13, "HH:mm:ss", "12:55:00"),
-    new FooterTimeCase(18, "h:mm:ss a", "12:55:00 PM")
+    new FooterTimeCase(12, "HH:mm:ss", "12:55:00–12:55:01"),
+    new FooterTimeCase(13, "HH:mm:ss", "12:55:00–12:55:01"),
+    new FooterTimeCase(18, "h:mm:ss a", "12:55:00–12:55:01 PM")
   ])("shows the time $shown of a reply to the person after another chat's line whole at the end of the line's words, with Message text size $size",
     async ({ size, format, shown }) => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(55)),
