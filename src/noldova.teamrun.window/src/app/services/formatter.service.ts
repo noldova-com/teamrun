@@ -307,7 +307,7 @@ export class FormatterService {
     return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
   }
 
-  private isWrittenNote(detail: MessageDetail): boolean {
+  public isWrittenNote(detail: MessageDetail): boolean {
     return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
       && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }

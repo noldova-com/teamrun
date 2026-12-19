@@ -122,6 +122,29 @@ describe("ActivityBlockComponent", () => {
 
   beforeEach(() => provideContent());
 
+  it.each([320, 900])("shows TeamRun's own note whole, on as many lines as it needs, and an ordinary step on one line, in %i pixels", width => {
+    const note = `TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode, so it could still be in a mode that allows more: ${"the mode change timed out, ".repeat(6)}as it did before.`;
+    AppearanceFixture.apply();
+    const tool = `Read ${"a/long/path/".repeat(20)}file.ts`;
+    const shown = SampleData.withStatus(SampleData.reply, MessageStatus.Interrupted, [new MessageDetail(0, DetailKind.Note, note, null, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, tool, { tool: "Lookup", toolUseId: "t1", title: tool }, SampleData.timestamp)]);
+    const element = render(new ReplyExpansion(), shown).nativeElement as HTMLElement;
+    element.style.display = "block";
+    element.style.width = `${width}px`;
+    const [first, second] = [...element.querySelectorAll<HTMLElement>(".call-title")];
+    const lineOf = (title: HTMLElement | undefined): number => Number.parseFloat(getComputedStyle(Required.of(title)).lineHeight);
+    const heightOf = (title: HTMLElement | undefined): number => Required.of(title).getBoundingClientRect().height;
+    const glyph = Required.of(element.querySelector(".call-glyph")).getBoundingClientRect();
+    const top = Required.of(first).getBoundingClientRect().top;
+    const looks = [first, second].map(t => [heightOf(t), lineOf(t)] as const);
+    AppearanceFixture.reset();
+
+    expect(first?.textContent?.trim()).toBe(note);
+    expect([Required.of(first).scrollWidth <= Required.of(first).clientWidth, looks[0]![0] > looks[0]![1] * 1.5]).toEqual([true, true]);
+    expect(Math.abs((glyph.top + glyph.bottom) / 2 - top - looks[0]![1] / 2)).toBeLessThan(1);
+    expect(looks[1]![0]).toBeLessThan(looks[1]![1] * 1.5);
+  });
+
   it("gives a step the same call while it stays as it was, also when another step comes or ends, and a new one once its result comes", () => {
     const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [
       new MessageDetail(0, DetailKind.Command, `> ls\n${output}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
@@ -1152,7 +1175,7 @@ describe("ActivityBlockComponent", () => {
       expect(shown.clientHeight).toBeLessThanOrEqual(line * 10 + space(2) * 2 + 0.5);
     });
 
-    it("shows a one-line session-tools step on one row cut at its end, with no arrow and its whole line for the pointer's tooltip, above the next step", async () => {
+    it("shows a one-line session-tools note whole on as many lines as it needs, with no arrow, above the next step", async () => {
       const tools = "Session tools: Task, AskUserQuestion, Bash, Glob, Grep, Read, Edit, Write, WebFetch, WebSearch. MCP servers: none. Permission mode: default.";
       const shown = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         new MessageDetail(0, DetailKind.Note, tools, null, SampleData.timestamp),
@@ -1166,8 +1189,8 @@ describe("ActivityBlockComponent", () => {
       const title = PartReads.one(element, ".call-title");
 
       expect([row?.localName, row?.querySelector(".call-arrow"), title.textContent, title.getAttribute("title")]).toEqual(["div", null, tools, tools]);
-      expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
-      expect(box(title).height).toBeLessThan(parseFloat(getComputedStyle(title).lineHeight) * 1.5);
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+      expect(box(title).height).toBeGreaterThan(parseFloat(getComputedStyle(title).lineHeight) * 1.5);
       expect(box(title).right).toBeLessThanOrEqual(box(row ?? element).right);
       expect(box(next ?? element).top).toBeGreaterThanOrEqual(box(row ?? element).bottom);
     });

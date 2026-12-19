@@ -192,9 +192,10 @@
 }
 
 .name-work.activity-line {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   gap: var(--nol-space-1);
-  min-width: 0;
+  min-width: min-content;
+  max-width: max-content;
   margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) calc(var(--nol-icon-button-target) * 2 + var(--nol-space-1));
   anchor-name: --nol-teamrun-name-time;
 }
@@ -205,6 +206,25 @@
   font-size: var(--nol-text-label);
 }
 
+.name-fit {
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.name-fit::before {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+  content: attr(data-shortest);
+}
+
+.name-room {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+}
+
 .name-text {
   min-width: 0;
   overflow: hidden;
@@ -213,12 +233,12 @@
 }
 
 .name-work.activity-line:has(> .cancel-on-line) {
-  flex: 1 1 0;
+  max-width: none;
   margin-inline-end: 0;
   anchor-name: none;
 }
 
-.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .activity-label):not(:has(~ .line-waiting)),
+.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .name-fit):not(:has(~ .line-waiting)),
 .name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
   anchor-name: --nol-teamrun-name-time;
 }
@@ -229,14 +249,6 @@
 
 .name-work.activity-line > .cancel-on-line {
   margin-inline-start: auto;
-}
-
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) {
-  flex-wrap: nowrap;
-}
-
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message .nol-message-header:has(> .name-work) > .nol-message-author {
-  flex: none;
 }
 
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {

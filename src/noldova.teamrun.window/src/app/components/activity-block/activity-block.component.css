@@ -193,6 +193,20 @@ button.call-row:hover :is(.call-sent, .call-ending) {
   white-space: nowrap;
 }
 
+.call-note .call-row {
+  align-items: start;
+  padding-block: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2);
+}
+
+.call-note .call-glyph {
+  margin-block: calc((var(--nol-line-label) - var(--nol-icon)) / 2);
+}
+
+.call-note .call-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .call-sent,
 .call-ending {
   color: var(--nol-text-muted);

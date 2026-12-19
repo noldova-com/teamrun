@@ -23,7 +23,7 @@ LICENSE file in the root directory of this source tree.
     (focusin)="approach(groupActivity.focusedId, $event.target)" (focusout)="approach(groupActivity.focusedId, $event.relatedTarget)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (rows.workLineOf(item); as run) {
-        <nol-teamrun-work-line [run]="run" [lines]="rows.work" [rows]="rows" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"
+        <nol-teamrun-work-line [run]="run" [part]="headerGroups()?.partUnder(run) ?? null" [lines]="rows.work" [rows]="rows" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (usageHandOffOf(item); as note) {
         <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"

@@ -68,14 +68,13 @@ export class SourceRows {
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null,
-    runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message, readsFollowers: boolean) => boolean) {
+    runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
     this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin);
   }
 
   public leavesLine(message: Message): boolean {
-    const origin = FormatterService.wakeOriginOf(message, t => this.source.find(t));
-    const started = Object.isNull(origin) ? null : this.source.find(origin);
+    const started = this.source.find(FormatterService.wakeOriginOf(message, t => this.source.find(t))!);
     return !Object.isNull(started) && this.isWork(started);
   }
 

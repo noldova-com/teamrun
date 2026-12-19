@@ -343,6 +343,41 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m2950")?.sequence).toBe(2950);
   });
 
+  it("holds no more than a thousand rows before the page drawn last, and the rows after its start, while messages keep coming and nothing is read", () => {
+    const reads: number[] = [];
+    const source = new ConversationHistorySource(page(range(2950, 3000), 3000), (start, end) => {
+      reads.push(start);
+      return Promise.resolve(range(start, end));
+    });
+    const held: number[] = [];
+
+    for (let sequence = 3000; sequence < 6000; sequence++) {
+      source.upsert(message(sequence));
+      source.knownAt(sequence);
+      held.push(source.held.length);
+    }
+
+    expect([reads, Math.max(...held), held.at(-1)]).toEqual([[], 1_051, 1_050]);
+    expect(["m4949", "m4950", "m5999"].map(t => source.find(t)?.sequence)).toEqual([undefined, 4950, 5999]);
+  });
+
+  it("keeps the rows around each row a view draws while messages keep coming, until the view lets them go", async () => {
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+    const release = source.keepAround(() => [100, 1200]);
+    for (let start = 0; start < 3000; start += 50)
+      await source.readAsync(start, start + 50);
+    const heldOf = (): readonly (number | undefined)[] => ["m0", "m1949", "m1950", "m2999", "m4950"].map(t => source.find(t)?.sequence);
+
+    for (let sequence = 5000; sequence < 5100; sequence++)
+      source.upsert(message(sequence));
+    const whileDrawn = heldOf();
+    release();
+    source.upsert(message(5100));
+
+    expect([whileDrawn, heldOf()]).toEqual([[0, 1949, 1950, 2999, undefined], [undefined, undefined, 1950, 2999, undefined]]);
+    expect(source.find("m5051")?.sequence).toBe(5051);
+  });
+
   it("gives the rows it holds without reading, and nothing for the others", () => {
     const reads: string[] = [];
     const source = new ConversationHistorySource(page(range(8, 10), 10), (start, end) => {

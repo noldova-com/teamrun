@@ -353,9 +353,9 @@ A panel you opened from **Show stats** stays open until you close it, also when 
 A reply with its own name line, such as one after a note, has its own footer.
 A reply right under a line from another chat has no name row of its own, also when it answers your message or starts with a step.
 The line speaks for it: its time joins the line's, and its **Copy** and **Show stats** are at the end of the line's row, after the time.
-While it is still being written, the line's row shows how long the work has taken, with **Stop**.
+While it is still being written, the line's row shows what it is doing, with **Stop**.
+The line's **Copy** takes only the replies below it, up to the next line or name.
 Only a reply that needs its own name keeps it there, such as one that failed or one that came much later.
-That **Copy** takes only the replies below the line, up to the next line or name.
 Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
 With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it; with it off, their steps stay in their place under the line.
 

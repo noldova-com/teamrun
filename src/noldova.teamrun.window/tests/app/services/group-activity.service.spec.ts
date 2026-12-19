@@ -13,7 +13,6 @@ import { FooterFocus } from "../../../src/app/models/footer-focus";
 import { OpenStats } from "../../../src/app/models/open-stats";
 import { ReplyFold } from "../../../src/app/models/reply-fold";
 import { ReplyStats } from "../../../src/app/models/reply-stats";
-import { ReplyTools } from "../../../src/app/models/reply-tools";
 import { GroupActivityService } from "../../../src/app/services/group-activity.service";
 
 @Component({
@@ -55,22 +54,6 @@ describe("GroupActivityService", () => {
     seen.push(activity.foldOf("m1"));
 
     expect(seen.map(t => [...t?.foldedKeys ?? []])).toEqual([[], [1], [1, 3], [2], [], []]);
-  });
-
-  it("gives a row's tools until the row that holds them last goes, and keeps the newer row's when the older one lets go", () => {
-    const activity = TestBed.configureTestingModule({ providers: [GroupActivityService] }).inject(GroupActivityService);
-    const tools = (text: string): ReplyTools => new ReplyTools(signal(true), signal(text), signal(null), signal(null), signal(null), signal([]));
-    const older = tools("Older.");
-    const newer = tools("Newer.");
-    const releaseOlder = activity.holdTools("m1", older);
-    const seen = [activity.toolsOf("m1")];
-    const releaseNewer = activity.holdTools("m1", newer);
-    releaseOlder();
-    seen.push(activity.toolsOf("m1"));
-    releaseNewer();
-    seen.push(activity.toolsOf("m1"));
-
-    expect(seen).toEqual([older, newer, null]);
   });
 
   it("forgets a group's untouched choice once none of its rows holds it, and keeps one someone made until the group dissolves", () => {

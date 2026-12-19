@@ -28,6 +28,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private wantedAbort: AbortSignal = this.stays;
   private landedStart: number = 0;
   private landedEnd: number = 0;
+  private readonly views: Set<() => readonly number[]> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
   private laterRead: Promise<void> | null = null;
@@ -53,6 +54,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public heldAt(sequence: number): Message | null {
     return this.rows.get(sequence) ?? null;
+  }
+
+  public keepAround(drawn: () => readonly number[]): () => void {
+    this.views.add(drawn);
+    return () => void this.views.delete(drawn);
   }
 
   public distanceOf(sequence: number): number {
@@ -122,12 +128,15 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public upsert(message: Message): void {
     const count = this.length();
+    const isNew = !this.rows.has(message.sequence);
     this.rows.set(message.sequence, message);
     this.revisionSignal.update(t => t + 1);
     if (message.sequence >= count)
       this.reportInserted(count, message.sequence - count + 1);
     else
       this.reportUpdated(message.sequence, 1);
+    if (isNew)
+      this.forget(this.landedStart, this.landedEnd);
   }
 
   public refresh(page: MessagePage): void {
@@ -244,10 +253,12 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (this.rows.size <= Resources.historyHeldRows)
       return;
     const newest = this.length() - Resources.messagePageSize;
+    const drawn = [...this.views].flatMap(t => t());
     for (const sequence of [...this.rows.keys()])
       if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
-        && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows)
+        && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows
+        && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows))
         this.rows.delete(sequence);
   }
 
