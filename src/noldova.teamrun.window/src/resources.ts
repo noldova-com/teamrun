@@ -139,6 +139,7 @@ export class Resources {
   public static readonly pastedTextMediaType: string = "text/plain";
   public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
+  public static readonly dataUrlStart: string = "data:";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
   public static readonly trueValue: string = "true";
@@ -457,19 +458,6 @@ export class Resources {
   public static readonly auxclickEventName: string = "auxclick";
   public static readonly base64PaddingCharacter: string = "=";
   public static readonly dataImagePixelLimit: number = 40_000_000;
-  public static readonly imageHeaderBytes: number = 256 * 1024;
-  public static readonly pngMediaType: string = "image/png";
-  public static readonly gifMediaType: string = "image/gif";
-  public static readonly webpMediaType: string = "image/webp";
-  public static readonly jpegMediaType: string = "image/jpeg";
-  public static readonly pngSignature: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  public static readonly pngHeaderChunk: readonly number[] = [0x49, 0x48, 0x44, 0x52];
-  public static readonly gifSignature: readonly number[] = [0x47, 0x49, 0x46, 0x38];
-  public static readonly riffSignature: readonly number[] = [0x52, 0x49, 0x46, 0x46];
-  public static readonly webpSignature: readonly number[] = [0x57, 0x45, 0x42, 0x50];
-  public static readonly webpLossyChunk: readonly number[] = [0x56, 0x50, 0x38, 0x20];
-  public static readonly webpLosslessChunk: readonly number[] = [0x56, 0x50, 0x38, 0x4c];
-  public static readonly webpExtendedChunk: readonly number[] = [0x56, 0x50, 0x38, 0x58];
   public static readonly projectsLayoutStorageKey: string = "teamrun.projectsLayout";
   public static readonly projectsLayoutFailureNotAnError: string = "a value that isn't an error";
   public static readonly collapsedProjectsField: string = "collapsedProjects";
@@ -2538,7 +2526,8 @@ export class Resources {
   }
 
   public static formatUncommittedTotals(files: number, added: number, removed: number): string {
-    return `${files === 1 ? "1 file" : `${files} files`}, ${Resources.formatLineTotals(added, removed)}`;
+    const count = files === 1 ? "1 file" : `${files} files`;
+    return added + removed === 0 ? count : `${count}, ${Resources.formatLineTotals(added, removed)}`;
   }
 
   public static formatChatLinesUnread(folder: string, message: string): string {

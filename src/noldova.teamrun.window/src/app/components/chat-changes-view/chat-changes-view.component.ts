@@ -100,7 +100,7 @@ export class ChatChangesViewComponent {
 
   protected linesOf(item: ChatPullRequest): string | null {
     const changes = item.item.changes;
-    return Object.isNull(changes) || !changes.isCounted ? null : Resources.formatLineTotals(changes.additions, changes.deletions);
+    return Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : Resources.formatLineTotals(changes.additions, changes.deletions);
   }
 
   protected totalsOf(lines: RepositoryLines): string {

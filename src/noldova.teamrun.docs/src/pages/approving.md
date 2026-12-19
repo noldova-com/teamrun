@@ -75,6 +75,7 @@ The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
 The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
+A picture, or another file without counted lines, shows no line numbers.
 Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
@@ -110,7 +111,7 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
-![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed, above a new picture without line numbers](/screenshots/approving-edited-files.png)
 
 ## Plans and Plan first
 

@@ -13810,6 +13810,68 @@ export declare class PlainReplyReader {
 }
 
 /**
+ * What a picture's own header says: its kind, its size in pixels as it displays, and how dense its pixels are.
+ */
+export declare class ImageHeader {
+  /**
+   * `image/png`, `image/gif`, `image/jpeg` or `image/webp`, read from the bytes.
+   */
+  public readonly mediaType: string;
+  /**
+   * The width in pixels, as it displays.
+   */
+  public readonly width: number;
+  /**
+   * The height in pixels, as it displays.
+   */
+  public readonly height: number;
+  /**
+   * The pixels for each CSS pixel, or null when the file gives no density that makes sense.
+   */
+  public readonly density: number | null;
+  /**
+   * Initializes the header.
+   * @param mediaType The picture's kind.
+   * @param width The width in pixels.
+   * @param height The height in pixels.
+   * @param density The pixels for each CSS pixel; defaults to null.
+   */
+  public constructor(mediaType: string, width: number, height: number, density?: number | null);
+  /**
+   * The width the picture shows at, in CSS pixels: its pixels divided by its density, or its pixels without one.
+   */
+  public get shownWidth(): number;
+  /**
+   * The height the picture shows at, in CSS pixels.
+   */
+  public get shownHeight(): number;
+}
+
+/**
+ * Reads the header of a PNG, GIF, JPEG or WebP picture: its size as a browser displays it, which a JPEG's first EXIF block and a PNG's one before
+ * its pixels can turn a quarter and a WebP's never does, and its density, from a PNG's `pHYs` chunk, a JPEG's EXIF or JFIF resolution, or a WebP's EXIF resolution. 72 dots per inch is one pixel for
+ * each CSS pixel and 144 is two; up to 100 counts as one, since 96 is also used for a normal screen. A density under 72, over 288, or
+ * different across and down counts as none, and so does one that is cut, goes past the bounds it gives, or has a value of another type or
+ * count.
+ */
+export declare class ImageHeaderReader {
+  /**
+   * Reads the header. It looks at no more than 256 segments and 128 EXIF entries, in all of the picture's EXIF blocks together, so a
+   * picture from anywhere takes a bounded time.
+   * @param bytes Reads a length of bytes at an offset of the file; fewer bytes, or none, past its end.
+   * @returns The header, without a density when the file gives none that makes sense, or null when the part that gives the size is cut,
+   * wrong or zero, or the file is of another kind.
+   */
+  public static read(bytes: (offset: number, length: number) => Uint8Array): ImageHeader | null;
+  /**
+   * Reads the header of a picture held as base64, decoding only the parts it looks at.
+   * @param data The picture's bytes in base64.
+   * @returns The header, or null as `read` gives it and when a part it looks at isn't base64.
+   */
+  public static readBase64(data: string): ImageHeader | null;
+}
+
+/**
  * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
  * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
  * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
@@ -14217,23 +14279,36 @@ export declare class AttachmentShare {
    */
   public readonly grant: string;
   /**
+   * The width of a picture at the size it shows at, in CSS pixels: its real size by `ImageHeaderReader`, or one CSS pixel for each of its
+   * pixels when its file gives no density. Null for another file and for a picture whose size can't be read.
+   */
+  public readonly shownWidth: number | null;
+  /**
+   * The height that goes with the width, or null with it.
+   */
+  public readonly shownHeight: number | null;
+  /**
    * Initializes the share.
    * @param grant Nonblank grant.
-   * @throws ArgumentException when the grant is blank.
+   * @param shownWidth The width the picture shows at; defaults to null.
+   * @param shownHeight The height the picture shows at; defaults to null.
+   * @throws ArgumentException when the grant is blank, or only one of the width and the height is given.
+   * @throws ArgumentOutOfRangeException when the width or the height isn't a positive finite number.
    */
-  public constructor(grant: string);
+  public constructor(grant: string, shownWidth?: number | null, shownHeight?: number | null);
   /**
    * Decodes the share.
-   * @param value Object with grant.
+   * @param value Object with grant and, for a picture, shownWidth and shownHeight.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The share.
-   * @throws JsonException for a missing or incorrectly typed grant.
-   * @throws ArgumentException for a blank grant.
+   * @throws JsonException for a missing or incorrectly typed grant, or an incorrectly typed width or height.
+   * @throws ArgumentException for a blank grant, or a width without a height.
+   * @throws ArgumentOutOfRangeException for a width or a height that isn't positive.
    */
   public static fromJson(value: unknown, path?: string): AttachmentShare;
   /**
    * Encodes the share.
-   * @returns The grant wire field.
+   * @returns The grant wire field, and the width's and the height's when there are some.
    */
   public toJson(): JsonObject;
 }
