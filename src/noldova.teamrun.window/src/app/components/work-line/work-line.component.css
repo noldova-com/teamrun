@@ -13,6 +13,7 @@
   align-items: center;
   padding-block: 0 calc(var(--nol-space-2) - (var(--nol-line-label) - 1cap) / 2);
   --nol-teamrun-work-pin: var(--nol-space-1);
+  --nol-teamrun-stats-width: var(--nol-icon-button-target);
 }
 
 :host(:not(:has(> .work-live))) {
@@ -71,7 +72,7 @@
 }
 
 .work-head.has-tools {
-  padding-inline-end: calc(var(--nol-icon-button-target) * 2);
+  padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-teamrun-stats-width));
 }
 
 .work-head.has-check {
@@ -79,7 +80,7 @@
 }
 
 .work-head.has-check.has-tools {
-  padding-inline-end: calc(var(--nol-icon-button-target) * 3);
+  padding-inline-end: calc(var(--nol-icon-button-target) * 2 + var(--nol-teamrun-stats-width));
 }
 
 .work-checks {
@@ -234,6 +235,29 @@
 
 .work-live:first-child {
   grid-column: 1 / -1;
+}
+
+@container (width < 32rem) {
+  :host(.crowded) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host(.crowded) > .work-head + .work-live {
+    grid-area: 2 / 1;
+    margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.crowded.opened)::before {
+    grid-row-end: 3;
+  }
+
+  :host(.crowded.opened) > .work-head + .work-live {
+    top: calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-2));
+  }
+
+  :host(.crowded.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+  }
 }
 
 .work-entries {

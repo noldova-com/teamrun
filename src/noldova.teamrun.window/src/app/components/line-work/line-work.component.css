@@ -83,13 +83,6 @@
 }
 
 @container (width < 20rem) {
-  .work-running {
-    flex: 1 1 0;
-    width: 0;
-    min-width: 6ch;
-    max-width: max-content;
-  }
-
   :host(:has(> .work-running)) > .work-words {
     display: none;
   }

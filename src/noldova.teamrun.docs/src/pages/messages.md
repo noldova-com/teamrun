@@ -186,12 +186,12 @@ In a narrow chat the names are cut first, then the time is left out and the rest
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside the line's time, also when the teammate thought before it answered.
-A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
-The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
-A line has one check, however many of its replies were empty.
+A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
+It doesn't matter whether it ran steps, thought or sent messages before that.
+A line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
+A reply that failed, was stopped or still works doesn't count.
 Point at the check to see who answered, when and how long each took.
-Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, under what it thought; select the check or the line again to close the group.
+Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, after its steps and what it thought; select the check or the line again to close the group.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { DetailKind, type MessageDetail } from "@noldova/teamrun.protocol";
+import { DetailKind, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
@@ -48,7 +48,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
   });
 
-  it("lists in its tooltip every empty reply, who answered, when and for how long, and not one that ran steps", async () => {
+  it("lists in its tooltip every empty reply, who answered, when and for how long, also one that ran steps", async () => {
     feed.from("Bob", "One?", 1).reply(".", 2).from("Alice", "Two?", 3).replyWith(LineSteps.timed(LineSteps.ran, 3), 3).from("Carol", "Three?", 4).reply("", 5);
     await feed.openAsync();
     const shown = feed.all(check);
@@ -56,19 +56,71 @@ describe("HistoryComponent with the empty replies of a line", () => {
     const tooltip = (): string | undefined => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
     await Wait.until(() => expect(tooltip()).toContain("Lead · 12:02 PM · 1s"));
 
-    expect([shown.length, tooltip()]).toEqual([1, ["Lead · 12:02 PM · 1s", "Lead · 12:05 PM · 1s"].join(Resources.teammateDocumentSeparator)]);
+    expect([shown.length, tooltip()]).toEqual([1, ["12:02", "12:03", "12:05"].map(t => `Lead · ${t} PM · 1s`).join(Resources.teammateDocumentSeparator)]);
   });
 
-  it("lists an empty reply's thought before it in the opened group, and the steps of a reply that ended on an empty text alone", async () => {
+  it("lists an empty reply after its thought or its steps in the opened group", async () => {
     feed.from("Bob", "One?", 1).thought(".", 1).from("Alice", "Two?", 2).replyWith(stepped(2), 2).from("Carol", "Three?", 3).reply(".", 3);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const rows = listed();
 
     expect(rows.map(t => [t.startsWith("From "), t === "Lead · Empty reply"])).toEqual([[true, false], [false, false], [false, true], [true, false],
-      [false, false], [true, false], [false, true]]);
+      [false, false], [false, true], [true, false], [false, true]]);
     expect(rows.filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
     expect([feed.all(check).length, feed.messageIds()]).toEqual([1, []]);
+  });
+
+  describe.each(["no text", "a text of the setting"])("for replies with %s", text => {
+    const said = (sequence: number): readonly MessageDetail[] => text === "no text" ? [] : [SampleData.detail(sequence, DetailKind.Text, ".")];
+    const before: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["nothing", []], ["a thought", [LineSteps.thought]],
+      ["steps", LineSteps.ran.slice(1)], ["a thought and steps", LineSteps.ran], ["a thought, steps and a sent message", LineSteps.all]]);
+    const detailsOf = (kind: string, minute: number): readonly MessageDetail[] => [...LineSteps.timed(Required.of(before.get(kind)), minute), ...said(9)];
+    const opened = async (): Promise<readonly (string | number | undefined)[]> => {
+      const label = feed.all(check).map(t => t.getAttribute("aria-label")).join();
+      await feed.clickAsync(check);
+      return [label, listed().filter(t => t === "Lead · Empty reply").length, listed().at(-1), feed.messageIds().length];
+    };
+
+    it.each([...before.keys()].flatMap(kind => [true, false].map(isLastTextOnly => [kind, isLastTextOnly] as const)))(
+      "counts one after %s, alone on its line and beside others, with only the last text shown: %s", async (kind, isLastTextOnly) => {
+        feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).from("Bob", "One?", 1).replyWith(detailsOf(kind, 1), 1);
+        await feed.openAsync();
+        const closed = feed.messageIds().length;
+        const alone = await opened();
+        await feed.from("Alice", "Two?", 2).receiveAsync();
+        await feed.putAsync(3, "m2", detailsOf("nothing", 2), MessageStatus.Completed, 2);
+        await feed.from("Carol", "Three?", 3).receiveAsync();
+        const mixed = [feed.all(check).map(t => t.getAttribute("aria-label")), listed().filter(t => t === "Lead · Empty reply").length];
+
+        expect([closed, alone]).toEqual([0, ["1 empty reply", 1, "Lead · Empty reply", 0]]);
+        expect(mixed).toEqual([["2 empty replies"], 2]);
+        expect(listed().filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
+      });
+
+    it.each([ProtocolResources.wakeCommandTask, ProtocolResources.wakeSubAgentTask].flatMap(task => [...before.keys()].map(kind => [task, kind] as const)))(
+      "counts one on the line of a finished %s, after %s", async (task, kind) => {
+        feed.own("Run the tests.", 0).reply("They run.", 0).taskEnded(task, 3, "m1", detailsOf(kind, 3));
+        await feed.openAsync();
+
+        expect(await opened()).toEqual(["1 empty reply", 1, "Lead · Empty reply", 2]);
+      });
+  });
+
+  it.each([MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Running])(
+    "doesn't count a reply without a text that is %s", async status => {
+      feed.from("Bob", "One?", 1).replyWith(LineSteps.timed(LineSteps.ran, 1), 1, status);
+      await feed.openAsync();
+
+      expect(feed.all(check)).toEqual([]);
+    });
+
+  it("doesn't count a reply whose last text says something, or whose earlier steps aren't read yet", async () => {
+    feed.from("Bob", "One?", 1).replyWith([SampleData.detail(0, DetailKind.Text, "Done."), SampleData.detail(1, DetailKind.Reasoning, "That's all.")], 1)
+      .from("Alice", "Two?", 2).replyWith(LineSteps.timed(LineSteps.ran, 2), 2).leaveOutSteps();
+    await feed.openAsync();
+
+    expect(feed.all(check)).toEqual([]);
   });
 
   it("shows the check on the line of a background command whose reply says nothing", async () => {
