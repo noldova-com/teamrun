@@ -30,8 +30,8 @@ LICENSE file in the root directory of this source tree.
     <span class="time-size" aria-hidden="true" [attr.data-text]="longest"></span>
   }
   <time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time>
-  @if (hasEmptyReply()) {
-    <nol-teamrun-empty-reply-check [message]="message()" [rows]="rows()" />
+  @if (emptyReplies().length > 0) {
+    <nol-teamrun-empty-reply-check [replies]="emptyReplies()" [isOpen]="rows().areRepliesOpen(message())" (toggled)="rows().toggleReplies(message())" />
   }
 </p>
 @if (isOpen()) {

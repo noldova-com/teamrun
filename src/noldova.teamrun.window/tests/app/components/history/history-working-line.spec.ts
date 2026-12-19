@@ -375,7 +375,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     });
   });
 
-  it("keeps the check after a line's time for a message's empty reply, closed or opened, and shows the reply as its own row under the line", async () => {
+  it("keeps the check after a line's time for a message's empty reply, closed or opened, and shows no row under the line", async () => {
     await feed.from("Bob", "Any news?", 9).reply(".", 9).openAsync();
     const before = feed.messageIds();
     const check = (): HTMLElement => Required.of(feed.all(".empty-reply")[0]);
@@ -390,33 +390,29 @@ describe("HistoryComponent's line of a group of replies", () => {
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all(".work-open")[0]?.getAttribute("aria-expanded")).toBe("true"));
 
-    expect([closed, shown, seen()]).toEqual([[1, 1, "false", 0], [1, 1, "true", 1], [1, 1, "false", 0]]);
+    expect([closed, shown, seen()]).toEqual([[1, 1, "false", 0], [1, 1, "true", 0], [1, 1, "true", 0]]);
   });
 
-  it("keeps a long run of checks for empty replies inside the line at 26rem, and opens the last reply from its entry by pointer and keyboard", async () => {
+  it("keeps the check of twenty empty replies inside the line at 26rem, closed and opened, and opens and closes the group by keyboard", async () => {
     feed.view.element().style.width = "26rem";
     for (let index = 0; index < 20; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
     await feed.openAsync();
     const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
     const inside = (): boolean => [...line.querySelectorAll("*")].every(t => t.getBoundingClientRect().right <= feed.view.element().getBoundingClientRect().right + 0.5);
-    const closed = [feed.all(".work-head .empty-reply").length, inside()];
-    await feed.clickAsync(".work-open");
-    await Wait.until(() => expect(feed.all(".work-entry .empty-reply")).toHaveLength(20));
-    const last = (): HTMLElement => Required.of(feed.all(".work-entry .empty-reply").at(-1));
-    const opened = inside();
-    last().click();
-    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("true"));
-    last().click();
-    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("false"));
-    last().focus();
+    const check = (): HTMLElement => Required.of(feed.all(".work-head .empty-reply")[0]);
+    const closed = [feed.all(".empty-reply").length, inside()];
+    check().focus();
     await userEvent.keyboard("{Enter}");
-    await Wait.until(() => expect(last().getAttribute("aria-expanded")).toBe("true"));
+    await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(40));
+    const opened = [check().getAttribute("aria-expanded"), feed.all(".empty-reply").length, inside(), document.activeElement === check()];
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(0));
 
-    expect([closed, opened]).toEqual([[0, true], true]);
+    expect([closed, opened, check().getAttribute("aria-expanded")]).toEqual([[1, true], ["true", 1, true, true], "false"]);
   });
 
-  it("shows a source's check once, on its own entry, and only Remove on the row of its reply that waits for its turn, with both lists open", async () => {
+  it("shows one check on the line, none on an entry, and only Remove on the row of a reply that waits for its turn, with both lists open", async () => {
     for (let index = 0; index < 5; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
     feed.put(11, "m9", [], MessageStatus.Pending, 5);
@@ -425,15 +421,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     await feed.clickAsync(".work-waiting");
     await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
     const queued = Required.of(feed.all(".work-remove")[0]?.closest(".work-entry"));
-    const beside = feed.all(".work-entry").filter(t => !Object.isNull(t.querySelector(".work-check"))).map(t => {
-      const row = Required.of(t.querySelector(".work-row")).getBoundingClientRect();
-      const check = Required.of(t.querySelector(".empty-reply")).getBoundingClientRect();
-      const words = Required.of(t.querySelector(".work-text")).getBoundingClientRect();
-      return [Math.abs(check.top + check.height / 2 - row.top - row.height / 2) < 0.5, words.right <= check.left + 0.5, check.right <= row.right + 0.5];
-    });
 
-    expect([feed.all(".work-head .empty-reply").length, feed.all(".work-entry .work-check").length, queued.querySelectorAll(".work-check").length]).toEqual([0, 5, 0]);
-    expect(beside).toEqual(beside.map(() => [true, true, true]));
-    expect(beside).toHaveLength(5);
+    expect([feed.all(".empty-reply").length, feed.all(".work-head .empty-reply").length, queued.querySelectorAll(".empty-reply").length]).toEqual([1, 1, 0]);
   });
 });

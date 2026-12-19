@@ -29,13 +29,18 @@
 
 .work-words {
   overflow: hidden;
-  max-width: 50cqw;
+  max-width: min(50cqw, var(--nol-teamrun-words-room, 50cqw));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.work-words.resting {
-  margin-inline-start: calc(var(--nol-spinner) + var(--nol-space-2));
+:host(:has(> .work-running)) > .work-words:not(.written) {
+  max-width: min(50cqw, max(8ch, 100cqw - 20rem * var(--nol-type-scale)));
+}
+
+:host(:has(> .work-running.several)) > .work-words {
+  min-width: 4ch;
+  max-width: min(50cqw, max(4ch, 100cqw - 26rem * var(--nol-type-scale)));
 }
 
 .work-words.written {
@@ -71,4 +76,20 @@
 
 .work-stop {
   margin-inline-start: auto;
+}
+
+.work-stop + .work-running {
+  margin-inline-start: 0;
+}
+
+@container (width < 25em) {
+  :host(:has(> .work-running)) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    height: auto;
+  }
+
+  :host(:has(> .work-running)) > .work-words {
+    display: none;
+  }
 }

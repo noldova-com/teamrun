@@ -164,9 +164,13 @@ A reply with something to read ends the group: the message it answers stays in t
 A reply to one of these messages stays in its line from its first moment.
 While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
-Once a reply ended and its background task still runs, the line says so, such as **1 task running**.
+While background tasks or sub-agents of its replies run, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
+The count stays there once the reply ended, for as long as the work runs.
+Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
-![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+![A line of five messages from Bob and Carol with a check, that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+
+![A line of two messages from Bob and Carol whose reply runs a command, with Stop and then 1 task running at its end](/screenshots/messages-grouped-task.png)
 
 Once the reply has something for you, it gets rows of its own under the line, and stays there.
 That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
@@ -179,20 +183,25 @@ A reply that a finished background task starts stays in the line in the same way
 A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
+When the line has no room left for a count of running work, what the reply does, **Stop** and the count move to a row of their own under it.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
-A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
-The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
-Point at the check to see who answered, when and how long it took, and select it to show the reply.
+A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
+It doesn't matter whether it ran steps, thought or sent messages before that.
+A line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
+A reply that failed, was stopped or still works doesn't count.
+Point at the check to see who answered, when and how long each took.
+Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, after its steps and what it thought; select the check or the line again to close the group.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
+![Three messages from Bob, Carol and Alice folded into one line with a check that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
+
+![An open line of three messages from Bob, Carol and Alice with one check beside its time, and a row for each of Lead's two empty replies among the messages](/screenshots/messages-grouped-check.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
@@ -435,6 +444,17 @@ A picture a reply shows in its text can be in the chat's folder, in one of its [
 For a picture anywhere else, the reply names the file and says that it's outside the chat's folders; TeamRun doesn't read it.
 
 ![A reply with a chart from the chat's scratch folder, and a line in place of a picture that is outside the chat's folders](/screenshots/messages-picture-outside.png)
+
+A picture whose file says how dense it is shows at its real size, so the text in a screenshot is as large as it was on the screen.
+72 dots per inch is a normal screen, and so is anything up to 100; 144 is a screen with twice the pixels, such as a Retina display.
+A picture without a density, or with one under 72 or over 288 dots per inch, shows one pixel for each pixel of the chat.
+Either way it is never wider than the messages, and opening it shows all its pixels.
+
+![A reply with a screenshot of twice the density, its text as large as the reply's own](/screenshots/messages-picture-density.png)
+
+TeamRun reads the density from a PNG's physical pixel size, a JPEG's EXIF or JFIF resolution, or a WebP's EXIF resolution.
+Some tools that take screenshots leave it out, and a picture pasted from the clipboard can lose it.
+You or a teammate can mark a screenshot of twice the density on macOS with `sips -s dpiWidth 144 -s dpiHeight 144 shot.png`, and on any system with [ImageMagick](https://imagemagick.org) with `magick shot.png -units PixelsPerInch -density 144 shot.png`.
 
 Click a picture to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.

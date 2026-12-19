@@ -7,10 +7,21 @@
  */
 
 import { FileShare } from "../../../src/app/models/file-share";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { KeptRead } from "../../../src/app/models/kept-read";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 
 describe("KeptRead", () => {
+  it("keeps the size its share's picture shows at once the share is released", () => {
+    const read = new KeptRead("c1", Promise.resolve(null));
+    expect(read.shownSize).toBeNull();
+
+    read.keep(new FileShare("desktop-file://a/", vi.fn(), new ImageDimensions(300, 200)), 100);
+    read.release();
+
+    expect(read.shownSize).toEqual(new ImageDimensions(300, 200));
+  });
+
   it("keeps a share until its time ends or its release, releases it once, and releases one it is given after its release at once", () => {
     const discard = vi.fn();
     const late = vi.fn();

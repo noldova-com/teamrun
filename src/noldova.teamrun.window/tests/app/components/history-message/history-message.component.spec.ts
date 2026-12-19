@@ -665,7 +665,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
       if (textOf("nol-teamrun-edited-files .header .chevron") === "chevron_right")
         await click(element().querySelector("nol-teamrun-edited-files button.header"));
-      return [[...element().querySelectorAll("nol-teamrun-edited-files .header > span:not(.chevron)")].map(t => t.textContent?.trim()),
+      return [[...element().querySelectorAll("nol-teamrun-edited-files .header :is(.glyph, .title, .totals)")].map(t => t.textContent?.trim()),
         [...element().querySelectorAll("nol-teamrun-edited-files .path")].map(t => t.textContent?.trim())];
     };
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, changed([source])));

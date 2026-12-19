@@ -31,8 +31,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     await feed.clickAsync(".work-open");
 
     expect([folded.length, Required.of(folded[0]).startsWith("3 messages from Bob, Alice, Carol · 3 sent · ")]).toEqual([1, true]);
-    expect(opened).toEqual([["m5"], ["From Alice · Second.", "From Bob · First.", "From Carol · Third?", "To Dan · Please check it, Dan.",
-      "To Dan · Please check it, Dan.", "To Eve · Please check it, Eve."]]);
+    expect(opened).toEqual([["m5"], ["From Alice · Second.", "From Bob · First.", "From Carol · Third?", "Lead · Empty reply", "Lead · Empty reply",
+      "To Dan · Please check it, Dan.", "To Dan · Please check it, Dan.", "To Eve · Please check it, Eve."]]);
     expect(feed.lines()).toEqual(folded);
     await feed.changeAsync("teamrun.groupOtherChatMessages", false);
     expect([feed.lines(), feed.messageIds()]).toEqual([folded, ["m5"]]);
@@ -88,8 +88,8 @@ describe("HistoryComponent with messages sent to other chats", () => {
     const closed = feed.lines().length;
     await feed.clickAsync(".work-open");
 
-    expect([running, ended, closed]).toEqual([listed, ["true", [], listed], 1]);
-    expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(listed);
+    expect([running, ended, closed]).toEqual([listed, ["true", [], [...listed, "Lead · Empty reply"]], 1]);
+    expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual([...listed, "Lead · Empty reply"]);
   });
 
   it("moves nothing above the reader when a reply ends and joins the group", async () => {

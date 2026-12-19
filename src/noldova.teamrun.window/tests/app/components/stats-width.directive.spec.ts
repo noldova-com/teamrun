@@ -23,8 +23,8 @@ class OutsideMessageComponent {
 }
 
 describe("StatsWidthDirective", () => {
-  it("keeps the button's width on its message as it changes, and takes it back with the button", async () => {
-    const message = document.body.appendChild(document.createElement(Resources.messageSelector));
+  it.each(Resources.statsRowSelector.split(", "))("keeps the button's width on its %s as it changes, and takes it back with the button", async row => {
+    const message = document.body.appendChild(document.createElement(row));
     onTestFinished(() => message.remove());
     const host = message.appendChild(document.createElement("div"));
     const fixture = TestBed.createComponent(OutsideMessageComponent);

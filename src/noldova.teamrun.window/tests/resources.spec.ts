@@ -280,6 +280,7 @@ describe("Resources", () => {
     expect(Resources.formatActivitySummary(["ran 1 command", "read 2 files"])).toBe("Ran 1 command, read 2 files");
     expect(Resources.formatActivitySummary([])).toBe("");
     expect([1, 2].map(t => Resources.formatAddCount(t))).toEqual(["added 1 file", "added 2 files"]);
+    expect([1, 2].map(t => Resources.formatMoveCount(t))).toEqual(["moved 1 file", "moved 2 files"]);
     expect([1, 2].map(t => Resources.formatDeleteCount(t))).toEqual(["deleted 1 file", "deleted 2 files"]);
     expect([1, 3].map(t => Resources.formatShowMoreFiles(t))).toEqual(["Show 1 more file", "Show 3 more files"]);
     expect([null, "D:/copilot-work"].map(t => Resources.formatWithPlanChange("Note.", "copilot", t))).toEqual([

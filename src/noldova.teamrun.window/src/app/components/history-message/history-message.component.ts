@@ -122,13 +122,13 @@ import { LabelledStats } from "../../models/labelled-stats";
 import { OpenFilePart } from "../../models/open-file-part";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
-import type { RunningWork } from "../../models/running-work";
 import { SentMessage } from "../../models/sent-message";
 import type { SourceRows } from "../../models/source-rows";
 import type { StepRoster } from "../../models/step-roster";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import { WaitingNote } from "../../models/waiting-note";
 import type { WakeReceived } from "../../models/wake-received";
 
@@ -167,6 +167,7 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
+import { RunningWorkComponent } from "../running-work/running-work.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { StatsWidthDirective } from "../stats-width.directive";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
@@ -180,7 +181,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
-    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
+    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TeammateStatusComponent, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
     WakeLineComponent
   ],
@@ -534,9 +535,9 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
-  private readonly workingMembers: Signal<readonly Message[]> = computed(() =>
+  protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
-  protected readonly runningWork: Signal<readonly RunningWork[]> = computed(() => this.headers.runningWorkOf(this.workingMembers()));
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -556,7 +557,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
   private readonly emptyText: Signal<number | null> = computed(() => this.tools.unshownTextOf(this.message()));
   protected readonly grouped: Signal<boolean> = computed(() => this.isEmptyReply() || this.joins(this.message()));
-  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.runningWork().length > 0 || this.isOutside());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside());
   private readonly part: Signal<ReplyPart> = computed(() =>
     this.headerGroups()?.partOf(this.message()) ?? new ReplyPart([this.message()], [this.message()]), { equal: (a, b) => a.equals(b) });
   private readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
@@ -588,8 +589,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineCarrier: Signal<Message> = computed(() => this.namedRunner() ?? this.lastShown());
 
   protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
-  protected readonly waitingCount: Signal<number> = computed(() =>
-    this.part().isUnderLine ? 0 : this.rows()?.work.waitingOn(this.shownWorkers()) ?? 0);
+  protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() =>
+    this.part().isUnderLine ? [] : this.rows()?.work.waitingOn(this.shownWorkers()) ?? []);
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
     const members = this.partWork();
     const place = members.findIndex(t => t.id === this.message().id);
@@ -829,7 +830,7 @@ export class HistoryMessageComponent implements OnInit {
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter() && (!this.endsFolded() || this.noteLines().length > 0)
-    && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waitingCount() > 0)));
+    && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waiting().length > 0)));
   protected readonly endsWithoutFooter: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && this.endsFolded() && this.noteLines().length === 0);
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
   protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
@@ -1280,12 +1281,6 @@ export class HistoryMessageComponent implements OnInit {
 
   protected openSenderChat(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
-  }
-
-  protected openWork(work: RunningWork): void {
-    if (work.viewName === Resources.backgroundTasksViewName)
-      this.tasks.askFor(this.message().chatId, this.workingMembers().map(t => t.id));
-    this.context.showView(work.viewName);
   }
 
   protected cancel(): void {

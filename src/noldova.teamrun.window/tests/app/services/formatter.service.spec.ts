@@ -484,10 +484,10 @@ describe("FormatterService", () => {
     expect(formatter().title(detail(9, DetailKind.Reasoning, "First line\nsecond line."))).toBe("First line");
   });
 
-  it("names added, edited and deleted files apart, a moved or unknown kind among the edited, and labels each file by its kind", () => {
+  it("names added, edited and deleted files apart, moved ones too, an unknown kind among the edited, and labels each file by its kind", () => {
     expect([[], ["add", "add"], ["update"], ["delete", "move", "add", "update"], ["delete"]].map(t => formatter().fileChangeParts(t)))
-      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 2 files", "deleted 1 file"], ["deleted 1 file"]]);
-    expect(["add", "delete", "update", "move", "rename"].map(t => formatter().fileChangeLabel(t))).toEqual(["Added", "Deleted", "Edited", "Edited", "Edited"]);
+      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 1 file", "moved 1 file", "deleted 1 file"], ["deleted 1 file"]]);
+    expect(["add", "delete", "update", "move", "rename"].map(t => formatter().fileChangeLabel(t))).toEqual(["Added", "Deleted", "Edited", "Moved", "Edited"]);
   });
 
   it("counts the distinct files that the replies' changes read as added, edited or deleted, like the Changes panel", () => {
@@ -503,9 +503,17 @@ describe("FormatterService", () => {
 
     expect(formatter().activitySummary(activity)).toBe("Ran 1 command, added 1 file, edited 1 file");
     expect(formatter().activitySummary(activity, ["add", "update", "move", "delete", "delete"].map((t, i) => new FileChangeSummary(`${i}.ts`, t, 0, 0, false))))
-      .toBe("Ran 1 command, added 1 file, edited 2 files, deleted 2 files");
+      .toBe("Ran 1 command, added 1 file, edited 1 file, moved 1 file, deleted 2 files");
     expect(formatter().activitySummary(activity.slice(3))).toBe("Ran 1 command");
   });
+
+  it.each(["edit move", "move edit", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit"])(
+    "counts a file as moved on the steps' line for the changes %s", order => {
+      const steps = order.split(" ").map((t, index) => detail(index, DetailKind.FileChange, "Edit",
+        { changes: [{ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "+a" }] }));
+
+      expect(formatter().activitySummary(formatter().activity(reply(steps)))).toBe("Moved 1 file");
+    });
 
   it("turns each step into the kit's tool call, with its kind, its status and its output, or no output to load when it has none", () => {
     const message = reply([

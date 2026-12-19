@@ -18,11 +18,12 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
+import { RunningWorkComponent } from "../running-work/running-work.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 
 @Component({
   selector: "nol-teamrun-line-work",
-  imports: [IconButtonComponent, TeammateStatusComponent, TooltipDirective],
+  imports: [IconButtonComponent, RunningWorkComponent, TeammateStatusComponent, TooltipDirective],
   templateUrl: "./line-work.component.html",
   styleUrl: "./line-work.component.css"
 })
@@ -53,9 +54,10 @@ export class LineWorkComponent {
     return Object.isNull(live) || !ChatDetails.liveStep() || !Object.isNull(this.stateOf(live)) ? null
       : this.formatter.writtenLineOf(live, this.store.folderOf(live.chatId));
   });
-  protected readonly words: Signal<string> = computed(() => {
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.replies()).length > 0);
+  protected readonly words: Signal<string | null> = computed(() => {
     const live = this.live();
-    return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator)
+    return Object.isNull(live) || this.isListed() && !this.stopping() ? null
       : this.stopping() ? Resources.stoppingLabel : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
   });
 

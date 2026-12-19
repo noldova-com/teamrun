@@ -7,4 +7,4 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <button type="button" nol-icon-button class="empty-reply" data-nol-resizes-row [icon]="resources.emptyReplyGlyph" [label]="label()" [nolTooltip]="details()"
-  [attr.aria-expanded]="isOpen()" (click)="toggle()"></button>
+  [attr.aria-expanded]="isOpen()" (click)="toggled.emit()"></button>

@@ -1,0 +1,11 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-chip class="running-tasks" [kind]="kind">@for (work of works(); track work.viewName) {
+  @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
+  [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="open(work)">{{ work.label }}</button>}</nol-chip>

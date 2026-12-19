@@ -21,17 +21,17 @@ export class StatsWidthDirective {
   }
 
   private watch(): void {
-    const message = this.host.closest<HTMLElement>(Resources.messageSelector);
-    if (Object.isNull(message))
+    const row = this.host.closest<HTMLElement>(Resources.statsRowSelector);
+    if (Object.isNull(row))
       return;
     const sizes = new ResizeObserver(entries => {
       for (const { inlineSize } of entries.flatMap(t => t.borderBoxSize))
-        message.style.setProperty(Resources.statsWidthProperty, `${inlineSize}px`);
+        row.style.setProperty(Resources.statsWidthProperty, `${inlineSize}px`);
     });
     sizes.observe(this.host);
     this.destroyRef.onDestroy(() => {
       sizes.disconnect();
-      message.style.removeProperty(Resources.statsWidthProperty);
+      row.style.removeProperty(Resources.statsWidthProperty);
     });
   }
 }
