@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { BackgroundTask, BackgroundTaskStatus, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../../src/resources";
 import { DotGap } from "../../../fixtures/dot-gap.fixture";
@@ -91,7 +92,7 @@ describe("HistoryComponent with the dot of running work", () => {
         expect(shown).toEqual([[[[words], 1], []], [[[], 0], [row]], [[[words], 1], []]]);
       });
 
-    it("stays in the heading of an open line for what has no row: a thought, a retry and a permission", async () => {
+    it("stays in the heading of an open line for what has no row: a thought and a retry", async () => {
       await feed.put(1, "m0", steps.slice(0, 2), MessageStatus.Running, 3).openAsync();
       await feed.clickAsync(".work-open");
       const shown = [[heading(), marked()]];
@@ -99,10 +100,18 @@ describe("HistoryComponent with the dot of running work", () => {
       feed.context.emit(EventName.ReplyRetrying, { messageId: "m1", attempt: 2, maximum: 5, reason: "Overloaded" });
       await feed.view.settleAsync();
       shown.push([heading(), marked()]);
-      await feed.putAsync(1, "m0", written, MessageStatus.AwaitingApproval, 3);
-      shown.push([[feed.all(".work-dot.waiting").length], marked()]);
 
-      expect(shown).toEqual([[[[Resources.thinkingLabel], 1], []], [[[Resources.formatRetrying(2, 5, "Overloaded")], 1], []], [[1], []]]);
+      expect(shown).toEqual([[[[Resources.thinkingLabel], 1], []], [[[Resources.formatRetrying(2, 5, "Overloaded")], 1], []]]);
+    });
+
+    it("stays in the heading of an open line while the reply waits for a permission", async () => {
+      feed.release();
+      feed = new OtherChatsFeed().own("Check the list first.", 1).reply("It's checked.", 1).from("Bob", "Are the links right?", 3);
+      await feed.put(3, "m2", written, MessageStatus.AwaitingApproval, 3).openAsync();
+      await feed.clickAsync(".work-open");
+
+      expect([heading(), marked(), feed.all(".work-dot.waiting").length])
+        .toEqual([[[Resources.workStepEndings[ToolCallStatus.AwaitingPermission]], 1], [], 1]);
     });
 
     it("stays in the heading of an open line while the reply thinks beside a background command that has its own row", async () => {

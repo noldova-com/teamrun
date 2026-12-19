@@ -41,7 +41,7 @@ describe("HistoryComponent with words that open and close their line", () => {
 
   it.each(["900px", "24rem"])("opens and closes a line by the dot and by the words of what runs now, in %s, and keeps its heading in place", async width => {
     feed = new OtherChatsFeed(width).own("Check the list first.", 1).reply("It's checked.", 1).from("Bob", "Are the links right?", 3)
-      .put(3, "m2", [...running.slice(0, 2), OrderedSteps.said(2, "The list is right, and the page is next.", 3)], MessageStatus.Running, 3);
+      .put(3, "m2", running.slice(0, 2), MessageStatus.Running, 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".work-dot")).toHaveLength(1), MarkdownWait.coldImport);
     const top = one(".work-open").getBoundingClientRect().top;
