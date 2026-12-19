@@ -30,7 +30,7 @@ import type { WorkRun } from "./work-run";
 export class SourceRows {
   private readonly members: WeakMap<Message, SourceMember> = new WeakMap();
 
-  private readonly reasons: ReplyReasons;
+  public readonly reasons: ReplyReasons;
   public readonly work: WorkLines;
   private readonly reader: PlainReplyReader = new PlainReplyReader();
 

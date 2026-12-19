@@ -19,7 +19,6 @@ import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
 import type { ConversationHistorySource } from "./conversation-history-source";
-import { FollowerEntries } from "./follower-entries";
 import { FoundRuns } from "./found-runs";
 import { NoteRows } from "./note-rows";
 import type { ReplyReasons } from "./reply-reasons";
@@ -35,7 +34,6 @@ export class WorkLines {
   private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -326,17 +324,8 @@ export class WorkLines {
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
-    const isLastTextOnly = ChatDetails.lastTextOnly();
-    const known = this.followerEntries.get(reply);
-    if (known?.isLastTextOnly === isLastTextOnly)
-      return known.entries;
-    const notes = this.formatter.activity(reply).filter(t => this.formatter.isLineNote(t.detail)).map(t => `${reply.id}:note:${t.detail.sequence}`);
-    const texts = [...this.formatter.foldedTextsIn(reply, this.formatter.segments(reply))].map(t => `${reply.id}:text:${t}`);
-    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`, ...isLastTextOnly ? [`${reply.id}:steps`, ...notes, ...texts] : []]);
-    const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.key));
-    if (!this.formatter.isActive(reply))
-      this.followerEntries.set(reply, new FollowerEntries(isLastTextOnly, entries));
-    return entries;
+    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`]);
+    return this.replyEntries(reply).filter(t => listed.has(t.key));
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {

@@ -21,6 +21,7 @@ import {
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
 import { HeaderGroups } from "../../models/header-groups";
+import { NameFolds } from "../../models/name-folds";
 import { MemberSettingsNote } from "../../models/member-settings-note";
 import type { MessageFocus } from "../../models/message-focus";
 import { MessageHeaders } from "../../models/message-headers";
@@ -102,9 +103,12 @@ export class HistoryComponent implements IRowReveal {
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
   });
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
-  protected readonly lastRowId: Signal<string | undefined> = computed(() => this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t)));
+  protected readonly lastRowId: Signal<string | undefined> = computed(() =>
+    this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t) || this.isFoldedAway(t)));
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
-  protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
+  protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
+  protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
+  private readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
     || this.rows()?.hides(item) === true || !Object.isNull(this.replyBefore(item));
   protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
@@ -191,6 +195,12 @@ export class HistoryComponent implements IRowReveal {
       source.revision();
       const message = source.find(id);
       const run = Object.isNull(message) ? null : rows.work.runOf(message);
+      const folds = this.nameFolds();
+      if (!Object.isNull(message) && !Object.isNull(folds) && (folds.leavesOut(message) || folds.hides(message)))
+        untracked(() => {
+          folds.show(message);
+          this.revealAt((run?.first ?? message).sequence, 0);
+        });
       if (!Object.isNull(message) && !Object.isNull(run) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
@@ -226,6 +236,21 @@ export class HistoryComponent implements IRowReveal {
     for (let around = message; !Object.isNull(around); around = around.parentElement?.closest(Resources.messageIdSelector) ?? null)
       message = around;
     approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
+  }
+
+  protected isAfterWork(item: Message, rows: SourceRows): boolean {
+    const before = rows.work.isAfterRun(item) ? rows.source.heldAt(item.sequence - 1) : null;
+    return !Object.isNull(before) && this.nameFolds()?.hides(before) !== true;
+  }
+
+  protected runBelow(item: Message, rows: SourceRows): WorkRun | null {
+    const run = rows.work.runAfter(item);
+    return Object.isNull(run) || this.nameFolds()?.hidesLine(run) === true ? null : run;
+  }
+
+  private isFoldedAway(id: string): boolean {
+    const message = this.rows()?.source.find(id) ?? null;
+    return !Object.isNull(message) && this.nameFolds()?.hides(message) === true;
   }
 
   protected openFolder(): Promise<void> {
@@ -319,7 +344,7 @@ export class HistoryComponent implements IRowReveal {
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
       const index = Number(row.getAttribute(Resources.listRowAttribute));
       const message = rows.source.heldAt(index);
-      const part = Object.isNull(message) || this.isHidden(message) ? undefined
+      const part = Object.isNull(message) || this.isRowHidden(message) ? undefined
         : HistoryComponent.partsInView(row, shown).find(t => HistoryComponent.staysShown(rows, message, t));
       if (!Object.isUndefined(part)) {
         this.holdPart(index, part);
@@ -339,7 +364,7 @@ export class HistoryComponent implements IRowReveal {
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
-      t => this.headerGroups()?.joins(t) === true);
+      t => this.headerGroups()?.joins(t) === true && this.nameFolds()?.isClosed(t) !== true);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
@@ -351,7 +376,9 @@ export class HistoryComponent implements IRowReveal {
       || !Object.isNull(this.replyBefore(t)),
       (before, t) => rows.leavesLine(t) || headers.keepsName(before, t), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);
-    this.headerGroups.set(new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden));
+    const headerGroups = new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden);
+    this.headerGroups.set(headerGroups);
+    this.nameFolds.set(new NameFolds(rows, headerGroups, this.formatter, this.store.sourceChoicesOf(this.chatId()), this.isReaderAtEnd));
     this.source.set(source);
   }
 

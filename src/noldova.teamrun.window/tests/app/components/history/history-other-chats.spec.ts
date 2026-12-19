@@ -73,7 +73,9 @@ describe("HistoryComponent with messages from other chats", () => {
       expect(folded).toEqual(["1 message from Bob | 12:01 PM | check"]);
       await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
       const row = Required.of(feed.all("nol-teamrun-history-message")[0]);
-      Required.of(row.querySelector<HTMLElement>(isLastTextOnly ? ".activity-toggle" : ".run-toggle")).click();
+      if (isLastTextOnly)
+        await feed.clickAsync(".activity-toggle");
+      await feed.clickAsync(".run-toggle");
       await Wait.until(() => expect(row.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
     });
 
@@ -92,10 +94,10 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(feed.messageIds()).toEqual(["m1", "m7"]);
     expect(feed.all(".empty-reply")).toHaveLength(0);
     expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")].map(u => u.textContent.trim()).filter(u => endings.includes(u))))
-      .toEqual([["Done."], ["Done."]]);
+      .toEqual([isLastTextOnly ? [] : ["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])
-      .toEqual([["true", "true"], isLastTextOnly ? [1, 0] : [1, 1]]);
-    expect(feed.lines().filter(t => t.endsWith("Thought once"))).toHaveLength(isLastTextOnly ? 3 : 2);
+      .toEqual([isLastTextOnly ? ["true"] : ["true", "true"], isLastTextOnly ? [1, 0] : [1, 1]]);
+    expect(feed.lines().filter(t => t.endsWith("Thought once"))).toHaveLength(isLastTextOnly ? 0 : 2);
     expect([listed.filter(t => t === "."), feed.all("nol-teamrun-work-line").filter(t => t.textContent.includes("Nothing to answer here."))]).toEqual([[], []]);
   });
 
@@ -140,6 +142,8 @@ describe("HistoryComponent with messages from other chats", () => {
         .claudeWake(text, 2, [SampleData.detail(1, DetailKind.Text, "The build fails."), step]);
       await feed.openAsync();
       await Wait.until(() => expect(feed.outline()).toEqual(rows), MarkdownWait.coldImport);
+      if (isLastTextOnly && listed > 0)
+        await feed.clickAsync(".activity-toggle");
       for (let index = 0; index < feed.all(".work-open").length; index++)
         await feed.clickAsync(".work-open", index);
 
@@ -153,6 +157,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.openAsync();
     await feed.putAsync(2, "m1", steps, MessageStatus.Completed, 1);
     await feed.putAsync(3, "m1", [...steps, SampleData.detail(2, DetailKind.Text, ".")], MessageStatus.Completed, 1);
+    await feed.clickAsync(".activity-toggle");
     await feed.clickAsync(".work-open");
     const entries = feed.lines().slice(1).map(t => t.split(" | ")[1]);
 
@@ -181,11 +186,12 @@ describe("HistoryComponent with messages from other chats", () => {
       .own("Go.", 0).reply("Started.", 0).claudeWake(".", 1, [step]);
     await feed.openAsync();
     const closed = [feed.messageIds(), feed.lines().map(t => t.split(" · ")[0])];
+    await feed.clickAsync(".activity-toggle");
     await feed.clickAsync(".work-open");
     const opened = feed.lines().slice(1).map(t => t.split(" | ")[1]);
     await feed.clickAsync(".work-entry .work-row");
 
-    expect(closed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
+    expect(closed).toEqual([["m0", "m1"], []]);
     expect(opened).toEqual(["Ran 1 command, thought once"]);
     await Wait.until(() => expect(feed.all("nol-teamrun-work-line nol-teamrun-activity-block")).toHaveLength(1));
   });

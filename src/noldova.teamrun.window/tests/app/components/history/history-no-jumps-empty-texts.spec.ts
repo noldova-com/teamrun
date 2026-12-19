@@ -57,7 +57,7 @@ describe("HistoryComponent with texts and checks that change while a person read
   });
 
   it.each([["every step folded", false, false], ["only the last text", false, true], ["every step folded", true, false], ["only the last text", true, true]])(
-    "%s: a finished task's reply that thinks and answers with a period moves only by its line's row, less the gap the last row gives up, as it starts, with the live step %s", async (_, hasLiveStep, isLastTextOnly) => {
+    "%s: a finished task's reply that thinks and answers with a period moves only by its line's row, less the gap the last row gives up, as it starts, and back as the name row takes that line in, with the live step %s", async (_, hasLiveStep, isLastTextOnly) => {
       await feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLiveStepSetting, hasLiveStep)
         .set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).replyWithStep("The build is done.", 9).openAsync();
       await feed.scrollToEndAsync();
@@ -74,8 +74,10 @@ describe("HistoryComponent with texts and checks that change while a person read
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Completed, 9))
       ];
 
-      expect(starting).toEqual([`line ${room.toFixed(1)} px`, `text ${room.toFixed(1)} px`]);
-      expect(moments).toEqual([["line 0 px", "text 0 px"], ["line 0 px", "text 0 px"]]);
+      const moved = [`line ${room.toFixed(1)} px`, `text ${room.toFixed(1)} px`];
+      const still = ["line 0 px", "text 0 px"];
+      expect(starting).toEqual(moved);
+      expect(moments).toEqual([still, isLastTextOnly ? moved : still]);
       expect(feed.messageIds().at(-1)).toBe("m17");
     });
 

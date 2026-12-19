@@ -134,8 +134,10 @@ export class FormatterService {
 
   public textStepOf(message: Message, phrase: string | null): number | null {
     const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-
-    return wanted.length === 0 ? null : message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted))?.sequence ?? null;
+    if (wanted.length === 0)
+      return null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {

@@ -168,8 +168,7 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.liveStepSlot" [nolMessageSlotLine]="true" [nolMessageSlotAttached]="opensFoldedRun()"
-    [nolMessageSlotAttachedGap]="liveStepGap()">
+  <ng-template [nolMessageSlot]="resources.liveStepSlot" [nolMessageSlotLine]="true">
     @if (areSlotsShown()) {
       <ng-container [ngTemplateOutlet]="liveStep" />
     }
@@ -196,16 +195,6 @@ LICENSE file in the root directory of this source tree.
             [nolTooltip]="resources.cancelReplyLabel" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()"></button>
         }
       </div>
-    }
-  </ng-template>
-  <ng-template [nolMessageSlot]="resources.stepsSlot">
-    @if (areSlotsShown()) {
-      <nol-teamrun-activity-block class="open-steps" [message]="message()" [entries]="openStepEntries()" [hasSummary]="false" [commandFont]="false" [rootPath]="rootPath()" [teammates]="teammates()"
-        [expansion]="state().expansion"
-        [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
-        [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
-        (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
-        (shellRun)="runStepShell($event)" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()" (commandMove)="moveCommand($event)" />
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
@@ -417,7 +406,7 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 <ng-template #liveStep>
   @if (latestStep(); as step) {
-    <p class="activity-step" [class.listed]="listsLiveStep()">
+    <p class="activity-step">
       @if (liveCardEntries().length > 0) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>

@@ -34,11 +34,11 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under **Worked for** on its name row.
+- **Show only a reply's last text**, off by default, shows one answer under each name: the last text, with everything before it folded under the name row.
+  The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
+  The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
   Off, its texts and steps stay in their place, and nothing opens from **Worked for**.
-  When several replies stand under one name, one **Worked for** speaks for all of them, up to the next line from another chat or of the chat's own work, and opens all their steps.
-  That line opens the steps of the replies right under it.
 - **Live step**, on by default, shows under a running reply's newest text or step what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
 - **Token counts**, off by default, shows the tokens in and out beside a reply's time, on its name row or on the line it stands right under.
@@ -52,6 +52,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   Messages from other chats in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
+  With **Show only a reply's last text** on, an answer whose text is one of them is skipped, and the one before it shows.
   When it ran steps but wrote nothing else, only its steps and its name row show.
   A reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.

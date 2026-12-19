@@ -291,15 +291,16 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect([hidden, feed.messageIds(), feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])]).toEqual([[], [], ["m1"]]);
   });
 
-  it("opens a closed line at the message a search finds in the reply that joins it, when only a reply's last text shows", async () => {
+  it("opens the name row at the message a search finds in a reply under a line it holds, when only a reply's last text shows", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "First.", 1)
       .replyWith([...at(LineSteps.all, 1), ...at([SampleData.detail(5, DetailKind.Text, "Both know the plan.")], 1)], 1);
     await feed.openAsync();
-    const closed = [feed.lines(), feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))];
+    const names = (): (string | null)[] => feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"));
+    const closed = [feed.lines(), names()];
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m3", "Please check it, Dan.", feed.messageAt(3).createdAt, 3), "check it, dan");
 
-    await Wait.until(() => expect(feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]));
-    expect([closed, feed.all(".work-entry-flashed .work-text").map(t => t.textContent.includes("Dan"))]).toEqual([[["1 message from Bob · 1 sent · worked for 1s · 12:01 PM"], ["false"]], [true]]);
+    await Wait.until(() => expect(names()).toEqual(["true"]));
+    expect([closed, feed.lines(), feed.messageIds().includes("m3")]).toEqual([[[], ["false"]], ["1 message from Bob · 12:01 PM"], true]);
   });
 
   it("keeps a reply that a finished task starts on the line, with the text it writes, until it ends saying something, and leaves the first one there", async () => {
@@ -382,8 +383,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
       .toEqual(["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM", "2 messages from Bob, Alice · worked for 1s · 12:03–12:04 PM"]);
   });
 
-  it.each([true, false])("puts the part gap from a reply's last text to the line under it that asks for permission, with only the last text shown: %s", async isLastTextOnly => {
-    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Get the release ready.", 0).reply("I'll get it ready.", 0)
+  it("puts the part gap from a reply's last text to the line under it that asks for permission", async () => {
+    feed.own("Get the release ready.", 0).reply("I'll get it ready.", 0)
       .from("Bob", "Please check the release link too.", 1).put(3, "m2", at([LineSteps.command], 1), MessageStatus.AwaitingApproval, 1);
     feed.context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options,
       ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);

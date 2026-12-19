@@ -72,6 +72,18 @@
   content: "";
 }
 
+:is(.sent-line:not(.work-open), .wake-line, .sender-label):has(> :is(.sent-chevron, .wake-chevron)) {
+  padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
+}
+
+:is(.sent-line, .wake-line, .sender-label) > * {
+  max-width: 100%;
+}
+
+:is(.sent-line, .wake-line, .sender-label) > :is(.sent-chevron, .wake-chevron) {
+  margin-inline-end: calc(-1 * (var(--nol-icon-button-target) + var(--nol-space-1)));
+}
+
 :is(.sent-chevron, .wake-chevron, .cancel-on-line, .step-move-live) {
   margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);
 }
