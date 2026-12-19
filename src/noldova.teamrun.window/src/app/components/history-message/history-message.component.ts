@@ -279,9 +279,12 @@ export class HistoryMessageComponent implements OnInit {
   private readonly groupLive: Signal<Message | null> = computed(() => {
     return this.formatter.liveOf(this.lineHead(), this.lineFollowers());
   });
-  private readonly stoppable: Signal<readonly Message[]> = computed(() =>
-    this.hasNameWork() ? this.formatter.stoppableOf(this.nameMembers())
-      : this.hasWorkLine() ? this.formatter.stoppableOf([this.lineHead(), ...this.lineFollowers()]) : []);
+  private readonly shownWorkers: Signal<readonly Message[]> = computed(() =>
+    this.hasNameWork() ? this.nameMembers() : this.hasWorkLine() ? [this.lineHead(), ...this.lineFollowers()] : []);
+  protected readonly isWorkActive: Signal<boolean> = computed(() => this.shownWorkers().some(t => this.formatter.isActive(t)));
+  protected readonly workStatus: Signal<TeammateStatus> = computed(() =>
+    Object.isNull(this.formatter.askingIn(this.shownWorkers())) ? TeammateStatus.Working : TeammateStatus.WaitingForYou);
+  private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.shownWorkers()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   private readonly isStopAsked: Signal<boolean> = computed(() => this.stoppable().some(t => this.store.isCancelling(t.id)));
@@ -329,6 +332,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
+  protected readonly wholeNotes: Signal<ReadonlySet<number>> = computed(() =>
+    new Set(this.activitySegments().filter(t => this.isWholeNote(t)).map(t => t.key)));
   private readonly messageId: Signal<string> = computed(() => this.message().id);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
@@ -591,10 +596,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineCarrier: Signal<Message> = computed(() => this.namedRunner() ?? this.lastShown());
 
   protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
-  protected readonly waitingCount: Signal<number> = computed(() => {
-    const live = this.groupLive();
-    return Object.isNull(live) || this.part().isUnderLine ? 0 : this.rows()?.work.waitingOn(live) ?? 0;
-  });
+  protected readonly waitingCount: Signal<number> = computed(() =>
+    this.part().isUnderLine ? 0 : this.rows()?.work.waitingOn(this.shownWorkers()) ?? 0);
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
     const members = this.partWork();
     const place = members.findIndex(t => t.id === this.message().id);
@@ -714,10 +717,6 @@ export class HistoryMessageComponent implements OnInit {
     return running === this.message() && !this.isActive() ? null : running;
   });
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
-  protected readonly activityStatus: Signal<TeammateStatus> = computed(() => {
-    const member = this.runningMember();
-    return [this.message(), member].some(t => t?.status === MessageStatus.AwaitingApproval) ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
-  });
   protected readonly activityLabel: Signal<string> = computed(() =>
     this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
   protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
@@ -887,10 +886,18 @@ export class HistoryMessageComponent implements OnInit {
         untracked(() => void this.store.learnDataFolder());
     });
     effect(onCleanup => {
-      const before = this.holdsFooter() ? this.tools.readableBefore() : null;
+      if (!this.holdsFooter() || Object.isNull(this.tools.readableBefore()))
+        return;
       const left = new AbortController();
       onCleanup(() => left.abort());
-      untracked(() => void this.tools.readEarlierAsync(before, left.signal));
+      untracked(() => void this.tools.readEarlierAsync(left.signal));
+    });
+    effect(onCleanup => {
+      if (!this.namesPart() || Object.isNull(this.tools.readableAfter()))
+        return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
+      untracked(() => void this.tools.readLaterAsync(left.signal));
     });
     effect(() => {
       const id = this.message().id;
@@ -1008,7 +1015,7 @@ export class HistoryMessageComponent implements OnInit {
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (!this.isGroupActive() || !this.isShown())
+      if (!this.isWorkActive() || !this.isShown())
         return;
       this.now.set(this.clock.now());
       onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
@@ -1184,7 +1191,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected isRunOpen(key: number): boolean {
-    return this.state().openRuns().has(key);
+    return this.state().openRuns().has(key) && !this.wholeNotes().has(key);
   }
 
   protected toggleRun(key: number): void {
@@ -1208,6 +1215,14 @@ export class HistoryMessageComponent implements OnInit {
     const sent = this.formatter.sentOf(this.message(), entries);
     const only = sent.length === 0 && entries.length === 1 && this.activitySegments().length === 1 ? this.lastStepTitle() : null;
     return only ?? this.formatter.activitySummary(entries, null, sent, this.store.teammates());
+  }
+
+  private isWholeNote(segment: ReplySegment): boolean {
+    const [entry, ...others] = segment.entries;
+    if (Object.isUndefined(entry) || others.length > 0 || !this.formatter.isWrittenNote(entry.detail))
+      return false;
+    const call = this.formatter.callOf(entry, false, this.rootPath());
+    return this.runSummaryOf(segment) === call.title && !FormatterService.hasBody(call);
   }
 
   private outsidePathOf(source: string): string | null {

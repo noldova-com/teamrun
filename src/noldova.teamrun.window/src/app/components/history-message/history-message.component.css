@@ -162,6 +162,7 @@
 
 .activity-toggle,
 .run-toggle,
+.run-note,
 .activity-label {
   margin: 0;
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
@@ -218,6 +219,10 @@
   visibility: hidden;
   white-space: nowrap;
   content: attr(data-shortest);
+}
+
+.name-work.activity-line > .activity-toggle {
+  align-self: center;
 }
 
 .name-room {

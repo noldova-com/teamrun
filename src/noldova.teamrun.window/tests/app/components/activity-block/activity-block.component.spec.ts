@@ -136,13 +136,13 @@ describe("ActivityBlockComponent", () => {
     const heightOf = (title: HTMLElement | undefined): number => Required.of(title).getBoundingClientRect().height;
     const glyph = Required.of(element.querySelector(".call-glyph")).getBoundingClientRect();
     const top = Required.of(first).getBoundingClientRect().top;
-    const looks = [first, second].map(t => [heightOf(t), lineOf(t)] as const);
+    const [noteHeight, noteLine, stepHeight, stepLine] = [heightOf(first), lineOf(first), heightOf(second), lineOf(second)];
     AppearanceFixture.reset();
 
     expect(first?.textContent?.trim()).toBe(note);
-    expect([Required.of(first).scrollWidth <= Required.of(first).clientWidth, looks[0]![0] > looks[0]![1] * 1.5]).toEqual([true, true]);
-    expect(Math.abs((glyph.top + glyph.bottom) / 2 - top - looks[0]![1] / 2)).toBeLessThan(1);
-    expect(looks[1]![0]).toBeLessThan(looks[1]![1] * 1.5);
+    expect([Required.of(first).scrollWidth <= Required.of(first).clientWidth, noteHeight > noteLine * 1.5]).toEqual([true, true]);
+    expect(Math.abs((glyph.top + glyph.bottom) / 2 - top - noteLine / 2)).toBeLessThan(1);
+    expect(stepHeight).toBeLessThan(stepLine * 1.5);
   });
 
   it("gives a step the same call while it stays as it was, also when another step comes or ends, and a new one once its result comes", () => {

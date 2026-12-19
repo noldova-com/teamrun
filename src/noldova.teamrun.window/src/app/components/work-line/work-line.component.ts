@@ -25,6 +25,8 @@ import { ClippedNote } from "../../models/clipped-note";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
+import type { HeaderGroups } from "../../models/header-groups";
+import { LineStats } from "../../models/line-stats";
 import type { ReplyPart } from "../../models/reply-part";
 import type { ReplyStats } from "../../models/reply-stats";
 import { ReplyTools } from "../../models/reply-tools";
@@ -83,7 +85,7 @@ export class WorkLineComponent {
   private readonly outputs: Map<string, ToolCall> = new Map();
 
   public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
-  public readonly part: InputSignal<ReplyPart | null> = input.required<ReplyPart | null>();
+  public readonly headerGroups: InputSignal<HeaderGroups | null> = input.required<HeaderGroups | null>();
   public readonly lines: InputSignal<WorkLines> = input.required<WorkLines>();
   public readonly rows: InputSignal<SourceRows> = input.required<SourceRows>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
@@ -105,6 +107,11 @@ export class WorkLineComponent {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
   });
+  protected readonly part: Signal<ReplyPart | null> = computed(() => {
+    const groups = this.headerGroups();
+    const line = this.lines().lineOf(this.run().first);
+    return Object.isNull(groups) || Object.isNull(line) ? null : groups.partUnder(line);
+  }, { equal: (a, b) => a === b || !Object.isNull(a) && !Object.isNull(b) && a.equals(b) });
   private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
   private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
@@ -142,15 +149,14 @@ export class WorkLineComponent {
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
-  private readonly toolsPart: Signal<ReplyPart> = computed(() => this.part()!, { equal: (a, b) => a.equals(b) });
-  protected readonly tools: ReplyTools = new ReplyTools(this.toolsPart, this.rows);
+  protected readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
   private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
-  protected readonly stats: Signal<ReplyStats | null> = linkedSignal<readonly [ReplyStats | null, boolean], ReplyStats | null>({
-    source: () => [this.tools.stats(), this.statsTrigger()?.isOpen() === true],
-    computation: ([stats, isOpen], previous) => stats ?? (isOpen ? previous!.value : null)
+  protected readonly stats: Signal<ReplyStats | null> = linkedSignal<LineStats, ReplyStats | null>({
+    source: () => new LineStats(this.tools.stats(), this.statsTrigger()?.isOpen() === true),
+    computation: (line, previous) => Object.isUndefined(previous) ? line.stats : line.shownAfter(previous.value)
   });
   protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
-  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.toolsPart().members) === true);
+  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
@@ -166,6 +172,13 @@ export class WorkLineComponent {
       const left = new AbortController();
       onCleanup(() => left.abort());
       untracked(() => void this.lines().readAroundAsync(this.run(), left.signal).catch(() => undefined));
+    });
+    effect(onCleanup => {
+      if (Object.isNull(this.tools.readableAfter()))
+        return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
+      untracked(() => void this.tools.readLaterAsync(left.signal));
     });
     inject(DestroyRef).onDestroy(() => {
       this.clipped.release(this);

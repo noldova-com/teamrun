@@ -74,7 +74,8 @@ export class SourceRows {
   }
 
   public leavesLine(message: Message): boolean {
-    const started = this.source.find(FormatterService.wakeOriginOf(message, t => this.source.find(t))!);
+    const origin = FormatterService.wakeOriginOf(message, t => this.source.find(t));
+    const started = Object.isNull(origin) ? null : this.source.find(origin);
     return !Object.isNull(started) && this.isWork(started);
   }
 

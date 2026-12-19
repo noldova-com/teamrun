@@ -25,8 +25,8 @@ LICENSE file in the root directory of this source tree.
   @if (hasNameWork()) {
     <div nolMessageHeader class="activity-line name-work">
       <span class="name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
-      @if (isNameActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
+      @if (isWorkActive()) {
+        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -76,8 +76,8 @@ LICENSE file in the root directory of this source tree.
   }
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
-      @if (isGroupActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
+      @if (isWorkActive()) {
+        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
       }
       <p class="activity-label">{{ activityLabel() }}</p>
     </div>
@@ -177,8 +177,8 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.activitySlot" [nolMessageSlotLine]="true">
     @if (areSlotsShown()) {
       <div class="activity-line">
-        @if (isGroupActive()) {
-          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
+        @if (isWorkActive()) {
+          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -211,11 +211,15 @@ LICENSE file in the root directory of this source tree.
   @for (segment of activitySegments(); track segment.key) {
     <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true">
       @if (areSlotsShown()) {
-        <button type="button" class="run-toggle" data-nol-resizes-row
-          [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
-          <span class="run-text">{{ runSummaryOf(segment) }}</span>
-          <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
-        </button>
+        @if (wholeNotes().has(segment.key)) {
+          <p class="run-note">{{ runSummaryOf(segment) }}</p>
+        } @else {
+          <button type="button" class="run-toggle" data-nol-resizes-row
+            [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
+            <span class="run-text">{{ runSummaryOf(segment) }}</span>
+            <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+          </button>
+        }
         @if (isRunOpen(segment.key)) {
           <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"

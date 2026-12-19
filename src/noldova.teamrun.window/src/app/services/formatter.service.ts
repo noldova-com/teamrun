@@ -772,6 +772,10 @@ export class FormatterService {
       ?? this.newestActiveIn(members);
   }
 
+  public askingIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => t.status === MessageStatus.AwaitingApproval) ?? null;
+  }
+
   public newestActiveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }

@@ -28,28 +28,39 @@ export class ReplyTools {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
-  private readonly isActive: Signal<boolean> = computed(() => this.part().members.some(t => this.formatter.isActive(t)));
-  private readonly members: Signal<readonly Message[]> = computed(() => this.part().members.map(t => this.clipped.withLoaded(t)));
+  public readonly messages: Signal<readonly Message[]> = computed(() => this.part()?.members ?? []);
+  private readonly isActive: Signal<boolean> = computed(() => this.messages().some(t => this.formatter.isActive(t)));
+  private readonly members: Signal<readonly Message[]> = computed(() => this.messages().map(t => this.clipped.withLoaded(t)));
 
-  public readonly readableBefore: Signal<number | null> = computed(() => {
-    const { last, unreadBefore } = this.part();
-    return !Object.isNull(unreadBefore) && last.sequence - unreadBefore < Resources.joinedRepliesReach ? unreadBefore : null;
+  public readonly readableBefore: Signal<number | null> = computed(() => this.readable(t => t.unreadBefore, t => t.last));
+  public readonly readableAfter: Signal<number | null> = computed(() => this.readable(t => t.unreadAfter, t => t.first));
+  private readonly isReadable: Signal<boolean> = computed(() => !Object.isNull(this.readableBefore()) || !Object.isNull(this.readableAfter()));
+  private readonly unreadNote: Signal<string | null> = computed(() => {
+    const part = this.part();
+    if (Object.isNull(part) || Object.isNull(part.unreadBefore) && Object.isNull(part.unreadAfter))
+      return null;
+    if (!this.isReadable())
+      return Resources.tooManyRepliesNote;
+    if (Object.isNull(part.unreadAfter))
+      return Resources.unreadRepliesNote;
+    return Object.isNull(part.unreadBefore) ? Resources.unreadLaterRepliesNote : Resources.unreadRepliesAroundNote;
   });
   public readonly stats: Signal<ReplyStats | null> = computed(() => {
-    const { first, unreadBefore, workers } = this.part();
-    if (first.author === MessageAuthor.User || this.isActive())
+    const part = this.part();
+    if (Object.isNull(part) || part.first.author === MessageAuthor.User || this.isActive())
       return null;
-    const unreadNote = Object.isNull(unreadBefore) ? null : Object.isNull(this.readableBefore()) ? Resources.tooManyRepliesNote : Resources.unreadRepliesNote;
+    const { first, workers } = part;
+    const unreadNote = this.unreadNote();
     const backgroundWork = this.backgroundWorkOf(workers);
     return workers.length > 1 || !Object.isNull(unreadNote) ? this.usage.groupStatsOf(workers, workers.map(t => this.modelOf(t)), new Set(), unreadNote, backgroundWork)
       : this.usage.statsOf(first, this.modelOf(first), backgroundWork);
   });
   public readonly copyText: Signal<string | null> = computed(() => this.isActive() ? null : this.textsOf(this.members()));
   public readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() =>
-    this.isActive() || Object.isNull(this.readableBefore()) && !this.members().some(t => this.partialsOf(t).length > 0) ? null : () => this.wholeTextAsync());
+    this.isActive() || !this.isReadable() && !this.members().some(t => this.partialsOf(t).length > 0) ? null : () => this.wholeTextAsync());
   public readonly isCopyable: Signal<boolean> = computed(() => !this.isActive() && (!String.isNullOrWhitespace(this.copyText()) || !Object.isNull(this.copySource())));
 
-  public constructor(private readonly part: Signal<ReplyPart>, private readonly rows: Signal<SourceRows | null>) {
+  public constructor(private readonly part: Signal<ReplyPart | null>, private readonly rows: Signal<SourceRows | null>) {
   }
 
   public answersOf(message: Message): readonly MessageDetail[] {
@@ -71,22 +82,47 @@ export class ReplyTools {
     return this.rows()?.leavesTextOut(message) === true ? this.formatter.emptyTextOf(message)?.sequence ?? null : null;
   }
 
-  public async readEarlierAsync(before: number | null, left: AbortSignal): Promise<void> {
+  public async readEarlierAsync(left: AbortSignal): Promise<void> {
+    const part = this.part();
+    const before = this.readableBefore();
     const rows = this.rows();
-    if (Object.isNull(before) || Object.isNull(rows))
+    if (Object.isNull(part) || Object.isNull(before) || Object.isNull(rows))
       return;
-    const start = Math.max(0, before - ProtocolResources.maximumPageSize, this.part().last.sequence - Resources.joinedRepliesReach);
+    const start = Math.max(0, before - ProtocolResources.maximumPageSize, part.last.sequence - Resources.joinedRepliesReach);
     await rows.source.readEarlierAsync(start, before, left).catch(() => undefined);
   }
 
+  public async readLaterAsync(left: AbortSignal): Promise<void> {
+    const part = this.part();
+    const after = this.readableAfter();
+    const rows = this.rows();
+    if (Object.isNull(part) || Object.isNull(after) || Object.isNull(rows))
+      return;
+    const end = Math.min(after + ProtocolResources.maximumPageSize, part.first.sequence + Resources.joinedRepliesReach);
+    await rows.source.readLaterAsync(after, end, left).catch(() => undefined);
+  }
+
+  private readable(unreadOf: (part: ReplyPart) => number | null, farthestOf: (part: ReplyPart) => Message): number | null {
+    const part = this.part();
+    const unread = Object.isNull(part) ? null : unreadOf(part);
+    return Object.isNull(part) || Object.isNull(unread) || Math.abs(farthestOf(part).sequence - unread) >= Resources.joinedRepliesReach ? null : unread;
+  }
+
   private async wholeTextAsync(): Promise<string | null> {
+    await this.readWholeAsync();
+    await Promise.all(this.members().filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
+    const isWhole = !Object.isNull(this.part()) && !this.isActive() && !this.isReadable() && this.members().every(t => this.partialsOf(t).length === 0);
+    return isWhole ? this.textsOf(this.members()) : null;
+  }
+
+  private async readWholeAsync(): Promise<void> {
     const kept = new AbortController().signal;
-    for (let before = this.readableBefore(), last = Infinity; !Object.isNull(before) && before < last; last = before, before = this.readableBefore())
-      await this.readEarlierAsync(before, kept);
-    const messages = this.members();
-    await Promise.all(messages.filter(t => this.partialsOf(t).length > 0).map(t => this.clipped.loadAsync(t, this.partialsOf(t))));
-    const loaded = messages.map(t => this.clipped.withLoaded(t));
-    return loaded.some(t => this.partialsOf(t).length > 0) || !Object.isNull(this.readableBefore()) ? null : this.textsOf(loaded);
+    const unread = (): string => `${this.readableBefore()}:${this.readableAfter()}`;
+    for (let last = String.empty; this.isReadable() && last !== unread();) {
+      last = unread();
+      await this.readEarlierAsync(kept);
+      await this.readLaterAsync(kept);
+    }
   }
 
   private textsOf(messages: readonly Message[]): string {
