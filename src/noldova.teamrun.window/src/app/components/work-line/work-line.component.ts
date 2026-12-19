@@ -26,18 +26,21 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
+import { MessageHeaders } from "../../models/message-headers";
 import { LineStats } from "../../models/line-stats";
 import type { ReplyPart } from "../../models/reply-part";
 import type { ReplyStats } from "../../models/reply-stats";
 import { ReplyTools } from "../../models/reply-tools";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { SourceRows } from "../../models/source-rows";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
+import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
@@ -53,17 +56,19 @@ import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { StatsWidthDirective } from "../stats-width.directive";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, StatsWidthDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, inject(FormatterService), inject(BackgroundTaskStoreService));
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
@@ -98,11 +103,6 @@ export class WorkLineComponent {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
-  protected readonly checked: Signal<readonly Message[]> = computed(() => {
-    const rows = this.rows();
-    return this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
-  });
-  protected readonly headChecks: Signal<readonly Message[]> = computed(() => this.checked().length > Resources.workChecksShown ? [] : this.checked());
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -115,9 +115,12 @@ export class WorkLineComponent {
   private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
   private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
-  protected readonly waiting: Signal<number> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
+  protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
+  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.working()).length);
+  protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
+    || this.runningKinds() > 0 && (!Object.isNull(this.part()) || this.waiting().length > 0));
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
-    ...this.lines().isWaitingOpen() ? this.run().waiting.map(t => t.entry) : []]);
+    ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.map(t => t.entry) : []]);
   protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && this.run().entries.some(t => t.isRunning));
   protected readonly count: Signal<string> = computed(() => {
     const { received, sent, commands, entries } = this.run();
@@ -141,7 +144,7 @@ export class WorkLineComponent {
     return this.run().received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
   protected readonly time: Signal<string> = computed(() => {
-    const { entries } = this.run();
+    const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
     const last = entries.reduce((_, entry) => entry).time;
     const reply = this.part()?.last.createdAt ?? last;
     const end = Date.parse(reply) < Date.parse(last) ? last : reply;
@@ -160,7 +163,7 @@ export class WorkLineComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting()}`);
+  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting().length}`);
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 
@@ -297,10 +300,6 @@ export class WorkLineComponent {
 
   protected describe(entry: WorkEntry): string {
     return `${entry.lead}, ${this.timeOf(entry)}`;
-  }
-
-  protected entryCheckOf(entry: WorkEntry): Message | null {
-    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && Object.isNull(this.queuedOf(entry)) && this.checked().includes(entry.message) ? entry.message : null;
   }
 
   protected movableOf(entry: WorkEntry): number | null {

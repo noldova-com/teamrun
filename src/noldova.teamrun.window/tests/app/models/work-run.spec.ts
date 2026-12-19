@@ -23,8 +23,8 @@ describe("WorkRun", () => {
   const said = new WorkEntry("m1:1", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty, "Check the links.");
   const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty);
 
-  it("sorts a line's entries into messages from other chats, sent messages, commands, notes and notices", () => {
-    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Note", "Notice"]);
+  it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes and notices", () => {
+    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice"]);
   });
 
   it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {

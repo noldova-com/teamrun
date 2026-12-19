@@ -10,6 +10,7 @@ export enum WorkEntryKind {
   From = "From",
   To = "To",
   Command = "Command",
+  Empty = "Empty",
   Note = "Note",
   Notice = "Notice"
 }

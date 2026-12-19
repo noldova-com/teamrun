@@ -37,6 +37,7 @@ import type { ProviderAction } from "./app/types/provider-action";
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
@@ -58,7 +59,7 @@ export class Resources {
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
-  public static readonly messageSelector: string = "nol-message";
+  public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
@@ -869,7 +870,6 @@ export class Resources {
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
-  public static readonly workChecksShown: number = 3;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";
   public static readonly unreadRepliesAroundNote: string = "The replies before and after these aren't read yet, so they aren't counted.";
@@ -3023,8 +3023,8 @@ export class Resources {
     return `${name} · ${time} · ${duration}`;
   }
 
-  public static formatEmptyReplyLabel(name: string, time: string): string {
-    return `${name} reply at ${time}`;
+  public static formatEmptyReplies(count: number): string {
+    return count === 1 ? "1 empty reply" : `${count} empty replies`;
   }
 
   public static formatSentChat(title: string): string {

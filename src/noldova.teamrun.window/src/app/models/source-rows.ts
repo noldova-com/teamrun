@@ -70,7 +70,7 @@ export class SourceRows {
     private readonly receivedOf: (message: Message) => WakeReceived | null,
     runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
-    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin);
+    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.emptyRepliesOn(t));
   }
 
   public leavesLine(message: Message): boolean {
@@ -103,6 +103,11 @@ export class SourceRows {
 
   public emptyRepliesTo(message: Message): readonly Message[] {
     return this.arrangement().emptyRepliesTo(message.id);
+  }
+
+  public emptyRepliesOn(messages: readonly Message[]): readonly Message[] {
+    const own = messages.filter(t => SourceRows.endsEmpty(t) && !this.isAnsweredOutside(t, messages));
+    return [...new Set([...messages.flatMap(t => this.emptyRepliesTo(t)), ...own])].filter(t => t.status === MessageStatus.Completed);
   }
 
   public areRepliesOpen(message: Message): boolean {
@@ -153,8 +158,11 @@ export class SourceRows {
 
   public show(message: Message): void {
     const source = this.arrangement().answeredBy(message.id);
+    const run = Object.isNull(source) ? null : this.work.runOf(source);
     this.work.show(message);
-    if (!Object.isNull(source) && source.id !== message.id)
+    if (!Object.isNull(run))
+      this.work.setOpen(run, true);
+    if (!Object.isNull(this.askedOutside(message)))
       this.showReply(message);
   }
 
@@ -162,14 +170,27 @@ export class SourceRows {
     this.choices.replies.update(t => new Set([...t, reply.id]));
   }
 
+  private isAnsweredOutside(reply: Message, messages: readonly Message[]): boolean {
+    const source = this.arrangement().answeredBy(reply.id);
+    return !Object.isNull(source) && !messages.includes(source);
+  }
+
+  private static endsEmpty(reply: Message): boolean {
+    const last = reply.details.findLast(t => t.kind === DetailKind.Text && !t.isNested);
+    return reply.author === MessageAuthor.Provider && (Object.isUndefined(last) ? !reply.hasEarlierDetails : ChatDetails.isEmptyText(last.text.trim()));
+  }
+
+  private askedOutside(reply: Message): Message | null {
+    const source = this.arrangement().answeredBy(reply.id);
+    return Object.isNull(source) || source.id === reply.id || this.isWork(source) ? null : source;
+  }
+
   private isHiddenEmptyReply(message: Message): boolean {
-    const source = this.arrangement().answeredBy(message.id);
-    return !Object.isNull(source) && source.id !== message.id && !this.isReplyOpen(message);
+    return !Object.isNull(this.askedOutside(message)) && !this.isReplyOpen(message);
   }
 
   private isShownEmptyReply(message: Message): boolean {
-    const source = this.arrangement().answeredBy(message.id);
-    return !Object.isNull(source) && source.id !== message.id && this.isReplyOpen(message);
+    return !Object.isNull(this.askedOutside(message)) && this.isReplyOpen(message);
   }
 
   private isReplyOpen(reply: Message): boolean {

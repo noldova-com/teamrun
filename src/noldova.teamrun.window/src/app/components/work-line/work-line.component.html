@@ -7,8 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="headChecks().length > 0"
-    [style.--nol-teamrun-work-checks]="headChecks().length">
+  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="run().emptyReplies.length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -22,12 +21,8 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-  @if (headChecks().length > 0) {
-    <span class="work-checks">
-      @for (source of headChecks(); track source.id) {
-        <nol-teamrun-empty-reply-check [message]="source" [rows]="rows()" />
-      }
-    </span>
+  @if (run().emptyReplies.length > 0) {
+    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="run().emptyReplies" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
   @if (part() !== null) {
     <span class="work-tools" [class.shown]="showsTools()">
@@ -37,7 +32,7 @@ LICENSE file in the root directory of this source tree.
       }
       @if (stats(); as stats) {
         @if (statsLabel(); as label) {
-          <button type="button" nol-button class="work-stats" #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+          <button type="button" nol-button class="work-stats" nolTeamrunStatsWidth #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
             [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
         } @else {
           <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
@@ -49,9 +44,9 @@ LICENSE file in the root directory of this source tree.
   }
   </div>
 }
-@if (working().length > 0 || waiting() > 0) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen()" [isListed]="isListed()"
-    (waitingToggled)="lines().toggleWaiting()" />
+@if (working().length > 0 || waiting().length > 0) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting().length" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+    (waitingToggled)="lines().toggleWaiting(waiting())" />
 }
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
@@ -77,9 +72,6 @@ LICENSE file in the root directory of this source tree.
         @if (movable !== null) {
           <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
             (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
-        }
-        @if (entryCheckOf(entry); as source) {
-          <nol-teamrun-empty-reply-check class="work-check" [message]="source" [rows]="rows()" />
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"

@@ -36,8 +36,8 @@ LICENSE file in the root directory of this source tree.
       } @else {
         <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
       }
-      @if (waitingCount() > 0) {
-        <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+      @if (waiting().length > 0) {
+        <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
       }
       @if (stopsOnWorkLine() && canStop()) {
         <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -54,10 +54,8 @@ LICENSE file in the root directory of this source tree.
   @if (statusLabel(); as label) {
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
-  @if (runningWork().length > 0) {
-    <nol-chip nolMessageHeader class="header-chip nol-teamrun-running-tasks" [kind]="taskKind">@for (work of runningWork(); track work.viewName) {
-      @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
-      [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="openWork(work)">{{ work.label }}</button>}</nol-chip>
+  @if (hasRunningWork()) {
+    <nol-teamrun-running-work nolMessageHeader class="nol-teamrun-running-tasks" [replies]="workingMembers()" />
   }
   @if (footerLabelled(); as labelled) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" nolTeamrunStatsWidth [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
@@ -66,9 +64,9 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
       [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, shown)" [nolPopoverSide]="below" [nolPopoverAlignment]="isPerson() ? end : start"></button>
   }
-  @if (!stopsOnWorkLine() && waitingCount() > 0) {
-    <button type="button" nolMessageFooterEnd class="line-waiting" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true"
-      (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+  @if (!stopsOnWorkLine() && waiting().length > 0) {
+    <button type="button" nolMessageFooterEnd class="line-waiting" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true"
+      (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -188,8 +186,8 @@ LICENSE file in the root directory of this source tree.
         } @else {
           <p class="activity-label">{{ activityLabel() }}</p>
         }
-        @if (waitingCount() > 0) {
-          <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+        @if (waiting().length > 0) {
+          <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
         }
         @if (stopsOnWorkLine() && canStop()) {
           <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
