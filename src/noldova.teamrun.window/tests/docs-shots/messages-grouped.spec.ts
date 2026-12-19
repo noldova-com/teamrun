@@ -85,7 +85,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
   });
 
   it("shows an open line with a working reply's steps between its texts and the running step last, in light and dark", async () => {
-    feed = new OtherChatsFeed("480px", "Trail notes").from("Bob", "Are the trail links right?", 3)
+    feed = new OtherChatsFeed("560px", "Trail notes").from("Bob", "Are the trail links right?", 3)
       .put(1, "m0", [...OrderedSteps.worked, ...OrderedSteps.runs(8, "Mend the link", 10)], MessageStatus.Running, 3);
     Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
     await feed.openAsync();
