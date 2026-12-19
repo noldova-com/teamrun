@@ -56,6 +56,7 @@ import type {
   TurnSteer,
   TurnTools,
   TurnWake,
+  UsageLimit,
   WakeReach,
   WakeTurn
 } from "@noldova/teamrun.core";

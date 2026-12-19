@@ -294,11 +294,42 @@ nol-chip.nol-teamrun-same-account {
     display: none;
   }
 
+  .nol-teamrun-many-limits {
+    grid-template-columns: [dot-start] max-content [dot-end text-start] minmax(0, max-content) [plan-start] 1fr [plan-end text-end menu-start] max-content
+      [menu-end];
+  }
+
+  .nol-teamrun-many-limits > .nol-teamrun-name-cell,
+  .nol-teamrun-many-limits .nol-teamrun-item-text {
+    display: contents;
+  }
+
+  .nol-teamrun-many-limits .nol-teamrun-status-dot {
+    grid-row: 1;
+    grid-column: dot;
+    margin-block-start: 0;
+    margin-inline-end: var(--nol-space-2);
+  }
+
+  .nol-teamrun-many-limits .nol-teamrun-item-title {
+    grid-row: 1;
+    grid-column: text-start;
+  }
+
+  .nol-teamrun-many-limits .nol-teamrun-item-line {
+    grid-column: text;
+  }
+
+  .nol-teamrun-many-limits > .nol-teamrun-plan-cell {
+    grid-row: 1;
+    padding-inline-start: var(--nol-space-2);
+  }
+
   .nol-teamrun-many-limits > .nol-teamrun-limits-cell {
-    grid-row: 2;
-    grid-column: main-start / limits-end;
+    grid-column: text;
     grid-template-columns: max-content minmax(0, 1fr);
     margin-block-start: var(--nol-space-1);
+    padding-inline-start: 0;
   }
 
   .nol-teamrun-row-menu-cell {
@@ -319,12 +350,16 @@ nol-chip.nol-teamrun-same-account {
   }
 
   .nol-teamrun-many-limits .nol-teamrun-step-slot {
-    grid-row: 3;
+    grid-row: auto;
   }
 
   .nol-teamrun-actions-slot {
     grid-row: 1;
     grid-column: menu;
     padding-inline-start: var(--nol-space-4);
+  }
+
+  .nol-teamrun-many-limits .nol-teamrun-actions-slot {
+    grid-row: 1 / span 2;
   }
 }

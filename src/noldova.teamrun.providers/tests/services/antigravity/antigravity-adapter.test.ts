@@ -21,6 +21,7 @@ import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInsta
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { ArgumentMissingStarter } from "../../fixtures/argument-missing-starter.fixture.js";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { AntigravityLimitsRecording } from "../../fixtures/antigravity-limits.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
@@ -538,6 +539,42 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
+  public readsTheLimitsOfTheComputersOwnSignInWithoutAProvider(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host) => {
+      const reading = await adapter.readPlanUsage(null);
+
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(reading?.windows));
+      Assert.areEqual("usage --json", host.programs.started.at(-1)?.arguments.slice(-2).join(" "));
+    });
+  }
+
+  @TestMethod
+  public readsNoLimitsWhenTheProgramThatReadsThemCantStart(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, _host, provider) => {
+      Assert.isTrue((await adapter.listModels(provider)).signedIn ?? false);
+      Assert.isNull(await adapter.readPlanUsage(provider));
+    }, {}, t => new ArgumentMissingStarter(t.terminator, "usage", t.directory.resolve("missing-agy")));
+  }
+
+  @TestMethod
+  public endsATurnWhoseListenerFailsToTakeTheLimits(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      let offered = 0;
+      listener.onPlanUsageAsync = () => {
+        offered += 1;
+        return Promise.reject(new Error("The limits weren't kept"));
+      };
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), listener, new AbortController().signal);
+      await Wait.until(() => offered === 1, "The limits were not offered after the turn.");
+      await adapter.shutdown();
+
+      Assert.areEqual(`${TurnOutcome.Completed} null`, `${turn.outcome} ${turn.error}`);
+    });
+  }
+
+  @TestMethod
   public stopsReadingTheLimitsWhenItShutsDown(): Promise<void> {
     return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
       const reading = adapter.readPlanUsage(provider);
@@ -854,7 +891,8 @@ export class AntigravityAdapterTests {
     await test(adapter, host, provider);
   }
 
-  private static async withLimitsAsync(test: (adapter: AntigravityAdapter, host: GrokTestHost, provider: Provider) => Promise<void>, extra: NodeJS.ProcessEnv = {}): Promise<void> {
+  private static async withLimitsAsync(test: (adapter: AntigravityAdapter, host: GrokTestHost, provider: Provider) => Promise<void>,
+    extra: NodeJS.ProcessEnv = {}, starter: (host: GrokTestHost) => IProcessStarter = t => t.starter): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
     mkdirSync(profile, { recursive: true });
@@ -865,7 +903,7 @@ export class AntigravityAdapterTests {
       TEAMRUN_FAKE_ACP_SESSION: JSON.stringify(AntigravityLimitsRecording.sessionNew), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities), ...extra };
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter), 1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, environment,
-      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(starter(host)), host.timings, host.timer);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     try {
       await test(adapter, host, provider);

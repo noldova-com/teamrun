@@ -243,6 +243,19 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async showsALimitNoticeAsTextWhereTheAdapterReadsNoLimits(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
+    agent.isLimitNotice = t => t.includes("Individual quota reached.");
+    const listener = new RecordingTurnListener();
+
+    const turn = await host.createAcpAdapter(agent).runTurn(host.request("limit-reached"), listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} null null`, `${turn.outcome} ${turn.limit} ${turn.error}`);
+    Assert.isTrue(listener.texts.join("").includes("Individual quota reached."), listener.texts.join("|"));
+  }
+
+  @TestMethod
   public async keepsTheSessionsProcessForTheIdleLimitForTheChatsNextTurnAndLoadsTheSessionInANewProcessOnceItCloses(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [], resumable, {}, host.idleTimer);

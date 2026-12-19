@@ -592,7 +592,7 @@ export class AcpAdapter implements IProviderAdapter {
         throw turn.refusal;
       const notice = turn.heldNotice;
       const stopped = Object.isNull(notice) ? null
-        : await this.readLimitStop(notice, result, request.provider, observed.model ?? request.requested.model, listener);
+        : await this.readLimitStop(notice, result, request.provider, observed.model, listener);
       if (!Object.isNull(stopped)) {
         turn.dropNotice();
         return new TurnResult(TurnOutcome.Failed, sessionId, observed, stopped.message, turn.nativeTurnId, null, stopped.limit);

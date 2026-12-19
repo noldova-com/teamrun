@@ -48,6 +48,16 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async namesAWindowAloneWhenItsProvidersKindIsNotListed(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    context.answer("teamrun.providerKindList", () => []);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: FiveHour 40% used, Weekly\n"), result.text);
+  }
+
+  @TestMethod
   public async givesEachProvidersPlanWindowsInItsJsonLeavingOutWhatTheProviderDoesNotReport(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
 
