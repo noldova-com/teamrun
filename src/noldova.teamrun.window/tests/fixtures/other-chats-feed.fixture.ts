@@ -126,6 +126,12 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public unended(): this {
+    this.messages.push(...this.messages.splice(-1).map(t => new Message(t.id, t.chatId, t.sequence, t.author, t.inReplyTo, t.status, t.details, t.provenance,
+      t.createdAt, t.startedAt, null, [], t.teammateId, t.teammateName, [], t.sender, false, null, false, t.isChatStarted)));
+    return this;
+  }
+
   public leaveOutSteps(): this {
     this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details, true).withFiles(t.files)));
     return this;
