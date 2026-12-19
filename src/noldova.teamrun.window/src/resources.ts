@@ -2534,7 +2534,8 @@ export class Resources {
   }
 
   public static formatUncommittedTotals(files: number, added: number, removed: number): string {
-    return `${files === 1 ? "1 file" : `${files} files`}, ${Resources.formatLineTotals(added, removed)}`;
+    const count = files === 1 ? "1 file" : `${files} files`;
+    return added + removed === 0 ? count : `${count}, ${Resources.formatLineTotals(added, removed)}`;
   }
 
   public static formatChatLinesUnread(folder: string, message: string): string {

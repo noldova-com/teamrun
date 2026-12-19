@@ -107,7 +107,7 @@ export class EditedFilesFixture {
   }
 
   public static countsOf(row: Element, first: string): string {
-    return [first, ".added", ".removed"].map(t => row.querySelector(t)?.textContent?.trim()).join(" ");
+    return [first, ".added", ".removed"].flatMap(t => row.querySelector(t)?.textContent?.trim() ?? []).join(" ");
   }
 
   public one(selector: string): HTMLElement {
