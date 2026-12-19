@@ -5,6 +5,35 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.31
+
+*December 18, 2026*
+
+A calmer chat: one line for work that isn't for you, one name for replies in a row, and lighter cards.
+
+- **One line for work between your messages.**
+  Messages from other chats, the replies to them and background commands fold into one line, such as "3 messages from Carol, Dan · 2 sent · worked for 21s · 11:36–11:39 AM".
+  While a reply works in it, the line says what it does and has its **Stop**.
+  A reply leaves the line only when it has something for you, such as a last text, a question, an error, a page or a picture.
+  Opening the line lists every message and command in it, and each opens to its steps.
+- **One name for replies in a row.**
+  A teammate's replies in a row stand under one name, with one time, one "Worked for" and one **Stop** for all of them.
+  **Copy** and **Show stats** are beside that time and take all of the replies.
+- **Each request or error said once.**
+  A reply's time follows the teammate's name, and the name row no longer repeats what the card or the red error under it says.
+- **Lighter cards.**
+  A page is one line with its title as a link, a reply's pictures sit side by side when they fit, and a plan opens by itself while it waits for your approval.
+- **The message box says who you're writing to.**
+  The picker follows the teammates you mention, and you can open each one's model and permissions.
+  While a reply runs, the send button says what it does: **Steer**, **Queue** or **Stop and send**.
+- **Waiting messages look like messages.**
+  A message waiting its turn shows as yours, above the message box, with **Waiting** under it.
+- **Fewer settings.**
+  **Why a reply started** and the two settings for grouping messages from and to other chats are gone.
+  Such messages now always fold into the line.
+- **The history stays where you read.**
+  A fast scroll up no longer makes the messages in view jump when earlier ones load, and messages already loaded show at once while the ones around them are read.
+
 ## 0.0.30
 
 *December 16, 2026*
