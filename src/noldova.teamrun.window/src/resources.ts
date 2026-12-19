@@ -3785,6 +3785,10 @@ export class Resources {
     return count === 1 ? "edited 1 file" : `edited ${count} files`;
   }
 
+  public static formatMoveCount(count: number): string {
+    return count === 1 ? "moved 1 file" : `moved ${count} files`;
+  }
+
   public static formatDeleteCount(count: number): string {
     return count === 1 ? "deleted 1 file" : `deleted ${count} files`;
   }

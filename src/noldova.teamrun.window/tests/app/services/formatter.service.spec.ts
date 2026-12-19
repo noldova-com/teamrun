@@ -486,7 +486,7 @@ describe("FormatterService", () => {
 
   it("names added, edited and deleted files apart, a moved or unknown kind among the edited, and labels each file by its kind", () => {
     expect([[], ["add", "add"], ["update"], ["delete", "move", "add", "update"], ["delete"]].map(t => formatter().fileChangeParts(t)))
-      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 2 files", "deleted 1 file"], ["deleted 1 file"]]);
+      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 1 file", "moved 1 file", "deleted 1 file"], ["deleted 1 file"]]);
     expect(["add", "delete", "update", "move", "rename"].map(t => formatter().fileChangeLabel(t))).toEqual(["Added", "Deleted", "Edited", "Moved", "Edited"]);
   });
 
@@ -503,7 +503,7 @@ describe("FormatterService", () => {
 
     expect(formatter().activitySummary(activity)).toBe("Ran 1 command, added 1 file, edited 1 file");
     expect(formatter().activitySummary(activity, ["add", "update", "move", "delete", "delete"].map((t, i) => new FileChangeSummary(`${i}.ts`, t, 0, 0, false))))
-      .toBe("Ran 1 command, added 1 file, edited 2 files, deleted 2 files");
+      .toBe("Ran 1 command, added 1 file, edited 1 file, moved 1 file, deleted 2 files");
     expect(formatter().activitySummary(activity.slice(3))).toBe("Ran 1 command");
   });
 

@@ -29,6 +29,21 @@
   color: var(--nol-text-muted);
 }
 
+.summary {
+  min-width: 0;
+  padding-block: calc((var(--nol-code-header-height) - var(--nol-line-label)) / 2);
+}
+
+.title {
+  margin-inline-end: var(--nol-space-1);
+}
+
+.totals {
+  display: inline-flex;
+  gap: var(--nol-space-1);
+  white-space: nowrap;
+}
+
 button.header {
   width: 100%;
   border: 0;
@@ -49,6 +64,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 }
 
 .files {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   margin: 0;
@@ -144,6 +160,7 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 
 .name > .removed {
   grid-column: 3;
+  margin-inline-start: var(--nol-space-1);
 }
 
 .kind {
@@ -152,12 +169,18 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   color: var(--nol-text-muted);
 }
 
+@container (width >= 30rem) {
+  .name > .removed,
+  .kind {
+    margin-inline-start: var(--nol-space-4);
+  }
+}
+
 .added {
   color: var(--nol-added);
 }
 
 .removed {
-  margin-inline-start: var(--nol-space-1);
   color: var(--nol-removed);
 }
 

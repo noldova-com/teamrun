@@ -177,7 +177,7 @@ describe("EditedFilesComponent", () => {
     expect(shown).toEqual([
       ["Added 2 files +4 -0", "a.ts Added +3 -0", "b.md Added +1 -0"],
       ["Added 1 file, edited 1 file, deleted 1 file +2 -3", "a.ts Added +1 -0", "b.ts Edited +1 -1", "c.ts Deleted +0 -2"],
-      ["Edited 2 files +2 -1", "a.ts Edited +1 -1", "b.ts Moved +1 -0"]
+      ["Edited 1 file, moved 1 file +2 -1", "a.ts Edited +1 -1", "b.ts Moved +1 -0"]
     ]);
   });
 
@@ -188,7 +188,9 @@ describe("EditedFilesComponent", () => {
       ["Added 1 file, deleted 1 file +1 -1", "a.ts Added +1 -0", "b.ts Deleted +0 -1"]],
     ["a picture and a text file", [{ path: "north.png", kind: "add" }, { path: "a.ts", kind: "add", diff: "x\n" }],
       ["Added 2 files +1 -0", "north.png Added", "a.ts Added +1 -0"]],
-    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Edited 1 file", "b.ts Moved"]],
+    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Moved 1 file", "b.ts Moved"]],
+    ["only moved files", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "@@ -1 +1 @@\n-a\n+b" },
+      { path: "d.png", kind: { type: "update", move_path: "e.png" }, diff: "" }], ["Moved 2 files +1 -1", "b.ts Moved +1 -1", "d.png Moved"]],
     ["an empty new file", [{ path: "empty.txt", kind: "add", diff: "" }], ["Added 1 file", "empty.txt Added"]]
   ])("shows line counts only where lines were counted, folded and opened, for a card with %s", async (_, changes, expected) => {
     const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
@@ -233,14 +235,39 @@ describe("EditedFilesComponent", () => {
         const card = EditedFilesFixture.box(files.element);
         const cells = files.all(".name > .added, .name > .removed, .name > .kind, .arrow");
         const path = PartReads.one(row, ".path");
+        const gaps = width === 900 ? [4, 4] : [1, 3];
 
         expect(row.querySelector(".diff")).not.toBeNull();
         expect(closed.filter(t => t.includes(" "))).toEqual([]);
         expect(opened).toEqual(closed);
+        files.columnGaps().forEach((gap, i) => AppearanceFixture.expectPixels(gap, EditedFilesFixture.space(gaps[i] ?? 0)));
         expect(cells.filter(t => t.scrollWidth > t.clientWidth + 1 || EditedFilesFixture.box(t).right > card.right || EditedFilesFixture.box(t).left < card.left).map(t => t.textContent)).toEqual([]);
         expect(path.scrollWidth > path.clientWidth).toBe(width === 300);
         const arrow = PartReads.one(EditedFilesFixture.expandButton(row), ".material-symbols-rounded");
         AppearanceFixture.expectPixels(EditedFilesFixture.box(arrow).right, EditedFilesFixture.box(files.one(".header .chevron")).right);
+      }
+      finally {
+        document.documentElement.style.removeProperty("--nol-type-scale");
+        AppearanceFixture.reset();
+      }
+    });
+
+  it.each([640, 300, 220].flatMap(width => [1, 1.25].map(scale => [width, scale] as const)))(
+    "keeps each number of the top line whole and the two together, in a card %i pixels wide at %f times the text size", async (width, scale) => {
+      AppearanceFixture.apply();
+      document.documentElement.style.setProperty("--nol-type-scale", `${scale}`);
+      const summary = (kind: string, index: number): FileChangeSummary => new FileChangeSummary(`${index}.ts`, kind, index === 0 ? 12_345 : 0, index === 0 ? 67_890 : 0, false, true);
+      const files = EditedFilesFixture.render(["update", "add", "add", "move", "move", "delete", "delete"].map(summary), null, new ReplyExpansion(), true);
+      try {
+        files.element.style.width = `${width}px`;
+        const header = files.button("button.header");
+        const parts = [".totals", ".totals > .added", ".totals > .removed"].map(t => files.one(t));
+        const totals = EditedFilesFixture.box(files.one(".totals"));
+
+        await expect.element(page.getByRole("button", { name: "Added 2 files, edited 1 file, moved 2 files, deleted 2 files +12345 -67890", exact: true })).toBeVisible();
+        expect(parts.map(t => [t.textContent, t.getClientRects().length])).toEqual([["+12345-67890", 1], ["+12345", 1], ["-67890", 1]]);
+        expect(totals.right).toBeLessThanOrEqual(EditedFilesFixture.box(files.one(".chevron")).left);
+        expect([header.scrollWidth, header.scrollHeight]).toEqual([header.clientWidth, header.clientHeight]);
       }
       finally {
         document.documentElement.style.removeProperty("--nol-type-scale");
@@ -513,9 +540,9 @@ describe("EditedFilesComponent", () => {
       AppearanceFixture.expectPixels(box(title).left - box(glyph).right, space(2));
       AppearanceFixture.expectPixels(box(title).left, box(path).left);
       expect(Math.abs(middle(box(glyph)) - middle(box(title)))).toBeLessThanOrEqual(1);
-      for (const counts of [header, name]) {
+      for (const [counts, gap] of [[header, 1], [name, 4]] as const) {
         const [added, removed] = [PartReads.one(counts, ".added"), PartReads.one(counts, ".removed")];
-        AppearanceFixture.expectPixels(box(removed).left - box(added).right, space(1));
+        AppearanceFixture.expectPixels(box(removed).left - box(added).right, space(gap));
         AppearanceFixture.expectPixels(middle(box(removed)), middle(box(added)));
       }
       const directory = PartReads.one(path, ".directory");
@@ -540,7 +567,7 @@ describe("EditedFilesComponent", () => {
       const nameAdded = PartReads.one(name, ".added");
       expect(kind.textContent).toBe("Edited");
       AppearanceFixture.expectPixels(box(nameAdded).left - box(path).right, space(3));
-      AppearanceFixture.expectPixels(box(kind).left - box(PartReads.one(name, ".removed")).right, space(3));
+      AppearanceFixture.expectPixels(box(kind).left - box(PartReads.one(name, ".removed")).right, space(4));
       AppearanceFixture.expectPixels(middle(box(kind)), middle(box(path)));
       expect([getComputedStyle(kind).fontSize, getComputedStyle(kind).color]).toEqual([getComputedStyle(path).fontSize, getComputedStyle(directory).color]);
       expect(box(path).right).toBeLessThanOrEqual(box(nameAdded).left - space(3) + 0.5);

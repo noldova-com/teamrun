@@ -8,10 +8,12 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #summary>
   <span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.editedFilesGlyph }}</span>
-  <span>{{ title() }}</span>
-  @if (additions() + deletions() > 0) {
-    <span><span class="added">+{{ additions() }}</span> <span class="removed">-{{ deletions() }}</span></span>
-  }
+  <span class="summary">
+    <span class="title">{{ title() }}</span>
+    @if (additions() + deletions() > 0) {
+      &ngsp;<span class="totals"><span class="added">+{{ additions() }}</span> <span class="removed">-{{ deletions() }}</span></span>
+    }
+  </span>
 </ng-template>
 @if (foldable()) {
   <button type="button" class="header" data-nol-resizes-row [attr.aria-expanded]="isListOpen()" (click)="toggleList()">

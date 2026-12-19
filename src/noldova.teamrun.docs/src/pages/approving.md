@@ -74,7 +74,7 @@ The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files, moved 1 file` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
 Each row ends with the lines added and removed, then `Added`, `Edited`, `Deleted` or `Moved`, each in a column of its own; a long path is cut before them.
 A picture, or another file without counted lines, shows no line numbers.
 Each file with a diff opens to it; **Enable word wrap**, at the end of an open file's path, wraps long lines.

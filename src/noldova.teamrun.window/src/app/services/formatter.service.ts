@@ -451,13 +451,16 @@ export class FormatterService {
 
   public fileChangeParts(kinds: readonly string[]): string[] {
     const added = kinds.filter(t => t === Resources.addedChangeKind).length;
+    const moved = kinds.filter(t => t === Resources.movedChangeKind).length;
     const deleted = kinds.filter(t => t === Resources.deletedChangeKind).length;
-    const edited = kinds.length - added - deleted;
+    const edited = kinds.length - added - moved - deleted;
     const parts: string[] = [];
     if (added > 0)
       parts.push(Resources.formatAddCount(added));
     if (edited > 0)
       parts.push(Resources.formatEditCount(edited));
+    if (moved > 0)
+      parts.push(Resources.formatMoveCount(moved));
     if (deleted > 0)
       parts.push(Resources.formatDeleteCount(deleted));
     return parts;

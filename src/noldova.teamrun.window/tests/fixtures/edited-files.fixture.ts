@@ -123,7 +123,7 @@ export class EditedFilesFixture {
 
   public rowsShown(): string[] {
     const header = this.one(".header");
-    return [EditedFilesFixture.countsOf(header, ".glyph + span"),
+    return [EditedFilesFixture.countsOf(header, ".title"),
       ...this.all("button.name").map(t => `${t.querySelector(".path")?.textContent} ${EditedFilesFixture.countsOf(t, ".kind")}`)];
   }
 
@@ -131,6 +131,14 @@ export class EditedFilesFixture {
     const edgeOf = (selector: string, edge: (rect: DOMRect) => number): string =>
       [...new Set(this.all(selector).map(t => Math.round(edge(EditedFilesFixture.box(t)) * 4) / 4))].join(" ");
     return [edgeOf(".name > .added", t => t.right), edgeOf(".name > .removed", t => t.right), edgeOf(".name > .kind", t => t.left), edgeOf(".arrow", t => t.right)];
+  }
+
+  public columnGaps(): number[] {
+    const boxes = (selector: string): DOMRect[] => this.all(selector).map(t => EditedFilesFixture.box(t));
+    const added = Math.max(...boxes(".name > .added").map(t => t.right));
+    const removed = boxes(".name > .removed");
+    const word = Math.min(...boxes(".name > .kind").map(t => t.left));
+    return [Math.min(...removed.map(t => t.left)) - added, word - Math.max(...removed.map(t => t.right))];
   }
 
   public async clickAsync(button: HTMLElement): Promise<void> {
