@@ -7,7 +7,7 @@
  */
 
 import {
-  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
+  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
   MessageStatus, type PersonFlag, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -434,8 +434,9 @@ export class Resources {
     return `${Resources.detailIndent}model: ${Resources.formatModel(model)}`;
   }
 
-  public static formatPlanWindows(windows: readonly PlanWindow[]): string {
-    const described = windows.map(t => Object.isNull(t.usedPercent) ? t.name : `${t.name} ${t.usedPercent}% used`);
+  public static formatPlanWindows(windows: readonly PlanWindow[], pools: readonly LimitPool[] = []): string {
+    const described = windows.map(t => [pools.find(u => u.id === t.pool)?.displayName, t.name, Object.isNull(t.usedPercent) ? undefined : `${t.usedPercent}% used`]
+      .filter(u => !Object.isUndefined(u)).join(" "));
     return `${Resources.detailIndent}plan: ${described.join(Resources.listSeparator)}`;
   }
 

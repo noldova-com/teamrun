@@ -138,6 +138,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WaitingMessageEditParams);
     Assert.isDefined(api.WaitingMessageIdParams);
     Assert.isDefined(api.ContextUsage);
+    Assert.isDefined(api.LimitPool);
     Assert.isDefined(api.PlanUsage);
     Assert.isDefined(api.PlanUsageParams);
     Assert.isDefined(api.PlanWindow);

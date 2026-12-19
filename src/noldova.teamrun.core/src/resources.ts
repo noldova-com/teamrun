@@ -1177,11 +1177,19 @@ export class Resources {
   public static readonly accountLimitsMigrationId: string = "20261112000000_AccountLimits";
   public static readonly accountLimitsTable: string = "accountLimits";
   public static readonly upsertAccountLimit: string =
-    "INSERT INTO accountLimits (providerId, seenAt, resetsAt) VALUES (?, ?, ?) ON CONFLICT (providerId) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
-  public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ?";
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES (?, ?, ?, ?) ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
+  public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";
+  public static readonly limitPoolsMigrationId: string = "20261219000000_LimitPools";
+  public static readonly setAccountLimitsAside: string = "ALTER TABLE accountLimits RENAME TO formerAccountLimits";
+  public static readonly keepAccountLimits: string =
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) SELECT providerId, '', seenAt, resetsAt FROM formerAccountLimits";
+  public static readonly dropFormerAccountLimits: string = "DROP TABLE formerAccountLimits";
+  public static readonly dropSustainAttempts: string = "DROP TABLE sustainAttempts";
+  public static readonly limitPoolSeparator: string = "/";
+  public static readonly poolColumn: string = "pool";
   public static readonly sustainAttemptsMigrationId: string = "20261112010000_SustainAttempts";
   public static readonly sustainAttemptsTable: string = "sustainAttempts";
   public static readonly sustainAttemptReasonsMigrationId: string = "20261112020000_SustainAttemptReasons";
@@ -1189,10 +1197,10 @@ export class Resources {
   public static readonly sustainAttemptNoRoom: string = "noRoom";
   public static readonly addSustainAttemptReason: string = "ALTER TABLE sustainAttempts ADD COLUMN reason TEXT NOT NULL DEFAULT 'limit'";
   public static readonly insertSustainAttempt: string =
-    "INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId, reason) VALUES (?, ?, ?, ?, ?) "
-    + "ON CONFLICT (chainId, teammateId, providerId) DO UPDATE SET reason = excluded.reason WHERE excluded.reason = 'limit'";
-  public static readonly selectSustainAttempts: string = "SELECT providerId FROM sustainAttempts WHERE chainId = ? AND teammateId = ?";
-  public static readonly selectSustainAttemptsFor: string = "SELECT providerId FROM sustainAttempts WHERE chainId = ? AND teammateId = ? AND reason = ?";
+    "INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES (?, ?, ?, ?, ?, ?) "
+    + "ON CONFLICT (chainId, teammateId, providerId, pool) DO UPDATE SET reason = excluded.reason WHERE excluded.reason = 'limit'";
+  public static readonly selectSustainAttempts: string = "SELECT providerId, pool FROM sustainAttempts WHERE chainId = ? AND teammateId = ?";
+  public static readonly selectSustainAttemptsFor: string = "SELECT providerId, pool FROM sustainAttempts WHERE chainId = ? AND teammateId = ? AND reason = ?";
   public static readonly deleteSustainAttempts: string = "DELETE FROM sustainAttempts WHERE chatId = ?";
   public static readonly providerIdColumn: string = "providerId";
   public static readonly handoverSummariesMigrationId: string = "20261112030000_HandoverSummaries";
@@ -2254,6 +2262,10 @@ export class Resources {
 
   public static formatSustainAllOut(entries: readonly string[]): string {
     return `Every Sustain entry is out: ${entries.join(", ")}.`;
+  }
+
+  public static formatStoppedPool(account: string, pool: string): string {
+    return `${account} (${pool})`;
   }
 
   public static formatStoppedAccount(kind: string, label: string): string {

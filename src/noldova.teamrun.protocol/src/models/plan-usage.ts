@@ -32,6 +32,8 @@ export class PlanUsage {
       ArgumentException.throwIfNullOrWhitespace(plan, Resources.planField);
     if (new Set(windows.map(t => t.name)).size !== windows.length)
       throw new ArgumentException(Resources.planWindowRepeated, Resources.windowsField);
+    if (new Set(windows.map(t => t.pool)).size > 1)
+      throw new ArgumentException(Resources.planWindowPoolsMixed, Resources.windowsField);
     if (!Object.isNull(usedUpUntil)) {
       ArgumentException.throwIfNullOrWhitespace(usedUpUntil, Resources.usedUpUntilField);
       if (!usedUp)
@@ -45,6 +47,10 @@ export class PlanUsage {
     this.plan = plan;
     this.usedUp = usedUp;
     this.usedUpUntil = usedUpUntil;
+  }
+
+  public get pool(): string | null {
+    return this.windows[0]?.pool ?? null;
   }
 
   public static fromJson(value: unknown, path?: string): PlanUsage {

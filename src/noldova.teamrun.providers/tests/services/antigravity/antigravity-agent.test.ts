@@ -9,11 +9,12 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { InstructionKey, AuthStatus, Provider, ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { InstructionKey, AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AntigravityAgent, AntigravityProfile, AntigravityServer, ExecutableNotFoundException, ExecutableSource, ProcessCommand, Resources }
   from "@noldova/teamrun.providers";
 
+import { AntigravityLimitsRecording } from "../../fixtures/antigravity-limits.recording.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -102,30 +103,68 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public signsInInteractivelyAndKeepsEachProfilesModelsInItsOwnFile(): void {
-    using directory = new TemporaryDirectory();
-    const agent = new AntigravityAgent(() => null, "linux", {}, directory.resolve("default"), directory.resolve("tmp"));
-    const provider = AntigravityAgentTests.provider(directory.resolve("work"));
-    for (const profile of [directory.resolve("default"), directory.resolve("work")])
-      new AntigravityProfile(profile, directory.resolve("tmp")).prepare();
-    const models = [new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true),
-      new ProviderModel("partner-large", "Partner Large", "", [], false, null, true)];
-    const file = join(directory.resolve("work"), ".teamrun-models.json");
+  public signsInInteractively(): void {
+    Assert.isTrue(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").interactiveSignIn);
+  }
 
-    agent.turnModels.keep(provider, models);
-    const kept = agent.turnModels.read(provider);
+  @TestMethod
+  public sharesOnePairOfLimitsAmongItsGeminiModelsAndAnotherAmongTheRest(): void {
+    const kind = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").descriptor;
 
-    Assert.isTrue(agent.interactiveSignIn);
-    Assert.areEqual(JSON.stringify(models.map(t => t.toJson())), JSON.stringify(kept?.map(t => t.toJson())));
-    Assert.isTrue(kept?.every(t => t instanceof ProviderModel) ?? false);
-    Assert.isNull(agent.turnModels.read(null));
-    agent.turnModels.keep(null, models.slice(1));
-    Assert.areEqual("partner-large", agent.turnModels.read(null)?.map(t => t.id).join(","));
-    Assert.areEqual("gemini-pro,partner-large", agent.turnModels.read(provider)?.map(t => t.id).join(","));
-    writeFileSync(file, JSON.stringify({ models: [{ id: 5 }] }));
-    Assert.isNull(agent.turnModels.read(provider));
-    writeFileSync(file, "not json");
-    Assert.isNull(agent.turnModels.read(provider));
+    Assert.isTrue(kind.reportsLimits);
+    Assert.areEqual("gemini:Gemini,3p:Claude and GPT", kind.limitPools.map(t => `${t.id}:${t.displayName}`).join(","));
+    Assert.areEqual("gemini,gemini,3p,3p,gemini", ["gemini-4-neon", "gemini-pro-orchestrator", "claude-opus-5-5", "gpt-oss", null].map(t => kind.limitPoolOf(t)).join(","));
+  }
+
+  @TestMethod
+  @TestData("3h20m50s", 12_050_000)
+  @TestData("2d1h", 176_400_000)
+  @TestData("45s", 45_000)
+  @TestData("59.5s", 59_500)
+  @TestData("7m", 420_000)
+  public readsTheClisLimitNoticeAndTheTimeToItsReset(wait: string, milliseconds: number): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const notice = AntigravityAgentTests.notice(wait);
+
+    Assert.isTrue(agent.isLimitNotice(notice), notice);
+    Assert.areEqual(milliseconds, AntigravityAgent.resetDelayOf(notice));
+  }
+
+  @TestMethod
+  public takesNoOtherTextForTheClisLimitNotice(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const notice = AntigravityAgentTests.notice("3h20m50s");
+
+    for (const text of [notice.trim(), notice.trimStart(), notice.trimEnd(), `The CLI said:${notice}`, `${notice}I stopped there.`, AntigravityAgentTests.notice(""),
+      AntigravityAgentTests.notice("a while"), notice.replace("\u26A0 ", ""), notice.replace("Resets", "\nResets")])
+      Assert.isFalse(agent.isLimitNotice(text), text);
+    Assert.areEqual(0, AntigravityAgent.resetDelayOf("Done"));
+  }
+
+  @TestMethod
+  public readsThePlansNameFromASessionAndNoneWhereItNamesNone(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const named = (session: JsonObject): string | null => {
+      agent.readSession(JsonReader.fromValue(session));
+      return agent.planName;
+    };
+
+    Assert.isNull(agent.planName);
+    Assert.areEqual("Google AI Pro", named(AntigravityLimitsRecording.sessionNew));
+    for (const session of [{}, { _meta: null }, { _meta: {} }, { _meta: { antigravity: {} } }, { _meta: { antigravity: { tier: null } } },
+      { _meta: { antigravity: { tier: { name: " " } } } }, { _meta: { antigravity: { tier: { name: 5 } } } }])
+      Assert.isNull(named(session), JSON.stringify(session));
+  }
+
+  @TestMethod
+  public givesEachModelTheLevelsItsSessionListsForIt(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const levels = ["low", "medium", "high", "xhigh"];
+    const read = agent.readLevels(JsonReader.fromValue(AntigravityLimitsRecording.sessionNew), levels);
+
+    Assert.areEqual(["gemini-4-neon:low/medium/high/xhigh", "gemini-4-carbon:low/medium/high", "gemini-pro-orchestrator:"].join(","),
+      ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator"].map(t => `${t}:${read.get(t)?.join("/")}`).join(","));
+    Assert.areEqual(0, agent.readLevels(JsonReader.fromValue({}), levels).size);
   }
 
   @TestMethod
@@ -513,6 +552,10 @@ export class AntigravityAgentTests {
 
     Assert.isFalse(lstatSync(join(profile, "config", "skills")).isSymbolicLink());
     Assert.areEqual(0, log.lines.length, log.lines.join(" | "));
+  }
+
+  private static notice(wait: string): string {
+    return `\n\u26A0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in ${wait}.\n`;
   }
 
   private static agent(directory: TemporaryDirectory, gemini: string, log: RecordingLog, platform: string = process.platform): AntigravityAgent {

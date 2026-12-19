@@ -158,16 +158,17 @@ export class ReplySustain {
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
         await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
-      if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, provider.id))
+      if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
         return new MovedSettings(sustained, requested, handover, posted, null);
     }
   }
 
-  private async triedElseRecordNoRoomAsync(item: ReplyWork, teammateId: string, providerId: string): Promise<boolean> {
+  private async triedElseRecordNoRoomAsync(item: ReplyWork, teammateId: string, entry: TeammateFallback): Promise<boolean> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
-      const tried = (await this.attempts.triedAsync(item.chain, teammateId, transaction)).has(providerId);
+      const account = await this.sustain.accountOfAsync(entry, transaction);
+      const tried = account.isIn(await this.attempts.triedAsync(item.chain, teammateId, transaction));
       if (!tried)
-        await this.attempts.recordAsync(item.message.chatId, item.chain, teammateId, providerId, Resources.sustainAttemptNoRoom, transaction);
+        await this.attempts.recordAsync(item.message.chatId, item.chain, teammateId, account, Resources.sustainAttemptNoRoom, transaction);
       return tried;
     });
   }
@@ -179,8 +180,10 @@ export class ReplySustain {
     const provider = item.provider;
     if (Object.isNull(teammate) || !teammate.sustain || Object.isNull(provider) || Object.isNull(run.limit) || item.run.isCancelled || Object.isNull(failed))
       return null;
+    const ran = new TeammateFallback(provider.id, run.requested.model);
     const tried = new Set(await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, provider.id, Resources.sustainAttemptLimit, transaction);
+      await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, await this.sustain.accountOfAsync(ran, transaction),
+        Resources.sustainAttemptLimit, transaction);
       return this.attempts.triedAsync(item.chain, teammate.id, transaction);
     }));
     const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
@@ -193,14 +196,15 @@ export class ReplySustain {
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id))) : null;
     for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {
       if (Object.isNull(entry)) {
-        await this.noteAllOutAsync(run, teammate, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
+        await this.noteAllOutAsync(run, teammate, own, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
         return null;
       }
       const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
       if (!Object.isNull(await context.createHandoverAsync(failed, item.trigger, failed, item.handOffs, window, item.instructions, summary)))
         break;
-      await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, entry.providerId, Resources.sustainAttemptNoRoom);
-      tried.add(entry.providerId);
+      const account = await this.sustain.accountOfAsync(entry);
+      await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, account, Resources.sustainAttemptNoRoom);
+      tried.add(account.key);
     }
     const next = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const continued = await this.prepareTeammateReplyAsync(teammate, item.trigger, await this.messages.nextSequenceAsync(reply.chatId, transaction),
@@ -217,23 +221,27 @@ export class ReplySustain {
     return next;
   }
 
-  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, tried: ReadonlySet<string>, skipped: ReadonlySet<string>,
+  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, skipped: ReadonlySet<string>,
     unkept: ReadonlySet<string>): Promise<void> {
     const now = new Date(this.timer.now());
     const providers = await this.providers.listAsync();
-    const listed = [teammate.providerId, ...teammate.fallbacks.map(t => t.providerId)].flatMap(id => providers.filter(t => t.id === id));
-    const out: boolean[] = [];
-    const resets: (string | null)[] = [];
-    for (const provider of listed) {
-      out.push(await this.sustain.isAccountOutAsync(provider.id));
-      resets.push(await this.sustain.resetOfAsync(provider.id));
-    }
-    const firstOut = listed.findIndex((_, index) => out[index] === true && !Object.isNull(resets[index] ?? null));
-    const entries = listed.map((t, index) => out[index] === true
-      ? Resources.formatSustainEntryReset(this.stoppedAccountOf(t), resets[index] ?? null, now, index === firstOut)
-      : unkept.has(t.id) ? Resources.formatSustainEntryModeUnkept(this.stoppedAccountOf(t), teammate.name)
-        : skipped.has(t.id) ? Resources.formatSustainEntryNoRoom(this.stoppedAccountOf(t))
-          : tried.has(t.id) ? Resources.formatSustainEntryTried(this.stoppedAccountOf(t)) : Resources.formatSustainEntryUnavailable(this.stoppedAccountOf(t)));
+    const entries: string[] = [];
+    let named = false;
+    for (const entry of [own, ...teammate.fallbacks])
+      for (const provider of providers.filter(t => t.id === entry.providerId)) {
+        const account = this.stoppedAccountOf(provider, entry.model);
+        if (await this.sustain.isEntryOutAsync(entry)) {
+          const reset = await this.sustain.resetOfAsync(entry);
+          entries.push(Resources.formatSustainEntryReset(account, reset, now, !named && !Object.isNull(reset)));
+          named ||= !Object.isNull(reset);
+        }
+        else if (unkept.has(provider.id))
+          entries.push(Resources.formatSustainEntryModeUnkept(account, teammate.name));
+        else if (await this.sustain.isTriedAsync(entry, skipped))
+          entries.push(Resources.formatSustainEntryNoRoom(account));
+        else
+          entries.push(await this.sustain.isTriedAsync(entry, tried) ? Resources.formatSustainEntryTried(account) : Resources.formatSustainEntryUnavailable(account));
+      }
     await run.noteAllOutAsync(Resources.formatSustainAllOut(entries));
   }
 
@@ -324,12 +332,16 @@ export class ReplySustain {
     const limit = run.limit;
     if (Object.isNull(provider) || Object.isNull(limit))
       return;
-    const held = this.planUsage?.list().find(t => t.providerId === provider.id)?.usedUpUntil ?? null;
-    await this.limits.recordAsync(provider.id, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);
+    const account = await this.sustain.accountOfAsync(new TeammateFallback(provider.id, run.requested.model));
+    const held = this.planUsage?.list().find(t => t.providerId === provider.id && t.pool === account.pool)?.usedUpUntil ?? null;
+    await this.limits.recordAsync(account, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);
   }
 
-  public stoppedAccountOf(provider: Provider): string {
-    return Resources.formatStoppedAccount(this.kindNameOf(provider), provider.label);
+  public stoppedAccountOf(provider: Provider, model: string | null): string {
+    const account = Resources.formatStoppedAccount(this.kindNameOf(provider), provider.label);
+    const kind = this.registry.has(provider.kind) ? this.registry.get(provider.kind).descriptor : null;
+    const pool = kind?.limitPools.find(t => t.id === kind.limitPoolOf(model));
+    return Object.isUndefined(pool) ? account : Resources.formatStoppedPool(account, pool.displayName);
   }
 
   public handoverNoteOf(prompt: string, handover: HandoverPrompt | null, provider: Provider | null): HandoverNote | null {

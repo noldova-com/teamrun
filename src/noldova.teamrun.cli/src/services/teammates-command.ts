@@ -19,6 +19,8 @@ import {
   PlanUsage,
   ProjectListing,
   Provider,
+  ProviderKind,
+  ProviderKindListParams,
   type ProviderModelList,
   Teammate,
   TeammateUsage
@@ -55,6 +57,7 @@ export class TeammatesCommand extends TeamRunCommand {
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const usage = await this.client.listAsync(MethodName.TeammateUsageList, null, signal, t => TeammateUsage.fromJson(t));
     const plans = await this.client.listAsync(MethodName.PlanUsageList, null, signal, t => PlanUsage.fromJson(t));
+    const kinds = await this.client.listAsync(MethodName.ProviderKindList, new ProviderKindListParams(false).toJson(), signal, t => ProviderKind.fromJson(t));
     const listed = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
     const organizations = Object.isNull(caller) ? listed : listed.filter(t => t.placements.some(u => u.teammateId === caller));
     const rows: JsonObject[] = [];
@@ -64,7 +67,8 @@ export class TeammatesCommand extends TeamRunCommand {
       const joined = chats.filter(t => t.members.includes(teammate.id)).map(t => t.chat);
       const answering = open.some(t => t.teammateId === teammate.id);
       const used = usage.filter(t => t.teammateId === teammate.id);
-      const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind) ?? null;
+      const pool = kinds.find(t => t.id === provider?.kind)?.limitPoolOf(teammate.model) ?? null;
+      const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind && t.pool === pool) ?? null;
       const windows = read?.windows ?? [];
       const placed = organizations.filter(t => t.placements.some(u => u.teammateId === teammate.id));
       const model = catalogs.get(teammate.providerId)?.models.find(t => Object.isNull(teammate.model) ? t.isDefault : t.id === teammate.model);

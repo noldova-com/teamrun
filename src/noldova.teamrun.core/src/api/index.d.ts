@@ -1290,13 +1290,14 @@ export interface IPlanUsageService {
   /**
    * Keeps a provider's plan use and publishes `PlanUsageUpdated`, unless the one kept was read later and the plan too; reads that overlap
    * can answer in either order, so the windows come from the latest read and the plan from the latest read that names it or none.
+   * Windows of several limit pools are kept and published as one plan use per pool.
    * @param kind The kind's id.
    * @param providerId The `Provider` id, or `null` for the provider's default sign-in.
    * @param windows The windows the provider reported.
    * @param readAt When the read began, as ISO 8601.
    * @param plan The plan's code the read named, `null` when it named none, which clears the plan, or `undefined`, the default, for a read
    * that doesn't read the plan, such as a reply's, which keeps the plan kept before it.
-   * @returns The plan use kept: this one, the later read kept before it, or that read with this one's plan.
+   * @returns The plan use kept, the first pool's when there are several: this one, the later read kept before it, or that read with this one's plan.
    * It is `usedUp` when one of its windows is used up and that window's reset is still to come, `usedUpUntil` the latest such reset, or
    * `null` when a used-up window names none; a newer report with usage left clears it.
    */
@@ -7722,6 +7723,13 @@ export declare class Resources {
   public static formatStoppedAccount(kind: string, label: string): string;
 
   /**
+   * An account with the limit that stopped it, for a provider whose models count against more than one limit.
+   * @param account The account, as `formatStoppedAccount` names it.
+   * @param pool The limit's name, as `LimitPool.displayName` gives it.
+   */
+  public static formatStoppedPool(account: string, pool: string): string;
+
+  /**
    * A reply's error when its turn stopped at a usage limit: "Stopped: Claude · Work reached its usage limit.", then `after`, its reset or the
    * Sustain entries that are out, when there is one.
    */
@@ -12324,7 +12332,34 @@ export declare class ProviderKindsService implements IProviderKindsService {
 }
 
 /**
- * Keeps, in the `accountLimits` table, each account that reached a usage limit, so a limit outlives a restart.
+ * What a usage limit holds for: a provider's whole account, or one of its kind's limit pools, such as Antigravity's Gemini models.
+ */
+export declare class LimitedAccount {
+  /** The `Provider` id. */
+  public readonly providerId: string;
+  /** The limit pool's id, or `null` for the whole account. */
+  public readonly pool: string | null;
+
+  /**
+   * Initializes the account.
+   * @param providerId The `Provider` id.
+   * @param pool The limit pool's id, or `null`; `null` by default.
+   */
+  public constructor(providerId: string, pool?: string | null);
+
+  /** The text that tells the account from others in a set: the provider's id, with the pool's after it when there is one. */
+  public get key(): string;
+
+  /**
+   * Tells whether a set of keys holds the account, by its own key or by its provider's id, which stands for the whole account.
+   * @param keys The keys.
+   * @returns Whether the set holds it.
+   */
+  public isIn(keys: ReadonlySet<string>): boolean;
+}
+
+/**
+ * Keeps, in the `accountLimits` table, each account, or limit pool of one, that reached a usage limit, so a limit outlives a restart.
  */
 export declare class AccountLimits {
   /**
@@ -12335,31 +12370,31 @@ export declare class AccountLimits {
 
   /**
    * Keeps an account's limit, replacing the one it held.
-   * @param providerId The account's provider id.
+   * @param account The account, or its limit pool.
    * @param seenAt When TeamRun saw the limit, as an ISO 8601 time.
    * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say.
    * @param transaction The transaction to write in; the connection when left out.
    */
-  public recordAsync(providerId: string, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void>;
+  public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Tells whether an account has no usage left: a plan read that began after the account's last limit shows a used-up window, or the
    * limit holds, until its reset time or, with none, until such a read shows room.
-   * @param providerId The account's provider id.
+   * @param account The account, or its limit pool.
    * @param now The time to judge a reset by, in milliseconds since the epoch.
    * @param usage The account's latest plan usage, or `null` when none was read.
    * @param transaction The transaction to read in; the connection when left out.
    * @returns Whether the account is out.
    */
-  public isOutAsync(providerId: string, now: number, usage: PlanUsage | null, transaction?: SqlTransaction): Promise<boolean>;
+  public isOutAsync(account: LimitedAccount, now: number, usage: PlanUsage | null, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Reads when an account's kept limit resets.
-   * @param providerId The account's provider id.
+   * @param account The account, or its limit pool.
    * @param transaction The transaction to read in; the connection when left out.
    * @returns The reset time, or `null` when the account has no kept limit or its limit named none.
    */
-  public resetOfAsync(providerId: string, transaction?: SqlTransaction): Promise<string | null>;
+  public resetOfAsync(account: LimitedAccount, transaction?: SqlTransaction): Promise<string | null>;
 }
 
 /**
@@ -12609,9 +12644,10 @@ export declare class SustainRouter {
    * @param usages Reads every account's latest plan usage.
    * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled, reading inside the given transaction when one is given.
    * @param timer Tells the time a limit's reset is judged by.
+   * @param poolOfAsync Finds the limit pool a model of an account belongs to, `null` for an account without pools; none by default.
    */
   public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>,
-    timer: ITimer);
+    timer: ITimer, poolOfAsync?: (providerId: string, model: string | null, transaction?: SqlTransaction) => Promise<string | null>);
 
   /**
    * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
@@ -12641,19 +12677,36 @@ export declare class SustainRouter {
     transaction?: SqlTransaction): Promise<TeammateFallback | null>;
 
   /**
-   * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.
-   * @param providerId The account's provider id.
+   * Tells whether an entry has no usage left now: the kept limit of its account, or of its model's limit pool, hasn't ended, or that plan is used up.
+   * @param entry The entry.
    * @param transaction The transaction to read in; none by default.
    * @returns Whether it is out.
    */
-  public isAccountOutAsync(providerId: string, transaction?: SqlTransaction): Promise<boolean>;
+  public isEntryOutAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
-   * Reads when an account's usage resets: its kept limit's reset, else the reset of its used-up plan windows.
-   * @param providerId The account's provider id.
+   * Finds what an entry's usage limit holds for: its account, or its model's limit pool.
+   * @param entry The entry.
+   * @param transaction The transaction to read in; none by default.
+   * @returns The account.
+   */
+  public accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount>;
+
+  /**
+   * Tells whether a set of `LimitedAccount` keys holds an entry's account or limit pool.
+   * @param entry The entry.
+   * @param tried The keys.
+   * @param transaction The transaction to read in; none by default.
+   * @returns Whether it does.
+   */
+  public isTriedAsync(entry: TeammateFallback, tried: ReadonlySet<string>, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Reads when an entry's usage resets: its kept limit's reset, else the reset of its used-up plan windows.
+   * @param entry The entry.
    * @returns The reset time, or `null` when neither names one.
    */
-  public resetOfAsync(providerId: string): Promise<string | null>;
+  public resetOfAsync(entry: TeammateFallback): Promise<string | null>;
 
   /**
    * Tells whether a teammate can't go on: its own account is out and Sustain is off or has no usable fallback with usage left.
@@ -13869,6 +13922,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
    * @param releaseSession Resets the teammate's session when it still holds the given one, called when the reply's provider doesn't confirm a turn that
    * started while its chat plans first is planning, before the reply stops and its session closes; none by default, when only those two happen.
+   * @param pool The limit pool the reply's model belongs to, whose plan use tells whether the reply's provider is used up; none by default.
    */
   public constructor(
     message: Message,
@@ -13892,7 +13946,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     chain?: string | null,
     owedWakes?: OwedWakes | null,
     ceiling?: ModeCeiling,
-    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null);
+    releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null,
+    pool?: string | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -16723,6 +16778,18 @@ export declare class DraftWritesMigration extends SqlMigration {
   public constructor();
 
   /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Keys the `accountLimits` and `sustainAttempts` tables by an account's limit pool too, empty for the whole account: it keeps the limits stored
+ * before, each for its whole account, and empties `sustainAttempts`, whose chains end at a restart.
+ */
+export declare class LimitPoolsMigration extends SqlMigration {
+  /** Uses the fixed limit pools migration id. */
+  public constructor();
+
+  /** Rebuilds the two tables. */
   public override apply(builder: MigrationBuilder): void;
 }
 

@@ -28,7 +28,24 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage {
-    const key = JSON.stringify([kind, providerId]);
+    const recorded = [...new Set(windows.map(t => t.pool))]
+      .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan));
+    return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan);
+  }
+
+  public list(): readonly PlanUsage[] {
+    return [...this.usages.values()];
+  }
+
+  public [Symbol.dispose](): void {
+    for (const reset of this.resets.values())
+      reset.abort();
+    this.resets.clear();
+  }
+
+  private recordPool(kind: string, providerId: string | null, pool: string | null, windows: readonly PlanWindow[], readAt: string,
+    plan: string | null | undefined): PlanUsage {
+    const key = JSON.stringify([kind, providerId, pool]);
     const kept = this.usages.get(key);
     const latest = Object.isUndefined(kept) || kept.readAt <= readAt ? { windows, readAt } : kept;
     const planned = !Object.isUndefined(plan) && (this.planReads.get(key) ?? "") <= readAt;
@@ -42,16 +59,6 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.watchReset(key, usage);
 
     return usage;
-  }
-
-  public list(): readonly PlanUsage[] {
-    return [...this.usages.values()];
-  }
-
-  public [Symbol.dispose](): void {
-    for (const reset of this.resets.values())
-      reset.abort();
-    this.resets.clear();
   }
 
   private usedUpUntil(windows: readonly PlanWindow[]): string | null | undefined {

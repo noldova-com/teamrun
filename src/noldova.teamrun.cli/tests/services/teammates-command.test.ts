@@ -71,6 +71,19 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async showsEachTeammateTheLimitsItsOwnModelShares(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const usage = (pool: string, used: number): PlanUsage =>
+      new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, used, null, null, null, false, null, pool)], SampleData.time);
+    context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
+      .answer("teamrun.planUsageList", () => [usage("gemini", 100), usage("3p", 10)].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  plan: FiveHour 10% used,  plan: FiveHour 100% used", result.text.split("\n").filter(t => t.startsWith("  plan:")).join(","));
+  }
+
+  @TestMethod
   public async readsEachTeammatesProviderModelsOnceAndListsTheTeammatesOfAProviderWhoseModelsCantBeReadWithoutTheirBounds(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
 
@@ -210,6 +223,7 @@ export class TeammatesCommandTests {
         new TeammateUsage("t2", "c1", "m7", null, null, new ReplyUsage(null, null, null, null)).toJson(),
         new TeammateUsage("t1", "c3", "m6", time, time, new ReplyUsage(10, null, null, null)).toJson()
       ])
+      .answer("teamrun.providerKindList", () => [])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, time, "free").toJson(), new PlanUsage("copilot", "a3", [], time, "pro").toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], time).toJson()])
       .answer("teamrun.organizationList", () => [acme.toJson(), lab.toJson()])

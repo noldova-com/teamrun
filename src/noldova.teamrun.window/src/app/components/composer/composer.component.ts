@@ -592,7 +592,7 @@ export class ComposerComponent {
       const kind = this.chosenDescriptor();
       if (Object.isUndefined(kind) || this.several())
         return null;
-      const left = this.usage.leftLabel(store.planUsageOf(kind.id, this.chosenProvider()));
+      const left = this.usage.leftLabel(store.planUsageOf(kind.id, this.chosenProvider(), this.chosenModel()));
       const name = this.providerNameOf(kind);
       const own = `${Resources.titleSeparator}${kind.displayName}`;
       const shown = !Object.isNull(this.responder()) ? name : name === kind.displayName ? null : name.endsWith(own) ? name.slice(0, -own.length) : name;
@@ -701,7 +701,7 @@ export class ComposerComponent {
         return;
       const kind = this.chosenKind();
       const provider = this.chosenProvider();
-      const plan = Object.isNull(kind) ? null : store.planUsageOf(kind, provider);
+      const plan = Object.isNull(kind) ? null : store.planUsageOf(kind, provider, this.chosenModel());
       const shown = this.usage.planStatus(plan, this.defaultLabel());
       untracked(() => {
         if (!Object.isNull(kind) && Object.isNull(plan))
@@ -999,7 +999,7 @@ export class ComposerComponent {
   }
 
   protected usedUpOf(providerId: string): string | null {
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(providerId));
+    return this.usage.usedUpLabel(this.store.planUsageOfProvider(providerId, providerId === this.chosenProvider() ? this.chosenModel() : null));
   }
 
   protected editResponder(teammate: Teammate): void {

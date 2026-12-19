@@ -52,6 +52,7 @@ export { ContextUsage } from "../models/context-usage.js";
 export { Chat } from "../models/chat.js";
 export { PlanUsage } from "../models/plan-usage.js";
 export { PlanUsageParams } from "../models/methods/plan-usage-params.js";
+export { LimitPool } from "../models/limit-pool.js";
 export { PlanWindow } from "../models/plan-window.js";
 export { ReplyUsage } from "../models/reply-usage.js";
 export { ChatResponder } from "../models/chat-responder.js";

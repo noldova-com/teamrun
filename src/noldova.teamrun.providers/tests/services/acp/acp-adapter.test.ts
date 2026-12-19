@@ -27,7 +27,6 @@ import { FailureKeepingAcpAdapter } from "../../fixtures/failure-keeping-acp-ada
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import type { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
-import { MemoryAcpModelStore } from "../../fixtures/memory-acp-model-store.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -443,7 +442,7 @@ export class AcpAdapterTests {
       { value: "solo", name: "Solo" }] };
     const log = new RecordingLog();
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [grouped, effort, plan], resumable), host.directory.path);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent, undefined, undefined, log);
     const listener = new RecordingTurnListener();
     const turn = await adapter.runTurn(host.request("methods", null, "flash", "flash-low"), listener, new AbortController().signal);
@@ -452,7 +451,7 @@ export class AcpAdapterTests {
     Assert.areEqual("flash:Flash:flash-low,flash-high:null:flash-high:true|bare-one:One:low,medium,high:medium:null:false|solo:Solo:low,medium,high:medium:null:false",
       listed.map(t => [t.id, t.displayName, t.effortLevels?.join(","), String(t.defaultEffort), String(t.configuredEffort), String(t.isDefault)].join(":")).join("|"));
     Assert.areEqual("flash/flash-low", `${String(turn.observed.model)}/${String(turn.observed.effort)}`);
-    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, turn).methods.join(","));
+    Assert.areEqual("initialize,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, turn).methods.join(","));
     const lines = log.lines.filter(t => t.includes("the session's model options"));
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]!.includes('"group":"flash","groupName":"Flash"') && lines[0]!.includes('"group":"bare","groupName":null')
@@ -467,7 +466,7 @@ export class AcpAdapterTests {
       { group: "bare", options: [{ value: "bare-one", name: "One" }] },
       { value: "solo", name: "Solo" }] };
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [grouped, effort, plan], resumable), host.directory.path);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent);
     const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null,
       "2026-09-09T00:00:00.000Z");
@@ -515,7 +514,7 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, { ...AcpAdapterTests.environment(host, [family, effort], resumable), TEAMRUN_FAKE_ACP_KEEP_OPTIONS: "1" },
       host.directory.path);
     agent.members = new Map([["flash-low", new AcpModelMember("flash", "Flash", "Low")], ["flash-high", new AcpModelMember("flash", "Flash", "High")]]);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent);
     const resumed = new RecordingTurnListener();
 

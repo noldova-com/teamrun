@@ -43,7 +43,6 @@ export { UnsupportedServerRequestException } from "../exceptions/unsupported-ser
 export { UnsupportedVersionException } from "../exceptions/unsupported-version.exception.js";
 export type { IAcpAgent } from "../interfaces/i-acp-agent.js";
 export type { IAcpLevelReader } from "../interfaces/i-acp-level.reader.js";
-export type { IAcpModelStore } from "../interfaces/i-acp-model-store.js";
 export type { IAcpAccountReader } from "../interfaces/i-acp-account.reader.js";
 export type { IAcpModelListReader } from "../interfaces/i-acp-model-list.reader.js";
 export type { IAcpOwnMcpServersReader } from "../interfaces/i-acp-own-mcp-servers.reader.js";
@@ -229,7 +228,8 @@ export { AntigravityAgent } from "../services/antigravity/antigravity-agent.js";
 export { AntigravityEnvironment } from "../services/antigravity/antigravity-environment.js";
 export { AntigravityInstaller } from "../services/antigravity/antigravity-installer.js";
 export { AntigravityInstallation } from "../services/antigravity/antigravity-installation.js";
-export { AntigravityModelStore } from "../services/antigravity/antigravity-model-store.js";
+export { AntigravityUsageReader } from "../services/antigravity/antigravity-usage.reader.js";
+export { AcpLimitStop } from "../models/acp-limit-stop.js";
 export { AntigravityServer } from "../models/antigravity-server.js";
 export { AntigravityServerChoice } from "../services/antigravity/antigravity-server-choice.js";
 export { FoundServer } from "../models/found-server.js";

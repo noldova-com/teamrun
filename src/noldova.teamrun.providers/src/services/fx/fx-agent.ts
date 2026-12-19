@@ -17,7 +17,6 @@ import { type InstructionKey, type OwnMcpServer, type Provider, ProviderKind, Pr
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpSteering } from "../../interfaces/i-acp-steering.js";
@@ -76,7 +75,6 @@ export class FxAgent implements IAcpAgent {
   public readonly toDos: IAcpToDoReader | null = null;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.fxAutoMode, Resources.fxAutoModeName, Resources.fxAutoModeDescription, false, false, true),
     new ProviderMode(Resources.fxAskMode, Resources.fxAskModeName, Resources.fxAskModeDescription, false, false, false, true),

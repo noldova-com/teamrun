@@ -174,7 +174,7 @@ export class TeammateDialogComponent {
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
     const saved = this.shownProviders().filter(([t]) => t.enabled || t.id === this.providerId())
       .map(([provider, label]) => new SelectOption(provider.id, provider.enabled ? label : Resources.formatDisabledProviderOption(label),
-        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id))));
+        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null))));
     const unavailable = Object.isUndefined(this.provider()) && this.providerId().length > 0 ? [new SelectOption(this.providerId(), Resources.unavailableTeammateLabel)] : [];
     return [...unavailable, ...saved];
   });

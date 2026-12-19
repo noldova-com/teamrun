@@ -10,7 +10,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderListModelsParams, ProviderModel, ProviderModelList }
+import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -37,6 +37,17 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async namesTheLimitPoolOfEachOfAProvidersWindows(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const window = (pool: string, used: number): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, used, null, null, null, false, null, pool);
+    context.answer("teamrun.planUsageList", () => [window("gemini", 100), window("3p", 10)].map(t => new PlanUsage("codex", "a1", [t], SampleData.time).toJson()));
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: Gemini FiveHour 100% used, Claude and GPT FiveHour 10% used\n"), result.text);
+  }
+
+  @TestMethod
   public async givesEachProvidersPlanWindowsInItsJsonLeavingOutWhatTheProviderDoesNotReport(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
 
@@ -57,6 +68,7 @@ export class ProvidersCommandTests {
     context.answer("teamrun.providerList", () => [SampleData.provider.toJson(), ProvidersCommandTests.home.toJson(),
       { ...SampleData.provider.toJson(), id: "a3", label: "Old", enabled: false }, { ...SampleData.provider.toJson(), id: "a4", label: "New" }])
       .answer("teamrun.providerModelCatalog", t => ProvidersCommandTests.catalogOf(ProviderListModelsParams.fromJson(t).providerId).toJson())
+      .answer("teamrun.providerKindList", () => [new ProviderKind("claude", "Claude Code", true).toJson(), SampleData.pooledKind.toJson()])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, SampleData.time).toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], SampleData.time).toJson()]);
     return context;

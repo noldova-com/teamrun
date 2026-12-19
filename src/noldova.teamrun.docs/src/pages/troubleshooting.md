@@ -152,9 +152,8 @@ Try again; a turn on another model fails saying the same.
 ## Antigravity
 
 **Antigravity's models aren't listed.**
-Antigravity names its models only in a signed-in session, so they appear after its first reply.
-Until then it uses its own default.
-Choose **Refresh models** after the first reply.
+Antigravity names its models only when it is signed in, so sign in first.
+Then choose **Refresh models**, which lists them or says why it can't.
 
 **A reply says to sign in to Google for Antigravity.**
 The Antigravity CLI isn't signed in, or its sign-in has expired.

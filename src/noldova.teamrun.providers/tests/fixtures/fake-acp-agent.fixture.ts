@@ -16,6 +16,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { FakeCopilotHeadless } from "./fake-copilot-headless.fixture.js";
 import { FakeTaskTree } from "./fake-task-tree.fixture.js";
 import { AntigravityCliRecording } from "./antigravity-cli.recording.js";
+import { AntigravityLimitsRecording } from "./antigravity-limits.recording.js";
 import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-agents.recording.js";
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
@@ -132,6 +133,17 @@ export class FakeAcpAgent {
       if (this.garbled || process.env["TEAMRUN_FAKE_ACP_STAY_OPEN"] === "1") setInterval(() => undefined, 1000);
       else process.exit(0);
     });
+  }
+
+  private reachLimit(id: number, prompt: string): void {
+    const text = (said: string): void => this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said } });
+    if (prompt === "limit-after-text")
+      text("I looked at the build.");
+    for (const update of prompt === "limit-quoted" ? AntigravityLimitsRecording.quotedUpdates : AntigravityLimitsRecording.usedUpUpdates)
+      this.update(update);
+    if (prompt === "limit-then-more")
+      text("Then it went on.");
+    this.respond(id, prompt === "limit-reached" || prompt === "limit-then-more" ? AntigravityLimitsRecording.usedUpAnswer : AntigravityLimitsRecording.quotedAnswer);
   }
 
   private signIn(id: number, params: JsonReader): void {
@@ -404,7 +416,9 @@ export class FakeAcpAgent {
       const answer = (): void => {
         if (!Object.isUndefined(commands))
           this.update({ sessionUpdate: "available_commands_update", availableCommands: commands.split(",").map(t => ({ name: t, description: `Runs ${t}` })) });
-        if (!Object.isNull(this.options)) this.respond(id, { sessionId: this.sessionId, configOptions: this.options });
+        const session = process.env["TEAMRUN_FAKE_ACP_SESSION"];
+        if (!Object.isNull(this.options))
+          this.respond(id, { ...Object.isUndefined(session) ? {} : JsonReader.parse(session).toJson(), sessionId: this.sessionId, configOptions: this.options });
         else this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
           : { sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" }, modes: FakeAcpAgent.parse("TEAMRUN_FAKE_ACP_MODES") });
       };
@@ -512,6 +526,10 @@ export class FakeAcpAgent {
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt.startsWith("limit-")) {
+        this.reachLimit(id, prompt);
         return;
       }
       if (prompt === "noticed") {
@@ -1186,6 +1204,12 @@ export class FakeAcpAgent {
     process.exit(0);
   }
 
+  public static antigravityUsage(): void {
+    const usage = process.env["TEAMRUN_FAKE_AGY_USAGE"];
+    if (usage === "hold") { writeFileSync(join(process.cwd(), "usage-held.txt"), ""); setInterval(() => undefined, 1000); return; }
+    process.stdout.write(usage ?? JSON.stringify(AntigravityLimitsRecording.usage), () => process.exit(usage === "fail" ? 1 : 0));
+  }
+
   public static opencodeModels(): void {
     if (process.env["TEAMRUN_FAKE_OPENCODE_MODELS"] === "fail") {
       process.stdout.write(`anthropic/claude-sonnet-4-5\n${JSON.stringify({ variants: {} })}\n`);
@@ -1348,6 +1372,8 @@ else if (CURSOR && process.argv[2] === "about")
   FakeAcpAgent.about();
 else if (OPENCODE && process.argv.slice(2).join(" ") === "models --verbose")
   FakeAcpAgent.opencodeModels();
+else if (process.argv.slice(2).join(" ") === "usage --json")
+  FakeAcpAgent.antigravityUsage();
 else if (FX && process.argv[2] === "status")
   FakeAcpAgent.fxStatus();
 else if (FX && process.argv[2] === "logout")

@@ -411,6 +411,17 @@ describe("UsageFormatterService", () => {
     expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 1_234.567)), "Codex").text).toBe("Credits 1,234 left");
   });
 
+  it("names the pool a limit belongs to on its meters, its other lines and its used-up note", () => {
+    const usage = formatter();
+    const shown = new PlanUsage("antigravity", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)), new PlanWindow(PlanWindowName.Weekly, 20, null),
+      new PlanWindow(PlanWindowName.WeeklyOpus, 5, null)], "2026-10-22T09:00:00.000Z", null, true);
+
+    expect(usage.limitsOf(shown, "Gemini").map(t => [t.label, t.description])).toEqual([["Gemini 5h", "Gemini: 5-hour: 100% used, resets 3:00 PM"],
+      ["Gemini week", "Gemini: Weekly: 20% used, no reset time reported"]]);
+    expect(usage.otherLines(shown, "Gemini")).toEqual(["Gemini: Weekly Opus: 5% used, no reset time reported"]);
+    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up \u00B7 resets 3:00 PM");
+  });
+
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
     const usage = formatter();
 

@@ -24,6 +24,7 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  LimitPool,
   MethodName,
   PanelName,
   PanelRequestedPayload,
@@ -3459,6 +3460,30 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(step.right, menu.right);
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
+
+    it("puts more than two windows under the provider's name in a narrow pane, so the name keeps its room, and beside it in a wide one", async () => {
+      const pools = [new LimitPool("first", "First", "first-"), new LimitPool("other", "Other", "")];
+      const pooled = ProviderKind.fromJson({ ...SampleData.codex.toJson(), limitPools: pools.map(t => t.toJson()) });
+      await create(t => t.answer(MethodName.ProviderKindList, () => [pooled.toJson()]));
+      for (const pool of pools)
+        context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+          .map(t => new PlanWindow(t, 20, null, null, null, false, null, pool.id)), "2026-10-22T09:00:00.000Z").toJson());
+      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+      const name = (): DOMRect => box(part(row("Work"), ".nol-teamrun-name-cell"));
+      const limits = (): DOMRect => box(part(row("Work"), ".nol-teamrun-limits-cell"));
+      await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
+
+      element().style.width = `calc(44rem + ${inset}px)`;
+      await settle();
+      expect(limits().left).toBeGreaterThan(name().right);
+
+      element().style.width = `calc(26rem + ${inset}px)`;
+      await settle();
+      expect(limits().top).toBeGreaterThanOrEqual(name().bottom);
+      AppearanceFixture.expectPixels(limits().left, name().left);
+      expect(name().width).toBeGreaterThan(160);
+      expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+    });
 
     it("keeps the Limits column's longest figures, a reset within a day in the 12-hour format, on one line from a wide pane to a narrow one", async () => {
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: new FakeClock(new Date(2026, 11, 22, 22, 0).getTime()) }] });

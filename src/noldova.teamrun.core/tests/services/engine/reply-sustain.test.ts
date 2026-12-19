@@ -76,6 +76,42 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async movesOnlyTheTeammatesWhoseModelSharesAUsedUpLimitAndBackOnceItResets(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, gemini, claude } = await ReplySustainTests.arrangePoolsAsync(host);
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(reset));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    host.adapter.limits.clear();
+    await ReplySustainTests.ask(host, chat, claude, "two");
+    await ReplySustainTests.ask(host, chat, gemini, "three");
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.ask(host, chat, gemini, "four");
+
+    const ran = host.adapter.requests.map(t => `${t.provider?.id === work.id ? "work" : t.provider?.id === spare.id ? "spare" : "other"}/${t.requested.model}`);
+    Assert.areEqual("work/gemini-neon,spare/claude-opus,work/claude-opus,spare/claude-opus,work/gemini-neon", ran.join(","));
+  }
+
+  @TestMethod
+  public async movesATeammateToTheOtherLimitOfItsOwnAccountAndNamesEachLimitOnceBothAreUsedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(gemini.id, { fallbacks: [new TeammateFallback(work.id, "claude-opus", "low")] }));
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ReplySustainTests.ask(host, chat, gemini, "two");
+
+    Assert.areEqual("gemini-neon,claude-opus,claude-opus", host.adapter.requests.map(t => String(t.requested.model)).join(","));
+    const now = new Date(host.timer.now());
+    const named = (pool: string): string => Resources.formatSustainEntryReset(Resources.formatStoppedPool(ReplySustainTests.stopped("Work"), pool), null, now, false);
+    Assert.isTrue((await ReplySustainTests.errorsAsync(host, chat)).at(-1)?.includes(Resources.formatSustainAllOut([named("Gemini"), named("Claude and GPT")])) ?? false,
+      (await ReplySustainTests.errorsAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
   @TestData("Held")
   @TestData("Refused")
   @TestData("Unread")
@@ -1693,6 +1729,19 @@ export class ReplySustainTests {
 
   private static async repliesAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {
     return (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => !Object.isNull(t.teammateId));
+  }
+
+  private static async arrangePoolsAsync(host: CoreHost): Promise<{ chat: Chat; work: Provider; spare: Provider; gemini: Teammate; claude: Teammate }> {
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
+      { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const create = async (name: string, model: string): Promise<Teammate> => {
+      const created = await host.teammates.createAsync(new TeammateCreateParams(name, "Implement carefully", work.id, Harness.Provider, model, "low"));
+      return host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "claude-opus", "low")] }));
+    };
+    return { chat, work, spare, gemini: await create("Gem", "gemini-neon"), claude: await create("Opus", "claude-opus") };
   }
 
   private static async arrangeAsync(host: CoreHost, sustain: boolean): Promise<{ chat: Chat; work: Provider; spare: Provider; bob: Teammate }> {

@@ -455,7 +455,7 @@ export class SendPlanner {
   public async startingProviderOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Provider | null> {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction);
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId), new Set<string>(), current, transaction);
+    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction);
     return this.providers.findAsync(entry.providerId, transaction);
   }
 

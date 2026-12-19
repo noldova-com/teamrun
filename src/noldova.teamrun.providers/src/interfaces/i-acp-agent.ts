@@ -19,7 +19,6 @@ import type { ProcessCommand } from "../models/process-command.js";
 import type { IAcpAccountReader } from "./i-acp-account.reader.js";
 import type { IAcpLevelReader } from "./i-acp-level.reader.js";
 import type { IAcpModelListReader } from "./i-acp-model-list.reader.js";
-import type { IAcpModelStore } from "./i-acp-model-store.js";
 import type { IAcpOwnMcpServersReader } from "./i-acp-own-mcp-servers.reader.js";
 import type { IAcpSteering } from "./i-acp-steering.js";
 import type { IAcpToolGate } from "./i-acp-tool-gate.js";
@@ -66,7 +65,6 @@ export interface IAcpAgent {
   readonly routedMcpTool: string | null;
   readonly awaitsTeamRunTools: boolean;
   readonly interactiveSignIn: boolean;
-  readonly turnModels: IAcpModelStore | null;
   readonly usage: IAcpUsageReader | null;
   readonly account: IAcpAccountReader | null;
   readonly modelList?: IAcpModelListReader;
@@ -111,6 +109,8 @@ export interface IAcpAgent {
   readMissingTools?(initialized: JsonReader): string | null;
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
+  isLimitNotice?(text: string): boolean;
+  readLevels?(session: JsonReader, levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
   prepareProfile?(provider: Provider): void;
   readSession?(session: JsonReader): void;
 

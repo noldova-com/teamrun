@@ -17,10 +17,10 @@ export class PlanUsageTests {
   private static readonly usage: object = {
     kind: "codex", providerId: "acc-1",
     windows: [
-      { name: "FiveHour", usedPercent: 42.5, resetsAt: "2026-10-22T05:00:00.000Z", used: null, allowance: null, unlimited: false, balance: null },
-      { name: "MonthlyPremiumRequests", usedPercent: 101, resetsAt: null, used: 303.5, allowance: 300, unlimited: false, balance: null },
-      { name: "MonthlyChatRequests", usedPercent: null, resetsAt: null, used: null, allowance: null, unlimited: true, balance: null },
-      { name: "Credits", usedPercent: null, resetsAt: null, used: null, allowance: null, unlimited: false, balance: 12.5 }
+      { name: "FiveHour", usedPercent: 42.5, resetsAt: "2026-10-22T05:00:00.000Z", used: null, allowance: null, unlimited: false, balance: null, pool: null },
+      { name: "MonthlyPremiumRequests", usedPercent: 101, resetsAt: null, used: 303.5, allowance: 300, unlimited: false, balance: null, pool: null },
+      { name: "MonthlyChatRequests", usedPercent: null, resetsAt: null, used: null, allowance: null, unlimited: true, balance: null, pool: null },
+      { name: "Credits", usedPercent: null, resetsAt: null, used: null, allowance: null, unlimited: false, balance: 12.5, pool: null }
     ],
     readAt: "2026-10-22T01:00:00.000Z",
     plan: "pro",
@@ -76,6 +76,19 @@ export class PlanUsageTests {
       new PlanWindow(PlanWindowName.MonthlyChatRequests, null, null, null, null, true), new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 0)];
 
     Assert.areEqual("false,true,true,false,true,false,false,false,false", windows.map(t => t.isUsedUp).join());
+  }
+
+  @TestMethod
+  public namesThePoolOfItsWindowsAndRefusesWindowsOfTwo(): void {
+    const of = (name: PlanWindowName, pool: string | null): PlanWindow => new PlanWindow(name, 1, null, null, null, false, null, pool);
+    const at = "2026-10-22T01:00:00.000Z";
+    const usage = new PlanUsage("antigravity", "a1", [of(PlanWindowName.FiveHour, "gemini"), of(PlanWindowName.Weekly, "gemini")], at);
+
+    Assert.areEqual("gemini", PlanUsage.fromJson(usage.toJson()).pool);
+    Assert.areEqual("null,null", [[], [of(PlanWindowName.Weekly, null)]].map(t => String(new PlanUsage("codex", null, t, at).pool)).join(","));
+    Assert.isNull(PlanWindow.fromJson({ name: "Weekly", usedPercent: 1, resetsAt: null, used: null, allowance: null, unlimited: false, balance: null }).pool);
+    Assert.throws(() => new PlanUsage("antigravity", "a1", [of(PlanWindowName.FiveHour, "gemini"), of(PlanWindowName.Weekly, "3p")], at), ArgumentException);
+    Assert.throws(() => of(PlanWindowName.Weekly, " "), ArgumentException);
   }
 
   @TestMethod

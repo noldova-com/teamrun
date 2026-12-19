@@ -90,13 +90,16 @@ export class UsageFormatterService {
     return UsageFormatterService.ordered(usage).map(t => this.lineOf(t));
   }
 
-  public limitsOf(usage: PlanUsage): readonly UsageMeter[] {
-    return UsageFormatterService.shownOf(usage).map(t => this.meterOf(t));
+  public limitsOf(usage: PlanUsage, pool: string | null = null): readonly UsageMeter[] {
+    const meters = UsageFormatterService.shownOf(usage).map(t => this.meterOf(t));
+    return Object.isNull(pool) ? meters : meters.map(t => new UsageMeter(Resources.formatPoolLimit(pool, t.label), t.percent, t.text, t.level,
+      Resources.formatPoolLine(pool, t.description)));
   }
 
-  public otherLines(usage: PlanUsage): readonly string[] {
+  public otherLines(usage: PlanUsage, pool: string | null = null): readonly string[] {
     const shown = UsageFormatterService.shownOf(usage);
-    return UsageFormatterService.ordered(usage).filter(t => !shown.includes(t)).map(t => this.lineOf(t));
+    const lines = UsageFormatterService.ordered(usage).filter(t => !shown.includes(t)).map(t => this.lineOf(t));
+    return Object.isNull(pool) ? lines : lines.map(t => Resources.formatPoolLine(pool, t));
   }
 
   public isNearLimit(usage: PlanUsage): boolean {
@@ -112,12 +115,13 @@ export class UsageFormatterService {
     return Object.isNull(until) || Date.parse(until) <= this.clock.now() ? null : this.usedUpResetOf(Date.parse(until));
   }
 
-  public usedUpNote(usage: PlanUsage | null): string | null {
+  public usedUpNote(usage: PlanUsage | null, pool: string | null = null): string | null {
     if (Object.isNull(usage) || !usage.usedUp)
       return null;
     const window = UsageFormatterService.ordered(usage).find(t => t.isUsedUp) ?? null;
     const until = usage.usedUpUntil ?? window?.resetsAt ?? null;
-    const what = Object.isNull(window) ? Resources.usedUpLabel : Resources.formatLimitUsedUp(Resources.planWindowLabels[window.name]);
+    const limit = Object.isNull(window) ? Resources.usedUpLabel : Resources.formatLimitUsedUp(Resources.planWindowLabels[window.name]);
+    const what = Object.isNull(pool) ? limit : Resources.formatPoolLine(pool, limit);
     return Object.isNull(until) ? what : Resources.formatUsedUpNote(what, this.usedUpResetOf(Date.parse(until)));
   }
 

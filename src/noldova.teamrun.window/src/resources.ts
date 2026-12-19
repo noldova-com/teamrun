@@ -2253,6 +2253,7 @@ export class Resources {
   public static readonly signedInColumn: string = "Signed in as";
   public static readonly planColumn: string = "Plan";
   public static readonly limitsColumn: string = "Limits";
+  public static readonly limitsBesideName: number = 2;
   public static readonly noPlanTag: string = "—";
   public static readonly profileFolderLabel: string = "Profile folder";
   public static readonly binaryPathLabel: string = "Binary path";
@@ -3702,6 +3703,14 @@ export class Resources {
 
   public static formatUsedUp(time: string): string {
     return `${Resources.usedUpLabel}, ${Resources.formatResets(time)}`;
+  }
+
+  public static formatPoolLimit(pool: string, limit: string): string {
+    return `${pool} ${limit.toLowerCase()}`;
+  }
+
+  public static formatPoolLine(pool: string, line: string): string {
+    return `${pool}: ${line}`;
   }
 
   public static formatLimitUsedUp(limit: string): string {

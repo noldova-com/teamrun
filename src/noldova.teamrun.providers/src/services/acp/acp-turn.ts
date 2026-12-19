@@ -114,6 +114,8 @@ export class AcpTurn implements IAcpClientListener {
   private notice: RegExp | null = null;
   private refusalOf: (text: string) => Error | null = () => null;
   private refused: Error | null = null;
+  private isNotice: (text: string) => boolean = () => false;
+  private held: string | null = null;
   private modeSwitch: Promise<string | null> = Promise.resolve(null);
 
   public constructor(kindId: string, providerName: string, toolTitle: string, listener: ITurnListener, signal: AbortSignal, streamInterval: number,
@@ -296,6 +298,10 @@ export class AcpTurn implements IAcpClientListener {
     return this.refused;
   }
 
+  public get heldNotice(): string | null {
+    return this.held;
+  }
+
   public get lastText(): string {
     return this.said;
   }
@@ -345,6 +351,8 @@ export class AcpTurn implements IAcpClientListener {
     const kind = update.readNonBlankString(Resources.acpSessionUpdateField);
     if (Resources.acpPromptWorkUpdates.includes(kind) && (this.updatedClient?.handlingNotification ?? 0) > this.updatedAfter)
       this.updated.resolve(undefined);
+    if (Resources.acpPromptWorkUpdates.includes(kind))
+      await this.releaseNoticeAsync();
     const status = kind === Resources.acpCompactionUpdate ? update.readOptionalString(Resources.statusField) : undefined;
     if (kind === Resources.acpCompactionUpdate ? status === Resources.acpCompactionInProgress : extension && kind === Resources.xaiAutoCompactStarted) {
       await this.flushContentAsync();
@@ -405,16 +413,12 @@ export class AcpTurn implements IAcpClientListener {
         this.refused = refusal;
         return;
       }
-      const contentId = this.contentKind === kind && !Object.isNull(this.contentId) ? this.contentId : await this.startContentAsync(kind);
       const detailKind = kind === Resources.acpThoughtChunk ? DetailKind.Reasoning : Object.isNull(speaker) ? DetailKind.Note : DetailKind.Text;
       const text = content.readString(Resources.textField);
-      this.stream.append(contentId, detailKind, text);
-      if (detailKind === DetailKind.Text) {
-        this.said = this.saidId === contentId ? this.said + text : text;
-        this.saidId = contentId;
-      }
-      if (detailKind === DetailKind.Text && this.kindId === Resources.copilotKindId)
-        this.background.noteText(contentId, text);
+      if (detailKind === DetailKind.Text && this.isNotice(text))
+        this.held = text;
+      else
+        await this.appendAsync(kind, detailKind, text);
     }
     else if (kind === Resources.acpToolCall || kind === Resources.acpToolUpdate) {
       this.lastCompaction = undefined;
@@ -725,6 +729,21 @@ export class AcpTurn implements IAcpClientListener {
     this.refusalOf = refusalOf;
   }
 
+  public holdNotices(isNotice: (text: string) => boolean): void {
+    this.isNotice = isNotice;
+  }
+
+  public dropNotice(): void {
+    this.held = null;
+  }
+
+  public async releaseNoticeAsync(): Promise<void> {
+    const held = this.held;
+    this.held = null;
+    if (!Object.isNull(held))
+      await this.appendAsync(Resources.acpMessageChunk, DetailKind.Text, held);
+  }
+
   public async onResponseAsync(method: string, result: JsonReader | null = null): Promise<void> {
     if (method !== Resources.acpSessionPrompt)
       return;
@@ -744,6 +763,17 @@ export class AcpTurn implements IAcpClientListener {
 
   private repeatsSentText(title: string): boolean {
     return this.sentText.includes(AcpTurn.spaced(title).replace(Resources.acpTitleCutEnd, String.empty));
+  }
+
+  private async appendAsync(kind: string, detailKind: DetailKind, text: string): Promise<void> {
+    const contentId = this.contentKind === kind && !Object.isNull(this.contentId) ? this.contentId : await this.startContentAsync(kind);
+    this.stream.append(contentId, detailKind, text);
+    if (detailKind !== DetailKind.Text)
+      return;
+    this.said = this.saidId === contentId ? this.said + text : text;
+    this.saidId = contentId;
+    if (this.kindId === Resources.copilotKindId)
+      this.background.noteText(contentId, text);
   }
 
   private async startContentAsync(kind: string): Promise<string> {
