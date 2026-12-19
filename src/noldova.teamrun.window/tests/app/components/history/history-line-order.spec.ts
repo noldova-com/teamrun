@@ -181,7 +181,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     });
 
     it("follows the list of empty texts while the chat is open, for the last text only", async () => {
-      feed.set(Resources.emptyRepliesSetting, []).put(1, "m0", [...stepped, OrderedSteps.said(5, "Done.", 5)], MessageStatus.Completed, 3).awaits("m1");
+      feed.set(Resources.emptyRepliesSetting, []).awaits("m1").put(1, "m0", [...stepped, OrderedSteps.said(5, "Done.", 5)], MessageStatus.Completed, 3);
       await openAsync();
       const shown = [entries().filter(t => t.endsWith("| Done."))];
       for (const listed of [["Done."], []]) {
