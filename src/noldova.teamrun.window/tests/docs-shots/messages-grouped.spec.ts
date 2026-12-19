@@ -44,7 +44,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
   });
 
   it("shows what a reply to five messages does on their line, with its Stop, in light and dark", async () => {
-    feed = new OtherChatsFeed("560px", "Trail notes").own("Check the release notes.", 0).reply("I'll check the release notes with Bob and Carol.", 0)
+    feed = new OtherChatsFeed("640px", "Trail notes").own("Check the release notes.", 0).reply("I'll check the release notes with Bob and Carol.", 0)
       .from("Bob", "I updated the links.", 2).from("Carol", "The screenshots are ready.", 2).replyWith(LineSteps.at(LineSteps.all, OtherChatsFeed.at(2)), 2)
       .from("Bob", "The Windows link is new.", 3).from("Carol", "The Mac link too.", 3).from("Bob", "Can you check them?", 3)
       .replyWith(LineSteps.at(LineSteps.ran.slice(0, 2), OtherChatsFeed.at(3)), 3, MessageStatus.Running);
