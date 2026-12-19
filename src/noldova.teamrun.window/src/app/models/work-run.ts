@@ -29,14 +29,14 @@ export class WorkRun {
     this.names = [...new Set(received.flatMap(t => t.names))];
     this.received = received.length;
     this.sent = entries.filter(t => t.kind === WorkEntryKind.To).length;
-    this.commands = entries.filter(t => t.kind === WorkEntryKind.Command).length;
+    this.commands = new Set(entries.filter(t => t.kind === WorkEntryKind.Command).map(t => t.sourceKey)).size;
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {
     const own = ids.map(id => this.entries.filter(t => t.message.id === id)).find(t => t.length > 0) ?? [];
     const isFollowers = own.some(t => t.message.id === this.follower?.id);
     const sought = text?.trim().toLowerCase() ?? String.empty;
-    return own.find(t => !Object.isNull(step) && t.steps.some(u => u.detail.sequence === step))
+    return own.find(t => !Object.isNull(step) && (t.loneStep === step || t.steps.some(u => u.detail.sequence === step)))
       ?? own.find(t => sought.length > 0 && t.text?.toLowerCase().includes(sought) === true)
       ?? (isFollowers ? null : own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null);
   }
