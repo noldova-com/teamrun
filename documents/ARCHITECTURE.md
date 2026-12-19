@@ -3522,9 +3522,10 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
     A `rate_limit` error without such an event is a passing rate limit, which shows its error and moves nothing.
   - Codex: a turn error whose `codexErrorInfo` is `usageLimitExceeded`; `codex-turn` already reads that field for `contextWindowExceeded`.
   - Antigravity: the CLI ends the turn as completed, with its notice as the last message, whole in one piece with a line break on each side: `⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h20m50s.`, as recorded from 1.6.1.
-    `AcpTurn` holds such a piece back until something follows it, when it is ordinary text; at the turn's end, `AntigravityAdapter.readLimitStop` reads the limits again and takes the notice for the CLI's own unless the answer counts the turn's tokens and the model's pool has room.
+    `AcpTurn` holds such a piece back only when it opens its message, by the update's `messageId`, and until something follows it, when it is ordinary text.
+    At the turn's end, `AntigravityAdapter.readLimitStop` starts a read of the limits of its own, not one that already runs, and takes the notice for the CLI's own unless the answer counts the turn's tokens and that read shows every window of the model's pool, each with room; a failed read or one without the pool shows no room.
     A model that writes the same words sends them in several pieces without those line breaks, so they stay its answer.
-    The reset is the later of the notice's and those of the pool's used-up windows.
+    The reset is the latest of the notice's and those still to come of the pool's used-up windows, and `AntigravityLimitResets` gives it to the reply and to the windows it reports, so the kept limit and the status of the provider and the teammate end at one time; a later read of the pool keeps the notice's time too.
   - GitHub Copilot, Cursor, Grok and OpenCode: until a provider's limit is seen in a capture of its own, its `reportsLimits` is off; the checks below didn't reach one.
 - A limit is kept in the database, in an `accountLimits` table, a row per account, or per limit pool of one (`LimitedAccount`), with the time TeamRun saw it and its reset time or `null`, so it outlives a restart.
   A row ends at its reset time; a row with no reset time ends at the first plan usage read that began after the limit was seen and shows room, judged by the read's `readAt`, so a read that began before the limit never ends it.

@@ -425,6 +425,7 @@ export class Resources {
   public static readonly acpAgentInfoField: string = "agentInfo";
   public static readonly acpVersionField: string = "version";
   public static readonly acpModelCategory: string = "model";
+  public static readonly acpMessageIdField: string = "messageId";
   public static readonly acpThoughtLevelCategory: string = "thought_level";
   public static readonly acpResourceLinkType: string = "resource_link";
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
@@ -908,7 +909,9 @@ export class Resources {
   public static readonly antigravityLimitPools: readonly LimitPool[] = [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")];
   public static readonly antigravityLimitMark: string = "\u26A0 ";
   public static readonly antigravityLimitPattern: RegExp =
-    /^\n\u26A0 Individual quota reached\.[^\n]* Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.\n$/u;
+    /^\n\u26A0 Individual quota reached\.(?:(?! Resets in )[^\n])*(?: Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.)?\n$/u;
+  public static readonly antigravityLevels: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly antigravityLevelNames: Readonly<Record<string, string>> = { xhigh: "Extra" };
   public static readonly antigravityResetUnits: readonly number[] = [86_400_000, 3_600_000, 60_000, 1_000];
   public static readonly antigravityTempKeyLength: number = 12;
   public static readonly antigravityHomeVariable: string = "GEMINI_HOME";

@@ -110,7 +110,8 @@ export interface IAcpAgent {
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
   isLimitNotice?(text: string): boolean;
-  readLevels?(session: JsonReader, levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
+  readonly levelNames?: Readonly<Record<string, string>>;
+  readLevels?(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
   prepareProfile?(provider: Provider): void;
   readSession?(session: JsonReader): void;
 

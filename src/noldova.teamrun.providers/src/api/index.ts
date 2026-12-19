@@ -226,6 +226,7 @@ export { PlanDetails } from "../services/plan-details.js";
 export { AntigravityAdapter } from "../services/antigravity/antigravity-adapter.js";
 export { AntigravityAgent } from "../services/antigravity/antigravity-agent.js";
 export { AntigravityEnvironment } from "../services/antigravity/antigravity-environment.js";
+export { AntigravityLimitResets } from "../services/antigravity/antigravity-limit-resets.js";
 export { AntigravityInstaller } from "../services/antigravity/antigravity-installer.js";
 export { AntigravityInstallation } from "../services/antigravity/antigravity-installation.js";
 export { AntigravityUsageReader } from "../services/antigravity/antigravity-usage.reader.js";

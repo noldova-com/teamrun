@@ -1310,8 +1310,9 @@ export class AcpAdapter implements IProviderAdapter {
     if (Object.isUndefined(option))
       return [];
     const models = this.withSpeeds(this.choicesOf(option).models(AcpAdapter.takesImages(initialized), levels), options);
-    const listed = Object.isUndefined(levels) ? undefined : this.agent.readLevels?.(session, levels.values);
-    return Object.isUndefined(listed) ? models : models.map(t => AcpAdapter.withOwnLevels(t, listed.get(t.id)));
+    const listed = this.agent.readLevels?.(session, models.map(t => t.id), levels?.values ?? []);
+    const names = this.agent.levelNames ?? {};
+    return Object.isUndefined(listed) ? models : models.map(t => AcpAdapter.withOwnLevels(t, listed.get(t.id), names));
   }
 
   private withSpeeds(models: readonly ProviderModel[], options: readonly AcpConfigOption[]): readonly ProviderModel[] {
@@ -1346,13 +1347,13 @@ export class AcpAdapter implements IProviderAdapter {
       : new ProviderModel(model.id, model.displayName, model.description, levels, model.isDefault, model.resolvedModel, model.supportsImages, levels[0] ?? null);
   }
 
-  private static withOwnLevels(model: ProviderModel, levels: readonly string[] | undefined): ProviderModel {
+  private static withOwnLevels(model: ProviderModel, levels: readonly string[] | undefined, names: Readonly<Record<string, string>>): ProviderModel {
     if (Object.isUndefined(levels))
       return model;
-    const usual = !Object.isNull(model.defaultEffort) && levels.includes(model.defaultEffort) ? model.defaultEffort : levels[0] ?? null;
-    return new ProviderModel(model.id, model.displayName, model.description, levels, model.isDefault, model.resolvedModel, model.supportsImages, usual,
-      Object.fromEntries(Object.entries(model.effortNames).filter(([level]) => levels.includes(level))), model.speeds, model.defaultSpeed, model.contextWindows,
-      model.unavailableReason);
+    const usual = !Object.isNull(model.defaultEffort) && levels.includes(model.defaultEffort) ? model.defaultEffort : null;
+    const named = Object.fromEntries(Object.entries({ ...names, ...model.effortNames }).filter(([level]) => levels.includes(level)));
+    return new ProviderModel(model.id, model.displayName, model.description, levels, model.isDefault, model.resolvedModel, model.supportsImages, usual, named,
+      model.speeds, model.defaultSpeed, model.contextWindows, model.unavailableReason);
   }
 
   private modelOf(options: readonly AcpConfigOption[]): AcpConfigOption | undefined {

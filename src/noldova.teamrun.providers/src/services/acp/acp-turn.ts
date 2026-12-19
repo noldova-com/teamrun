@@ -115,6 +115,7 @@ export class AcpTurn implements IAcpClientListener {
   private refusalOf: (text: string) => Error | null = () => null;
   private refused: Error | null = null;
   private isNotice: (text: string) => boolean = () => false;
+  private readonly messageIds: Set<string> = new Set();
   private held: string | null = null;
   private modeSwitch: Promise<string | null> = Promise.resolve(null);
 
@@ -399,6 +400,7 @@ export class AcpTurn implements IAcpClientListener {
       }
       if (Object.isNull(speaker) && kind === Resources.acpThoughtChunk)
         return;
+      const isOpening = kind === Resources.acpMessageChunk && this.opensMessage(update.toJson()[Resources.acpMessageIdField]);
       const content = update.readObject(Resources.contentField);
       if (this.notice?.test(String(content.toJson()[Resources.textField])) === true)
         return;
@@ -415,7 +417,7 @@ export class AcpTurn implements IAcpClientListener {
       }
       const detailKind = kind === Resources.acpThoughtChunk ? DetailKind.Reasoning : Object.isNull(speaker) ? DetailKind.Note : DetailKind.Text;
       const text = content.readString(Resources.textField);
-      if (detailKind === DetailKind.Text && this.isNotice(text))
+      if (detailKind === DetailKind.Text && isOpening && this.isNotice(text))
         this.held = text;
       else
         await this.appendAsync(kind, detailKind, text);
@@ -749,6 +751,7 @@ export class AcpTurn implements IAcpClientListener {
       return;
     if (this.restarting && result?.readOptionalString(Resources.acpStopReasonField) === Resources.acpCancelled) {
       this.restarting = false;
+      this.messageIds.clear();
       await this.flushContentAsync();
       return;
     }
@@ -763,6 +766,14 @@ export class AcpTurn implements IAcpClientListener {
 
   private repeatsSentText(title: string): boolean {
     return this.sentText.includes(AcpTurn.spaced(title).replace(Resources.acpTitleCutEnd, String.empty));
+  }
+
+  private opensMessage(id: JsonValue | undefined): boolean {
+    if (!Object.isString(id))
+      return this.contentKind !== Resources.acpMessageChunk;
+    const isOpening = !this.messageIds.has(id);
+    this.messageIds.add(id);
+    return isOpening;
   }
 
   private async appendAsync(kind: string, detailKind: DetailKind, text: string): Promise<void> {

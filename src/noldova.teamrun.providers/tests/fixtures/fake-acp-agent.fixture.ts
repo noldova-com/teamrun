@@ -136,13 +136,15 @@ export class FakeAcpAgent {
   }
 
   private reachLimit(id: number, prompt: string): void {
-    const text = (said: string): void => this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said } });
-    if (prompt === "limit-after-text")
-      text("I looked at the build.");
+    const text = (said: string, messageId: string): void =>
+      this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said }, messageId });
+    if (prompt === "limit-after-text" || prompt === "limit-in-message")
+      text("I looked at the build.", prompt === "limit-after-text" ? "step-0" : "step-1");
+    const resets = process.env["TEAMRUN_FAKE_AGY_RESETS"] ?? " Resets in 3h20m50s.";
     for (const update of prompt === "limit-quoted" ? AntigravityLimitsRecording.quotedUpdates : AntigravityLimitsRecording.usedUpUpdates)
-      this.update(update);
+      this.update(JsonReader.parse(JSON.stringify(update).replace(" Resets in 3h20m50s.", resets)).toJson());
     if (prompt === "limit-then-more")
-      text("Then it went on.");
+      text("Then it went on.", "step-1");
     this.respond(id, prompt === "limit-reached" || prompt === "limit-then-more" ? AntigravityLimitsRecording.usedUpAnswer : AntigravityLimitsRecording.quotedAnswer);
   }
 
@@ -1206,8 +1208,19 @@ export class FakeAcpAgent {
 
   public static antigravityUsage(): void {
     const usage = process.env["TEAMRUN_FAKE_AGY_USAGE"];
+    if (usage === "room-first" && !existsSync(join(process.cwd(), "usage-held.txt"))) {
+      writeFileSync(join(process.cwd(), "usage-held.txt"), "");
+      const room = JSON.stringify(AntigravityLimitsRecording.usage).replace("\"remaining_fraction\":0,", "\"remaining_fraction\":1,");
+      const waiting = setInterval(() => {
+        if (!existsSync(join(process.cwd(), "usage-released.txt"))) return;
+        clearInterval(waiting);
+        process.stdout.write(room, () => process.exit(0));
+      }, 20);
+      return;
+    }
     if (usage === "hold") { writeFileSync(join(process.cwd(), "usage-held.txt"), ""); setInterval(() => undefined, 1000); return; }
-    process.stdout.write(usage ?? JSON.stringify(AntigravityLimitsRecording.usage), () => process.exit(usage === "fail" ? 1 : 0));
+    const output = Object.isUndefined(usage) || usage === "room-first" ? JSON.stringify(AntigravityLimitsRecording.usage) : usage;
+    process.stdout.write(output, () => process.exit(usage === "fail" ? 1 : 0));
   }
 
   public static opencodeModels(): void {

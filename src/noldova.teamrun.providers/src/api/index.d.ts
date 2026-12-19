@@ -2911,6 +2911,7 @@ export declare class Resources {
   public static readonly acpAgentInfoField: string;
   public static readonly acpVersionField: string;
   public static readonly acpModelCategory: string;
+  public static readonly acpMessageIdField: string;
   public static readonly acpThoughtLevelCategory: string;
   public static readonly acpResourceLinkType: string;
   public static readonly acpSessionCapabilitiesField: string;
@@ -16057,12 +16058,18 @@ export interface IAcpAgent {
   isLimitNotice?(text: string): boolean;
 
   /**
+   * The names of levels the `thought_level` option can leave out, since it names only the current model's; the option's own names come first.
+   */
+  readonly levelNames?: Readonly<Record<string, string>>;
+
+  /**
    * Reads the levels each model takes, for an agent whose `thought_level` option names only the current model's.
    * @param session The answer to `session/new`.
-   * @param levels The levels the option names, in order.
+   * @param models The ids of the models the `model` option names.
+   * @param levels The levels the option names, in order; none when the current model takes none.
    * @returns The levels by model id; a model it leaves out takes the option's.
    */
-  readLevels?(session: JsonReader, levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
+  readLevels?(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
 
   /**
    * Readies a new provider's empty profile folder before its sign-in terminal can open, as the agent's first launch would.
@@ -17771,6 +17778,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null;
   public readonly account: IAcpAccountReader | null;
   public readonly toDos: IAcpToDoReader | null;
+  public readonly levelNames: Readonly<Record<string, string>>;
   /** `null`: Antigravity asks its questions as `elicitation/create` forms, which every ACP turn reads. */
   public readonly questions: IAcpQuestionReader | null;
   public readonly authMeta: JsonObject | null;
@@ -17851,12 +17859,13 @@ export declare class AntigravityAgent implements IAcpAgent {
   /**
    * Reads how long after a limit notice the limit resets, from its `Resets in 3h20m50s`.
    * @param notice A text `isLimitNotice` accepts.
-   * @returns The milliseconds; 0 for any other text.
+   * @returns The milliseconds, or `null` when the text names no time.
    */
-  public static resetDelayOf(notice: string): number;
+  public static resetDelayOf(notice: string): number | null;
 
   /**
-   * Tells whether a message chunk is, whole, the CLI's `Individual quota reached` notice, with its mark, its reset and the line breaks around it.
+   * Tells whether a message chunk is, whole, the CLI's `Individual quota reached` notice, with its mark, the line breaks around it and, where it names one,
+   * its reset.
    */
   public isLimitNotice(text: string): boolean;
 
@@ -17867,9 +17876,9 @@ export declare class AntigravityAgent implements IAcpAgent {
 
   /**
    * Reads each model's levels from the session's `models.availableModels`, whose ids are a model's with one of the levels, such as `gemini-4-neon-high`;
-   * a model listed with no level takes none.
+   * a model listed with no level takes none. Each id belongs to the longest model id it starts with, whichever model is current.
    */
-  public readLevels(session: JsonReader, levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
+  public readLevels(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
 
   /**
    * @returns `null`: only Antigravity knows whether it is signed in, which `signInProbe` asks. TeamRun never reads its credentials.
@@ -19130,6 +19139,37 @@ export declare class AntigravityProfile {
 }
 
 /**
+ * Gives each used-up window the time it resets, so the reply, the kept limit and the status of a provider and a teammate follow one time: the latest of
+ * the CLI's notice and the windows' own resets.
+ */
+export declare class AntigravityLimitResets {
+  /**
+   * Tells whether a read shows room in a pool: every window the CLI has is there, and none is used up.
+   */
+  public hasRoom(windows: readonly PlanWindow[], pool: string | null): boolean;
+
+  /**
+   * Gives the windows to show once the CLI stopped a reply at a pool's limit, and keeps the notice's time for later reads of that pool.
+   * @param windows The read made after the notice, empty when it failed. Where it shows no used-up window of the pool, one is added.
+   * @param noticedAt The time the notice names, in milliseconds, or `null`.
+   * @param now The current time, in milliseconds.
+   * @returns The windows; a used-up one of the pool has no reset when neither the notice nor a window names one to come.
+   */
+  public stop(providerId: string | null, pool: string | null, windows: readonly PlanWindow[], noticedAt: number | null, now: number): readonly PlanWindow[];
+
+  /**
+   * Moves the reset of each used-up window that is missing, has passed or is earlier than the last notice of its pool to that notice's time, or to the
+   * pool's latest known reset when there is no notice to come. A window of another pool, or one with room, stays as it is.
+   */
+  public settle(providerId: string | null, windows: readonly PlanWindow[], now: number): readonly PlanWindow[];
+
+  /**
+   * The latest reset of a pool's used-up windows, or `null` when one of them names none or none is used up.
+   */
+  public static latestOf(windows: readonly PlanWindow[], pool: string | null): string | null;
+}
+
+/**
  * Reads what `agy usage --json` prints.
  */
 export declare class AntigravityUsageReader {
@@ -20321,7 +20361,8 @@ export declare class AcpTurn implements IAcpClientListener {
   public watchRefusals(refusalOf: (text: string) => Error | null): void;
 
   /**
-   * Holds back each message chunk of the main agent that a function reads as a limit notice, until something follows it.
+   * Holds back each message chunk of the main agent that opens its message and that a function reads as a limit notice, until something follows it. A
+   * message is known by its `messageId`, and without one a chunk right after other text continues that text.
    * @param isNotice Tells whether a chunk's text is one.
    */
   public holdNotices(isNotice: (text: string) => boolean): void;

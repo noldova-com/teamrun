@@ -119,6 +119,7 @@ export class AntigravityAgentTests {
   @TestMethod
   @TestData("3h20m50s", 12_050_000)
   @TestData("2d1h", 176_400_000)
+  @TestData("0s", 0)
   @TestData("45s", 45_000)
   @TestData("59.5s", 59_500)
   @TestData("7m", 420_000)
@@ -131,6 +132,15 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
+  public readsALimitNoticeThatNamesNoReset(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const notice = AntigravityAgentTests.notice("1h").replace(" Resets in 1h.", "");
+
+    Assert.isTrue(agent.isLimitNotice(notice), notice);
+    Assert.isNull(AntigravityAgent.resetDelayOf(notice));
+  }
+
+  @TestMethod
   public takesNoOtherTextForTheClisLimitNotice(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
     const notice = AntigravityAgentTests.notice("3h20m50s");
@@ -138,7 +148,7 @@ export class AntigravityAgentTests {
     for (const text of [notice.trim(), notice.trimStart(), notice.trimEnd(), `The CLI said:${notice}`, `${notice}I stopped there.`, AntigravityAgentTests.notice(""),
       AntigravityAgentTests.notice("a while"), notice.replace("\u26A0 ", ""), notice.replace("Resets", "\nResets")])
       Assert.isFalse(agent.isLimitNotice(text), text);
-    Assert.areEqual(0, AntigravityAgent.resetDelayOf("Done"));
+    Assert.isNull(AntigravityAgent.resetDelayOf("Done"));
   }
 
   @TestMethod
@@ -159,12 +169,23 @@ export class AntigravityAgentTests {
   @TestMethod
   public givesEachModelTheLevelsItsSessionListsForIt(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    const levels = ["low", "medium", "high", "xhigh"];
-    const read = agent.readLevels(JsonReader.fromValue(AntigravityLimitsRecording.sessionNew), levels);
+    const models = ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator", "gemini-pro-orchestrator-neon"];
+    for (const levels of [["low", "medium", "high", "xhigh"], ["low", "medium", "high"], []]) {
+      const read = agent.readLevels(JsonReader.fromValue(AntigravityLimitsRecording.sessionNew), models, levels);
 
-    Assert.areEqual(["gemini-4-neon:low/medium/high/xhigh", "gemini-4-carbon:low/medium/high", "gemini-pro-orchestrator:"].join(","),
-      ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator"].map(t => `${t}:${read.get(t)?.join("/")}`).join(","));
-    Assert.areEqual(0, agent.readLevels(JsonReader.fromValue({}), levels).size);
+      Assert.areEqual("gemini-4-neon:low/medium/high/xhigh,gemini-4-carbon:low/medium/high,gemini-pro-orchestrator:,gemini-pro-orchestrator-neon:",
+        models.map(t => `${t}:${read.get(t)?.join("/")}`).join(","));
+      Assert.areEqual(4, read.size);
+    }
+    Assert.areEqual(0, agent.readLevels(JsonReader.fromValue({}), models, ["low"]).size);
+  }
+
+  @TestMethod
+  public keepsALevelOnlyTheOptionNamesAfterTheOnesItKnows(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const session = { models: { availableModels: ["neon-ultra", "neon-high", "neon-preview"].map(t => ({ modelId: t, name: t })) } };
+
+    Assert.areEqual("high/ultra", agent.readLevels(JsonReader.fromValue(session), ["neon"], ["ultra", "high"]).get("neon")?.join("/"));
   }
 
   @TestMethod

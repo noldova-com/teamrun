@@ -11,7 +11,8 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type ITimer, OfferedSettings, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { ForkRequest, type ITimer, OfferedSettings, PlanUsageService, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest }
+  from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, type PlanWindow, Provider, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityServer, CommandRunner,
@@ -516,6 +517,30 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
+  public async givesEachModelTheSameThinkingLevelsWhicheverModelIsCurrent(): Promise<void> {
+    const options = JsonReader.fromValue(AntigravityLimitsRecording.sessionNew).readObjectArray("configOptions").map(t => t.toJson());
+    const levels = { id: "thought_level", name: "Thinking Level", category: "thought_level", type: "select", currentValue: "medium",
+      options: [{ value: "low", name: "Low" }, { value: "medium", name: "Medium" }, { value: "high", name: "High" }] };
+    const currentOf = (id: string): JsonObject[] => options.filter(t => t["category"] !== "thought_level")
+      .map(t => t["category"] === "model" ? { ...t, currentValue: id } : t);
+    for (const [current, usual, shown] of [["gemini-4-carbon", "medium", [...currentOf("gemini-4-carbon"), levels]],
+      ["gemini-pro-orchestrator", null, currentOf("gemini-pro-orchestrator")]] as const)
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, _host, provider) => {
+        const listed = await adapter.listModels(provider);
+        const neon = listed.models.find(t => t.id === "gemini-4-neon");
+
+        Assert.areEqual([
+          "gemini-4-neon:low/medium/high/xhigh", "gemini-4-carbon:low/medium/high", "gemini-helium:low/medium/high/xhigh",
+          "gemini-4-hydrogen:low/medium/high/xhigh",
+          "gemini-pro-orchestrator-neon:", "gemini-pro-orchestrator:", "claude-opus-5-5:low/medium/high", "claude-sonnet-5-5:low/medium/high"
+        ].join(","), listed.models.map(t => `${t.id}:${t.effortLevels?.join("/")}`).join(","), current);
+        Assert.areEqual(`${usual} Extra`, `${neon?.defaultEffort} ${neon?.effortNames["xhigh"]}`, current);
+        Assert.areEqual(current, listed.models.filter(t => t.isDefault).map(t => t.id).join());
+      }, { TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(shown),
+        TEAMRUN_FAKE_ACP_SESSION: JSON.stringify({ ...AntigravityLimitsRecording.sessionNew, configOptions: shown }) });
+  }
+
+  @TestMethod
   public readsTheLimitsOfBothGroupsAndThePlansNameOfASignedInProvider(): Promise<void> {
     return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
       const reading = await adapter.readPlanUsage(provider);
@@ -652,6 +677,88 @@ export class AntigravityAdapterTests {
 
       Assert.areEqual(later, turn.limit?.resetsAt);
     }, { TEAMRUN_FAKE_AGY_USAGE: JSON.stringify({ command: { data: { groups: [{ buckets }] } } }) });
+  }
+
+  @TestMethod
+  public async givesTheReplyTheStatusAndALaterReadOneResetWhereTheNoticeAndTheWindowsDiffer(): Promise<void> {
+    const at = (milliseconds: number): string => new Date(Date.now() + milliseconds).toISOString();
+    const cases = [["3h", at(3_600_000)], ["3h", at(-3_600_000)], ["3h", null], ["1h", at(3 * 3_600_000)], [null, at(3 * 3_600_000)]] as const;
+    for (const [resets, fiveHour] of cases) {
+      const buckets = [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.5 },
+        { id: "gemini-5h", window: "5h", remaining_fraction: 0, reset_time: fiveHour }];
+      const name = `notice ${resets}, window ${fiveHour}`;
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        using service = new PlanUsageService({ publish: () => undefined });
+        const before = Date.now();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
+        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], "2026-12-19T10:00:00.000Z");
+        const read = await adapter.readPlanUsage(provider);
+
+        AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + 3 * 3_600_000 - 60_000, Date.now() + 3 * 3_600_000);
+        Assert.areEqual(`true ${turn.limit?.resetsAt}`, service.list().map(t => `${t.usedUp} ${t.usedUpUntil}`).join(), name);
+        Assert.areEqual(turn.limit?.resetsAt, read?.windows.find(t => t.isUsedUp)?.resetsAt, name);
+      }, { TEAMRUN_FAKE_AGY_RESETS: Object.isNull(resets) ? "" : ` Resets in ${resets}.`,
+        TEAMRUN_FAKE_AGY_USAGE: JSON.stringify({ command: { data: { groups: [{ buckets }] } } }) });
+    }
+  }
+
+  @TestMethod
+  public namesNoResetWhereNeitherTheNoticeNorAReadDoes(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} null`, `${turn.outcome} ${turn.limit?.resetsAt}`);
+      Assert.areEqual("gemini Quota 100", AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+    }, { TEAMRUN_FAKE_AGY_RESETS: "", TEAMRUN_FAKE_AGY_USAGE: "fail" });
+  }
+
+  @TestMethod
+  public judgesAStopByAReadItStartsAfterTheNoticeAndNotByOneThatStillRuns(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      const listener = new RecordingTurnListener();
+      const older = adapter.readPlanUsage(provider);
+      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
+      writeFileSync(join(provider.profileDir, "usage-released.txt"), "");
+      const read = await older;
+
+      Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`);
+      Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+      Assert.areEqual("gemini FiveHour 0,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(read?.windows));
+    }, { TEAMRUN_FAKE_AGY_USAGE: "room-first" });
+  }
+
+  @TestMethod
+  public async takesAReadWithoutAllOfTheModelsOwnWindowsForNoSignOfRoom(): Promise<void> {
+    const groups = [["3p-5h", "3p-weekly"], ["gemini-weekly", "3p-5h", "3p-weekly"], ["gemini-5h"]];
+    const shown: string[] = [];
+    for (const usage of [...groups.map(t => JSON.stringify({ command: { data: { groups: [{ buckets: t.map(u => (
+      { id: u, window: u.slice(u.indexOf("-") + 1), remaining_fraction: 1 })) }] } } })), "fail"])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
+
+        Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`, usage);
+        shown.push(AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)?.filter(t => t.isUsedUp)));
+      }, { TEAMRUN_FAKE_AGY_USAGE: usage });
+
+    Assert.areEqual("gemini Quota 100,gemini Quota 100,gemini Quota 100,gemini Quota 100", shown.join());
+  }
+
+  @TestMethod
+  public async keepsTheNoticesWordsAsTextWhereTheyOnlyEndAMessage(): Promise<void> {
+    for (const extra of [{}, { TEAMRUN_FAKE_AGY_USAGE: "fail" }])
+      await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+        const listener = new RecordingTurnListener();
+        const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-in-message"), listener, new AbortController().signal);
+
+        Assert.areEqual(`${TurnOutcome.Completed} null`, `${turn.outcome} ${turn.limit}`);
+        Assert.areEqual("I looked at the build.\n\u26A0 Individual quota reached. Please upgrade your subscription to increase your limits."
+          + " Resets in 3h20m50s.\n", listener.texts.at(-1));
+      }, extra);
   }
 
   @TestMethod

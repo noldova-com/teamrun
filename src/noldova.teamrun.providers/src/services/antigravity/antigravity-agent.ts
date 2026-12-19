@@ -72,6 +72,7 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null = null;
   public readonly account: IAcpAccountReader | null = null;
   public readonly toDos: IAcpToDoReader | null = null;
+  public readonly levelNames: Readonly<Record<string, string>> = Resources.antigravityLevelNames;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = true;
   public readonly modes: readonly ProviderMode[] = [
@@ -106,9 +107,10 @@ export class AntigravityAgent implements IAcpAgent {
     return this.plan;
   }
 
-  public static resetDelayOf(notice: string): number {
+  public static resetDelayOf(notice: string): number | null {
     const parts = Resources.antigravityLimitPattern.exec(notice)?.slice(1) ?? [];
-    return parts.reduce((sum, part, index) => sum + Number(part ?? 0) * Resources.antigravityResetUnits[index]!, 0);
+    return parts.every(t => Object.isUndefined(t)) ? null
+      : parts.reduce((sum, part, index) => sum + Number(part ?? 0) * Resources.antigravityResetUnits[index]!, 0);
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
@@ -142,13 +144,16 @@ export class AntigravityAgent implements IAcpAgent {
     this.plan = Object.isString(name) && !String.isNullOrWhitespace(name) ? name : null;
   }
 
-  public readLevels(session: JsonReader, levels: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  public readLevels(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]> {
     const listed = (AntigravityAgent.childOf(session, Resources.acpModelsField)?.readObjectArray(Resources.acpAvailableModelsField) ?? [])
       .map(t => t.readNonBlankString(Resources.acpModelIdField));
-    const levelled = levels.flatMap(level => listed.filter(t => t.endsWith(`-${level}`)).map((id): [string, string] => [id.slice(0, -level.length - 1), level]));
-    const taken = new Set(levelled.map(([model, level]) => `${model}-${level}`));
-    return new Map([...listed.filter(t => !taken.has(t)).map((t): [string, readonly string[]] => [t, []]),
-      ...levelled.map(([model]): [string, readonly string[]] => [model, levelled.filter(([other]) => other === model).map(([, level]) => level)])]);
+    const order = [...new Set([...Resources.antigravityLevels, ...levels])];
+    const longest = models.toSorted((left, right) => right.length - left.length);
+    const ids = listed.flatMap((id): [string, string][] => {
+      const model = longest.find(t => id === t || id.startsWith(`${t}-`));
+      return Object.isUndefined(model) ? [] : [[model, id.slice(model.length + 1)]];
+    });
+    return new Map(ids.map(([model]): [string, readonly string[]] => [model, order.filter(t => ids.some(([other, level]) => other === model && level === t))]));
   }
 
   public isSignedIn(_provider: Provider | null): boolean | null {
