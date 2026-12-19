@@ -160,6 +160,23 @@ describe("HistoryComponent with the empty replies of a line", () => {
     expect(feed.all(check)).toEqual([]);
   });
 
+  it("gives an empty reply whose end isn't known a row at the time it started", async () => {
+    feed.from("Bob", "One?", 1).reply(".", 2).unended();
+    await feed.openAsync();
+    await feed.clickAsync(check);
+
+    expect([listed(), feed.shownTexts(".work-entry .work-stamp")]).toEqual([["From Bob · One?", "Lead · Empty reply"], ["12:01 PM", "12:02 PM"]]);
+  });
+
+  it("shows an empty reply to the person's own message when a search hit jumps to it, and keeps it hidden until then", async () => {
+    feed.own("Ready?", 0).reply(".", 0).own("And now?", 1).reply("Yes.", 1);
+    await feed.openAsync();
+    const closed = feed.messageIds();
+    await feed.showAsync(1, ".");
+
+    expect([closed, feed.messageIds()]).toEqual([["m0", "m2", "m3"], ["m0", "m1", "m2", "m3"]]);
+  });
+
   it("shows the check on the line of a background command whose reply says nothing", async () => {
     feed.own("Run the tests.", 0).reply("They run.", 0).taskWake(".", 3);
     await feed.openAsync();
