@@ -8,6 +8,7 @@
 
 import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ImageHeader } from "../../../src/app/models/image-header";
+import { DensePicture } from "../../fixtures/dense-picture.fixture";
 import { ImageHeaders } from "../../fixtures/image-headers.fixture";
 
 describe("ImageHeader", () => {
@@ -17,6 +18,13 @@ describe("ImageHeader", () => {
     return btoa(String.fromCharCode(...decoded));
   };
   const cut = (data: string, length: number): string => btoa(atob(data).slice(0, length));
+
+  it("reads the length a picture shows at from its data, and none from a picture without a density or from data that isn't base64", () => {
+    const drawn = DensePicture.canvas(600, 300);
+
+    expect([DensePicture.png(drawn, 144), DensePicture.jpeg(drawn, 108), DensePicture.webp(drawn, 144), ImageHeaders.png(600, 300), "%%%%"]
+      .map(t => ImageHeader.shownLengthOf(t))).toEqual([300, 400, 300, null, null]);
+  });
 
   it("reads each format's size from its header, past a JPEG's fill bytes, bare markers and other segments", () => {
     const cases: readonly [string, string][] = [["image/png", ImageHeaders.png(600, 300)], ["image/gif", ImageHeaders.gif(600, 300)],

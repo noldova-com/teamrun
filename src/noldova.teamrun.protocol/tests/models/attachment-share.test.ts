@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ArgumentException } from "@noldova/context.exceptions";
+import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AttachmentShare } from "@noldova/teamrun.protocol";
@@ -19,6 +19,20 @@ export class AttachmentShareTests {
     const json = { grant: "0123456789abcdef0123456789abcdef" };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(AttachmentShare.fromJson(json).toJson()));
+  }
+
+  @TestMethod
+  public keepsAPicturesLengthAndLeavesItOutWhenThereIsNone(): void {
+    const json = { grant: "0123456789abcdef0123456789abcdef", shownLength: 666.5 };
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(AttachmentShare.fromJson(json).toJson()));
+    Assert.isNull(AttachmentShare.fromJson({ grant: json.grant }).shownLength);
+  }
+
+  @TestMethod
+  public rejectsALengthThatIsNoLength(): void {
+    for (const length of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+      Assert.throws(() => new AttachmentShare("0123456789abcdef0123456789abcdef", length), ArgumentOutOfRangeException);
   }
 
   @TestMethod

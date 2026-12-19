@@ -9,6 +9,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
 import "@noldova/context.core";
+import { ImageLengthReader } from "@noldova/teamrun.protocol";
 
 import { ImageSize } from "../../models/image-size.js";
 import { Resources } from "../../resources.js";
@@ -62,11 +63,19 @@ export class ImageSizeReader {
   }
 
   public static readFile(path: string): ImageSize | null {
+    return ImageSizeReader.readFrom(path, t => ImageSizeReader.read(t));
+  }
+
+  public static readShownLength(path: string): number | null {
+    return ImageSizeReader.readFrom(path, t => ImageLengthReader.read(t));
+  }
+
+  private static readFrom<T>(path: string, read: (bytes: (offset: number, length: number) => Buffer) => T): T | null {
     const file = openSync(path, Resources.nonBlockingReadFlags);
     try {
       let start = 0;
       let chunk = Buffer.alloc(0);
-      return !fstatSync(file).isFile() ? null : ImageSizeReader.read((offset, length) => {
+      return !fstatSync(file).isFile() ? null : read((offset, length) => {
         if (offset < start || offset + length > start + chunk.length) {
           const buffer = Buffer.alloc(Math.max(length, ImageSizeReader.READ_CHUNK));
           chunk = buffer.subarray(0, readSync(file, buffer, 0, buffer.length, offset));

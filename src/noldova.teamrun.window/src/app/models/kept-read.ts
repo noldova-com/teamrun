@@ -18,6 +18,7 @@ export class KeptRead {
   public readonly url: Promise<string | null>;
   public bytes: number | null = null;
   public isShare: boolean = false;
+  public shownLength: number | null = null;
 
   public constructor(conversationId: string, url: Promise<string | null>) {
     this.conversationId = conversationId;
@@ -27,6 +28,7 @@ export class KeptRead {
   public keep(share: FileShare, expiresAt: number): string {
     this.isShare = true;
     this.share = share;
+    this.shownLength = share.shownLength;
     this.expiresAt = expiresAt;
     this.drop();
     return share.address;

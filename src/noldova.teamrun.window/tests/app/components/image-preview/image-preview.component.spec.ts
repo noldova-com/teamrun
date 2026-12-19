@@ -24,6 +24,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { DensePicture } from "../../../fixtures/dense-picture.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -125,6 +126,58 @@ describe("ImagePreviewComponent", () => {
     fixture.componentRef.setInput("showCaption", false);
     await settle();
     expect(part(".nol-teamrun-image-caption")).toBeNull();
+  });
+
+  it("shows a PNG, a JPEG and a WebP at the real size their density gives, and one without a density that makes sense at its pixels", async () => {
+    const drawn = DensePicture.canvas(240, 120);
+    const cases = [
+      { mediaType: "image/png", data: pixels(240, 120), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 72), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 96), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 108), width: 160 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 144), width: 120 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 0), width: 240 },
+      { mediaType: "image/jpeg", data: DensePicture.jpeg(drawn, 72), width: 240 },
+      { mediaType: "image/jpeg", data: DensePicture.jpeg(drawn, 144), width: 120 },
+      { mediaType: "image/jpeg", data: DensePicture.exifJpeg(drawn, 144), width: 120 },
+      { mediaType: "image/webp", data: DensePicture.webp(drawn, 72), width: 240 },
+      { mediaType: "image/webp", data: DensePicture.webp(drawn, 144), width: 120 }
+    ];
+    await create(ViewedImage.fromData("first", "c1", "shot", "image/png", pixels(30, 20)));
+
+    const shown: number[][] = [];
+    for (const [index, { mediaType, data }] of cases.entries()) {
+      fixture.componentRef.setInput("image", ViewedImage.fromData(`k${index}`, "c1", "shot", mediaType, data));
+      await Wait.until(() => expect(settles).toBe(index + 2));
+      await settle();
+      const { width, height } = box(part(".nol-teamrun-image-preview .nol-teamrun-image-frame"));
+      shown.push([Math.round(width), Math.round(height)]);
+    }
+
+    expect(shown).toEqual(cases.map(t => [t.width, t.width / 2]));
+  });
+
+  it("shows a shared picture at the length its share gives, no wider than its column and no higher than 24rem, and opens it with all its pixels", async () => {
+    await create(attached, null, () => context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(600, 400)}`, 300)));
+    expect(box(part(".nol-teamrun-image-preview")).width).toBeCloseTo(300, 0);
+
+    element().style.width = "200px";
+    expect(box(part(".nol-teamrun-image-preview")).width).toBeCloseTo(200, 0);
+    element().style.width = "";
+    await userEvent.click(part<HTMLButtonElement>(".nol-teamrun-image-frame")!);
+    await settle();
+    const opened = viewerShown()?.querySelector<HTMLImageElement>("img");
+    expect([opened?.naturalWidth, opened?.naturalHeight]).toEqual([600, 400]);
+    await pressEscape();
+    await userEvent.unhover(part(".nol-teamrun-image-frame")!);
+
+    ImageViewerService.release(context);
+    const tall = ViewedImage.of("c1", new MessageAttachment("tall.png", "image/png", 12, "D:/data/attachments/c1/tall.png"));
+    context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(200, 2000)}`, 1000));
+    fixture.componentRef.setInput("image", tall);
+    await Wait.until(() => expect(settles).toBe(2));
+    await settle();
+    expect(box(part(".nol-teamrun-image-frame")).height).toBeCloseTo(24 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize), 0);
   });
 
   it("says which image couldn't be read, offers no menu, and still emits settled", async () => {

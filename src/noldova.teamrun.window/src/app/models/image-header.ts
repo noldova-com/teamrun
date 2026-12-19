@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { ImageLengthReader } from "@noldova/teamrun.protocol";
 import { Resources } from "../../resources";
 import { ImageDimensions } from "./image-dimensions";
 
@@ -33,6 +34,19 @@ export class ImageHeader {
         return ImageHeader.jpegSizeOf(bytes);
       default:
         return null;
+    }
+  }
+
+  public static shownLengthOf(data: string): number | null {
+    try {
+      return ImageLengthReader.read((offset, length) => {
+        const start = Math.floor(offset / 3);
+        const bytes = atob(data.slice(start * 4, Math.ceil((offset + length) / 3) * 4));
+        return Uint8Array.from(bytes.slice(offset - start * 3, offset - start * 3 + length), t => t.charCodeAt(0));
+      });
+    }
+    catch {
+      return null;
     }
   }
 

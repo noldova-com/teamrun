@@ -78,10 +78,10 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     });
   }
 
-  public share(address: string): JsonValue {
+  public share(address: string, shownLength: number | null = null): JsonValue {
     const grant = (this.fileAddresses.size + 1).toString(16).padStart(32, "0");
     this.fileAddresses.set(grant, address);
-    return new AttachmentShare(grant).toJson();
+    return new AttachmentShare(grant, shownLength).toJson();
   }
 
   public count(method: MethodName): number {

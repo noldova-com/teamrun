@@ -20,6 +20,7 @@ import { ImageCopyException } from "../exceptions/image-copy.exception";
 import type { IImageClipboard } from "../interfaces/i-image-clipboard";
 import type { FileShare } from "../models/file-share";
 import { ImageDimensions } from "../models/image-dimensions";
+import { ImageHeader } from "../models/image-header";
 import { KeptImage } from "../models/kept-image";
 import { KeptRead } from "../models/kept-read";
 import { KeptSize } from "../models/kept-size";
@@ -44,6 +45,7 @@ export class ImageViewerService {
   private readonly copyingSignal: WritableSignal<boolean> = signal(false);
   private readonly generated: Map<string, KeptImage> = new Map();
   private readonly sizes: Map<string, KeptSize> = new Map();
+  private readonly lengths: WeakMap<HTMLImageElement, number> = new WeakMap();
   private readonly reads: Map<string, KeptRead> = new Map();
   private readonly missed: Map<string, readonly string[]> = new Map();
   private readonly tabs: Map<string, Set<string>> = new Map();
@@ -137,13 +139,14 @@ export class ImageViewerService {
     const read = Object.isNull(image.data) ? this.readOf(image) : null;
     if (Object.isNull(read))
       return ImageViewerService.decodeOrNullAsync(await this.readAsync(image));
-    const [url, element] = await read.drawAsync(async t => [t, await ImageViewerService.decodeOrNullAsync(t)] as const);
+    const [url, element] = await read.drawAsync(async t => [t, await this.decodeReadAsync(read, t)] as const);
     if (!Object.isNull(element) || Object.isNull(url) || !read.isShare)
       return element;
     read.release();
     if (!Object.isNull(image.messageId))
       return ImageViewerService.decodeOrNullAsync(await this.contentOfAsync(image));
-    return await this.readOf(image)?.drawAsync(t => ImageViewerService.decodeOrNullAsync(t)) ?? null;
+    const renewed = this.readOf(image);
+    return await renewed?.drawAsync(t => this.decodeReadAsync(renewed, t)) ?? null;
   }
 
   public async saveAsync(image: ViewedImage): Promise<boolean> {
@@ -184,9 +187,19 @@ export class ImageViewerService {
   }
 
   public rememberSize(image: ViewedImage, element: HTMLImageElement): ImageDimensions {
-    const size = ImageViewerService.naturalSizeOf(element);
+    const natural = ImageViewerService.naturalSizeOf(element);
+    const length = this.lengths.get(element)
+      ?? (element.src.startsWith(Resources.dataUrlStart) ? ImageHeader.shownLengthOf(element.src.slice(element.src.indexOf(Resources.dataUrlSeparator) + 1)) : null);
+    const size = Object.isNull(length) ? natural : natural.withLength(length);
     ImageViewerService.remember(this.sizes, image.key, new KeptSize(image.conversationId, size), Resources.imageSizeLimit);
     return size;
+  }
+
+  private async decodeReadAsync(read: KeptRead, url: string | null): Promise<HTMLImageElement | null> {
+    const element = await ImageViewerService.decodeOrNullAsync(url);
+    if (!Object.isNull(element) && !Object.isNull(read.shownLength))
+      this.lengths.set(element, read.shownLength);
+    return element;
   }
 
   private readOf(image: ViewedImage): KeptRead | null {

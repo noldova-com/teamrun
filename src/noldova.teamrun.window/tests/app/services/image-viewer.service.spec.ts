@@ -724,6 +724,25 @@ describe("ImageViewerService", () => {
     expect([unreadable.width, unreadable.height]).toEqual([300, 150]);
   });
 
+  it("takes a loaded picture at the length its share gives, also when its second share loads, and one from another address as drawn", async () => {
+    const viewer = ImageViewerService.of(context);
+    const shares = [{ address: "data:image/png;base64,AAAA", length: 1 }, { address: `data:image/png;base64,${pixels()}`, length: 1.5 }];
+    context.answer(MethodName.AttachmentShare, () => {
+      const share = shares.shift();
+      return context.share(share?.address ?? String.empty, share?.length ?? null);
+    });
+    const image = attached();
+    const loaded = (await viewer.loadAsync(image))!;
+    const address = URL.createObjectURL(new Blob([Uint8Array.from(bytes(pixels()))], { type: "image/png" }));
+
+    const size = viewer.rememberSize(image, loaded);
+    const plain = viewer.rememberSize(generated(), (await ImageViewerService.decodeAsync(address))!);
+    URL.revokeObjectURL(address);
+
+    expect([size.width, size.height, viewer.sizeOf(image.key)?.width, loaded.naturalWidth]).toEqual([1.5, 1, 1.5, 3]);
+    expect([plain.width, plain.height]).toEqual([3, 2]);
+  });
+
   it("remembers the sizes of the latest images it drew, forgetting the oldest past its limit", async () => {
     const viewer = ImageViewerService.of(context);
     const image = (await ImageViewerService.decodeAsync(`data:image/png;base64,${pixels()}`))!;

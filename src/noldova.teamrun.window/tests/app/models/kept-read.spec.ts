@@ -11,6 +11,16 @@ import { KeptRead } from "../../../src/app/models/kept-read";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 
 describe("KeptRead", () => {
+  it("keeps the length its share's picture shows at once the share is released", () => {
+    const read = new KeptRead("c1", Promise.resolve(null));
+    expect(read.shownLength).toBeNull();
+
+    read.keep(new FileShare("desktop-file://a/", vi.fn(), 300), 100);
+    read.release();
+
+    expect(read.shownLength).toBe(300);
+  });
+
   it("keeps a share until its time ends or its release, releases it once, and releases one it is given after its release at once", () => {
     const discard = vi.fn();
     const late = vi.fn();

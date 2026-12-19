@@ -13810,6 +13810,22 @@ export declare class PlainReplyReader {
 }
 
 /**
+ * Reads the real size of a picture from its file's own header: a PNG's `pHYs` chunk, a JPEG's EXIF or JFIF resolution, or a WebP's EXIF
+ * resolution. 72 dots per inch is one pixel for each CSS pixel and 144 is two; up to 100 counts as one, since 96 is also used for a
+ * normal screen. A density under 72, over 288, or different across and down counts as none.
+ */
+export declare class ImageLengthReader {
+  /**
+   * Reads the length of the picture's longer side at its real size. It looks at no more than 256 segments and 128 EXIF entries, a few
+   * bytes each, so a picture from anywhere takes a bounded time.
+   * @param bytes Reads a length of bytes at an offset of the file; fewer bytes, or none, past its end.
+   * @returns The length in CSS pixels, its pixels divided by its density, or null when the file gives no density that makes sense, is cut
+   * or wrong, or is of another kind.
+   */
+  public static read(bytes: (offset: number, length: number) => Uint8Array): number | null;
+}
+
+/**
  * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
  * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
  * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
@@ -14217,23 +14233,31 @@ export declare class AttachmentShare {
    */
   public readonly grant: string;
   /**
+   * The length of a picture's longer side at its real size, in CSS pixels, as `ImageLengthReader` reads it from the file, or null for a file
+   * that gives no density.
+   */
+  public readonly shownLength: number | null;
+  /**
    * Initializes the share.
    * @param grant Nonblank grant.
+   * @param shownLength The longer side's length at the picture's real size; defaults to null.
    * @throws ArgumentException when the grant is blank.
+   * @throws ArgumentOutOfRangeException when the length isn't a positive finite number.
    */
-  public constructor(grant: string);
+  public constructor(grant: string, shownLength?: number | null);
   /**
    * Decodes the share.
-   * @param value Object with grant.
+   * @param value Object with grant and, for a picture that gives its density, shownLength.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The share.
-   * @throws JsonException for a missing or incorrectly typed grant.
+   * @throws JsonException for a missing or incorrectly typed grant, or an incorrectly typed length.
    * @throws ArgumentException for a blank grant.
+   * @throws ArgumentOutOfRangeException for a length that isn't positive.
    */
   public static fromJson(value: unknown, path?: string): AttachmentShare;
   /**
    * Encodes the share.
-   * @returns The grant wire field.
+   * @returns The grant wire field, and the length's when there is one.
    */
   public toJson(): JsonObject;
 }

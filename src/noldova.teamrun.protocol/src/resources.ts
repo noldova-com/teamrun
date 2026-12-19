@@ -166,6 +166,7 @@ export class Resources {
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly dataField: string = "data";
   public static readonly grantField: string = "grant";
+  public static readonly shownLengthField: string = "shownLength";
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";

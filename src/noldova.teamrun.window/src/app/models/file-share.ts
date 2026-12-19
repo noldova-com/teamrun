@@ -11,9 +11,11 @@ export class FileShare {
   private released: boolean = false;
 
   public readonly address: string;
+  public readonly shownLength: number | null;
 
-  public constructor(address: string, discard: () => void) {
+  public constructor(address: string, discard: () => void, shownLength: number | null = null) {
     this.address = address;
+    this.shownLength = shownLength;
     this.discard = discard;
   }
 

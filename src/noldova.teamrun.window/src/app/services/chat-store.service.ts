@@ -2396,8 +2396,8 @@ export class ChatStoreService {
   }
 
   private fileShareOf(answer: JsonValue): FileShare {
-    const grant = AttachmentShare.fromJson(answer).grant;
-    return new FileShare(this.context.fileAddressOf(grant), () => this.context.discardFileGrants([grant]));
+    const { grant, shownLength } = AttachmentShare.fromJson(answer);
+    return new FileShare(this.context.fileAddressOf(grant), () => this.context.discardFileGrants([grant]), shownLength);
   }
 
   private announceShown(): void {

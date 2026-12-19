@@ -18,4 +18,9 @@ export class ImageDimensions {
   public get ratio(): number {
     return this.width / this.height;
   }
+
+  public withLength(length: number): ImageDimensions {
+    const scale = length / Math.max(this.width, this.height);
+    return new ImageDimensions(this.width * scale, this.height * scale);
+  }
 }

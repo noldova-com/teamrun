@@ -148,6 +148,21 @@ export class ImageSizeReaderTests {
     }
   }
 
+  @TestMethod
+  public readsTheLengthAPictureFileShowsAtFromItsDensity(): void {
+    using directory = new TemporaryDataDirectory();
+    const dense = join(directory.path, "dense.png");
+    writeFileSync(dense, Buffer.concat([ImageSizeReaderTests.png(640, 480), Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"),
+      ImageSizeReaderTests.uint32(5669, false), ImageSizeReaderTests.uint32(5669, false), Buffer.from([1]), Buffer.alloc(4)]));
+    const plain = join(directory.path, "plain.png");
+    writeFileSync(plain, ImageSizeReaderTests.png(640, 480));
+
+    Assert.areEqual(320, ImageSizeReader.readShownLength(dense));
+    Assert.isNull(ImageSizeReader.readShownLength(plain));
+    Assert.isNull(ImageSizeReader.readShownLength(devNull));
+    Assert.throws(() => ImageSizeReader.readShownLength(join(directory.path, "gone.png")), Error);
+  }
+
   private static read(data: Buffer): string {
     const size = ImageSizeReader.readBuffer(data);
     return `${size?.width}x${size?.height}`;
