@@ -122,7 +122,8 @@ describe("HistoryComponent with the time a line's work covers", () => {
     expect([time(), clock().intervals.filter(t => t === Resources.clockIntervalMilliseconds)]).toEqual(["· 12:20–12:25 PM", []]);
   });
 
-  describe.each([["no last text", []], ["a listed empty text", [OrderedSteps.said(1, ".", 43)]]] as const)("with a reply that only thought and has %s", (_, said) => {
+  describe.each([["no last text", []], ["a listed empty text", [OrderedSteps.said(1, ".", 43)]]] as const)(
+    "with a reply that only thought and has %s", (_, said) => {
     const thought = [new MessageDetail(0, DetailKind.Reasoning, "Let me see what the build needs.", null, OtherChatsFeed.at(20)), ...said];
 
     it.each([MessageStatus.Completed, MessageStatus.Cancelled])("ends when the reply is %s, as it read while the reply worked", async status => {
@@ -138,9 +139,11 @@ describe("HistoryComponent with the time a line's work covers", () => {
     });
   });
 
-  it.each([[43, 30], [30, 43]])("takes the end of each reply that worked or thought, and of none that only wrote, with ends at %s and %s", async (thoughtEnd, ranEnd) => {
+  it.each([[43, 30], [30, 43]])(
+    "takes the end of each reply that worked or thought, and of none that only wrote, with ends at %s and %s", async (thoughtEnd, ranEnd) => {
     feed.put(1, "m0", [new MessageDetail(0, DetailKind.Reasoning, "Let me see.", null, OtherChatsFeed.at(20))], MessageStatus.Completed, 20, "Lead", thoughtEnd)
-      .from("Alice", "Build it too.", 21).put(3, "m2", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], MessageStatus.Completed, 21, "Lead", ranEnd)
+      .from("Alice", "Build it too.", 21)
+      .put(3, "m2", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], MessageStatus.Completed, 21, "Lead", ranEnd)
       .from("Carol", "Thanks.", 22).put(5, "m4", [OrderedSteps.said(0, ".", 22)], MessageStatus.Completed, 22, "Lead", 55);
     setClock(58);
     await feed.openAsync();

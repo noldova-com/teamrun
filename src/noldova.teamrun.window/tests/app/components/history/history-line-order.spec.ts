@@ -164,13 +164,15 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       const before = entries();
       await feed.putAsync(1, "m0", [...written, ...OrderedSteps.ran(3, "Open the page", 4)], MessageStatus.Running, 3);
 
-      expect([before, entries()]).toEqual([[asked, "12:03 PM | Check the list"], [asked, "12:03 PM | Check the list", "12:03 PM | Do", "12:04 PM | Open the page"]]);
+      expect([before, entries()]).toEqual([[asked, "12:03 PM | Check the list"],
+        [asked, "12:03 PM | Check the list", "12:03 PM | Do", "12:04 PM | Open the page"]]);
     });
 
     it.each([[MessageStatus.Running], [MessageStatus.Completed]])("keeps it in a reply that stands under the line, with the reply %s", async status => {
       feed.reply("They were right last week.", 3).from("Alice", "Are the links right?", 3)
         .put(3, "m2", [...stepped, OrderedSteps.said(5, "One link is old.", 5), new MessageDetail(6, DetailKind.FileChange, "Changed files",
-          { files: ["links.md"], status: "completed", changes: [{ path: "links.md", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }] }, OtherChatsFeed.at(5))], status, 3);
+          { files: ["links.md"], status: "completed",
+            changes: [{ path: "links.md", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }] }, OtherChatsFeed.at(5))], status, 3);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all("[data-message-id=m3] .nol-markdown-paragraph, .work-live").length).toBeGreaterThan(0), MarkdownWait.coldImport);
       await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
@@ -195,10 +197,10 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
   });
 
   it("follows the list of empty texts for the folded texts of a finished reply under the line", async () => {
-    feed.set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, []).reply("They were right last week.", 3).from("Alice", "Are the links right?", 3)
-      .put(3, "m2", [...OrderedSteps.ran(0, "Check the list", 5), OrderedSteps.said(2, "One link is old.", 5), ...OrderedSteps.ran(3, "Open the page", 6),
-        OrderedSteps.said(5, "Done.", 6), new MessageDetail(6, DetailKind.Plan, "Plan", { steps: [], explanation: null, text: "# Mend the link", approved: false },
-          OtherChatsFeed.at(7))], MessageStatus.Completed, 5, "Lead", 7);
+    feed.set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, []).reply("They were right last week.", 3)
+      .from("Alice", "Are the links right?", 3).put(3, "m2", [...OrderedSteps.ran(0, "Check the list", 5), OrderedSteps.said(2, "One link is old.", 5), ...OrderedSteps.ran(3, "Open the page", 6),
+        OrderedSteps.said(5, "Done.", 6), new MessageDetail(6, DetailKind.Plan, "Plan",
+          { steps: [], explanation: null, text: "# Mend the link", approved: false }, OtherChatsFeed.at(7))], MessageStatus.Completed, 5, "Lead", 7);
     await feed.openAsync();
     await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
     const texts = (): number => entries().filter(t => t.endsWith("| One link is old.")).length;
