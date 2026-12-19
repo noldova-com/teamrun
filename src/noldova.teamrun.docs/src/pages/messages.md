@@ -346,7 +346,7 @@ Its **Show stats** shows the totals first, then a line for each reply; a total t
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
 **Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
-With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
+With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the replies TeamRun has read, and the panel says so; it also says when the ones before or after them aren't read yet.
 While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name row, such as one after a note, has its own time and buttons.
