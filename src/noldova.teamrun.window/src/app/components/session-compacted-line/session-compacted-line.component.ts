@@ -57,7 +57,8 @@ export class SessionCompactedLineComponent {
     });
   }
 
-  protected toggled(open: boolean): void {
-    this.controls().summaryOpen.set(open);
+  protected toggle(event: Event): void {
+    event.preventDefault();
+    this.controls().summaryOpen.update(t => !t);
   }
 }
