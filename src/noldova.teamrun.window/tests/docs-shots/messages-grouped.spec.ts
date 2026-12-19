@@ -12,6 +12,7 @@ import { Resources } from "../../src/resources";
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { LineSteps } from "../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { OrderedSteps } from "../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../fixtures/other-chats-feed.fixture";
 import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
@@ -81,5 +82,16 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .nol-chip")).toEqual(["1 task running"]), MarkdownWait.coldImport);
     expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
     await DocsShot.takeAsync("messages-grouped-task", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows an open line with a working reply's steps between its texts and the running step last, in light and dark", async () => {
+    feed = new OtherChatsFeed("560px", "Trail notes").from("Bob", "Are the trail links right?", 3)
+      .put(1, "m0", [...OrderedSteps.worked, ...OrderedSteps.runs(8, "Mend the link", 10)], MessageStatus.Running, 3);
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+
+    await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(6), MarkdownWait.coldImport);
+    await DocsShot.takeAsync("messages-grouped-order", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 });

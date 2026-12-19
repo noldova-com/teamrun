@@ -2657,7 +2657,7 @@ describe("HistoryComponent", () => {
       });
 
     it.each([["after a reply with no steps", 0], ["after a reply with steps, before its own first one", 1]])(
-      "lists a running wake reply's own commands %s in order in its one steps entry on its opened line, named by the newest, each staying in its place as it ends, with only a reply's last text shown",
+      "lists a running wake reply's own commands %s in order in its last steps entry on its opened line, after its text, named by the newest, each staying in its place as it ends, with only a reply's last text shown",
       async (_, earlier) => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.",
@@ -2701,9 +2701,8 @@ describe("HistoryComponent", () => {
         ended.push(calls().at(-2)?.getBoundingClientRect().top ?? Number.NaN);
       }
 
-      const own = earlier === 0 ? ["Run the tests"] : [];
       expect([feed.element().querySelectorAll("nol-teamrun-work-line .work-entry").length, titles])
-        .toEqual([3, [[...own, "Build the app"], [...own, "Build the app", "Lint the code"]]]);
+        .toEqual([earlier === 0 ? 4 : 3, [["Build the app"], ["Build the app", "Lint the code"]]]);
       AppearanceFixture.expectPixels(Required.of(ended[1]), Required.of(places[1]));
     });
 

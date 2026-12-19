@@ -9,17 +9,17 @@
 import { computed, linkedSignal, type Signal, signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
-  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, MessageStatus, Resources as ProtocolResources
+  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
-import { ToolCallStatus } from "@noldova/ui.components.angular";
+import { type ToolCall, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
+import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
-import { FollowerEntries } from "./follower-entries";
 import { FoundRuns } from "./found-runs";
 import { NoteRows } from "./note-rows";
 import type { ReplyReasons } from "./reply-reasons";
@@ -31,11 +31,18 @@ import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
 export class WorkLines {
-  private readonly entriesHeld: WeakMap<Message, readonly WorkEntry[]> = new WeakMap();
+  private readonly entriesHeld: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
+    ChatDetails.emptyReplies();
+    return new WeakMap();
+  });
   private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
+  private readonly followerEntries: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
+    ChatDetails.lastTextOnly();
+    ChatDetails.emptyReplies();
+    return new WeakMap();
+  });
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -227,6 +234,10 @@ export class WorkLines {
     return this.workedOf([...run.messages, ...workers]);
   }
 
+  public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
+    return [...run.replies, ...workers].filter(t => this.hasSteps(t) || this.hasThought(t)).map(t => t.endedAt).filter(t => !Object.isNull(t));
+  }
+
   public workingIn(run: WorkRun, workers: readonly Message[] = []): readonly Message[] {
     const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
     return [...run.replies, ...workers].filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
@@ -242,8 +253,7 @@ export class WorkLines {
   }
 
   public setOpen(run: WorkRun, isOpen: boolean): void {
-    const ids = new Set(run.messages.map(t => t.id));
-    this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
+    this.openRuns.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
   }
 
   public isEntryOpen(entry: WorkEntry): boolean {
@@ -296,6 +306,10 @@ export class WorkLines {
       && t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail));
   }
 
+  private hasThought(reply: Message): boolean {
+    return this.formatter.activity(reply).some(t => t.detail.kind === DetailKind.Reasoning);
+  }
+
   private waitingEntry(reply: Message): WorkEntry {
     const asked = this.source.held.find(t => t.id === reply.inReplyTo);
     const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
@@ -345,27 +359,29 @@ export class WorkLines {
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
     const isLastTextOnly = ChatDetails.lastTextOnly();
-    const known = this.followerEntries.get(reply);
-    if (known?.isLastTextOnly === isLastTextOnly)
-      return known.entries;
+    const held = this.followerEntries();
+    const known = held.get(reply);
+    if (!Object.isUndefined(known))
+      return known;
     const notes = this.formatter.activity(reply).filter(t => this.formatter.isLineNote(t.detail)).map(t => `${reply.id}:note:${t.detail.sequence}`);
     const texts = [...this.formatter.foldedTextsIn(reply, this.formatter.segments(reply))].map(t => `${reply.id}:text:${t}`);
     const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`, ...isLastTextOnly ? [`${reply.id}:steps`, ...notes, ...texts] : []]);
-    const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.key));
+    const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.sourceKey));
     if (!this.formatter.isActive(reply))
-      this.followerEntries.set(reply, new FollowerEntries(isLastTextOnly, entries));
+      held.set(reply, entries);
     return entries;
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {
     const steers = this.store.steersOf(message.id).flatMap(t => this.fromEntries(t));
-    const known = this.entriesHeld.get(message);
+    const held = this.entriesHeld();
+    const known = held.get(message);
     if (!Object.isUndefined(known))
       return [...known, ...steers];
     const entries = message.author === MessageAuthor.User ? this.fromEntries(message) : message.author === MessageAuthor.Provider ? this.replyEntries(message)
       : [NoteRows.noteOf(message)].filter(t => !Object.isNull(t)).map(t => this.noteEntry(message, t.text, message.createdAt, "note"));
     if (!this.formatter.isActive(message))
-      this.entriesHeld.set(message, entries);
+      held.set(message, entries);
     return [...entries, ...steers];
   }
 
@@ -411,39 +427,70 @@ export class WorkLines {
     const ended = this.formatter.endedTaskOf(reply);
     if (!Object.isNull(ended))
       entries.push(new WorkEntry(`${reply.id}:ended`, WorkEntryKind.Command, reply, reply.createdAt, ended, String.empty));
-    const activity = this.formatter.activity(reply);
-    const sent = this.formatter.sentOf(reply, activity);
-    entries.push(...activity.flatMap(entry => sent.filter(t => t.sequence === entry.detail.sequence).map(t => this.toEntry(reply, t, entry.detail.createdAt))));
-    const sequences = new Set(sent.map(t => t.sequence));
-    const steps = activity.filter(t => t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail) && !sequences.has(t.detail.sequence));
-    const tools = steps.filter(t => t.detail.kind !== DetailKind.Reasoning);
-    const step = steps[0];
-    if (!Object.isUndefined(step)) {
-      const calls = this.formatter.callsOf(reply, tools, this.store.folderOf(reply.chatId));
-      const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
-      const isRunning = calls.some(t => t.status === ToolCallStatus.Running);
-      const runningCall = call?.status === ToolCallStatus.Running ? Number(call.id) : null;
-      const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
-      const lead = !Object.isUndefined(call) && (steps.length === 1 || isRunning) ? call.title : this.formatter.activitySummary(steps);
-      const ending = isRunning || Object.isUndefined(call) ? String.empty
-        : steps.length > 1 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
-        : Resources.formatStepEnding(call.status, call.error);
-      entries.push(new WorkEntry(`${reply.id}:steps`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
-        steps.length === 1 && !Object.isUndefined(call) && !FormatterService.hasBody(call) ? [] : steps, [], isRunning, false, [], runningCall));
-    }
     const returned = SentMessage.returnedBy(reply);
+    entries.push(...this.rowsInOrder(reply, returned));
     if (!Object.isNull(returned) && !Object.isNull(reply.endedAt))
       entries.push(this.toEntry(reply, returned, reply.endedAt));
-    for (const remark of reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence
-      && !ChatDetails.startsEmptyText(t.text.trim())))
-      entries.push(this.noteEntry(reply, remark.text, remark.createdAt, `text:${remark.sequence}`, WorkEntryKind.Note));
-    for (const note of reply.details.filter(t => this.formatter.isLineNote(t) && !this.formatter.isFolderNotice(t)))
-      entries.push(this.noteEntry(reply, note.text, note.createdAt, `note:${note.sequence}`));
     const files = this.formatter.isActive(reply) ? [] : this.reasons.changedFilesOf(reply);
     if (files.length > 0 && !Object.isNull(reply.endedAt))
       entries.push(new WorkEntry(`${reply.id}:files`, WorkEntryKind.Command, reply, reply.endedAt,
         Resources.formatActivitySummary(this.formatter.fileChangeParts(files.map(t => t.kind))), String.empty, null, null, [], [], false, false, files));
     return entries;
+  }
+
+  private rowsInOrder(reply: Message, returned: SentMessage | null): readonly WorkEntry[] {
+    const activity = this.formatter.activity(reply);
+    const sent = this.formatter.sentOf(reply, activity);
+    const said = new Map<number, WorkEntry>();
+    for (const { detail } of activity)
+      for (const message of sent.filter(t => t.sequence === detail.sequence))
+        said.set(detail.sequence, this.toEntry(reply, message, detail.createdAt));
+    const steps = activity.filter(t => t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail) && !said.has(t.detail.sequence));
+    const texts = reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence);
+    const last = Math.max(...[...texts, ...activity.map(t => t.detail)].map(t => t.sequence));
+    for (const remark of texts.filter(t => !this.isEmptyAt(reply, t, last)))
+      said.set(remark.sequence, this.noteEntry(reply, remark.text, remark.createdAt, `text:${remark.sequence}`, WorkEntryKind.Note));
+    for (const note of reply.details.filter(t => this.formatter.isLineNote(t) && !this.formatter.isFolderNotice(t)))
+      said.set(note.sequence, this.noteEntry(reply, note.text, note.createdAt, `note:${note.sequence}`));
+    const calls = this.formatter.callsOf(reply, steps.filter(t => t.detail.kind !== DetailKind.Reasoning), this.store.folderOf(reply.chatId));
+    const rows: WorkEntry[] = [];
+    let taken = 0;
+    let called = 0;
+    for (const sequence of [...[...said.keys()].sort((a, b) => a - b), Number.POSITIVE_INFINITY]) {
+      const isFirst = taken === 0;
+      const group: ActivityEntry[] = [];
+      for (let step = steps[taken]; !Object.isUndefined(step) && step.detail.sequence < sequence; step = steps[++taken])
+        group.push(step);
+      const count = group.filter(t => t.detail.kind !== DetailKind.Reasoning).length;
+      rows.push(...this.stepsEntry(reply, group, calls.slice(called, called + count), isFirst), ...[said.get(sequence)].filter(t => !Object.isUndefined(t)));
+      called += count;
+    }
+    return rows;
+  }
+
+  private isEmptyAt(reply: Message, text: MessageDetail, last: number): boolean {
+    const words = text.text.trim();
+    if (text.sequence !== last)
+      return words.length === 0;
+    return this.formatter.isActive(reply) ? ChatDetails.startsEmptyText(words) : ChatDetails.isEmptyText(words);
+  }
+
+  private stepsEntry(reply: Message, steps: readonly ActivityEntry[], calls: readonly ToolCall[], isFirst: boolean): readonly WorkEntry[] {
+    const step = steps[0];
+    if (Object.isUndefined(step))
+      return [];
+    const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
+    const isRunning = call?.status === ToolCallStatus.Running;
+    const isLone = steps.length === 1 && !Object.isUndefined(call);
+    const failed = calls.filter(t => t.status === ToolCallStatus.Failed).length;
+    const lead = !Object.isUndefined(call) && (isLone || isRunning) ? call.title : this.formatter.activitySummary(steps);
+    const ending = isRunning || Object.isUndefined(call) ? String.empty
+      : steps.length > 1 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
+      : Resources.formatStepEnding(call.status, call.error);
+    const source = `${reply.id}:steps`;
+    return [new WorkEntry(isFirst ? source : `${source}:${step.detail.sequence}`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
+      isLone && !FormatterService.hasBody(call) ? [] : steps, [], isRunning, false, [], isRunning ? Number(call.id) : null, source,
+      isLone ? step.detail.sequence : null)];
   }
 
   private toEntry(reply: Message, sent: SentMessage, time: string): WorkEntry {

@@ -68,7 +68,8 @@ import { StatsWidthDirective } from "../stats-width.directive";
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
-  private readonly headers: MessageHeaders = new MessageHeaders(this.store, inject(FormatterService), inject(BackgroundTaskStoreService));
+  private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, inject(FormatterService), this.tasks);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
@@ -133,7 +134,8 @@ export class WorkLineComponent {
       return Resources.formatWorkSent(sent);
     if (commands === 0)
       return entries.reduce(first => first).lead;
-    const agents = entries.filter(t => t.kind === WorkEntryKind.Command && FormatterService.wakeReceivedOf(t.message)?.task?.kind === ProtocolResources.wakeSubAgentTask).length;
+    const agents = new Set(entries.filter(t => t.kind === WorkEntryKind.Command
+      && FormatterService.wakeReceivedOf(t.message)?.task?.kind === ProtocolResources.wakeSubAgentTask).map(t => t.sourceKey)).size;
     if (agents === 0)
       return Resources.formatWorkCommands(commands);
     return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
@@ -143,11 +145,19 @@ export class WorkLineComponent {
     const worked = this.workedFor();
     return this.run().received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
+  private readonly isWorking: Signal<boolean> = computed(() => this.working().length > 0);
+  private readonly minute: WritableSignal<number> = signal(this.minuteNow());
+  private readonly ended: Signal<readonly string[]> = computed(() => {
+    const run = this.run();
+    const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
+    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => ids.has(t.messageId)).map(t => t.endedAt).filter(t => !Object.isNull(t));
+    return [...this.lines().endedIn(run, this.workers()), ...tasks];
+  });
   protected readonly time: Signal<string> = computed(() => {
     const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
-    const last = entries.reduce((_, entry) => entry).time;
-    const reply = this.part()?.last.createdAt ?? last;
-    const end = Date.parse(reply) < Date.parse(last) ? last : reply;
+    const reply = this.part()?.last.createdAt;
+    const said = [entries.reduce((_, entry) => entry).time, ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
+    const end = Math.max(...said, ...this.isWorking() ? [this.minute()] : this.ended().map(t => Date.parse(t)));
     return Resources.formatGroupedTimes(this.times.timeRange(entries.reduce(earliest => earliest).time, end));
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
@@ -163,11 +173,18 @@ export class WorkLineComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting().length}`);
+  protected readonly besideNames: Signal<string> = computed(() => [this.count(), this.sent(), this.worked(), this.time(), this.working().length,
+    this.waiting().length, this.run().emptyReplies.length, Object.isNull(this.part())].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 
   public constructor() {
+    effect(onCleanup => {
+      if (!this.isWorking())
+        return;
+      untracked(() => this.minute.set(this.minuteNow()));
+      onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.minute.set(this.minuteNow())));
+    });
     const unread = computed(() => this.lines().unreadAround(this.run()));
     effect(onCleanup => {
       if (unread() === String.empty)
@@ -211,6 +228,10 @@ export class WorkLineComponent {
       const render = untracked(() => afterNextRender(() => this.revealFlashed(), { injector: this.injector }));
       onCleanup(() => render.destroy());
     });
+  }
+
+  private minuteNow(): number {
+    return Math.floor(this.clock.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds;
   }
 
   private revealFlashed(): void {
