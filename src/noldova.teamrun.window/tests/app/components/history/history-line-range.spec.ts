@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { BackgroundTask, BackgroundTaskStatus, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
@@ -120,5 +120,31 @@ describe("HistoryComponent with the time a line's work covers", () => {
     await feed.openAsync();
 
     expect([time(), clock().intervals.filter(t => t === Resources.clockIntervalMilliseconds)]).toEqual(["· 12:20–12:25 PM", []]);
+  });
+
+  describe.each([["no last text", []], ["a listed empty text", [OrderedSteps.said(1, ".", 43)]]] as const)("with a reply that only thought and has %s", (_, said) => {
+    const thought = [new MessageDetail(0, DetailKind.Reasoning, "Let me see what the build needs.", null, OtherChatsFeed.at(20)), ...said];
+
+    it.each([MessageStatus.Completed, MessageStatus.Cancelled])("ends when the reply is %s, as it read while the reply worked", async status => {
+      feed.put(1, "m0", thought, MessageStatus.Running, 20);
+      setClock(43);
+      await feed.openAsync();
+      const working = time();
+      await feed.putAsync(1, "m0", thought, status, 20, 43);
+      setClock(58);
+      await feed.view.settleAsync();
+
+      expect([working, time()]).toEqual(["· 12:20–12:43 PM", "· 12:20–12:43 PM"]);
+    });
+  });
+
+  it.each([[43, 30], [30, 43]])("takes the end of each reply that worked or thought, and of none that only wrote, with ends at %s and %s", async (thoughtEnd, ranEnd) => {
+    feed.put(1, "m0", [new MessageDetail(0, DetailKind.Reasoning, "Let me see.", null, OtherChatsFeed.at(20))], MessageStatus.Completed, 20, "Lead", thoughtEnd)
+      .from("Alice", "Build it too.", 21).put(3, "m2", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], MessageStatus.Completed, 21, "Lead", ranEnd)
+      .from("Carol", "Thanks.", 22).put(5, "m4", [OrderedSteps.said(0, ".", 22)], MessageStatus.Completed, 22, "Lead", 55);
+    setClock(58);
+    await feed.openAsync();
+
+    expect(time()).toBe("· 12:20–12:43 PM");
   });
 });

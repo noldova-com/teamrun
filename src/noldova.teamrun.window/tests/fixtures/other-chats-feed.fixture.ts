@@ -287,9 +287,10 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number,
+    endMinute: number = minute): Promise<void> {
     const isNew = sequence === this.messages.length;
-    this.put(sequence, origin, details, status, minute);
+    this.put(sequence, origin, details, status, minute, "Lead", endMinute);
     this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, this.messageAt(sequence).toJson());
     await this.view.settleAsync();
   }

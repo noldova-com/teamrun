@@ -9,7 +9,7 @@
 import { computed, linkedSignal, type Signal, signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
-  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, MessageStatus, Resources as ProtocolResources
+  type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { type ToolCall, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -20,7 +20,6 @@ import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
-import { FollowerEntries } from "./follower-entries";
 import { FoundRuns } from "./found-runs";
 import { NoteRows } from "./note-rows";
 import type { ReplyReasons } from "./reply-reasons";
@@ -32,11 +31,18 @@ import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
 export class WorkLines {
-  private readonly entriesHeld: WeakMap<Message, readonly WorkEntry[]> = new WeakMap();
+  private readonly entriesHeld: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
+    ChatDetails.emptyReplies();
+    return new WeakMap();
+  });
   private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly followerEntries: WeakMap<Message, FollowerEntries> = new WeakMap();
+  private readonly followerEntries: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
+    ChatDetails.lastTextOnly();
+    ChatDetails.emptyReplies();
+    return new WeakMap();
+  });
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -229,8 +235,7 @@ export class WorkLines {
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
-    const replies = [...run.replies, ...workers];
-    return replies.some(t => this.hasSteps(t)) ? replies.map(t => t.endedAt).filter(t => !Object.isNull(t)) : [];
+    return [...run.replies, ...workers].filter(t => this.hasSteps(t) || this.hasThought(t)).map(t => t.endedAt).filter(t => !Object.isNull(t));
   }
 
   public workingIn(run: WorkRun, workers: readonly Message[] = []): readonly Message[] {
@@ -301,6 +306,10 @@ export class WorkLines {
       && t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail));
   }
 
+  private hasThought(reply: Message): boolean {
+    return this.formatter.activity(reply).some(t => t.detail.kind === DetailKind.Reasoning);
+  }
+
   private waitingEntry(reply: Message): WorkEntry {
     const asked = this.source.held.find(t => t.id === reply.inReplyTo);
     const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
@@ -350,27 +359,29 @@ export class WorkLines {
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
     const isLastTextOnly = ChatDetails.lastTextOnly();
-    const known = this.followerEntries.get(reply);
-    if (known?.isLastTextOnly === isLastTextOnly)
-      return known.entries;
+    const held = this.followerEntries();
+    const known = held.get(reply);
+    if (!Object.isUndefined(known))
+      return known;
     const notes = this.formatter.activity(reply).filter(t => this.formatter.isLineNote(t.detail)).map(t => `${reply.id}:note:${t.detail.sequence}`);
     const texts = [...this.formatter.foldedTextsIn(reply, this.formatter.segments(reply))].map(t => `${reply.id}:text:${t}`);
     const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`, ...isLastTextOnly ? [`${reply.id}:steps`, ...notes, ...texts] : []]);
     const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.sourceKey));
     if (!this.formatter.isActive(reply))
-      this.followerEntries.set(reply, new FollowerEntries(isLastTextOnly, entries));
+      held.set(reply, entries);
     return entries;
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {
     const steers = this.store.steersOf(message.id).flatMap(t => this.fromEntries(t));
-    const known = this.entriesHeld.get(message);
+    const held = this.entriesHeld();
+    const known = held.get(message);
     if (!Object.isUndefined(known))
       return [...known, ...steers];
     const entries = message.author === MessageAuthor.User ? this.fromEntries(message) : message.author === MessageAuthor.Provider ? this.replyEntries(message)
       : [NoteRows.noteOf(message)].filter(t => !Object.isNull(t)).map(t => this.noteEntry(message, t.text, message.createdAt, "note"));
     if (!this.formatter.isActive(message))
-      this.entriesHeld.set(message, entries);
+      held.set(message, entries);
     return [...entries, ...steers];
   }
 
@@ -435,8 +446,9 @@ export class WorkLines {
       for (const message of sent.filter(t => t.sequence === detail.sequence))
         said.set(detail.sequence, this.toEntry(reply, message, detail.createdAt));
     const steps = activity.filter(t => t.detail.kind !== DetailKind.Text && !this.formatter.isLineNote(t.detail) && !said.has(t.detail.sequence));
-    for (const remark of reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence
-      && !ChatDetails.startsEmptyText(t.text.trim())))
+    const texts = reply.details.filter(t => t.kind === DetailKind.Text && Object.isNull(t.parentSequence) && t.sequence !== returned?.sequence);
+    const last = Math.max(...[...texts, ...activity.map(t => t.detail)].map(t => t.sequence));
+    for (const remark of texts.filter(t => !this.isEmptyAt(reply, t, last)))
       said.set(remark.sequence, this.noteEntry(reply, remark.text, remark.createdAt, `text:${remark.sequence}`, WorkEntryKind.Note));
     for (const note of reply.details.filter(t => this.formatter.isLineNote(t) && !this.formatter.isFolderNotice(t)))
       said.set(note.sequence, this.noteEntry(reply, note.text, note.createdAt, `note:${note.sequence}`));
@@ -454,6 +466,13 @@ export class WorkLines {
       called += count;
     }
     return rows;
+  }
+
+  private isEmptyAt(reply: Message, text: MessageDetail, last: number): boolean {
+    const words = text.text.trim();
+    if (text.sequence !== last)
+      return words.length === 0;
+    return this.formatter.isActive(reply) ? ChatDetails.startsEmptyText(words) : ChatDetails.isEmptyText(words);
   }
 
   private stepsEntry(reply: Message, steps: readonly ActivityEntry[], calls: readonly ToolCall[], isFirst: boolean): readonly WorkEntry[] {
