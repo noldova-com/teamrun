@@ -64,7 +64,7 @@ import { StatsWidthDirective } from "../stats-width.directive";
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);

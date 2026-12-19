@@ -237,7 +237,7 @@
   grid-column: 1 / -1;
 }
 
-@container (width < 40rem) {
+@container (width < 49em) {
   :host(.crowded) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -261,7 +261,7 @@
   }
 }
 
-@container (width < 30rem) {
+@container (width < 36em) {
   :host(.has-work) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -285,7 +285,17 @@
   }
 }
 
-@container (width < 20rem) {
+@container (width < 30em) {
+  .work-head.has-check + .work-live {
+    --nol-teamrun-words-room: max(4ch, 100cqw - 14rem * var(--nol-type-scale));
+  }
+
+  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) .cuts-first {
+    display: none;
+  }
+}
+
+@container (width < 25em) {
   :host(.has-work.opened) .work-row {
     scroll-margin-block-start: calc(var(--nol-pointer-target) + (var(--nol-line-label) + var(--nol-space-2)) * 2 + var(--nol-space-2));
   }
