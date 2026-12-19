@@ -52,7 +52,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     await feed.putAsync(1, "m0", [...worked, ...OrderedSteps.runs(8, "Mend the link", 11)], MessageStatus.Running, 3);
     shown.push(entries().slice(0, -1));
     const running = marked();
-    await feed.putAsync(1, "m0", [...worked, ...OrderedSteps.ran(8, "Mend the link", 11), ...OrderedSteps.runs(10, "Try it again", 12)], MessageStatus.Running, 3);
+    await feed.putAsync(1, "m0", [...worked, ...OrderedSteps.ran(8, "Mend the link", 11), ...OrderedSteps.runs(10, "Try it again", 12)],
+      MessageStatus.Running, 3);
 
     expect(shown).toEqual([before, before]);
     expect([running, marked(), entries().length]).toEqual([["Mend the link"], ["Try it again"], before.length + 1]);
@@ -107,7 +108,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     const joined = [...worked, ...OrderedSteps.ran(8, "Mend the link", 10), ...OrderedSteps.ran(10, "Try it again", 11)];
     await feed.putAsync(1, "m0", joined, MessageStatus.Running, 3);
     shown.push(opened());
-    await feed.putAsync(1, "m0", [...joined, OrderedSteps.said(12, "It works now.", 12), ...OrderedSteps.runs(13, "Save the page", 12)], MessageStatus.Running, 3);
+    await feed.putAsync(1, "m0", [...joined, OrderedSteps.said(12, "It works now.", 12), ...OrderedSteps.runs(13, "Save the page", 12)],
+      MessageStatus.Running, 3);
     shown.push(opened());
 
     expect(shown[0]?.[0]).toBe("true");
@@ -116,8 +118,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
   });
 
   it.each([true, false])("opens the row that holds a step another place names, with only the last text shown %s", async isLastTextOnly => {
-    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).put(1, "m0", [...worked, ...OrderedSteps.ran(8, "Mend the link", 10), OrderedSteps.said(10, ".", 11)],
-      MessageStatus.Completed, 3);
+    const steps = [...worked, ...OrderedSteps.ran(8, "Mend the link", 10), OrderedSteps.said(10, ".", 11)];
+    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).put(1, "m0", steps, MessageStatus.Completed, 3);
     await feed.openAsync();
     for (const [step, title] of [[5, "Ran 2 commands"], [8, "Mend the link"], [0, "Check the list"]] as const) {
       feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", title, feed.messageAt(1).createdAt, step), null);
@@ -139,7 +141,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
   it("counts a reply's steps once in its line, wherever they stand", async () => {
     feed.release();
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Run the tests.", 0).reply("They run.", 0)
-      .taskWake(".", 3, "m0", [...OrderedSteps.ran(1, "Check the list", 3), OrderedSteps.said(3, "The list is right.", 3), ...OrderedSteps.ran(4, "Open the page", 4)]);
+      .taskWake(".", 3, "m0", [...OrderedSteps.ran(1, "Check the list", 3), OrderedSteps.said(3, "The list is right.", 3),
+        ...OrderedSteps.ran(4, "Open the page", 4)]);
     await openAsync();
 
     expect(feed.lines()[0]?.startsWith("Worked for 1s")).toBe(true);

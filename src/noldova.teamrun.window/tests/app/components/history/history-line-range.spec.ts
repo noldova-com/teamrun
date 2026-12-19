@@ -49,7 +49,7 @@ describe("HistoryComponent with the time a line's work covers", () => {
       expect(time()).toBe(shown);
     });
 
-  it("moves on with the clock while the reply works, with the line's other parts in place and no live region in the line, then stays where the work ended", async () => {
+  it("moves on with the clock while the reply works, with the line's other parts in place and nothing announced, then stays at the work's end", async () => {
     feed.put(1, "m0", OrderedSteps.runs(0, "Build the site", 20), MessageStatus.Running, 20);
     setClock(42);
     await feed.openAsync();
