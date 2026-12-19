@@ -20,9 +20,9 @@ import type { StepsMember } from "./steps-member.fixture";
 export class StepsTable {
   private static readonly pageSize: number = 10;
 
-  public static check(mixes: readonly (readonly StepsMember[])[]): void {
+  public static check(mixes: readonly (readonly StepsMember[])[], part: number = 1, parts: number = 1): void {
     const size = [window.innerWidth, window.innerHeight] as const;
-    const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index);
+    const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index).filter(t => t % parts === part - 1);
     let feed: OtherChatsFeed;
 
     beforeAll(() => page.viewport(1_000, 10_000));

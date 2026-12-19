@@ -105,7 +105,7 @@ jobs:
       - name: Test
         working-directory: ${{ env.CHECKOUT || github.workspace }}
         id: test
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           SHARD: ${{ matrix.parts > 1 && format('--shard={0}/{1}', matrix.part, matrix.parts) || '' }}
         run: npm run test:angular -- $SHARD

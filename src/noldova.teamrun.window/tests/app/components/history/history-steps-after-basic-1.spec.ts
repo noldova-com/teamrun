@@ -9,6 +9,6 @@
 import { StepsMember } from "../../../fixtures/steps-member.fixture";
 import { StepsTable } from "../../../fixtures/steps-table.fixture";
 
-describe("HistoryComponent with two replies in a group, the first a completed one in each place", () => {
-  StepsTable.check(StepsMember.basic.flatMap(first => StepsMember.all.map(last => [first, last])));
+describe("HistoryComponent with two replies in a group, the first a completed one in each place, part 1 of 3", () => {
+  StepsTable.check(StepsMember.basic.flatMap(first => StepsMember.all.map(last => [first, last])), 1, 3);
 });

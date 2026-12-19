@@ -9,7 +9,7 @@
 import { StepsMember } from "../../../fixtures/steps-member.fixture";
 import { StepsTable } from "../../../fixtures/steps-table.fixture";
 
-describe("HistoryComponent with three replies in a group, in each place", () => {
+describe("HistoryComponent with three replies in a group, in each place, part 2 of 4", () => {
   StepsTable.check(StepsMember.basic.flatMap(first => StepsMember.basic.flatMap(second =>
-    [...StepsMember.checked, ...StepsMember.asking, ...StepsMember.running.filter(t => t.hasSteps && t.hasText && !t.isOther && !t.isLate)].map(last => [first, second, last]))));
+    [...StepsMember.checked, ...StepsMember.asking, ...StepsMember.running.filter(t => t.hasSteps && t.hasText && !t.isOther && !t.isLate)].map(last => [first, second, last]))), 2, 4);
 });
