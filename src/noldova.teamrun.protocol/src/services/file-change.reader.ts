@@ -241,16 +241,25 @@ export class FileChangeReader {
     for (const edit of edits) {
       const key = FileChangeReader.keyOf(edit.path);
       const previous = merged.get(key);
-      const replaces = compared.has(edit) && !fromTree.has(key);
-      if (Object.isUndefined(previous) || (replaces && compared.get(edit) === true))
+      const isFromTree = compared.has(edit) && !fromTree.has(key);
+      const replaces = isFromTree && compared.get(edit) === true;
+      if (Object.isUndefined(previous))
         merged.set(key, edit);
-      else if (!replaces)
-        merged.set(key, new FileEdit(previous.path, previous.kind, [...previous.lines, ...edit.lines], previous.movePath));
-      if (merged.get(key) === edit && compared.has(edit))
+      else if (replaces)
+        merged.set(key, FileChangeReader.withMoveOf(edit, previous));
+      else
+        merged.set(key, FileChangeReader.withMoveOf(isFromTree ? previous
+          : new FileEdit(previous.path, previous.kind, [...previous.lines, ...edit.lines], previous.movePath), edit));
+      if (compared.has(edit) && (Object.isUndefined(previous) || replaces))
         fromTree.add(key);
     }
 
     return [...merged.values()];
+  }
+
+  private static withMoveOf(edit: FileEdit, other: FileEdit): FileEdit {
+    return other.kind !== Resources.moveKind || [Resources.addKind, Resources.deleteKind].includes(edit.kind) ? edit
+      : new FileEdit(edit.path, Resources.moveKind, edit.lines, other.movePath);
   }
 
   private static keyOf(path: string): string {
