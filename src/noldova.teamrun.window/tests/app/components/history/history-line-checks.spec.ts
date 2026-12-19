@@ -116,7 +116,8 @@ describe("HistoryComponent with the empty replies of a line", () => {
         const loose = (): readonly string[] => feed.all("*").filter(t => t.childElementCount === 0 && t.textContent.trim() === ".").map(t => t.className);
         const found: string[] = [];
         const pointAsync = async (places: string): Promise<void> => {
-          for (const place of feed.all(places)) {
+          for (const [index, place] of feed.all(places).entries()) {
+            place.dataset["testid"] = `pointed-${String(index)}`;
             await userEvent.hover(place);
             await feed.view.settleAsync();
             found.push(...seen(), ...loose());
