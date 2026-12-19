@@ -78,7 +78,7 @@ The reply then lists the files its own tools changed, in a card titled like `Add
 A picture, or another file without counted lines, shows no line numbers.
 Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
-Files that Finder and File Explorer write by themselves, `.DS_Store`, `Thumbs.db` and `desktop.ini`, are left out, unless a tool of the reply names one as the file it writes.
+The note leaves out the files that Finder and File Explorer write by themselves: `.DS_Store`, `Thumbs.db` and `desktop.ini`.
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### Links to files

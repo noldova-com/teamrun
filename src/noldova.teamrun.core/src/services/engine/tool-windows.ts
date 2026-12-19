@@ -64,14 +64,10 @@ export class ToolWindows {
       this.stop(key, at);
   }
 
-  public names(path: string, root: string): boolean {
-    const key = ToolWindows.keyOf(path);
-    return this.keysIn(root).includes(key) || this.reports.some(t => ToolWindows.inputPathsOf(t).some(u => ToolWindows.keyOf(resolve(root, u)) === key));
-  }
-
   public covers(path: string, root: string): boolean {
+    this.reportedKeys ??= this.reported(root);
     const key = ToolWindows.keyOf(path);
-    if (this.keysIn(root).some(t => key === t || key.startsWith(`${t}${sep}`)))
+    if (this.reportedKeys.some(t => key === t || key.startsWith(`${t}${sep}`)))
       return true;
     const written = ToolWindows.writtenAt(path, root);
     if (Object.isNull(written))
@@ -81,11 +77,6 @@ export class ToolWindows {
       || [...this.open.values()].some(t => written >= t - slack);
   }
 
-  private keysIn(root: string): readonly string[] {
-    this.reportedKeys ??= this.reported(root);
-    return this.reportedKeys;
-  }
-
   private reported(root: string): readonly string[] {
     const rootKey = ToolWindows.keyOf(root);
     return this.reports.flatMap(t => {
@@ -93,11 +84,6 @@ export class ToolWindows {
       const listed = Array.isArray(files) ? files.filter((u): u is string => Object.isString(u)).map(u => isAbsolute(u) ? u : resolve(root, u)) : [];
       return [...listed, ...CommandWrites.targetsOf(t, root).files].map(u => ToolWindows.keyOf(u));
     }).filter(t => t !== rootKey && !rootKey.startsWith(`${t}${sep}`));
-  }
-
-  private static inputPathsOf(payload: JsonObject): readonly string[] {
-    const input = payload[ProtocolResources.inputField];
-    return ToolWindows.isJsonObject(input) ? Resources.toolInputPathFields.map(t => input[t]).filter(t => Object.isString(t)) : [];
   }
 
   private static keyOf(path: string): string {

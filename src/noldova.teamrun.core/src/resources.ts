@@ -1852,7 +1852,6 @@ export class Resources {
   public static readonly endedToolStatuses: readonly string[] = ["completed", "failed", "declined"];
   public static readonly terminalIdField: string = "terminalId";
   public static readonly runInBackgroundField: string = "run_in_background";
-  public static readonly toolInputPathFields: readonly string[] = [ProtocolResources.filePathField, ProtocolResources.notebookPathField, ProtocolResources.pathField];
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";

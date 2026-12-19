@@ -1015,13 +1015,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async reportChangesAsync(checkpoint: string | null, signal: AbortSignal): Promise<boolean> {
     if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return false;
-    const root = this.folder.path;
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
-    const isLeftOut = (path: string): boolean => reported.has(CommandWrites.pathKey(path))
-      || (ReplyRun.isFileManagerFile(path) && !this.windows.names(path, root));
     let evidence: ReplyEvidence;
     try {
-      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, isLeftOut, signal, this.turnStarted);
+      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal, this.turnStarted);
     }
     catch (error) {
       if (signal.aborted) {
@@ -1036,9 +1033,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
     if (!evidence.isIgnoreChecked)
       await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
+    const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
-    const outside = evidence.changes.filter(t => !changes.includes(t));
+    const outside = evidence.changes.filter(t => !changes.includes(t) && !ReplyRun.isFileManagerFile(t.path));
     if (changes.length > 0) {
       const outputs = this.outputKeys(root);
       const payload = {
