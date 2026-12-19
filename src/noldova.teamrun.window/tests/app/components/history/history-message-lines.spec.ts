@@ -30,7 +30,7 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM | check"], []]);
   });
 
-  it("opens an empty reply to a message with a note as a row under its check, with no line of work when it ran no steps, with only the last text shown", async () => {
+  it("opens an empty reply to a message with a note as a row under its check, with no line of work without steps, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).reply(".", 3);
     await feed.openAsync();
