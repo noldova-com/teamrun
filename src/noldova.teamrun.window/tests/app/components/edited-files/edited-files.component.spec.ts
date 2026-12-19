@@ -26,16 +26,30 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
   const scaleProperty = "--nol-type-scale";
-  const applyScale = (scale: number): void => {
+  const applyScale = (scale: number): (() => void) => {
     const root = document.documentElement;
     const earlier = root.style.getPropertyValue(scaleProperty);
-    onTestFinished(() => {
-      root.style.setProperty(scaleProperty, earlier);
+    const restore = (): void => {
       AppearanceFixture.reset();
-    });
+      root.style.setProperty(scaleProperty, earlier);
+    };
+    onTestFinished(restore);
     AppearanceFixture.apply();
     root.style.setProperty(scaleProperty, `${scale}`);
+    return restore;
   };
+
+  it.each(["", "1.25"])("puts the page's earlier text scale \"%s\" back after a size test", earlier => {
+    const { style } = document.documentElement;
+    onTestFinished(() => AppearanceFixture.reset());
+    style.setProperty(scaleProperty, earlier);
+    const restore = applyScale(1.5);
+    const during = style.getPropertyValue(scaleProperty);
+
+    restore();
+
+    expect([during, style.getPropertyValue(scaleProperty)]).toEqual(["1.5", earlier]);
+  });
 
   it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {
     const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")]), EditedFilesFixture.edit("b.ts", [])];
