@@ -120,6 +120,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
             await userEvent.hover(place);
             await feed.view.settleAsync();
             found.push(...seen(), ...loose());
+            await userEvent.unhover(place);
           }
         };
         const replies: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["a text of the setting", [SampleData.detail(0, DetailKind.Text, ".")]],
