@@ -248,8 +248,7 @@ export class WorkLines {
   }
 
   public setOpen(run: WorkRun, isOpen: boolean): void {
-    const ids = new Set(run.messages.map(t => t.id));
-    this.openRuns.update(t => new Map([...[...t].filter(([u]) => !ids.has(u)), [run.id, isOpen]]));
+    this.openRuns.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
   }
 
   public isEntryOpen(entry: WorkEntry): boolean {

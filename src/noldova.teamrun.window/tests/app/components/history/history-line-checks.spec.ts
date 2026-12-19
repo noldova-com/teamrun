@@ -48,6 +48,36 @@ describe("HistoryComponent with the empty replies of a line", () => {
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
   });
 
+  it.each(["Open", "Folded"].flatMap(setting => [1, 2, 3].flatMap(heads => [check, ".work-open"].map(control => [setting, heads, control] as const))))(
+    "closes and opens a line, %s by default, that joined from %s lines, also after a split and a rejoin, by %s", async (setting, heads, control) => {
+      const isOpen = setting === "Open";
+      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, []).set(Resources.otherChatMessagesSetting, setting);
+      for (const [index, name] of ["Bob", "Alice", "Carol"].slice(0, heads).entries())
+        feed.from(name, "Any news?", index).reply(".", index);
+      await feed.openAsync();
+      const statesAsync = async (): Promise<readonly string[]> => {
+        await feed.changeAsync(Resources.emptyRepliesSetting, ["."]);
+        const states = [state().join()];
+        for (let click = 0; click < 3; click++) {
+          await feed.clickAsync(control);
+          states.push(state().join());
+        }
+        return states;
+      };
+      const before = state();
+      const joined = await statesAsync();
+      await feed.changeAsync(Resources.emptyRepliesSetting, []);
+      const split = state();
+      const rejoined = await statesAsync();
+      await feed.changeAsync(Resources.emptyRepliesSetting, []);
+
+      const both = (shown: boolean): string => `${String(shown)},${String(shown)}`;
+      const each = (shown: boolean): readonly string[] => Array.from({ length: heads }, () => String(shown));
+      expect([before, split, state()]).toEqual([each(isOpen), each(!isOpen), each(isOpen)]);
+      const turns = (first: boolean): readonly string[] => [first, !first, first, !first].map(both);
+      expect([joined, rejoined]).toEqual([turns(isOpen), turns(!isOpen)]);
+    });
+
   it("lists in its tooltip every empty reply, who answered, when and for how long, also one that ran steps", async () => {
     feed.from("Bob", "One?", 1).reply(".", 2).from("Alice", "Two?", 3).replyWith(LineSteps.timed(LineSteps.ran, 3), 3).from("Carol", "Three?", 4).reply("", 5);
     await feed.openAsync();
