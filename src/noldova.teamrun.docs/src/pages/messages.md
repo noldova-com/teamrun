@@ -140,7 +140,7 @@ For another chat, you might see **Reply to Alice in First ›**.
 Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
 If the answer never reaches that chat, the text stays in full where it was written.
 
-![To Bob · Operations and Reply to Bob · Operations folded beneath Builder's text](/screenshots/messages-reply-to.png)
+![Sent 1 message to Bob and Reply to Bob · Operations, each folded to a line under Builder's text](/screenshots/messages-reply-to.png)
 
 A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, Git's or computer use's, says in words what it does, such as **Listing the chats** while it runs and **Listed the chats** after it.
 
@@ -160,7 +160,7 @@ Click it to see a row for each message, in order, and again to fold them into on
 Each row shows a short message whole, and a long one's first words until you click it.
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
-A reply with something to read ends the group, and the message it answers stays in view above it.
+A reply with something to read ends the group: the message it answers stays in the line, and the reply comes right under it.
 A reply to one of these messages stays in its line from its first moment.
 While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
@@ -168,7 +168,7 @@ Once a reply ended and its background task still runs, the line says so, such as
 
 ![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
 
-Once the reply has something for you, it gets rows of its own under the message it answers, and stays there.
+Once the reply has something for you, it gets rows of its own under the line, and stays there.
 That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
 Only the last text counts: a reply that said something before it ended on an empty text, such as a period, stays in the line.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
@@ -312,15 +312,14 @@ A reply that waits for your answer isn't stopped with the others: answer it, or 
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
 On a reply that waits for its turn, it takes that reply out of the queue, and it stops one that has started in the meantime.
-When a background task starts a reply that joins the one above it, both share one line and one Stop, which stops all of them that run.
-When that reply joins after you chose Stop, the line still says **Stopping…**, and choosing Stop again stops the new reply too.
-With **Show only a reply's last text** on, that line stands under every text they wrote before.
-When the newest reply ends last, the line stays with it, above its text, as in the second picture below.
-When an earlier reply ends after the newest one, the line doesn't move: it stays below the newest reply's text.
+When a background task starts a reply that joins the one above it, the line right above the new reply says what it does, with the **Stop** that ends it.
+When that reply joins after you chose Stop, choose Stop again to stop it too.
+The name row above keeps how long the ended replies worked.
+Once the new reply ends, its text comes under theirs and its time is added to the name row, as in the second picture below.
 
-![Five replies from Lead under one name, each with its last text, and the working line under the fourth text while the fifth reply runs](/screenshots/messages-working-line.png)
+![Four replies from Lead under one name with how long they worked, and under them a line that says Running a command, with Stop, while the fifth reply runs](/screenshots/messages-working-line.png)
 
-![The same five replies once all ended, the fifth one last, with the working line above the fifth reply's text](/screenshots/messages-working-line-ended.png)
+![The five replies once all ended, their texts under one name row that says Worked for 5s](/screenshots/messages-working-line-ended.png)
 
 If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun closes that Claude Code, which also ends the background tasks it was running.
 It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
@@ -330,13 +329,13 @@ When you choose Stop before Claude Code got your message, the message isn't sent
 It stays in the chat, and its reply says **Cancelled**, so you can send it again.
 Claude Code sees it only as part of the chat so far, when you send your next message.
 
-## A reply's footer
+## A reply's name row
 
-A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+A finished reply's name row shows its time and how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
 **Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
 Its **Show stats** takes Copy's place, as it does on a reply still being written.
 
-![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
+![A question, then a reply that failed after one command step and before it wrote any text, its name row with how long it worked, Show stats and Failed, and no Copy](/screenshots/messages-footer-no-text.png)
 
 Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them.
@@ -350,11 +349,11 @@ When the replies are from more than one day, each line shows its date too.
 With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
 While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
-A reply with its own name line, such as one after a note, has its own footer.
+A reply with its own name row, such as one after a note, has its own time and buttons.
 A reply right under a line from another chat has no name row of its own, also when it answers your message or starts with a step.
 The line speaks for it: its time joins the line's, and its **Copy** and **Show stats** are at the end of the line's row, after the time.
 While it is still being written, the line's row shows how long the work has taken, with **Stop**.
-Only a reply that needs its own name keeps it there, such as one that failed or one that came much later.
+Only a reply that needs its own name keeps it there, such as the first one after your message, one that failed or one that came much later.
 That **Copy** takes only the replies below the line, up to the next line or name.
 Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
 With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it; with it off, their steps stay in their place under the line.
@@ -372,7 +371,7 @@ What you opened in the card stays open when another reply joins.
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
 The time on the name row is the first reply's.
-A reply without its own name line shows its time only while something in it has the focus, such as a link you tab to.
+A reply without its own name row shows its time only while something in it has the focus, such as a link you tab to.
 The time is to the left of the reply's text wherever it fits there.
 In a window too narrow for that, it isn't shown.
 
