@@ -10,6 +10,8 @@ import { type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
+  BackgroundTask,
+  BackgroundTaskStatus,
   Chat,
   ChatListParams,
   DetailKind,
@@ -62,6 +64,9 @@ describe("the approving page's docs shots of a reply that left agents working in
       new MessageDetail(2, DetailKind.Text,
         "Two agents are on it: one reads the session writers in Core, the other the ones in the providers. I'll post what they find as soon as both are back.",
         null, at(60))], 60)];
+  const building = [asked("Build the installers and tell me when they're ready."),
+    reply([new MessageDetail(0, DetailKind.Text, "The build runs in the background. I'll check the installers when it's done.", null, at(20))], 20)];
+  const build = new BackgroundTask("t1", "c1", "r1", "builder", "npm run build", BackgroundTaskStatus.Running, null, at(15), null, "");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
   let shown: WritableSignal<boolean>;
@@ -74,13 +79,13 @@ describe("the approving page's docs shots of a reply that left agents working in
     return shownReply()?.querySelector(selector)?.textContent?.trim() ?? null;
   };
 
-  const create = (messages: readonly Message[]): void => {
+  const create = (messages: readonly Message[], tasks: readonly BackgroundTask[] = [], width: string = "426px"): void => {
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-      .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
+      .answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks))
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
     ChatDetails.register(context);
@@ -94,7 +99,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Release notes");
-    element().style.width = "426px";
+    element().style.width = width;
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -123,6 +128,14 @@ describe("the approving page's docs shots of a reply that left agents working in
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
     await DocsShot.takeAsync("approving-background-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
+  });
+
+  it("shows a finished reply whose name row says 1 task running at its end, with no Stop, under the question, in light and dark", async () => {
+    create(building, [build], "640px");
+    const framed = await openAsync();
+    await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 task running"), MarkdownWait.coldImport);
+    expect(framed.querySelector(".cancel")).toBeNull();
+    await DocsShot.takeAsync("approving-task-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 
   it("shows a finished reply with how long its background work went on after it in its stats, in light and dark", async () => {

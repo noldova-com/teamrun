@@ -119,6 +119,7 @@
 
 .nol-teamrun-running-tasks {
   position: relative;
+  margin-inline-start: auto;
 }
 
 .nol-teamrun-running-tasks ::ng-deep .nol-chip-text {
