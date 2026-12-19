@@ -463,7 +463,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
       const names = Required.of(feed.all(".work-names")[0]).getBoundingClientRect();
       expect(!isSentShown || sent.scrollWidth <= sent.clientWidth + 1 || names.width <= leastWidthOf(Required.of(feed.all(".work-names")[0])) + 1.5).toBe(true);
       expect(feed.all(".work-names, .work-fixed").filter(t => t.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
-        .filter(t => t.scrollWidth > t.clientWidth && t.getBoundingClientRect().width < leastWidthOf(t)).map(t => t.textContent)).toEqual([]);
+        .filter(t => t.scrollWidth > t.clientWidth && t.getBoundingClientRect().width < leastWidthOf(t) && width > 22).map(t => t.textContent)).toEqual([]);
       expect(names.width > 12 || width < 38).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;

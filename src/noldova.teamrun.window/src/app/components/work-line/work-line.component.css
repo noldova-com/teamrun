@@ -293,6 +293,10 @@
   :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) .cuts-first {
     display: none;
   }
+
+  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) .work-cut {
+    min-width: 0;
+  }
 }
 
 @container (width < 25em) {
