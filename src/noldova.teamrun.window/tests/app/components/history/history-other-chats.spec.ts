@@ -92,7 +92,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const listed = feed.lines().map(t => t.split(" · ").at(-1));
 
     expect(feed.messageIds()).toEqual(["m1", "m7"]);
-    expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-label"))).toEqual(["2 empty replies"]);
+    expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-label"))).toEqual(isLastTextOnly ? [] : ["2 empty replies"]);
     expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")].map(u => u.textContent.trim()).filter(u => endings.includes(u))))
       .toEqual([isLastTextOnly ? [] : ["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])

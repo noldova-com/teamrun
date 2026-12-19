@@ -51,6 +51,7 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
     const label = feed.shownTexts("nol-teamrun-history-message .activity-toggle .activity-text");
     await feed.clickAsync("nol-teamrun-history-message .activity-toggle");
+    await feed.clickAsync("nol-teamrun-history-message .run-toggle");
 
     await Wait.until(() => expect(feed.all("nol-teamrun-history-message")[0]?.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
     expect([label.length, feed.lines()]).toEqual([1, []]);

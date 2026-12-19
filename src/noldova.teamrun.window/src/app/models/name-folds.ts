@@ -65,7 +65,8 @@ export class NameFolds {
 
   public hidesLine(run: WorkRun): boolean {
     const part = this.groups.partHolding(run);
-    return !Object.isNull(part) && this.isClosed(part.first) && this.rows.work.workingIn(run).length === 0 && this.rows.work.waitingIn(run) === 0;
+    return !Object.isNull(part) && this.isClosed(part.first) && this.rows.work.workingIn(run).length === 0 && this.rows.work.waitingIn(run).length === 0
+      && !this.rows.work.isWaitingOpen(run.waiting);
   }
 
   public repliesFoldedWith(message: Message): readonly Message[] {
