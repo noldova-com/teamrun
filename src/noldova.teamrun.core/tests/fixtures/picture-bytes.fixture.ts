@@ -99,7 +99,7 @@ export class PictureBytes {
         return;
       }
       write32(values + i * 8, entry + 8);
-      write32(value * 10, values + i * 8);
+      write32(Math.round(value * 10), values + i * 8);
       write32(10, values + i * 8 + 4);
     });
     return data;

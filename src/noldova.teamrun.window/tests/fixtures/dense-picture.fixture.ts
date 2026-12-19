@@ -29,6 +29,20 @@ export class DensePicture {
     return DensePicture.base64(bytes);
   }
 
+  public static markedJpeg(drawn: HTMLCanvasElement, marker: number): string {
+    const bytes = DensePicture.bytesOf(drawn, "image/jpeg");
+    bytes.splice(2, 0, 0xff, marker);
+    return DensePicture.base64(bytes);
+  }
+
+  public static emptyFrameJpeg(drawn: HTMLCanvasElement): string {
+    const bytes = DensePicture.bytesOf(drawn, "image/jpeg");
+    const frame = bytes.findIndex((t, i) => t === 0xff && bytes[i + 1] === 0xc0);
+    bytes.splice(frame + 9, 1 + 3 * (bytes[frame + 9] ?? 0), 0);
+    bytes.splice(frame + 2, 2, 0, 8);
+    return DensePicture.base64(bytes);
+  }
+
   public static withXmp(exifJpeg: string): string {
     const bytes = [...atob(exifJpeg)].map(t => t.charCodeAt(0));
     const xmp = [...DensePicture.ascii("http://ns.adobe.com/xap/1.0/"), 0, ...DensePicture.ascii("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>")];

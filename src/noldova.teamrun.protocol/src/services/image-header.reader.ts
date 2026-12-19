@@ -30,9 +30,9 @@ export class ImageHeaderReader {
   private static readonly JPEG_START: number = 0xffd8;
   private static readonly JPEG_FILL: number = 0xffff;
   private static readonly JPEG_FIRST_SEGMENT: number = 0xffc0;
-  private static readonly JPEG_FIRST_BARE: number = 0xffd0;
-  private static readonly JPEG_END: number = 0xffd9;
-  private static readonly JPEG_SCAN: number = 0xffda;
+  private static readonly JPEG_TEMPORARY: number = 0xff01;
+  private static readonly JPEG_FIRST_RESTART: number = 0xffd0;
+  private static readonly JPEG_STOPS: readonly number[] = [ImageHeaderReader.JPEG_START, 0xffd9, 0xffda];
   private static readonly JPEG_FRAMES: readonly number[] = [0xffc0, 0xffc1, 0xffc2, 0xffc3, 0xffc5, 0xffc6, 0xffc7, 0xffc9, 0xffca, 0xffcb, 0xffcd, 0xffce, 0xffcf];
   private static readonly JPEG_JFIF: number = 0xffe0;
   private static readonly JPEG_EXIF: number = 0xffe1;
@@ -66,10 +66,9 @@ export class ImageHeaderReader {
   private static readonly EXIF_CENTIMETER: number = 3;
   private static readonly INCHES_PER_METER: number = 0.0254;
   private static readonly INCHES_PER_CENTIMETER: number = 2.54;
-  private static readonly LOWEST_DENSITY: number = 71.5;
-  private static readonly HIGHEST_SINGLE_DENSITY: number = 100.5;
-  private static readonly HIGHEST_DENSITY: number = 288.5;
   private static readonly SINGLE_DENSITY: number = 72;
+  private static readonly HIGHEST_SINGLE_DENSITY: number = 100;
+  private static readonly HIGHEST_DENSITY: number = 288;
 
   private readonly file: ImageSection;
   private entries: number = ImageHeaderReader.ENTRY_LIMIT;
@@ -137,16 +136,16 @@ export class ImageHeaderReader {
         offset += 1;
         continue;
       }
-      if (marker >= ImageHeaderReader.JPEG_FIRST_BARE && marker < ImageHeaderReader.JPEG_END) {
+      if (marker === ImageHeaderReader.JPEG_TEMPORARY || (marker >= ImageHeaderReader.JPEG_FIRST_RESTART && marker < ImageHeaderReader.JPEG_START)) {
         offset += 2;
         continue;
       }
       const length = this.file.number(offset + 2, 2);
-      if (!(marker >= ImageHeaderReader.JPEG_FIRST_SEGMENT) || marker === ImageHeaderReader.JPEG_END || marker === ImageHeaderReader.JPEG_SCAN || !(length >= 2))
+      if (!(marker >= ImageHeaderReader.JPEG_FIRST_SEGMENT) || ImageHeaderReader.JPEG_STOPS.includes(marker) || !(length >= 2))
         return null;
       const segment = this.file.section(offset + 4, length - 2);
       if (ImageHeaderReader.JPEG_FRAMES.includes(marker))
-        return Object.isNull(segment) || segment.length !== 6 + 3 * segment.number(5, 1) ? null
+        return Object.isNull(segment) || !(segment.number(5, 1) > 0) || segment.length !== 6 + 3 * segment.number(5, 1) ? null
           : ImageHeaderReader.headerOf(ImageHeaderReader.JPEG_MEDIA_TYPE, segment.number(3, 2), segment.number(1, 2), this.density ?? jfif, isTurned);
       if (marker === ImageHeaderReader.JPEG_JFIF)
         jfif ??= ImageHeaderReader.jfifDensityOf(segment);
@@ -236,23 +235,23 @@ export class ImageHeaderReader {
 
   private static pngDensityOf(chunk: ImageSection | null): number | null {
     return Object.isNull(chunk) || chunk.length !== ImageHeaderReader.PNG_DENSITY_LENGTH + 4 || chunk.number(8, 1) !== ImageHeaderReader.PNG_METER ? null
-      : ImageHeaderReader.densityOf(chunk.number(0, 4), chunk.number(4, 4), ImageHeaderReader.INCHES_PER_METER);
+      : ImageHeaderReader.densityOf(chunk.number(0, 4), chunk.number(4, 4), ImageHeaderReader.INCHES_PER_METER, true);
   }
 
   private static jfifDensityOf(segment: ImageSection | null): number | null {
     return Object.isNull(segment) || segment.length < ImageHeaderReader.JFIF_LENGTH || segment.text(0, 5) !== ImageHeaderReader.JFIF_HEADER ? null
       : ImageHeaderReader.densityOf(segment.number(8, 2), segment.number(10, 2),
-        ImageHeaderReader.inchesOf(segment.number(7, 1), ImageHeaderReader.JFIF_INCH, ImageHeaderReader.JFIF_CENTIMETER));
+        ImageHeaderReader.inchesOf(segment.number(7, 1), ImageHeaderReader.JFIF_INCH, ImageHeaderReader.JFIF_CENTIMETER), true);
   }
 
   private static inchesOf(unit: number, inch: number, centimeter: number): number {
     return unit === inch ? 1 : unit === centimeter ? ImageHeaderReader.INCHES_PER_CENTIMETER : Number.NaN;
   }
 
-  private static densityOf(horizontal: number, vertical: number, inches: number): number | null {
-    const density = horizontal * inches;
-    if (horizontal !== vertical || !(density >= ImageHeaderReader.LOWEST_DENSITY && density <= ImageHeaderReader.HIGHEST_DENSITY))
+  private static densityOf(horizontal: number, vertical: number, inches: number, isWhole: boolean = false): number | null {
+    const limitOf = (density: number): number => isWhole ? Math.round(density / inches) : density / inches;
+    if (horizontal !== vertical || !(horizontal >= limitOf(ImageHeaderReader.SINGLE_DENSITY) && horizontal <= limitOf(ImageHeaderReader.HIGHEST_DENSITY)))
       return null;
-    return density <= ImageHeaderReader.HIGHEST_SINGLE_DENSITY ? 1 : Math.round(density / ImageHeaderReader.SINGLE_DENSITY * 100) / 100;
+    return horizontal <= limitOf(ImageHeaderReader.HIGHEST_SINGLE_DENSITY) ? 1 : Math.round(horizontal * inches / ImageHeaderReader.SINGLE_DENSITY * 100) / 100;
   }
 }

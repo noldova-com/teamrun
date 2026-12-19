@@ -38,6 +38,20 @@ describe("ImageDimensions", () => {
     expect(sizes[1]?.[1]).toBe(orientation > 4 ? "image/jpeg 30 x 60" : "image/jpeg 60 x 30");
   });
 
+  it("takes the JPEG markers a browser takes before the frame, and no frame without components", async () => {
+    const drawn = DensePicture.canvas(60, 30);
+    const pictures = [...[0x01, 0xd0, 0xd7, 0xff, 0xd8, 0xd9, 0x02].map(t => [`marker ${t.toString(16)}`, DensePicture.markedJpeg(drawn, t)] as const),
+      ["empty frame", DensePicture.emptyFrameJpeg(drawn)] as const];
+    const decoded = await Promise.all(pictures.map(async ([name, data]) => {
+      const image = new Image();
+      image.src = `data:image/jpeg;base64,${data}`;
+      return `${name}: ${await image.decode().then(() => "taken", () => "refused")}`;
+    }));
+
+    expect(pictures.map(([name, data]) => `${name}: ${Object.isNull(ImageHeaderReader.readBase64(data)) ? "refused" : "taken"}`)).toEqual(decoded);
+    expect(decoded.filter(t => t.endsWith("taken"))).toEqual(["marker 1: taken", "marker d0: taken", "marker d7: taken", "marker ff: taken"]);
+  });
+
   it("keeps its shape at another length of its longer side", () => {
     const sizes = [new ImageDimensions(1600, 900).withLength(800), new ImageDimensions(300, 600).withLength(400)];
 

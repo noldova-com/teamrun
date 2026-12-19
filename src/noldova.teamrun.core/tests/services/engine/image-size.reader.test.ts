@@ -40,20 +40,38 @@ export class ImageSizeReaderTests {
   }
 
   @TestMethod
-  public givesACutPictureItsWholeSizeItsPixelsOrNothingAndNeverAnother(): void {
+  public changesItsAnswerForACutPictureAtTheExactByteThatCompletesIt(): void {
+    using directory = new TemporaryDataDirectory();
+    const path = join(directory.path, "cut.picture");
     const good = PictureBytes.tiff(true, [...PictureBytes.resolution(144), [PictureBytes.ORIENTATION, 6]]);
+    const odd = Buffer.concat([good, Buffer.alloc(1)]);
     const exif = PictureBytes.segment(0xe1, Buffer.concat([Buffer.from("Exif\0\0", "latin1"), good]));
-    const pictures: readonly (readonly [Buffer, string])[] = [
-      [PictureBytes.png(PictureBytes.physical(5669)), "null 600x400 600x400@2"],
-      [PictureBytes.gif("GIF89a", 600, 400), "null 600x400"],
-      [PictureBytes.jpeg(PictureBytes.jfif(1, 144), exif), "null 400x600@2"],
-      [PictureBytes.webp(PictureBytes.lossy(600, 400), PictureBytes.riffChunk("EXIF", good)), "null 600x400 600x400@2"],
-      [PictureBytes.riff(PictureBytes.lossless(600, 400)), "null 600x400"]
+    const pictures: readonly (readonly [string, Buffer, string])[] = [
+      ["PNG", PictureBytes.png(), "0:null 29:600x400"],
+      ["PNG with a density", PictureBytes.png(PictureBytes.physical(5669)), "0:null 29:600x400 54:600x400@2"],
+      ["PNG with an EXIF", PictureBytes.png(PictureBytes.chunk("eXIf", good)), "0:null 29:600x400 111:400x600"],
+      ["GIF", PictureBytes.gif("GIF89a", 600, 400), "0:null 10:600x400"],
+      ["JPEG", PictureBytes.jpeg(), "0:null 21:600x400"],
+      ["JPEG with a JFIF", PictureBytes.jpeg(PictureBytes.jfif(1, 144)), "0:null 39:600x400@2"],
+      ["JPEG with an EXIF", PictureBytes.jpeg(exif), "0:null 101:400x600@2"],
+      ["JPEG with a JFIF and an EXIF", PictureBytes.jpeg(PictureBytes.jfif(1, 72), exif), "0:null 119:400x600@2"],
+      ["WebP lossy", PictureBytes.riff(PictureBytes.lossy(600, 400)), "0:null 30:600x400"],
+      ["WebP lossless", PictureBytes.riff(PictureBytes.lossless(600, 400)), "0:null 30:600x400"],
+      ["WebP extended", PictureBytes.webp(PictureBytes.lossy(600, 400)), "0:null 30:600x400"],
+      ["WebP with an EXIF", PictureBytes.webp(PictureBytes.lossy(600, 400), PictureBytes.riffChunk("EXIF", good)), "0:null 30:600x400 130:600x400@2"],
+      ["WebP with an EXIF of an odd length", PictureBytes.webp(PictureBytes.lossy(600, 400), PictureBytes.riffChunk("EXIF", odd)), "0:null 30:600x400 132:600x400@2"]
     ];
+    const changesOf = (picture: Buffer, read: (cut: Buffer) => ImageHeader | null): string => {
+      const answers = Array.from({ length: picture.length + 1 }, (_, length) => ImageSizeReaderTests.describe(read(picture.subarray(0, length))));
+      return answers.flatMap((t, i) => t === answers[i - 1] ? [] : [`${i}:${t}`]).join(" ");
+    };
 
-    for (const [picture, expected] of pictures) {
-      const sizes = Array.from({ length: picture.length + 1 }, (_, length) => ImageSizeReaderTests.describe(ImageSizeReader.readBuffer(picture.subarray(0, length))));
-      Assert.areEqual(expected, sizes.filter((t, i) => t !== sizes[i - 1]).join(" "));
+    for (const [name, picture, expected] of pictures) {
+      Assert.areEqual(`${name} ${expected}`, `${name} ${changesOf(picture, cut => {
+        writeFileSync(path, cut);
+        return ImageSizeReader.readFile(path);
+      })}`);
+      Assert.areEqual(`${name} ${expected}`, `${name} ${changesOf(picture, cut => ImageHeaderReader.readBase64(cut.toString("base64")))}`);
     }
   }
 
@@ -199,6 +217,12 @@ export class ImageSizeReaderTests {
       ["RIFF of another kind", Buffer.concat([Buffer.from("RIFF\x40\0\0\0WAVEfmt ", "latin1"), Buffer.alloc(60)]), "null"],
       ["JPEG", PictureBytes.jpeg(), "600x400"],
       ["JPEG after fill bytes, a bare marker and an XMP block", PictureBytes.jpeg(Buffer.from([0xff, 0xff, 0xd0]), xmp), "600x400"],
+      ["JPEG after each bare marker", PictureBytes.jpeg(Buffer.from([1, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7].flatMap(t => [0xff, t]))), "600x400"],
+      ["JPEG with a second start marker", PictureBytes.jpeg(start), "null"],
+      ["JPEG with a second start marker after a block", PictureBytes.jpeg(xmp, start), "null"],
+      ["JPEG with a reserved marker", PictureBytes.jpeg(Buffer.from([0xff, 0x02])), "null"],
+      ["JPEG frame of no components", Buffer.concat([start, PictureBytes.frameOf(600, 400, 0)]), "null"],
+      ["JPEG frame of one component", Buffer.concat([start, PictureBytes.frameOf(600, 400, 1)]), "600x400"],
       ["JPEG segment shorter than its length", Buffer.concat([start, Buffer.from([0xff, 0xe2, 0, 1]), PictureBytes.frame()]), "null"],
       ["JPEG segment longer than the file", Buffer.concat([start, Buffer.from([0xff, 0xe2, 0xff, 0xff]), PictureBytes.frame()]), "null"],
       ["JPEG frame with only its length", Buffer.concat([start, Buffer.from([0xff, 0xc2, 0, 2, 8, 1, 0x90, 2, 0x58, 3])]), "null"],
@@ -221,6 +245,12 @@ export class ImageSizeReaderTests {
     const jfif = PictureBytes.jfif(1, 144);
     const text = PictureBytes.chunk("tEXt", Buffer.alloc(1));
     const densities = [[0, ""], [71, ""], [72, "@1"], [96, "@1"], [100, "@1"], [108, "@1.5"], [144, "@2"], [288, "@4"], [289, ""], [300, ""]] as const;
+    const fractions = [[71.9, ""], [72.1, "@1"], [99.9, "@1"], [100.1, "@1.39"], [287.9, "@4"], [288.1, ""], [288.4, ""]] as const;
+    const meters = [[2834, ""], [2835, "@1"], [3937, "@1"], [3938, "@1.39"], [11_339, "@4"], [11_340, ""]] as const;
+    const centimeters = [[27, ""], [28, "@1"], [39, "@1"], [40, "@1.41"], [113, "@3.99"], [114, ""]] as const;
+    const centimeterFractions = [[28.3, ""], [28.4, "@1"], [39.3, "@1"], [39.4, "@1.39"], [113.3, "@4"], [113.4, ""]] as const;
+    const exifOf = (density: number, unit: number): readonly Buffer[] => [PictureBytes.jpeg(PictureBytes.exifSegment(true, PictureBytes.resolution(density, unit))),
+      PictureBytes.webp(PictureBytes.riffChunk("EXIF", PictureBytes.tiff(true, PictureBytes.resolution(density, unit))))];
     const pairs = [[100, 101], [101, 100], [288, 289], [289, 288], [144, 72], [0, 144], [144, 0]] as const;
     return [
       ...densities.flatMap(([density, shown]) => [
@@ -229,6 +259,11 @@ export class ImageSizeReaderTests {
         [`EXIF of ${density}`, PictureBytes.jpeg(PictureBytes.exifSegment(true, PictureBytes.resolution(density))), `600x400${shown}`],
         [`WebP of ${density}`, PictureBytes.webp(PictureBytes.riffChunk("EXIF", PictureBytes.tiff(true, PictureBytes.resolution(density)))), `600x400${shown}`]
       ] as const),
+      ...fractions.flatMap(([density, shown]) => exifOf(density, 2).map((t, i) => [`${["EXIF", "WebP"][i]} of ${density} per inch`, t, `600x400${shown}`] as const)),
+      ...centimeterFractions.flatMap(([density, shown]) =>
+        exifOf(density, 3).map((t, i) => [`${["EXIF", "WebP"][i]} of ${density} per centimeter`, t, `600x400${shown}`] as const)),
+      ...meters.map(([density, shown]) => [`PNG of ${density} per meter`, PictureBytes.png(PictureBytes.physical(density)), `600x400${shown}`] as const),
+      ...centimeters.map(([density, shown]) => [`JFIF of ${density} per centimeter`, PictureBytes.jpeg(PictureBytes.jfif(2, density)), `600x400${shown}`] as const),
       ...pairs.flatMap(([horizontal, vertical]) => {
         const name = `of ${horizontal} by ${vertical}`;
         const entries = [[PictureBytes.HORIZONTAL, horizontal], [PictureBytes.VERTICAL, vertical]];
