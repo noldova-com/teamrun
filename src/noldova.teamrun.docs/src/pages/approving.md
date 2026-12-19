@@ -24,7 +24,8 @@ It follows the teammate's name and the reply's time, with **Stop** at its end wh
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
   A reply that ran no steps has no **Worked for**; its stats still show its time.
 
-After that comes a status such as **Interrupted**, or a count such as `2 tasks running`.
+After that comes a status such as **Interrupted**.
+A count of the work that still runs, such as `2 tasks running`, stands at the row's end, also beside a status.
 The row leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
@@ -233,6 +234,9 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
+The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
+
+![A question, then a finished reply whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
