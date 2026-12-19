@@ -24,9 +24,11 @@ LICENSE file in the root directory of this source tree.
   }
   @if (hasNameWork()) {
     <div nolMessageHeader class="activity-line name-work">
-      <span class="name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens()"
+          (textClick)="toggleActivity()" aria-hidden="true"></span>
+      } @else {
+        <span class="running-dot-place name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -75,7 +77,7 @@ LICENSE file in the root directory of this source tree.
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" aria-hidden="true"></span>
       }
       <p class="activity-label">{{ activityLabel() }}</p>
     </div>
@@ -176,7 +178,8 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="activity-line">
         @if (isWorkActive()) {
-          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+          <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="fold().isLastTextOnly && groupHasSteps()"
+            (textClick)="toggleActivity()" aria-hidden="true"></span>
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -422,8 +425,10 @@ LICENSE file in the root directory of this source tree.
           <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
         </button>
       } @else {
-        <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-        <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        <span class="step-live-words" [nolTeamrunTextClick]="nameOpens()" (textClick)="toggleActivity()">
+          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        </span>
       }
       <span class="step-live-end">
         @let movable = liveMovable();

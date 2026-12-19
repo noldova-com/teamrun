@@ -85,7 +85,6 @@ import {
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
 import { SegmentKind } from "../../enums/segment-kind";
-import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { FooterFocus } from "../../models/footer-focus";
@@ -167,10 +166,10 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
-import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { StatsWidthDirective } from "../stats-width.directive";
+import { TextClickDirective } from "../text-click.directive";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
@@ -183,7 +182,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
-    ShellRunOutputDirective, StatsWidthDirective, TeammateStatusComponent, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
+    ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
     WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ClippedContentService.provider, ReplyLinksService],
@@ -194,7 +193,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "../jump-mark.css", "./history-message.component.css"]
+  styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "../jump-mark.css",
+    "../running-dot.css", "./history-message.component.css"]
 })
 export class HistoryMessageComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -284,8 +284,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly shownWorkers: Signal<readonly Message[]> = computed(() =>
     this.hasNameWork() ? this.nameMembers() : this.hasWorkLine() ? [this.lineHead(), ...this.lineFollowers()] : []);
   protected readonly isWorkActive: Signal<boolean> = computed(() => this.shownWorkers().some(t => this.formatter.isActive(t)));
-  protected readonly workStatus: Signal<TeammateStatus> = computed(() =>
-    Object.isNull(this.formatter.askingIn(this.shownWorkers())) ? TeammateStatus.Working : TeammateStatus.WaitingForYou);
+  protected readonly isWorkWaiting: Signal<boolean> = computed(() => !Object.isNull(this.formatter.askingIn(this.shownWorkers())));
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.shownWorkers()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));

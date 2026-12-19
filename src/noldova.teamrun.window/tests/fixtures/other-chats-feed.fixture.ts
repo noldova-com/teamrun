@@ -67,7 +67,8 @@ export class OtherChatsFeed {
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
-        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(TimeFormats.none))]
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki,
+        provideTimeFormats(() => signal(new TimeFormats(t => new TimeFormatService().time(t.getTime()))))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });

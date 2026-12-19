@@ -57,13 +57,17 @@ import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { StatsWidthDirective } from "../stats-width.directive";
+import { TextClickDirective } from "../text-click.directive";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, StatsWidthDirective, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent,
+    IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective,
+    ReplyStatsComponent, StatsWidthDirective, TextClickDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
+  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
+    "../running-dot.css", "./work-line.component.css"],
   host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
@@ -207,6 +211,10 @@ export class WorkLineComponent {
     effect(() => {
       for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
         untracked(() => this.clipped.loadShown(this, entry.message, false));
+    });
+    effect(() => {
+      for (const entry of this.shown().filter(t => t.steps.length > 0 && this.isEntryOpen(t)))
+        this.expansionOf(entry);
     });
     afterRenderEffect(() => {
       this.shown();
@@ -365,7 +373,7 @@ export class WorkLineComponent {
   }
 
   protected isNote(entry: WorkEntry): boolean {
-    return entry.kind === WorkEntryKind.Note || this.isNotice(entry);
+    return entry.kind === WorkEntryKind.Note || this.isNotice(entry) || entry.isThought;
   }
 
   protected hasFailed(entry: WorkEntry): boolean {

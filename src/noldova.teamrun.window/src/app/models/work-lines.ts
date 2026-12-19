@@ -479,6 +479,12 @@ export class WorkLines {
     const step = steps[0];
     if (Object.isUndefined(step))
       return [];
+    const source = `${reply.id}:steps`;
+    const key = isFirst ? source : `${source}:${step.detail.sequence}`;
+    const thought = steps.length === 1 && step.detail.kind === DetailKind.Reasoning ? this.formatter.title(step.detail) : String.empty;
+    if (!String.isNullOrWhitespace(thought))
+      return [new WorkEntry(key, WorkEntryKind.Command, reply, step.detail.createdAt, thought, String.empty, step.detail.text, null, steps, [], false,
+        Object.isNull(this.formatter.body(step.detail)), [], null, source)];
     const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
     const isRunning = call?.status === ToolCallStatus.Running;
     const isLone = steps.length === 1 && !Object.isUndefined(call);
@@ -487,8 +493,7 @@ export class WorkLines {
     const ending = isRunning || Object.isUndefined(call) ? String.empty
       : steps.length > 1 ? failed === 0 ? String.empty : Resources.formatWorkFailed(failed)
       : Resources.formatStepEnding(call.status, call.error);
-    const source = `${reply.id}:steps`;
-    return [new WorkEntry(isFirst ? source : `${source}:${step.detail.sequence}`, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
+    return [new WorkEntry(key, WorkEntryKind.Command, reply, step.detail.createdAt, lead, ending, null, null,
       isLone && !FormatterService.hasBody(call) ? [] : steps, [], isRunning, false, [], isRunning ? Number(call.id) : null, source,
       isLone ? step.detail.sequence : null)];
   }

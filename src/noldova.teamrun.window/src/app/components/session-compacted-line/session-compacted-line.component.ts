@@ -9,16 +9,23 @@
 import { formatDate } from "@angular/common";
 import { Component, computed, effect, inject, input, type InputSignal, LOCALE_ID, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
+import { type LinkOpenEvent, MarkdownLinkSchemes } from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import { ChatLinks } from "../../models/chat-links";
 import { MessageControlState } from "../../models/message-control-state";
 import type { SessionCompactedNote } from "../../models/session-compacted-note";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
 
 @Component({
   selector: "nol-teamrun-session-compacted-line",
+  imports: [MarkdownViewComponent],
+  providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./session-compacted-line.component.html",
-  styleUrls: ["../column.css", "./session-compacted-line.component.css"],
+  styleUrls: ["../column.css", "../thought-text.css", "./session-compacted-line.component.css"],
   host: { class: "nol-teamrun-column" }
 })
 export class SessionCompactedLineComponent {
@@ -26,6 +33,8 @@ export class SessionCompactedLineComponent {
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly locale: string = inject(LOCALE_ID);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly fallback: MessageControlState = new MessageControlState();
@@ -50,6 +59,14 @@ export class SessionCompactedLineComponent {
       controls.hasChanges;
       untracked(() => this.store.rememberMessageControls(note.messageId, controls, note.chatId));
     });
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text, t => this.store.conversation(t)?.title ?? null);
+  }
+
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture, this.store.folderOf(this.note().chatId));
   }
 
   protected toggled(open: boolean): void {

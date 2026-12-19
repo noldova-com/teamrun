@@ -315,7 +315,7 @@
   width: 0;
   min-width: 100%;
   grid-column: 1 / -1;
-  grid-template-columns: max-content var(--nol-space-4) minmax(0, 1fr) max-content;
+  grid-template-columns: max-content calc(var(--nol-teamrun-running-dot) + var(--nol-teamrun-running-dot-gap) * 2) minmax(0, 1fr) max-content;
   row-gap: var(--nol-space-1);
   margin: 0;
   margin-block: calc(var(--nol-space-2) + var(--nol-space-half)) calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
@@ -383,14 +383,10 @@
   user-select: text;
 }
 
-.work-mark.running::before {
-  display: block;
-  width: 6px;
-  height: 6px;
-  margin-inline: auto;
-  border-radius: 50%;
-  background: var(--nol-status-ok);
-  content: "";
+.work-mark {
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--nol-teamrun-running-dot-gap);
 }
 
 .work-said {
@@ -507,6 +503,10 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   color: var(--nol-text-muted);
 }
 
+.work-message.opens {
+  cursor: pointer;
+}
+
 .work-notice .work-message {
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
@@ -515,9 +515,5 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   .work-open,
   .work-row {
     color: ButtonText;
-  }
-
-  .work-mark.running::before {
-    background: CanvasText;
   }
 }

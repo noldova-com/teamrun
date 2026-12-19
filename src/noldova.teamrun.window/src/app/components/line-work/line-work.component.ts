@@ -12,20 +12,19 @@ import { type Message, MessageStatus } from "@noldova/teamrun.protocol";
 import { IconButtonComponent, ToolCallStatus, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { TeammateStatus } from "../../enums/teammate-status";
 import { MessageHeaders } from "../../models/message-headers";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
 import { RunningWorkComponent } from "../running-work/running-work.component";
-import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
+import { TextClickDirective } from "../text-click.directive";
 
 @Component({
   selector: "nol-teamrun-line-work",
-  imports: [IconButtonComponent, RunningWorkComponent, TeammateStatusComponent, TooltipDirective],
+  imports: [IconButtonComponent, RunningWorkComponent, TextClickDirective, TooltipDirective],
   templateUrl: "./line-work.component.html",
-  styleUrl: "./line-work.component.css"
+  styleUrls: ["../running-dot.css", "./line-work.component.css"]
 })
 export class LineWorkComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
@@ -37,12 +36,14 @@ export class LineWorkComponent {
   public readonly waiting: InputSignal<number> = input(0);
   public readonly isWaitingOpen: InputSignal<boolean> = input(false);
   public readonly isListed: InputSignal<boolean> = input(false);
+  public readonly opens: InputSignal<boolean> = input(false);
+  public readonly wordsClicked: OutputEmitterRef<void> = output();
   public readonly waitingToggled: OutputEmitterRef<void> = output();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly live: Signal<Message | null> = computed(() =>
     this.formatter.askingIn(this.replies()) ?? this.formatter.newestActiveIn(this.replies()));
-  protected readonly working: Signal<TeammateStatus> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working);
+  protected readonly isAsking: Signal<boolean> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval);
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));

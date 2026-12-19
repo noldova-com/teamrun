@@ -157,9 +157,11 @@ Messages to other chats count toward **Teammate hand-offs** too.
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
 Click it to see a row for each message, in order, and again to fold them into one.
+While a reply works, clicking the green dot or the words after it does the same.
 The times run from the first message to the last, or to when the last reply or background command of the line ended.
 While one of them works, the second time is the current minute.
 Each row shows a short message whole, and a long one's first words until you click it.
+Click its words to fold it again; a link, a file or a button in it does only its own work, and selecting words leaves it open.
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group: the message it answers stays in the line, and the reply comes right under it.
@@ -181,7 +183,8 @@ An answer that another chat waits for is for that chat, so its text alone keeps 
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from Bob, Carol · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps, its texts and the messages it sent, in the order they happened.
-The steps between two texts, notes or sent messages share one row, with the time of the first of them and what they did, such as **Ran 2 commands**; a step alone shows its title.
+The steps between two texts, notes or sent messages share one row, with the time of the first of them and what they did, such as **Ran 2 commands**.
+A step alone shows its own title, and a thought alone its first sentence; its **›** is there only when there is more to open, such as a command's output or the rest of the thought.
 What the reply does now is always in its last row, with a green dot, and a background command keeps its own row at the time it started.
 
 ![An open line of a message from Bob with Lead's reply to it at work: a step, a text, a row for two commands, another text, and the step that runs now last with a green dot](/screenshots/messages-grouped-order.png)
@@ -389,11 +392,11 @@ What you opened in the card stays open when another reply joins.
 ![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
 The time on the name row is the first reply's.
-A reply without its own name row shows its time only while something in it has the focus, such as a link you tab to.
-The time is to the left of the reply's text wherever it fits there.
-In a window too narrow for that, it isn't shown.
+Point at a later reply, or move the focus into it, to see its own time, level with its first line.
+The time is to the left of the reply, and in a narrow window its **AM** or **PM** goes under it.
+Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 
-![Two replies from Builder under one name in a narrow window, the name row with the first reply's time and how long both worked, and no time beside the second](/screenshots/messages-footer-time.png)
+![Two replies from Builder under one name in a narrow window, the name row with the first reply's time and how long both worked, and the second reply's time on its left, AM under it, while a link in it has the focus](/screenshots/messages-footer-time.png)
 
 ## Attach files
 
