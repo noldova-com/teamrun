@@ -19,11 +19,28 @@ describe("ImageHeader", () => {
   };
   const cut = (data: string, length: number): string => btoa(atob(data).slice(0, length));
 
-  it("reads the length a picture shows at from its data, and none from a picture without a density or from data that isn't base64", () => {
+  it("reads the size a picture shows at from its data, its pixels without a density, and none from data that isn't base64", () => {
     const drawn = DensePicture.canvas(600, 300);
 
-    expect([DensePicture.png(drawn, 144), DensePicture.jpeg(drawn, 108), DensePicture.webp(drawn, 144), ImageHeaders.png(600, 300), "%%%%"]
-      .map(t => ImageHeader.shownLengthOf(t))).toEqual([300, 400, 300, null, null]);
+    const cases: readonly [string, string][] = [["image/png", DensePicture.png(drawn, 144)], ["image/jpeg", DensePicture.jpeg(drawn, 108)],
+      ["image/webp", DensePicture.webp(drawn, 144)], ["image/png", ImageHeaders.png(600, 300)], ["image/png", btoa(atob(ImageHeaders.png(600, 300)).slice(0, 24))], ["image/png", "%%%%"]];
+    expect(cases.map(([mediaType, data]) => ImageHeader.shownSizeOf(mediaType, data)?.width)).toEqual([300, 400, 300, 600, 600, undefined]);
+  });
+
+  it("turns a JPEG's size by the orientation its EXIF gives, in both byte orders, and not by another tag or a cut one", () => {
+    const tiff = (little: boolean, tag: number, orientation: number): number[] => {
+      const two = (value: number): number[] => little ? [value % 256, value >> 8] : [value >> 8, value % 256];
+      const four = (value: number): number[] => little ? [...two(value), 0, 0] : [0, 0, ...two(value)];
+      return [...little ? [0x49, 0x49] : [0x4d, 0x4d], ...two(42), ...four(8), ...two(1), ...two(tag), ...two(3), ...four(1), ...two(orientation), 0, 0, 0, 0, 0, 0];
+    };
+    const sizeOf = (payload: readonly number[]): string => {
+      const size = ImageHeader.sizeOf("image/jpeg", spliced(ImageHeaders.jpeg(600, 300), 2, 0, 0xff, 0xe1, 0, payload.length + 8, ...[0x45, 0x78, 0x69, 0x66, 0, 0], ...payload));
+      return `${size?.width} x ${size?.height}`;
+    };
+
+    expect([tiff(true, 0x0112, 6), tiff(false, 0x0112, 8), tiff(true, 0x0112, 3), tiff(true, 0x0110, 6), tiff(true, 0x0112, 6).slice(0, 8)].map(t => sizeOf(t)))
+      .toEqual(["300 x 600", "300 x 600", "600 x 300", "600 x 300", "600 x 300"]);
+    expect(ImageHeader.sizeOf("image/jpeg", spliced(ImageHeaders.jpeg(600, 300), 2, 0, 0xff, 0xe1, 0, 4, 1, 1))).toEqual(new ImageDimensions(600, 300));
   });
 
   it("reads each format's size from its header, past a JPEG's fill bytes, bare markers and other segments", () => {

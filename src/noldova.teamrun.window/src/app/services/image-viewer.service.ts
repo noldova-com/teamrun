@@ -182,23 +182,28 @@ export class ImageViewerService {
     return this.sizes.get(key)?.size ?? null;
   }
 
+  public async shownSizeOfAsync(image: ViewedImage): Promise<ImageDimensions | null> {
+    const read = this.readOf(image);
+    await read?.url;
+    return read?.shownSize ?? null;
+  }
+
   public missedPathsOf(image: ViewedImage): readonly string[] {
     return Object.isNull(image.conversationId) ? [] : this.store.chatPathsOf(image.conversationId, this.missed.get(image.key) ?? []);
   }
 
   public rememberSize(image: ViewedImage, element: HTMLImageElement): ImageDimensions {
     const natural = ImageViewerService.naturalSizeOf(element);
-    const length = this.lengths.get(element)
-      ?? (element.src.startsWith(Resources.dataUrlStart) ? ImageHeader.shownLengthOf(element.src.slice(element.src.indexOf(Resources.dataUrlSeparator) + 1)) : null);
-    const size = Object.isNull(length) ? natural : natural.withLength(length);
+    const length = this.lengths.get(element) ?? ImageViewerService.dataSizeOf(element.src)?.length;
+    const size = Object.isUndefined(length) ? natural : natural.withLength(length);
     ImageViewerService.remember(this.sizes, image.key, new KeptSize(image.conversationId, size), Resources.imageSizeLimit);
     return size;
   }
 
   private async decodeReadAsync(read: KeptRead, url: string | null): Promise<HTMLImageElement | null> {
     const element = await ImageViewerService.decodeOrNullAsync(url);
-    if (!Object.isNull(element) && !Object.isNull(read.shownLength))
-      this.lengths.set(element, read.shownLength);
+    if (!Object.isNull(element) && !Object.isNull(read.shownSize))
+      this.lengths.set(element, read.shownSize.length);
     return element;
   }
 
@@ -224,6 +229,7 @@ export class ImageViewerService {
           this.reads.delete(image.key);
         return null;
       }
+      read.shownSize = ImageHeader.shownSizeOf(content.mediaType, content.data);
       if (isKept) {
         read.bytes = ImageViewerService.byteLengthOf(content.data);
         ImageViewerService.bound(this.reads, t => t.bytes, 0);
@@ -314,6 +320,12 @@ export class ImageViewerService {
 
   private static byteLengthOf(data: string): number {
     return Math.floor(data.replace(Resources.base64PaddingPattern, String.empty).length * 3 / 4);
+  }
+
+  private static dataSizeOf(url: string): ImageDimensions | null {
+    const separator = url.indexOf(Resources.dataUrlSeparator);
+    return url.startsWith(Resources.dataUrlStart)
+      ? ImageHeader.shownSizeOf(url.slice(Resources.dataUrlStart.length, url.indexOf(Resources.mediaTypeSeparator)), url.slice(separator + 1)) : null;
   }
 
   private static viewBoxSizeOf(url: string): ImageDimensions | null {

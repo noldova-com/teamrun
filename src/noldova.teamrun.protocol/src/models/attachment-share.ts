@@ -14,24 +14,31 @@ import { Resources } from "../resources.js";
 
 export class AttachmentShare {
   public readonly grant: string;
-  public readonly shownLength: number | null;
+  public readonly shownWidth: number | null;
+  public readonly shownHeight: number | null;
 
-  public constructor(grant: string, shownLength: number | null = null) {
+  public constructor(grant: string, shownWidth: number | null = null, shownHeight: number | null = null) {
     ArgumentException.throwIfNullOrWhitespace(grant, Resources.grantField);
-    if (!Object.isNull(shownLength) && !(shownLength > 0 && Number.isFinite(shownLength)))
-      throw new ArgumentOutOfRangeException(Resources.shownLengthField, shownLength);
+    if (Object.isNull(shownWidth) !== Object.isNull(shownHeight))
+      throw new ArgumentException(Resources.attachmentImageSizeInvalid, Resources.shownWidthField);
+    for (const length of [shownWidth, shownHeight]) {
+      if (!Object.isNull(length) && !(length > 0 && Number.isFinite(length)))
+        throw new ArgumentOutOfRangeException(Resources.shownWidthField, length);
+    }
 
     this.grant = grant;
-    this.shownLength = shownLength;
+    this.shownWidth = shownWidth;
+    this.shownHeight = shownHeight;
   }
 
   public static fromJson(value: unknown, path?: string): AttachmentShare {
     const reader = JsonReader.fromValue(value, path);
-    return new AttachmentShare(reader.readNonBlankString(Resources.grantField),
-      reader.hasField(Resources.shownLengthField) ? reader.readNumber(Resources.shownLengthField) : null);
+    const lengthOf = (field: string): number | null => reader.hasField(field) ? reader.readNumber(field) : null;
+    return new AttachmentShare(reader.readNonBlankString(Resources.grantField), lengthOf(Resources.shownWidthField), lengthOf(Resources.shownHeightField));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.grantField]: this.grant, ...Object.isNull(this.shownLength) ? {} : { [Resources.shownLengthField]: this.shownLength } };
+    return { [Resources.grantField]: this.grant,
+      ...Object.isNull(this.shownWidth) ? {} : { [Resources.shownWidthField]: this.shownWidth, [Resources.shownHeightField]: this.shownHeight } };
   }
 }

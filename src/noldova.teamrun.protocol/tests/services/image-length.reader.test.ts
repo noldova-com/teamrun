@@ -113,12 +113,91 @@ export class ImageLengthReaderTests {
   }
 
   @TestMethod
+  public readsOnlyWholeHeadersOfTheRightKindAndTheSameForBothAxes(): void {
+    const { HORIZONTAL, VERTICAL, UNIT } = ImageLengthReaderTests;
+    const good = ImageLengthReaderTests.resolution(144);
+    const filler = Array.from({ length: 128 }, () => [0x0110, 1]);
+    const perMeter = (perInch: number): number => Math.round(perInch / 0.0254);
+    const end = [ImageLengthReaderTests.chunk("IDAT", Buffer.alloc(4)), ImageLengthReaderTests.chunk("IEND", Buffer.alloc(0))];
+    const physical = ImageLengthReaderTests.physical(5669);
+    const jfif = ImageLengthReaderTests.jfif(1, 144);
+    const block = (entries: readonly (readonly number[])[], little: boolean = true): Buffer => ImageLengthReaderTests.tiff(little, entries);
+    const claiming = (count: number): Buffer => {
+      const data = block(good);
+      data.writeUInt16LE(count, 8);
+      return data;
+    };
+    const jpegOf = (...blocks: Buffer[]): Buffer => ImageLengthReaderTests.jpeg(...blocks.map(t =>
+      ImageLengthReaderTests.segment(0xe1, Buffer.concat([Buffer.from("Exif\0\0", "latin1"), t]))));
+    const webpOf = (...blocks: Buffer[]): Buffer => ImageLengthReaderTests.webp(ImageLengthReaderTests.riffChunk("VP8 ", Buffer.alloc(11)),
+      ...blocks.map(t => ImageLengthReaderTests.riffChunk("EXIF", t)));
+    const cases: (readonly [string, Buffer, number | null])[] = [
+      ["PNG whole", ImageLengthReaderTests.png(physical, ...end), 300],
+      ["PNG header of a wrong length", ImageLengthReaderTests.pngOf(600, 400, physical, ...end).fill(12, 11, 12), null],
+      ["PNG density of a wrong unit", ImageLengthReaderTests.png(ImageLengthReaderTests.physical(5669, 5669, 2), ...end), null],
+      ["PNG density of a wrong length", ImageLengthReaderTests.png(ImageLengthReaderTests.chunk("pHYs", Buffer.alloc(10, 1)), ...end), null],
+      ["PNG zero width", ImageLengthReaderTests.pngOf(0, 400, physical, ...end), null],
+      ["PNG zero height", ImageLengthReaderTests.pngOf(600, 0, physical, ...end), null],
+      ["PNG density after its data", ImageLengthReaderTests.png(...end, physical), null],
+      ["PNG density after its end", ImageLengthReaderTests.png(ImageLengthReaderTests.chunk("IEND", Buffer.alloc(0)), physical), null],
+      ["JFIF whole", ImageLengthReaderTests.jpeg(jfif), 300],
+      ["JFIF of a wrong unit", ImageLengthReaderTests.jpeg(ImageLengthReaderTests.jfif(3, 144)), null],
+      ["JFIF shorter than its fields", ImageLengthReaderTests.jpeg(ImageLengthReaderTests.jfif(1, 144, 144, 13)), null],
+      ["JFIF after the frame", Buffer.concat([ImageLengthReaderTests.jpeg(), jfif]), null],
+      ["JFIF repeated", ImageLengthReaderTests.jpeg(ImageLengthReaderTests.jfif(0, 144), jfif, ImageLengthReaderTests.jfif(1, 72)), 300],
+      ["JPEG segment shorter than its length", Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, Buffer.from([0xff, 0xe2, 0, 1]), ImageLengthReaderTests.frame()]), null],
+      ["JPEG frame with only its length", Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, Buffer.from([0xff, 0xc2, 0, 2, 8, 1, 0x90, 2, 0x58, 3])]), null],
+      ["JPEG frame without all its components", Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, ImageLengthReaderTests.frameOf(600, 400, 3, 12)]), null],
+      ["JPEG zero width", Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, ImageLengthReaderTests.frameOf(0, 400)]), null],
+      ["JPEG zero height", Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, ImageLengthReaderTests.frameOf(600, 0)]), null],
+      ["JPEG with a broken EXIF and a JFIF", ImageLengthReaderTests.jpeg(jfif, ImageLengthReaderTests.exifSegment(true, [[HORIZONTAL, 72, 4], [VERTICAL, 72]])), 300],
+      ["WebP with a wrong header length", webpOf(block(good)).fill(9, 16, 17), null],
+      ["WebP with an EXIF after its end", Buffer.concat([webpOf(), ImageLengthReaderTests.riffChunk("EXIF", block(good))]), null],
+      ...([[100, 101], [101, 100], [288, 289], [289, 288], [144, 72], [0, 144], [144, 0]] as const).flatMap(([horizontal, vertical]) => {
+        const entries = [[HORIZONTAL, horizontal], [VERTICAL, vertical]];
+        const name = `with ${horizontal} by ${vertical}`;
+        return [[`PNG ${name}`, ImageLengthReaderTests.png(ImageLengthReaderTests.physical(perMeter(horizontal), perMeter(vertical)), ...end), null],
+          [`JFIF ${name}`, ImageLengthReaderTests.jpeg(ImageLengthReaderTests.jfif(1, horizontal, vertical)), null],
+          [`EXIF ${name}`, jpegOf(block(entries)), null], [`WebP ${name}`, webpOf(block(entries)), null]] as const;
+      }),
+      ...([["EXIF", jpegOf], ["WebP", webpOf]] as const).flatMap(([name, pictureOf]) => [
+        ...[true, false].flatMap(little => [
+          [`${name} whole`, pictureOf(block(good, little)), 300],
+          [`${name} axis of a wrong type`, pictureOf(block([[HORIZONTAL, 144, 4], [VERTICAL, 144]], little)), null],
+          [`${name} axis of no value`, pictureOf(block([[HORIZONTAL, 144], [VERTICAL, 144, 5, 0]], little)), null],
+          [`${name} axis of two values`, pictureOf(block([[HORIZONTAL, 144, 5, 2], [VERTICAL, 144]], little)), null],
+          [`${name} without an axis`, pictureOf(block([[HORIZONTAL, 144]], little)), null],
+          [`${name} unit of a wrong type`, pictureOf(block([...good, [UNIT, 2, 4]], little)), null],
+          [`${name} unit of two values`, pictureOf(block([...good, [UNIT, 2, 3, 2]], little)), null]
+        ] as const),
+        [`${name} directory of more entries than fit`, pictureOf(claiming(20)), null],
+        [`${name} with data after its end`, Buffer.concat([pictureOf(block(good)), Buffer.alloc(40, 1)]), 300],
+        [`${name} repeated, the first usable`, pictureOf(block(good), block(ImageLengthReaderTests.resolution(72))), 300],
+        [`${name} repeated, the second usable`, pictureOf(block([[HORIZONTAL, 144]]), block(good)), 300],
+        [`${name} repeated beyond 128 entries`, pictureOf(block(filler), block(good)), null],
+        [`${name} repeated up to 128 entries`, pictureOf(block(filler.slice(2)), block(good)), 300]
+      ] as const)
+    ];
+    const cuts = [cases[0], cases.find(([name]) => name === "JFIF whole"), cases.find(([name]) => name === "EXIF whole"), cases.find(([name]) => name === "WebP whole")];
+    const cutLengths = cuts.map((t, i) => {
+      const picture = t?.[1] ?? Buffer.alloc(0);
+      const needed = i === 0 ? picture.length - 28 : picture.length;
+      return Array.from({ length: needed }, (_, length) => ImageLengthReaderTests.read(picture.subarray(0, length))).filter(u => u !== null).length;
+    });
+
+    Assert.areEqual(cases.map(([name, , length]) => `${name}: ${String(length)}`).join("\n"),
+      cases.map(([name, picture]) => `${name}: ${String(ImageLengthReaderTests.read(picture))}`).join("\n"));
+    Assert.areEqual("0,0,0,0", cutLengths.join(","));
+  }
+
+  @TestMethod
   public looksAtABoundedNumberOfBytesWhateverThePictureClaims(): void {
     const pictures = [
       ImageLengthReaderTests.png(...Array.from({ length: 5000 }, () => ImageLengthReaderTests.chunk("tEXt", Buffer.alloc(0)))),
       Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(1024 * 1024, 0xff)]),
       ImageLengthReaderTests.webp(...Array.from({ length: 5000 }, () => ImageLengthReaderTests.riffChunk("ANMF", Buffer.alloc(0)))),
-      ImageLengthReaderTests.jpeg(ImageLengthReaderTests.exifSegment(true, Array.from({ length: 3000 }, () => [ImageLengthReaderTests.HORIZONTAL, 144])))
+      ImageLengthReaderTests.jpeg(ImageLengthReaderTests.exifSegment(true, Array.from({ length: 3000 }, () => [ImageLengthReaderTests.HORIZONTAL, 144]))),
+      ImageLengthReaderTests.jpeg(...Array.from({ length: 200 }, () => ImageLengthReaderTests.exifSegment(true, Array.from({ length: 100 }, () => [0x0110, 1]))))
     ];
 
     for (const picture of pictures) {
@@ -132,6 +211,21 @@ export class ImageLengthReaderTests {
       Assert.isTrue(total < 8192, `${total} bytes`);
       Assert.isTrue(farthest <= 0xffffffff, `offset ${farthest}`);
     }
+  }
+
+  @TestMethod
+  public asksForNothingPastTheEndOfAWebpWithoutExifAndOnceAtMostPastACutPng(): void {
+    const missesOf = (picture: Buffer): number => {
+      let misses = 0;
+      ImageLengthReader.read((offset, length) => {
+        misses += offset + length > picture.length ? 1 : 0;
+        return picture.subarray(offset, offset + length);
+      });
+      return misses;
+    };
+
+    Assert.areEqual(0, missesOf(ImageLengthReaderTests.webp(ImageLengthReaderTests.riffChunk("VP8 ", Buffer.alloc(40)))));
+    Assert.areEqual(1, missesOf(ImageLengthReaderTests.png(ImageLengthReaderTests.chunk("tEXt", Buffer.alloc(8)))));
   }
 
   private static read(data: Buffer): number | null {
@@ -169,7 +263,16 @@ export class ImageLengthReaderTests {
   }
 
   private static frame(): Buffer {
-    return ImageLengthReaderTests.segment(0xc2, Buffer.from([8, 0x01, 0x90, 0x02, 0x58, 3]));
+    return ImageLengthReaderTests.frameOf(600, 400);
+  }
+
+  private static frameOf(width: number, height: number, components: number = 3, length: number = 6 + 3 * components): Buffer {
+    const payload = Buffer.alloc(length);
+    payload.writeUInt8(8, 0);
+    payload.writeUInt16BE(height, 1);
+    payload.writeUInt16BE(width, 3);
+    payload.writeUInt8(components, 5);
+    return ImageLengthReaderTests.segment(0xc2, payload);
   }
 
   private static segment(marker: number, payload: Buffer): Buffer {
@@ -178,12 +281,12 @@ export class ImageLengthReaderTests {
     return Buffer.concat([head, payload]);
   }
 
-  private static jfif(unit: number, density: number): Buffer {
+  private static jfif(unit: number, density: number, vertical: number = density, length?: number): Buffer {
     const payload = Buffer.from("JFIF\0\x01\x02\0\0\0\0\0\0\0", "latin1");
     payload.writeUInt8(unit, 7);
     payload.writeUInt16BE(density, 8);
-    payload.writeUInt16BE(density, 10);
-    return ImageLengthReaderTests.segment(0xe0, payload);
+    payload.writeUInt16BE(vertical, 10);
+    return ImageLengthReaderTests.segment(0xe0, payload.subarray(0, length));
   }
 
   private static resolution(density: number, unit: number | null = null): readonly (readonly number[])[] {
@@ -205,12 +308,12 @@ export class ImageLengthReaderTests {
     write16(42, 2);
     write32(8, 4);
     write16(entries.length, 8);
-    entries.forEach(([tag = 0, value = 0], i) => {
+    entries.forEach(([tag = 0, value = 0, kind = 0, count = 1], i) => {
       const entry = 10 + i * 12;
       const isRatio = tag === ImageLengthReaderTests.HORIZONTAL || tag === ImageLengthReaderTests.VERTICAL;
       write16(tag, entry);
-      write16(isRatio ? 5 : 3, entry + 2);
-      write32(1, entry + 4);
+      write16(kind === 0 ? isRatio ? 5 : 3 : kind, entry + 2);
+      write32(count, entry + 4);
       if (!isRatio) {
         write16(value, entry + 8);
         return;
@@ -226,7 +329,7 @@ export class ImageLengthReaderTests {
     const extended = Buffer.alloc(10);
     extended.writeUIntLE(599, 4, 3);
     extended.writeUIntLE(399, 7, 3);
-    return Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBP", "latin1"), ImageLengthReaderTests.riffChunk("VP8X", extended), ...chunks]);
+    return ImageLengthReaderTests.riffChunk("RIFF", Buffer.concat([Buffer.from("WEBP", "latin1"), ImageLengthReaderTests.riffChunk("VP8X", extended), ...chunks]));
   }
 
   private static riffChunk(kind: string, data: Buffer): Buffer {

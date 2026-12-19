@@ -7,6 +7,7 @@
  */
 
 import type { FileShare } from "./file-share";
+import type { ImageDimensions } from "./image-dimensions";
 
 export class KeptRead {
   private share: FileShare | null = null;
@@ -18,7 +19,7 @@ export class KeptRead {
   public readonly url: Promise<string | null>;
   public bytes: number | null = null;
   public isShare: boolean = false;
-  public shownLength: number | null = null;
+  public shownSize: ImageDimensions | null = null;
 
   public constructor(conversationId: string, url: Promise<string | null>) {
     this.conversationId = conversationId;
@@ -28,7 +29,7 @@ export class KeptRead {
   public keep(share: FileShare, expiresAt: number): string {
     this.isShare = true;
     this.share = share;
-    this.shownLength = share.shownLength;
+    this.shownSize = share.shownSize;
     this.expiresAt = expiresAt;
     this.drop();
     return share.address;

@@ -13812,12 +13812,13 @@ export declare class PlainReplyReader {
 /**
  * Reads the real size of a picture from its file's own header: a PNG's `pHYs` chunk, a JPEG's EXIF or JFIF resolution, or a WebP's EXIF
  * resolution. 72 dots per inch is one pixel for each CSS pixel and 144 is two; up to 100 counts as one, since 96 is also used for a
- * normal screen. A density under 72, over 288, or different across and down counts as none.
+ * normal screen. A density under 72, over 288, or different across and down counts as none, and so does a header that is cut, goes past the
+ * bounds it gives, or has a value of another type or count.
  */
 export declare class ImageLengthReader {
   /**
-   * Reads the length of the picture's longer side at its real size. It looks at no more than 256 segments and 128 EXIF entries, a few
-   * bytes each, so a picture from anywhere takes a bounded time.
+   * Reads the length of the picture's longer side at its real size. It looks at no more than 256 segments and 128 EXIF entries, in all
+   * of its EXIF blocks together, so a picture from anywhere takes a bounded time.
    * @param bytes Reads a length of bytes at an offset of the file; fewer bytes, or none, past its end.
    * @returns The length in CSS pixels, its pixels divided by its density, or null when the file gives no density that makes sense, is cut
    * or wrong, or is of another kind.
@@ -14233,31 +14234,36 @@ export declare class AttachmentShare {
    */
   public readonly grant: string;
   /**
-   * The length of a picture's longer side at its real size, in CSS pixels, as `ImageLengthReader` reads it from the file, or null for a file
-   * that gives no density.
+   * The width of a picture at the size it shows at, in CSS pixels: its real size by `ImageLengthReader`, or one CSS pixel for each of its
+   * pixels when its file gives no density. Null for another file and for a picture whose size can't be read.
    */
-  public readonly shownLength: number | null;
+  public readonly shownWidth: number | null;
+  /**
+   * The height that goes with the width, or null with it.
+   */
+  public readonly shownHeight: number | null;
   /**
    * Initializes the share.
    * @param grant Nonblank grant.
-   * @param shownLength The longer side's length at the picture's real size; defaults to null.
-   * @throws ArgumentException when the grant is blank.
-   * @throws ArgumentOutOfRangeException when the length isn't a positive finite number.
+   * @param shownWidth The width the picture shows at; defaults to null.
+   * @param shownHeight The height the picture shows at; defaults to null.
+   * @throws ArgumentException when the grant is blank, or only one of the width and the height is given.
+   * @throws ArgumentOutOfRangeException when the width or the height isn't a positive finite number.
    */
-  public constructor(grant: string, shownLength?: number | null);
+  public constructor(grant: string, shownWidth?: number | null, shownHeight?: number | null);
   /**
    * Decodes the share.
-   * @param value Object with grant and, for a picture that gives its density, shownLength.
+   * @param value Object with grant and, for a picture, shownWidth and shownHeight.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The share.
-   * @throws JsonException for a missing or incorrectly typed grant, or an incorrectly typed length.
-   * @throws ArgumentException for a blank grant.
-   * @throws ArgumentOutOfRangeException for a length that isn't positive.
+   * @throws JsonException for a missing or incorrectly typed grant, or an incorrectly typed width or height.
+   * @throws ArgumentException for a blank grant, or a width without a height.
+   * @throws ArgumentOutOfRangeException for a width or a height that isn't positive.
    */
   public static fromJson(value: unknown, path?: string): AttachmentShare;
   /**
    * Encodes the share.
-   * @returns The grant wire field, and the length's when there is one.
+   * @returns The grant wire field, and the width's and the height's when there are some.
    */
   public toJson(): JsonObject;
 }

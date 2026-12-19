@@ -13,6 +13,8 @@ import { ImageDimensions } from "./image-dimensions";
 
 export class ImageHeader {
   private static readonly jpegFrameMarkers: ReadonlySet<number> = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+  private static readonly jpegExifMarker: number = 0xe1;
+  private static readonly exifEntryLimit: number = 128;
   private static readonly jpegBareMarkers: ReadonlySet<number> = new Set([0x01, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8]);
 
   public static sizeOf(mediaType: string, data: string): ImageDimensions | null {
@@ -37,7 +39,15 @@ export class ImageHeader {
     }
   }
 
-  public static shownLengthOf(data: string): number | null {
+  public static shownSizeOf(mediaType: string, data: string): ImageDimensions | null {
+    const size = ImageHeader.sizeOf(mediaType, data);
+    if (Object.isNull(size))
+      return null;
+    const length = ImageHeader.shownLengthOf(data);
+    return Object.isNull(length) ? size : size.withLength(length);
+  }
+
+  private static shownLengthOf(data: string): number | null {
     try {
       return ImageLengthReader.read((offset, length) => {
         const start = Math.floor(offset / 3);
@@ -77,6 +87,7 @@ export class ImageHeader {
   private static jpegSizeOf(bytes: Uint8Array): ImageDimensions | null {
     if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8)
       return null;
+    let isRotated = false;
     let offset = 2;
     while (offset + 9 < bytes.length) {
       if (bytes[offset] !== 0xff)
@@ -84,14 +95,33 @@ export class ImageHeader {
       const marker = bytes[offset + 1]!;
       if (marker === 0xff)
         offset += 1;
-      else if (ImageHeader.jpegFrameMarkers.has(marker))
-        return ImageHeader.dimensions(ImageHeader.bigEndian(bytes, offset + 7, 2), ImageHeader.bigEndian(bytes, offset + 5, 2));
+      else if (ImageHeader.jpegFrameMarkers.has(marker)) {
+        const [height, width] = [ImageHeader.bigEndian(bytes, offset + 5, 2), ImageHeader.bigEndian(bytes, offset + 7, 2)];
+        return isRotated ? ImageHeader.dimensions(height, width) : ImageHeader.dimensions(width, height);
+      }
       else if (ImageHeader.jpegBareMarkers.has(marker))
         offset += 2;
-      else
+      else {
+        isRotated ||= marker === ImageHeader.jpegExifMarker && ImageHeader.isRotated(bytes, offset + 4);
         offset += 2 + ImageHeader.bigEndian(bytes, offset + 2, 2);
+      }
     }
     return null;
+  }
+
+  private static isRotated(bytes: Uint8Array, start: number): boolean {
+    if (!ImageHeader.startsWith(bytes, start, Resources.exifHeader))
+      return false;
+    const tiff = start + Resources.exifHeader.length;
+    const read = bytes[tiff] === Resources.littleEndianOrder ? ImageHeader.littleEndian : ImageHeader.bigEndian;
+    const directory = tiff + read(bytes, tiff + 4, 4);
+    const count = Math.min(read(bytes, directory, 2), ImageHeader.exifEntryLimit);
+    for (let i = 0; i < count; i++) {
+      const entry = directory + 2 + i * 12;
+      if (read(bytes, entry, 2) === Resources.exifOrientationTag)
+        return Resources.rotatedOrientations.includes(read(bytes, entry + 8, 2));
+    }
+    return false;
   }
 
   private static dimensions(width: number, height: number): ImageDimensions | null {

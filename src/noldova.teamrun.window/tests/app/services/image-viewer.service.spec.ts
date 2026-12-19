@@ -21,6 +21,7 @@ import settings from "@noldova/teamrun/settings.json";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import type { IImageClipboard } from "../../../src/app/interfaces/i-image-clipboard";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../src/app/services/image-viewer.service";
@@ -726,10 +727,10 @@ describe("ImageViewerService", () => {
 
   it("takes a loaded picture at the length its share gives, also when its second share loads, and one from another address as drawn", async () => {
     const viewer = ImageViewerService.of(context);
-    const shares = [{ address: "data:image/png;base64,AAAA", length: 1 }, { address: `data:image/png;base64,${pixels()}`, length: 1.5 }];
+    const shares = [{ address: "data:image/png;base64,AAAA", size: new ImageDimensions(1, 1) }, { address: `data:image/png;base64,${pixels()}`, size: new ImageDimensions(1.5, 1) }];
     context.answer(MethodName.AttachmentShare, () => {
       const share = shares.shift();
-      return context.share(share?.address ?? String.empty, share?.length ?? null);
+      return context.share(share?.address ?? String.empty, share?.size ?? null);
     });
     const image = attached();
     const loaded = (await viewer.loadAsync(image))!;

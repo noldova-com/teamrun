@@ -189,6 +189,7 @@ import { ConversationHistorySource } from "../models/conversation-history-source
 import { ConversationWindow } from "../models/conversation-window";
 import { FileShare } from "../models/file-share";
 import { HiddenKeys } from "../models/hidden-keys";
+import { ImageDimensions } from "../models/image-dimensions";
 import { MessageControlState } from "../models/message-control-state";
 import { MessageFocus } from "../models/message-focus";
 import { MessageIndex } from "../models/message-index";
@@ -2396,8 +2397,9 @@ export class ChatStoreService {
   }
 
   private fileShareOf(answer: JsonValue): FileShare {
-    const { grant, shownLength } = AttachmentShare.fromJson(answer);
-    return new FileShare(this.context.fileAddressOf(grant), () => this.context.discardFileGrants([grant]), shownLength);
+    const { grant, shownWidth, shownHeight } = AttachmentShare.fromJson(answer);
+    return new FileShare(this.context.fileAddressOf(grant), () => this.context.discardFileGrants([grant]),
+      Object.isNull(shownWidth) || Object.isNull(shownHeight) ? null : new ImageDimensions(shownWidth, shownHeight));
   }
 
   private announceShown(): void {

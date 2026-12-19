@@ -66,8 +66,15 @@ export class ImageSizeReader {
     return ImageSizeReader.readFrom(path, t => ImageSizeReader.read(t));
   }
 
-  public static readShownLength(path: string): number | null {
-    return ImageSizeReader.readFrom(path, t => ImageLengthReader.read(t));
+  public static readShownSize(path: string): ImageSize | null {
+    return ImageSizeReader.readFrom(path, t => {
+      const size = ImageSizeReader.read(t);
+      const length = Object.isNull(size) ? null : ImageLengthReader.read(t);
+      if (Object.isNull(size) || Object.isNull(length))
+        return size;
+      const scale = length / Math.max(size.width, size.height);
+      return new ImageSize(size.width * scale, size.height * scale);
+    });
   }
 
   private static readFrom<T>(path: string, read: (bytes: (offset: number, length: number) => Buffer) => T): T | null {

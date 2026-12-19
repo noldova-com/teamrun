@@ -3558,8 +3558,8 @@ export declare class HostedMigrations {
 
 /**
  * The method `teamrun.attachmentShare`: it shares the attachment the method it wraps finds, through Noldova Desktop's
- * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers the share's grant and, for a picture whose file gives its
- * density, its length at its real size, so neither the file's path nor its bytes reach the window, which loads the file by the grant's address.
+ * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers the share's grant and, for a picture, the
+ * size it shows at, so neither the file's path nor its bytes reach the window, which loads the file by the grant's address.
  */
 export declare class FileShareMethod implements IMethodHandler {
   /**
@@ -3572,7 +3572,7 @@ export declare class FileShareMethod implements IMethodHandler {
   /**
    * Shares the attachment the method answers with the asking page, as its own media type.
    * @param request The window part's request.
-   * @returns An `AttachmentShare` with the share's grant and the picture's length, null for a file that can't be read or gives no density.
+   * @returns An `AttachmentShare` with the share's grant and the size a picture shows at, null when it can't be read.
    * @throws MethodFailureException whatever the method throws, and Noldova Desktop's refusals of the share as they are: `Unauthorized` outside
    * a request from a window's page, `InvalidParams` for a file outside the module's folders, `NotFound` for one that can't be read, and
    * `Conflict` when the window holds 256 live grants and shares.

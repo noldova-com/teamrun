@@ -19,6 +19,7 @@ import { userEvent } from "vitest/browser";
 import { ImagePreviewComponent } from "../../../../src/app/components/image-preview/image-preview.component";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import type { IImageClipboard } from "../../../../src/app/interfaces/i-image-clipboard";
+import { ImageDimensions } from "../../../../src/app/models/image-dimensions";
 import { ViewedImage } from "../../../../src/app/models/viewed-image";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
@@ -158,7 +159,7 @@ describe("ImagePreviewComponent", () => {
   });
 
   it("shows a shared picture at the length its share gives, no wider than its column and no higher than 24rem, and opens it with all its pixels", async () => {
-    await create(attached, null, () => context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(600, 400)}`, 300)));
+    await create(attached, null, () => context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(600, 400)}`, new ImageDimensions(300, 200))));
     expect(box(part(".nol-teamrun-image-preview")).width).toBeCloseTo(300, 0);
 
     element().style.width = "200px";
@@ -173,7 +174,7 @@ describe("ImagePreviewComponent", () => {
 
     ImageViewerService.release(context);
     const tall = ViewedImage.of("c1", new MessageAttachment("tall.png", "image/png", 12, "D:/data/attachments/c1/tall.png"));
-    context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(200, 2000)}`, 1000));
+    context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(200, 2000)}`, new ImageDimensions(100, 1000)));
     fixture.componentRef.setInput("image", tall);
     await Wait.until(() => expect(settles).toBe(2));
     await settle();
@@ -296,6 +297,49 @@ describe("ImagePreviewComponent", () => {
     AppearanceFixture.expectPixels(box(part(".nol-teamrun-image-frame")).height, height);
     pending.resolve(shared(600, 400));
     await Wait.until(() => expect(part(".nol-teamrun-image")).not.toBeNull());
+  });
+
+  it.each([
+    ["attached", ViewedImage.of("c1", new MessageAttachment("held.png", "image/png", 12, "D:/data/attachments/c1/held.png")), true],
+    ["linked by a reply or given back by a tool", ViewedImage.written("c1", "m1", "D:/repo/held.png"), true],
+    ["read as data, since it can't be shared", ViewedImage.written("c1", "m1", "D:/repo/read.png"), false],
+    ["inline", ViewedImage.fromData("held", "c1", "held.png", "image/png", DensePicture.png(DensePicture.canvas(240, 120), 144)), true]
+  ])("keeps the place of a picture before it is decoded, so what is under it doesn't move once it is drawn: %s", async (_, image, isShared) => {
+    const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
+    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
+    const released = new DeferredResponse();
+    const held = vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
+      await released.promise;
+      return decode(url);
+    });
+    const share = (): JsonValue => context.share(`data:image/png;base64,${data}`, new ImageDimensions(120, 60));
+    context.answer(MethodName.AttachmentShare, share);
+    if (isShared)
+      context.answer(MethodName.WrittenImageShare, share);
+    else
+      context.fail(MethodName.WrittenImageShare, "The copies are full.").answer(MethodName.WrittenImageRead, () => new AttachmentContent("read.png", "image/png", 4, data).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    fixture = TestBed.createComponent(ImagePreviewComponent);
+    fixture.componentRef.setInput("image", image);
+    const under = document.createElement("p");
+    element().after(under);
+    fixture.autoDetectChanges();
+    const places = (): number[] => {
+      const frame = box(part(".nol-teamrun-image-frame"));
+      return [frame.top, frame.width, frame.height, box(under).top].map(t => Math.round(t * 100) / 100);
+    };
+    await Wait.until(() => expect(held).toHaveBeenCalledOnce());
+    await Wait.until(() => expect(part(".nol-teamrun-image-frame")).not.toBeNull());
+    const before = [part(".nol-teamrun-image"), places()];
+
+    released.resolve(null);
+    await Wait.until(() => expect(part(".nol-teamrun-image")).not.toBeNull());
+    await settle();
+    const after = places();
+    under.remove();
+
+    expect(before).toEqual([null, after]);
+    expect(after.slice(1, 3)).toEqual([120, 60]);
   });
 
   it("draws only the image it shows now when that changes before the earlier one is drawn", async () => {

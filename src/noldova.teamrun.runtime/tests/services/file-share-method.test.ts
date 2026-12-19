@@ -76,7 +76,7 @@ export class FileShareMethodTests {
   }
 
   @TestMethod
-  public async answersTheLengthAPictureShowsAtWhenItsFileGivesADensity(): Promise<void> {
+  public async answersTheSizeAPictureShowsAt(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = join(directory.path, "shot.png");
     writeFileSync(path, Buffer.from("89504e470d0a1a0a0000000d49484452000006400000032008020000000000000000000009704859730000162500001625"
@@ -84,7 +84,7 @@ export class FileShareMethodTests {
     const shareOf = async (mediaType: string): Promise<string> => JSON.stringify(await new FileShareMethod(
       RecordingMethod.answering(new MessageAttachment("shot.png", mediaType, 5, path).toJson()), new SharingFiles()).handleAsync(FileShareMethodTests.request()));
 
-    Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant, shownLength: 800 }), await shareOf("image/png"));
+    Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant, shownWidth: 800, shownHeight: 400 }), await shareOf("image/png"));
     Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant }), await shareOf("text/plain"));
   }
 

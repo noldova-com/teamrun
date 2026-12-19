@@ -15008,13 +15008,13 @@ export declare class ImageSizeReader {
    */
   public static readFile(path: string): ImageSize | null;
   /**
-   * Reads the length of a picture's longer side at its real size from its file, as `ImageLengthReader` reads it, in the same chunks and
-   * from the same kinds of file as `readFile`.
+   * Reads the size a picture shows at from its file, in the same chunks and from the same kinds of file as `readFile`: its size in pixels,
+   * divided by its density when `ImageLengthReader` reads one.
    * @param path The image file.
-   * @returns The length in CSS pixels, or `null` when the file gives no density that makes sense or isn't a regular file.
+   * @returns The size in CSS pixels, or `null` when `readFile` gives none.
    * @throws Error when the file can't be opened or read.
    */
-  public static readShownLength(path: string): number | null;
+  public static readShownSize(path: string): ImageSize | null;
 }
 
 /**

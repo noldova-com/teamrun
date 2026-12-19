@@ -149,7 +149,7 @@ export class ImageSizeReaderTests {
   }
 
   @TestMethod
-  public readsTheLengthAPictureFileShowsAtFromItsDensity(): void {
+  public readsTheSizeAPictureFileShowsAtFromItsPixelsAndDensity(): void {
     using directory = new TemporaryDataDirectory();
     const dense = join(directory.path, "dense.png");
     writeFileSync(dense, Buffer.concat([ImageSizeReaderTests.png(640, 480), Buffer.alloc(4), Buffer.from("00000009", "hex"), Buffer.from("pHYs", "latin1"),
@@ -157,10 +157,15 @@ export class ImageSizeReaderTests {
     const plain = join(directory.path, "plain.png");
     writeFileSync(plain, ImageSizeReaderTests.png(640, 480));
 
-    Assert.areEqual(320, ImageSizeReader.readShownLength(dense));
-    Assert.isNull(ImageSizeReader.readShownLength(plain));
-    Assert.isNull(ImageSizeReader.readShownLength(devNull));
-    Assert.throws(() => ImageSizeReader.readShownLength(join(directory.path, "gone.png")), Error);
+    const text = join(directory.path, "note.txt");
+    writeFileSync(text, "no picture");
+    const sizeOf = (path: string): string => JSON.stringify(ImageSizeReader.readShownSize(path));
+
+    Assert.areEqual("{\"width\":320,\"height\":240}", sizeOf(dense));
+    Assert.areEqual("{\"width\":640,\"height\":480}", sizeOf(plain));
+    Assert.areEqual("null", sizeOf(text));
+    Assert.isNull(ImageSizeReader.readShownSize(devNull));
+    Assert.throws(() => ImageSizeReader.readShownSize(join(directory.path, "gone.png")), Error);
   }
 
   private static read(data: Buffer): string {

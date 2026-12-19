@@ -132,6 +132,7 @@ export class Resources {
   public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
   public static readonly dataUrlStart: string = "data:";
+  public static readonly mediaTypeSeparator: string = ";";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
   public static readonly trueValue: string = "true";
@@ -459,6 +460,10 @@ export class Resources {
   public static readonly pngHeaderChunk: readonly number[] = [0x49, 0x48, 0x44, 0x52];
   public static readonly gifSignature: readonly number[] = [0x47, 0x49, 0x46, 0x38];
   public static readonly riffSignature: readonly number[] = [0x52, 0x49, 0x46, 0x46];
+  public static readonly exifHeader: readonly number[] = [0x45, 0x78, 0x69, 0x66, 0, 0];
+  public static readonly littleEndianOrder: number = 0x49;
+  public static readonly exifOrientationTag: number = 0x0112;
+  public static readonly rotatedOrientations: readonly number[] = [5, 6, 7, 8];
   public static readonly webpSignature: readonly number[] = [0x57, 0x45, 0x42, 0x50];
   public static readonly webpLossyChunk: readonly number[] = [0x56, 0x50, 0x38, 0x20];
   public static readonly webpLosslessChunk: readonly number[] = [0x56, 0x50, 0x38, 0x4c];

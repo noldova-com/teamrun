@@ -12,6 +12,7 @@ import { FailureCode, type SettingScope } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException } from "@noldova/desktop.window";
 import { AttachmentShare, type ErrorCode, type EventName, type MethodName } from "@noldova/teamrun.protocol";
 
+import type { ImageDimensions } from "../../src/app/models/image-dimensions";
 import { RecordedRequest } from "./recorded-request.fixture";
 import { RecordingWindowPartContext } from "./recording-window-part-context.fixture";
 import { RefusedError } from "./refused-error.fixture";
@@ -78,10 +79,10 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     });
   }
 
-  public share(address: string, shownLength: number | null = null): JsonValue {
+  public share(address: string, shown: ImageDimensions | null = null): JsonValue {
     const grant = (this.fileAddresses.size + 1).toString(16).padStart(32, "0");
     this.fileAddresses.set(grant, address);
-    return new AttachmentShare(grant, shownLength).toJson();
+    return new AttachmentShare(grant, shown?.width ?? null, shown?.height ?? null).toJson();
   }
 
   public count(method: MethodName): number {

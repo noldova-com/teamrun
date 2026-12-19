@@ -22,17 +22,21 @@ export class AttachmentShareTests {
   }
 
   @TestMethod
-  public keepsAPicturesLengthAndLeavesItOutWhenThereIsNone(): void {
-    const json = { grant: "0123456789abcdef0123456789abcdef", shownLength: 666.5 };
+  public keepsAPicturesSizeAndLeavesItOutWhenThereIsNone(): void {
+    const json = { grant: "0123456789abcdef0123456789abcdef", shownWidth: 666.5, shownHeight: 400 };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(AttachmentShare.fromJson(json).toJson()));
-    Assert.isNull(AttachmentShare.fromJson({ grant: json.grant }).shownLength);
+    Assert.isNull(AttachmentShare.fromJson({ grant: json.grant }).shownWidth);
+    Assert.isNull(AttachmentShare.fromJson({ grant: json.grant }).shownHeight);
   }
 
   @TestMethod
-  public rejectsALengthThatIsNoLength(): void {
+  public rejectsASizeThatIsNoSize(): void {
     for (const length of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-      Assert.throws(() => new AttachmentShare("0123456789abcdef0123456789abcdef", length), ArgumentOutOfRangeException);
+      for (const size of [[length, 1], [1, length]] as const)
+        Assert.throws(() => new AttachmentShare("0123456789abcdef0123456789abcdef", ...size), ArgumentOutOfRangeException);
+    for (const size of [[null, 1], [1, null]] as const)
+      Assert.throws(() => new AttachmentShare("0123456789abcdef0123456789abcdef", ...size), ArgumentException);
   }
 
   @TestMethod

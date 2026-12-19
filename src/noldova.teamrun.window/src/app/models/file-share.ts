@@ -6,16 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ImageDimensions } from "./image-dimensions";
+
 export class FileShare {
   private readonly discard: () => void;
   private released: boolean = false;
 
   public readonly address: string;
-  public readonly shownLength: number | null;
+  public readonly shownSize: ImageDimensions | null;
 
-  public constructor(address: string, discard: () => void, shownLength: number | null = null) {
+  public constructor(address: string, discard: () => void, shownSize: ImageDimensions | null = null) {
     this.address = address;
-    this.shownLength = shownLength;
+    this.shownSize = shownSize;
     this.discard = discard;
   }
 

@@ -9,7 +9,7 @@
 import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ImageSizeReader } from "@noldova/teamrun.core";
+import { type ImageSize, ImageSizeReader } from "@noldova/teamrun.core";
 import { AttachmentShare, MessageAttachment, Resources } from "@noldova/teamrun.protocol";
 
 import type { IFilesContext } from "../interfaces/i-files-context.js";
@@ -26,12 +26,13 @@ export class FileShareMethod implements IMethodHandler {
   public async handleAsync(request: RequestContext): Promise<JsonValue> {
     const file = MessageAttachment.fromJson(await this.method.handleAsync(request));
     const grant = await this.context.files.shareAsync(file.path, request, { mediaType: file.mediaType, lifetime: Resources.fileShareLifetime });
-    return new AttachmentShare(grant, file.isImage ? FileShareMethod.shownLengthOf(file.path) : null).toJson();
+    const size = file.isImage ? FileShareMethod.shownSizeOf(file.path) : null;
+    return (Object.isNull(size) ? new AttachmentShare(grant) : new AttachmentShare(grant, size.width, size.height)).toJson();
   }
 
-  private static shownLengthOf(path: string): number | null {
+  private static shownSizeOf(path: string): ImageSize | null {
     try {
-      return ImageSizeReader.readShownLength(path);
+      return ImageSizeReader.readShownSize(path);
     }
     catch {
       return null;
