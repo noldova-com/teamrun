@@ -183,6 +183,7 @@ A reply that a finished background task starts stays in the line in the same way
 A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
+When the line has no room left for a count of running work, what the reply does, **Stop** and the count move to a row of their own under it.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
