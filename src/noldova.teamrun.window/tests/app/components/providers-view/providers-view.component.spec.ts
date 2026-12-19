@@ -3490,11 +3490,12 @@ describe("ProvidersViewComponent", () => {
         const account = within(".nol-teamrun-account");
         const limits = box(within(".nol-teamrun-limits-cell"));
         AppearanceFixture.expectPixels(plan.left - name.right, space(2));
-        for (const beside of [plan, box(within(".nol-teamrun-status-dot"))])
+        for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
           expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
         for (const line of [box(warning), box(account), limits])
           AppearanceFixture.expectPixels(line.left, name.left);
         AppearanceFixture.expectPixels(box(warning).right, menu.left);
+        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
         expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
           account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);

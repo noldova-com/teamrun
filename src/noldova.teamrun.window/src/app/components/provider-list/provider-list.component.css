@@ -360,6 +360,6 @@ nol-chip.nol-teamrun-same-account {
   }
 
   .nol-teamrun-many-limits .nol-teamrun-actions-slot {
-    grid-row: 1 / span 2;
+    margin-block: calc(var(--nol-space-1) * -1);
   }
 }
