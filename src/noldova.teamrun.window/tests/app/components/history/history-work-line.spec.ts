@@ -22,6 +22,9 @@ describe("HistoryComponent with the work of other chats' messages on one closed 
   const lines = (): readonly string[] => feed.all("nol-teamrun-work-line .work-words").map(t => [...t.children].map(part => part.textContent).join(" "));
   const box = (selector: string): DOMRect => feed.all(`nol-teamrun-work-line ${selector}`)[0]?.getBoundingClientRect() ?? new DOMRect();
 
+  const held = (): readonly number[] => feed.view.store().historyOf("c1")?.held.map(t => t.sequence) ?? [];
+  const range = (start: number, end: number): readonly number[] => Array.from({ length: end - start }, (_, index) => start + index);
+
   const fill = (before: number, after: number): void => {
     for (let index = 0; index < before; index++)
       feed.own("Before.", 0);
@@ -52,19 +55,24 @@ describe("HistoryComponent with the work of other chats' messages on one closed 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])("shows the same count, names and times when the later page comes first, cut %s rows into the line", async cut => {
     feed.holdEarlier();
     fill(49, 43 + cut);
-    feed.view.element().style.height = "12000px";
     await feed.openAsync();
+    await feed.showAsync(53, "After");
+    const first = held();
     await feed.readEarlierAsync();
 
-    expect(lines()).toEqual([shown]);
+    expect([first, held(), lines()]).toEqual([range(46 + cut, 96 + cut), range(0, 96 + cut), [shown]]);
   });
 
   it.each([0, 1, 2, 3])("shows the same count, names and times when the earlier page comes first, cut %s rows into the line", async cut => {
-    fill(60, 120);
-    feed.view.element().style.height = "12000px";
+    const page = Resources.messagePageSize;
+    feed.holdEarlier(t => t.start === page);
+    fill(page - cut, page + 6 + cut);
     await feed.openAsync();
-    await feed.showAsync(60 - Resources.messagePageSize + cut, "Before");
+    await feed.showAsync(page - cut - 1, "Before");
+    await feed.readsToAsync(0);
+    const first = held();
+    await feed.readEarlierAsync();
 
-    expect(lines()).toEqual([shown]);
+    expect([first, held(), lines()]).toEqual([[...range(0, page), ...range(page + 10, 2 * page + 10)], range(0, 2 * page + 10), [shown]]);
   });
 });
