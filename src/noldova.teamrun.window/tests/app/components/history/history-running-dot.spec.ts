@@ -24,6 +24,9 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with the dot of running work", () => {
   const steps = [...OrderedSteps.ran(0, "Check the list", 3), ...OrderedSteps.runs(2, "Open the page", 3)];
+  const heading = (): readonly unknown[] => [feed.shownTexts("nol-teamrun-line-work .work-words"), feed.all(".work-dot").length];
+  const marked = (): readonly string[] => feed.shownTexts(".work-entry:has(.work-mark .running-dot) .work-text > span:first-child");
+  const written = [...steps.slice(0, 2), OrderedSteps.said(4, "They are right.", 4)];
   let feed: OtherChatsFeed;
 
   afterEach(() => {
@@ -72,10 +75,6 @@ describe("HistoryComponent with the dot of running work", () => {
     });
 
   describe("on a line of another chat's message", () => {
-    const heading = (): readonly unknown[] => [feed.shownTexts("nol-teamrun-line-work .work-words"), feed.all(".work-dot").length];
-    const marked = (): readonly string[] => feed.shownTexts(".work-entry:has(.work-mark .running-dot) .work-text > span:first-child");
-    const written = [...steps.slice(0, 2), OrderedSteps.said(4, "They are right.", 4)];
-
     beforeEach(() => {
       feed = new OtherChatsFeed().from("Bob", "Are the links right?", 3);
     });
@@ -104,16 +103,6 @@ describe("HistoryComponent with the dot of running work", () => {
       expect(shown).toEqual([[[[Resources.thinkingLabel], 1], []], [[[Resources.formatRetrying(2, 5, "Overloaded")], 1], []]]);
     });
 
-    it("stays in the heading of an open line while the reply waits for a permission", async () => {
-      feed.release();
-      feed = new OtherChatsFeed().own("Check the list first.", 1).reply("It's checked.", 1).from("Bob", "Are the links right?", 3);
-      await feed.put(3, "m2", written, MessageStatus.AwaitingApproval, 3).openAsync();
-      await feed.clickAsync(".work-open");
-
-      expect([heading(), marked(), feed.all(".work-dot.waiting").length])
-        .toEqual([[[Resources.workStepEndings[ToolCallStatus.AwaitingPermission]], 1], [], 1]);
-    });
-
     it("stays in the heading of an open line while the reply thinks beside a background command that has its own row", async () => {
       feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m1", "claude", "npm run build",
         BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, "")]));
@@ -122,6 +111,15 @@ describe("HistoryComponent with the dot of running work", () => {
 
       await Wait.until(() => expect([heading(), marked()]).toEqual([[[Resources.thinkingLabel], 1], ["npm run build"]]));
     });
+  });
+
+  it("stays in the heading of an open line while the reply waits for a permission", async () => {
+    feed = new OtherChatsFeed().own("Check the list first.", 1).reply("It's checked.", 1).from("Bob", "Are the links right?", 3);
+    await feed.put(3, "m2", written, MessageStatus.AwaitingApproval, 3).openAsync();
+    await feed.clickAsync(".work-open");
+
+    expect([heading(), marked(), feed.all(".work-dot.waiting").length])
+      .toEqual([[[Resources.workStepEndings[ToolCallStatus.AwaitingPermission]], 1], [], 1]);
   });
 
   it("is amber while the work waits for a permission, on a name row and on a line", async () => {
