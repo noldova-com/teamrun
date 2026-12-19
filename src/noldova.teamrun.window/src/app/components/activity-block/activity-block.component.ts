@@ -168,6 +168,8 @@ export class ActivityBlockComponent implements OnInit {
     this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
 
   protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
+  protected readonly notes: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.entries().filter(t => this.formatter.isWrittenNote(t.detail)).map(t => String(t.detail.sequence))));
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, WorkLines.isWhole(t.text))] as const)));

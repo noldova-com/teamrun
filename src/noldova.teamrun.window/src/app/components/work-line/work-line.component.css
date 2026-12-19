@@ -372,6 +372,10 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   user-select: text;
 }
 
+.clipped-note {
+  align-items: center;
+}
+
 .work-note > :is(.work-row, .work-body) {
   grid-row: 1;
 }

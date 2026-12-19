@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="run().follower !== null" [class.has-check]="headChecks().length > 0"
+  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="headChecks().length > 0"
     [style.--nol-teamrun-work-checks]="headChecks().length">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
@@ -23,18 +23,18 @@ LICENSE file in the root directory of this source tree.
       }
     </span>
   }
-  @if (tools(); as tools) {
+  @if (part() !== null) {
     <span class="work-tools" [class.shown]="showsTools()">
       @if (tools.isCopyable() && clipboard; as writer) {
         <button type="button" nol-icon-button class="work-copy" [icon]="copied.shown() ? resources.copiedGlyph : resources.copyGlyph" [label]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel"
-          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(tools, writer)"></button>
+          [nolTooltip]="copied.shown() ? resources.copiedLabel : resources.copyMessageLabel" [nolTooltipSide]="below" (click)="copy(writer)"></button>
       }
-      @if (tools.stats(); as stats) {
-        @if (tools.label(); as label) {
-          <button type="button" nol-button class="work-stats" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+      @if (stats(); as stats) {
+        @if (statsLabel(); as label) {
+          <button type="button" nol-button class="work-stats" #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
             [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
         } @else {
-          <button type="button" nol-icon-button class="work-stats" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
+          <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
             [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
         }
         <ng-template #statsPanel><nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="stats" /></ng-template>

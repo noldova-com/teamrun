@@ -156,10 +156,12 @@ export class HistoryComponent implements IRowReveal {
       if (!Object.isNull(this.flashChatId) && this.flashChatId !== id)
         untracked(() => this.endFlash());
     });
-    effect(() => {
+    effect(onCleanup => {
       const history = this.store.historyOf(this.chatId());
-      if (!Object.isNull(history))
-        untracked(() => this.start(history));
+      if (Object.isNull(history))
+        return;
+      onCleanup(history.keepAround(() => this.drawnRows()));
+      untracked(() => this.start(history));
     });
     effect(() => {
       const focus = this.store.focus();
@@ -326,23 +328,30 @@ export class HistoryComponent implements IRowReveal {
     }
   }
 
+  private drawnRows(): readonly number[] {
+    const view = this.host.querySelector(Resources.listViewportSelector);
+    return [...this.host.querySelectorAll(Resources.listRowSelector)].filter(t => t.closest(Resources.listViewportSelector) === view)
+      .map(t => Number(t.getAttribute(Resources.listRowAttribute)));
+  }
+
   private start(source: ConversationHistorySource): void {
     this.isOpening = true;
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
-      (t, readsFollowers) => this.groups()?.continues(t) === true || this.headerGroups()?.joinsRun(t, readsFollowers) === true);
+      t => this.headerGroups()?.joins(t) === true);
     this.rows.set(rows);
     this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
+    const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
     const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
       || !Object.isNull(this.replyBefore(t)),
-      t => Object.isNull(Resources.messageStatusLabels[t.status]) && !rows.leavesLine(t), t => rows.work.isOnReplyAbove(t));
+      (before, t) => rows.leavesLine(t) || headers.keepsName(before, t), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);
-    this.headerGroups.set(new HeaderGroups(rows, groups, new MessageHeaders(this.store, this.formatter, this.tasks), this.formatter, this.isHidden));
+    this.headerGroups.set(new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden));
     this.source.set(source);
   }
 

@@ -12,6 +12,7 @@ import { MessageAuthor as Author, MessageAuthorKind } from "@noldova/ui.componen
 
 import { Resources } from "../../resources";
 import type { BackgroundTaskStoreService } from "../services/background-task-store.service";
+import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
 import { ApprovalPermission } from "./approval-permission";
@@ -35,6 +36,11 @@ export class MessageHeaders {
     const showsOwnReason = !Object.isNull(askers) && this.formatter.waitsOn(message, askers)
       || message.status === MessageStatus.Failed && message.details.some(t => t.kind === DetailKind.Error);
     return showsOwnReason ? null : Resources.messageStatusLabels[message.status];
+  }
+
+  public keepsName(before: Message, message: Message): boolean {
+    return message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message)) || message.sender?.outside === true
+      || this.authorOf(before).id !== this.authorOf(message).id || !MessageHeaders.isSameRun(before, message);
   }
 
   public runningWorkOf(members: readonly Message[]): readonly RunningWork[] {
@@ -73,5 +79,12 @@ export class MessageHeaders {
   public static isOwnWords(message: Message): boolean {
     const { sender } = message;
     return message.author === MessageAuthor.User && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId);
+  }
+
+  private static isSameRun(before: Message, message: Message): boolean {
+    const start = new Date(before.createdAt);
+    const end = new Date(message.createdAt);
+    return before.sender?.chatId === message.sender?.chatId && start.toDateString() === end.toDateString()
+      && end.getTime() - start.getTime() < ChatDetails.groupMinutes() * Resources.minuteLength;
   }
 }

@@ -21,7 +21,7 @@ export class WorkRun {
   public readonly commands: number;
 
   public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly entries: readonly WorkEntry[],
-    public readonly waiting: readonly WaitingEntry[] = [], public readonly worked: number | null = null, public readonly follower: Message | null = null,
+    public readonly waiting: readonly WaitingEntry[] = [], public readonly follower: Message | null = null,
     public readonly host: Message = first) {
     this.id = first.id;
     this.replies = messages.filter(t => t.author === MessageAuthor.Provider);

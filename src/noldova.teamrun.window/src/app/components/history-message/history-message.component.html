@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="hasFooter() || holdsToolsOnly() || endsPart()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
   [nolVirtualRowEnd]="rowEnd()"
-  [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
+  [timeFormat]="clockTime" [timeTooltipSide]="timeTooltipSide()" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"
   (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
@@ -30,11 +30,11 @@ LICENSE file in the root directory of this source tree.
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-          <span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span>
+          <span class="name-fit" [attr.data-shortest]="nameTexts().at(-1)"><span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span></span>
           <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
       } @else {
-        <p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p>
+        <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
       }
       @if (waitingCount() > 0) {
         <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>

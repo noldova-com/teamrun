@@ -45,6 +45,6 @@ describe("WorkRun", () => {
   });
 
   it("leaves a search hit without words in the joined follower to the follower's own row", () => {
-    expect(new WorkRun(asked, [asked], [said, followed], [], null, follower).entryHolding(["m2"], null, null)).toBeNull();
+    expect(new WorkRun(asked, [asked], [said, followed], [], follower).entryHolding(["m2"], null, null)).toBeNull();
   });
 });
