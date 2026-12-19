@@ -155,7 +155,6 @@ import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
-import { ActivityEntry } from "../../../../src/app/models/activity-entry";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -563,7 +562,8 @@ describe("HistoryMessageComponent", () => {
     context.changeSetting(Resources.showLastTextOnlySetting, false);
     fixture.detectChanges();
     await Wait.until(() => expect([...element().querySelectorAll(".nol-markdown-view")].map(t => t.textContent?.trim())).toEqual(["Here is the answer.", "Done."]));
-    expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")]).toEqual([2, null]);
+    expect([element().querySelectorAll(".run-toggle").length, element().querySelector(".activity-toggle")]).toEqual([1, null]);
+    expect(textOf(".run-note")).toBe("Edited a.ts");
   });
 
   it("names a textless reply's only step under its Worked for line while the line is folded, and only in the opened list once it opens, and has no Worked for line for a reply without steps, with only a reply's last text shown", async () => {
@@ -611,14 +611,14 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(textOf(".nol-message-author")).toBe("Codex · Work"));
     const toggles = [...element().querySelectorAll<HTMLButtonElement>(".run-toggle")];
     const first = toggles.at(0);
-    const last = toggles.at(-1);
+    const last = one(".run-note");
     const texts = [...element().querySelectorAll(".nol-markdown-view")];
     const shown = [one(".name-work .activity-label"), first, texts[0], last, texts[1]].map(t => Required.of(t).getBoundingClientRect());
     expect(textOf(".name-work .activity-label")).toBe("Worked for 1s");
     expect(one(".activity-label").closest(".nol-message-header")).not.toBeNull();
     expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded"), t.querySelector(".run-chevron")?.textContent]))
-      .toEqual([[TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[0]), null)]), "false", "chevron_right"],
-        [TestBed.inject(FormatterService).activitySummary([new ActivityEntry(Required.of(steps[2]), null)]), "false", "chevron_right"]]);
+      .toEqual([["Listed the folder", "false", "chevron_right"]]);
+    expect(last.textContent?.trim()).toBe("Edited a.ts");
     expect(shown.slice(1).map((t, i) => t.top - Required.of(shown[i]).bottom).every(t => t >= -0.5)).toBe(true);
     expect(Required.of(first?.querySelector(".run-chevron")).getBoundingClientRect().left)
       .toBeGreaterThanOrEqual(Required.of(first?.querySelector(".run-text")).getBoundingClientRect().right);
@@ -633,21 +633,16 @@ describe("HistoryMessageComponent", () => {
     expect(textOf("nol-teamrun-edited-files .path")).toBe("D:\\other\\a.ts");
     expect(element().querySelector(".nol-message-status, .nol-chip")).toBeNull();
 
-    await click(last ?? null);
-    const block = one("nol-teamrun-activity-block");
-    expect([first?.getAttribute("aria-expanded"), last?.getAttribute("aria-expanded"), last?.querySelector(".run-chevron")?.textContent])
-      .toEqual(["false", "true", "keyboard_arrow_down"]);
-    expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
-    expect(callTitles(block)).toEqual(["Edited a.ts"]);
-    expect(block.querySelector(".summary")).toBeNull();
-    expect(block.getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(last).getBoundingClientRect().bottom - 0.5);
-    expect(Required.of(texts[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(block.getBoundingClientRect().bottom - 0.5);
-    expect(Required.of(texts[0]).getBoundingClientRect().bottom).toBeLessThanOrEqual(Required.of(last).getBoundingClientRect().top + 0.5);
     await click(first ?? null);
-    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => callTitles(t)))
-      .toEqual([["Listed the folder"], ["Edited a.ts"]]);
+    const block = one("nol-teamrun-activity-block");
+    expect([first?.getAttribute("aria-expanded"), first?.querySelector(".run-chevron")?.textContent]).toEqual(["true", "keyboard_arrow_down"]);
+    expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
+    expect([callTitles(block), block.querySelector(".summary")]).toEqual([[], null]);
+    expect(block.textContent).toContain("file.txt");
+    expect(block.getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(first).getBoundingClientRect().bottom - 0.5);
+    expect(Required.of(texts[0]).getBoundingClientRect().top).toBeGreaterThanOrEqual(block.getBoundingClientRect().bottom - 0.5);
+    expect(last.getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(texts[0]).getBoundingClientRect().bottom - 0.5);
 
-    await click(last ?? null);
     await click(first ?? null);
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
   });
@@ -1005,7 +1000,7 @@ describe("HistoryMessageComponent", () => {
 
       expect([shownTexts(), blockTexts(), textOf(".activity-step-title")]).toEqual([["Now the edit."], [], "Edited a.ts"]);
       expect(runs.map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
-      expect(callTitles()).toEqual(["Listed the folder"]);
+      expect([textOf(".run-toggle .run-text"), callTitles()]).toEqual(["Listed the folder", []]);
       expect([box("nol-teamrun-activity-block").top, box(".nol-markdown-view").top]).toEqual([before.top, textBefore.top]);
       expect(box(".activity-step").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
 
@@ -1034,7 +1029,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(shownTexts()).toEqual(["Then this.", "Over."]), MarkdownWait.coldImport);
 
       expect([first, stepped, ended, [...element().querySelectorAll(".run-toggle")].map(t => t.getAttribute("aria-expanded"))])
-        .toEqual([["false"], [["Now the edit."], ["false"]], ["false", "false"], ["false", "false"]]);
+        .toEqual([["false"], [["Now the edit."], ["false"]], ["false"], ["false"]]);
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     });
 
@@ -1420,7 +1415,7 @@ describe("HistoryMessageComponent", () => {
 
       await click(toggles[0] ?? null);
       expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
-      expect(callTitles()[0]).toBe("Listed the folder");
+      expect([textOf(".run-toggle .run-text"), callTitles()]).toEqual(["Listed the folder", []]);
       expect(stepTitle()).toBe("Build all targets");
 
       await click(toggles[1] ?? null);
@@ -1512,6 +1507,27 @@ describe("HistoryMessageComponent", () => {
     expect([...element().querySelectorAll(".run-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
     expect(one("nol-teamrun-activity-block").querySelector('[data-step="2"]')).not.toBeNull();
+  });
+
+  it("brings a step asked for into view where it stands: in its own row that doesn't open, and opened on the line of what the reply does now", async () => {
+    const revealed: (readonly [number, string | undefined])[] = [];
+    const rows: IRowReveal = { revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => {
+      if (part instanceof HTMLElement)
+        revealed.push([index, part.dataset["step"]]);
+    }, holdPart: () => undefined };
+    TestBed.configureTestingModule({ providers: [{ provide: ScrollReveal.rows, useValue: rows }] });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Reasoning, "One idea."), detail(1, DetailKind.Text, "Done.")]));
+    fixture.componentRef.setInput("revealsStep", 0);
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(revealed).toEqual([[SampleData.reply.sequence, "0"]]));
+    expect([textOf(".run-note"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["One idea.", null]);
+
+    fixture.destroy();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Command, "> npm test", { tool: "Bash" })]));
+    fixture.componentRef.setInput("revealsStep", 0);
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(element().querySelectorAll(".live-step-card")).toHaveLength(1));
+    expect([element().querySelector(".run-toggle"), one(".step-live-toggle").getAttribute("aria-expanded")]).toEqual([null, "true"]);
   });
 
   it("leaves every run folded and every text in its place when a search hit's words are in one of a reply's texts", async () => {
@@ -1707,12 +1723,13 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector(".run-toggle"), element().querySelectorAll(".nol-tool-call").length, one(".activity-step .step-live-state").getAttribute("aria-label")])
       .toEqual([null, 0, Resources.liveStepRunningLabel]);
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("$ npm test\nFailed to create unified exec process\n(exit -1)", -1, "failed")]));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("$ npm test\nFailed to create unified exec process\n(exit -1)", -1, "failed"),
+      detail(1, DetailKind.Text, "It can't start.")]));
     await click(element().querySelector(".run-toggle"));
     const rows = new CallRows(element());
-    await Wait.until(() => expect(rows.endings()).toEqual([`${Resources.workFailedWord} (exit code -1)`]));
+    await Wait.until(() => expect(textOf(".run-toggle .run-ending")).toBe(`· ${Resources.workFailedWord} (exit code -1)`));
 
-    expect([element().querySelectorAll(".calls > li").length, rows.opened()]).toEqual([1, ["true"]]);
+    expect([element().querySelectorAll(".calls > li").length, rows.rows().length, one(".run-toggle").getAttribute("aria-expanded")]).toEqual([1, 0, "true"]);
     expect(element().querySelector(".raw-output .nol-tool-call-error")?.getBoundingClientRect().height ?? 0).toBe(0);
   });
 
@@ -1766,24 +1783,24 @@ describe("HistoryMessageComponent", () => {
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step,
       detail(1, DetailKind.Note, "3 tests passed", { toolUseId: "test", isError: false })]));
     expect(element().textContent).not.toContain(command);
+    expect(textOf(".run-toggle .run-text")).toBe("Ran a command");
     await click(one(".run-toggle"));
-    await Wait.until(() => expect(new CallRows(element()).titles()).toEqual(["Ran a command"]));
-    expect(element().textContent).not.toContain(command);
-    await click(one(".calls > li > button.call-row"));
     await Wait.until(() => expect(textOf(".nol-tool-call")).toContain(command), MarkdownWait.coldImport);
     expect(textOf(".nol-tool-call")).toContain("3 tests passed");
   });
 
   it.each(["bash", "run_command"])("marks an inline %s error failed and follows Open failed steps", async tool => {
-    const failed = detail(0, DetailKind.Command, `${tool}: make`, { tool, shellCommand: "make", toolUseId: "t1", output: "Build failed", isError: true });
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [failed]));
+    const failed = detail(1, DetailKind.Command, `${tool}: make`, { tool, shellCommand: "make", toolUseId: "t1", output: "Build failed", isError: true });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [failed]));
+    await Wait.until(() => expect(textOf(".run-toggle .run-ending")).toBe(`· ${Resources.workFailedWord}`));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Command, "> ls", { tool: "Bash" }), failed]));
     await click(one(".run-toggle"));
     const rows = new CallRows(element());
-    await Wait.until(() => expect(rows.endings()).toEqual([Resources.workFailedWord]));
-    expect(rows.opened()).toEqual(["false"]);
+    await Wait.until(() => expect(rows.endings()).toEqual([String.empty, Resources.workFailedWord]));
+    expect(rows.opened()).toEqual(["false", "false"]);
 
     context.changeSetting(Resources.openFailedStepsSetting, true);
-    await Wait.until(() => expect(rows.opened()).toEqual(["true"]));
+    await Wait.until(() => expect(rows.opened()).toEqual(["false", "true"]));
     expect(textOf(".nol-tool-call-output")).toBe("Build failed");
   });
 
@@ -1819,11 +1836,9 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled, cut));
     expect(element().querySelector(".activity-step")).toBeNull();
-    await click(element().querySelector(".run-toggle"));
-    const rows = new CallRows(element());
-    await Wait.until(() => expect(rows.endings()).toEqual([Resources.workStopped]));
-    const row = Required.of(rows.rows()[0]).getBoundingClientRect();
-    const ending = one(".call-ending").getBoundingClientRect();
+    await Wait.until(() => expect(textOf(".run-toggle .run-ending")).toBe(`· ${Resources.workStopped}`));
+    const row = one(".run-toggle").getBoundingClientRect();
+    const ending = one(".run-ending").getBoundingClientRect();
 
     expect([ending.left >= row.left, ending.right <= row.right + 0.5, Math.abs(middleOf(ending) - middleOf(row)) <= 1]).toEqual([true, true, true]);
   });
@@ -1857,8 +1872,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
 
     expect(textOf(".nol-message-header .nol-chip")).toBe("Cancelled");
-    expect(new CallRows(element()).endings()).toEqual([Resources.workStopped]);
-    expect([textOf(".run-toggle .run-text"), new CallRows(element()).titles()]).toEqual(["Ran a command", ["Ran a command"]]);
+    expect([textOf(".run-toggle .run-text"), textOf(".run-toggle .run-ending"), new CallRows(element()).titles()]).toEqual(["Ran a command", `· ${Resources.workStopped}`, []]);
     expect(element().textContent).not.toContain("The reply was cancelled.");
 
     for (const note of ["The reply was cancelled.", "Cancelled before this participant started."]) {
@@ -1905,10 +1919,10 @@ describe("HistoryMessageComponent", () => {
     for (const cutCase of cases) {
       render(SampleData.withStatus(SampleData.reply, cutCase.status, cutCase.details));
       await Wait.until(() => expect(ReplyTexts.outsideSteps(element())).toEqual(["Here is half an answer", "Then the rest"]), MarkdownWait.coldImport);
-      const toggles = [...element().querySelectorAll<HTMLButtonElement>(".run-toggle")];
+      const toggles = [...element().querySelectorAll<HTMLElement>(".run-note, .run-toggle")];
       const texts = [...element().querySelectorAll(".nol-markdown-view")].map(t => t.getBoundingClientRect());
 
-      expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+      expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual([null, "false"]);
       expect(Required.of(texts[0]).top).toBeGreaterThanOrEqual(Required.of(toggles[0]).getBoundingClientRect().bottom - 0.5);
       expect(Required.of(toggles[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(texts[0]).bottom - 0.5);
       expect(Required.of(texts[1]).top).toBeGreaterThanOrEqual(Required.of(toggles[1]).getBoundingClientRect().bottom - 0.5);
@@ -2111,7 +2125,7 @@ describe("HistoryMessageComponent", () => {
     context.emit(EventName.ApprovalCreated, asking.toJson());
     await Wait.until(() => expect(element().querySelector("nol-teamrun-question-card")).not.toBeNull());
     await click(element().querySelector(".run-toggle"));
-    for (const row of rows())
+    for (const row of rows().filter(u => u.querySelector(".call-row")?.getAttribute("aria-expanded") !== "true"))
       await click(row.querySelector(".call-row"));
     const statuses = rows()
       .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
@@ -2428,7 +2442,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-plan-card")).toBe(card);
     expect(textOf("nol-teamrun-plan-card .progress")).toBe("1 of 3");
     await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-    expect(callTitles()).toEqual(["Listed the folder"]);
+    expect([textOf(".run-toggle .run-text"), callTitles(), element().querySelectorAll("nol-teamrun-activity-block").length]).toEqual(["Listed the folder", [], 1]);
     expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     expect(follows(paragraph("Here's my plan."), card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -2956,8 +2970,8 @@ describe("HistoryMessageComponent", () => {
       SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson()))
     ]));
     await Wait.until(() => expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual(["Reply to Codex"]));
-    expect(lastOnly ? textOf(".name-work .name-text") : textOf(".run-toggle .run-text")).toBe(lastOnly ? "Worked for 1s · 1 message to Bob" : "Sent 1 message to Bob");
-    expect(element().querySelectorAll(".run-toggle")).toHaveLength(lastOnly ? 0 : 1);
+    expect(lastOnly ? textOf(".name-work .name-text") : textOf(".run-note")).toBe(lastOnly ? "Worked for 1s · 1 message to Bob" : "To Bob · Check it");
+    expect(element().querySelectorAll(".run-note")).toHaveLength(lastOnly ? 0 : 1);
     expect(element().textContent).not.toContain("Final.");
     await click(one(".sent-toggle"));
     await Wait.until(() => expect(textOf(".sent-text")).toBe("Final."), MarkdownWait.coldImport);
@@ -2968,17 +2982,18 @@ describe("HistoryMessageComponent", () => {
     const result = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Text, "Sending it on."),
-      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: `@Bob check the release. ${"It must pass on every system. ".repeat(20)}` }),
       SendSteps.answer(2, 1, result),
       detail(3, DetailKind.Text, "Sent.")
     ]));
-    await Wait.until(() => expect(textOf(".run-toggle .run-text")).toBe("Sent 1 message to Bob"));
+    await Wait.until(() => expect(textOf(".run-toggle .run-text")).toMatch(/^To Bob · check the release\./u));
     await Wait.until(() => expect(element().querySelectorAll(".nol-markdown-view")).toHaveLength(2), MarkdownWait.coldImport);
-    const order = [...element().querySelectorAll(".nol-markdown-view, .run-toggle .run-text")].map(t => t.textContent?.trim());
+    const order = [...element().querySelectorAll(".nol-markdown-view, .run-toggle .run-text")].map(t => t.textContent?.trim().slice(0, 14));
 
-    expect([order, element().querySelector("nol-teamrun-sent-message"), element().querySelector(".call-sent")]).toEqual([["Sending it on.", "Sent 1 message to Bob", "Sent."], null, null]);
+    expect([order, element().querySelector("nol-teamrun-sent-message"), element().querySelector(".call-thought")]).toEqual([["Sending it on.", "To Bob · check", "Sent."], null, null]);
     await click(one(".run-toggle"));
-    await Wait.until(() => expect(element().querySelector(".call-sent")).not.toBeNull());
+    await Wait.until(() => expect(textOf(".call-thought")).toContain("It must pass on every system."), MarkdownWait.coldImport);
+    expect([textOf(".run-toggle .run-text"), element().querySelector(".call-row")]).toEqual(["To Bob", null]);
   });
 
   it.each([
@@ -3247,7 +3262,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(textOf(".reply-error-text")).toBe("The files could not be restored.");
     await click(element().querySelector(".run-toggle"));
-    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => callTitles(t)[0])).toEqual(["Listed the folder"]);
+    expect([textOf(".run-toggle .run-text"), element().querySelectorAll("nol-teamrun-activity-block").length]).toEqual(["Listed the folder", 1]);
   });
 
   it("ends a finished reply with a stats button that shows its tokens in and out, and drops the separate tokens and time line and, with no steps, its Worked for line", async () => {
@@ -3623,13 +3638,13 @@ describe("HistoryMessageComponent", () => {
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
       const placed = [replyTexts()[0], toggles[0], replyTexts()[1], toggles[1], replyTexts()[2]].map(t => Required.of(t).getBoundingClientRect());
       expect(toggles.map(t => [t.querySelector(".run-text")?.textContent?.trim(), t.getAttribute("aria-expanded")]))
-        .toEqual([["Ran 1 command", "false"], ["Ran 1 command", "false"]]);
+        .toEqual([["Ran a command", "false"], ["Ran a command", "false"]]);
       expect(placed.slice(1).every((t, index) => t.top >= Required.of(placed[index]).bottom - 0.5)).toBe(true);
       expect(placed.every(t => Math.abs(t.left - Required.of(placed[0]).left) <= 0.5)).toBe(true);
       expect(rows()).toEqual([]);
       for (const toggle of toggles)
         await click(toggle);
-      await Wait.until(() => expect(rows().map(t => !Object.isNull(t.querySelector(".call-row .call-title")))).toEqual([true, true]));
+      await Wait.until(() => expect(rows().map(t => [t.querySelector(".call-row"), t.querySelectorAll(".call-body").length])).toEqual([[null, 1], [null, 1]]));
       expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
       expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(2);
       expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["First a look.", "Then a check.", "Done."]);
@@ -3697,7 +3712,8 @@ describe("HistoryMessageComponent", () => {
       expect([place.isOnNameRow(), element().querySelector(".nol-message-footer .activity-line")]).toEqual([true, null]);
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-      await Wait.until(() => expect(callTitles()[0]).toBe("Listed the folder"));
+      await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block .call-body")).toHaveLength(1));
+      expect([textOf(".run-toggle .run-text"), callTitles()]).toEqual(["Listed the folder", []]);
       expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     });
 
@@ -5260,7 +5276,8 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps the reader's choices in the store's message index, so a row made again shows them, with paths relative to the project", async () => {
-    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", title: "Read D:\\repo\\a.ts" })]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", title: "Read D:\\repo\\a.ts", toolUseId: "r1" }),
+      detail(1, DetailKind.Note, "const a = 1;", { toolUseId: "r1" })]);
     context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, reply], false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -5269,7 +5286,7 @@ describe("HistoryMessageComponent", () => {
     render(reply);
     await click(element().querySelector(".run-toggle"));
     expect([...store().messageIndex().find(t => t.id === reply.id)?.controls?.openRuns() ?? []]).toEqual([0]);
-    expect(new CallRows(element()).titles()).toEqual(["Read .\\a.ts"]);
+    expect(textOf(".run-toggle .run-text")).toBe("Read .\\a.ts");
 
     fixture.destroy();
     render(reply);
@@ -6333,7 +6350,7 @@ describe("HistoryMessageComponent", () => {
       ]));
       await Wait.until(() => expect([...element().querySelectorAll(".sent-toggle")].map(t => t.textContent?.trim())).toEqual([`Reply to ${sender.name}`]));
       expect([...element().querySelectorAll(".sent-chat")].map(t => t.textContent?.trim())).toEqual([place]);
-      expect(textOf(".run-toggle .run-text")).toBe(`Sent 1 message to ${sender.name}`);
+      expect(textOf(".run-note")).toBe(`To ${sender.name} · Check this`);
       const look = HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"));
 
       expect(look.gap).toBe(Math.round(AppearanceFixture.measureLook("space-1")));

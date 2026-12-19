@@ -62,12 +62,13 @@ describe("HistoryComponent's steps that sent a message", () => {
     it("lists a reply that only sent a message as one step to the teammate", async () => {
       feed.put(1, "m0", [...sent, SampleData.detail(4, DetailKind.Text, "Sent.")], ended, 0);
       await feed.openAsync();
-      await Wait.until(() => expect(feed.all(toggles)).toHaveLength(1));
-      const summary = feed.shownTexts(summaries);
-      await feed.clickAsync(toggles);
+      await Wait.until(() => expect(feed.all(isLastTextOnly ? toggles : ".run-note")).toHaveLength(1));
+      const summary = feed.shownTexts(isLastTextOnly ? summaries : ".run-note");
+      if (isLastTextOnly)
+        await feed.clickAsync(toggles);
 
-      await Wait.until(() => expect(calls()).toEqual([toTeammate]));
-      expect(summary).toEqual([isLastTextOnly ? workedAndSent : "Sent 1 message to a teammate"]);
+      await Wait.until(() => expect(calls()).toEqual(isLastTextOnly ? [toTeammate] : []));
+      expect(summary).toEqual([isLastTextOnly ? workedAndSent : toTeammate]);
     });
 
     it.each([new SentStepsCase("refused", refused), new SentStepsCase("failed", failed)])("keeps a send that was $name as a step", async ({ details }) => {

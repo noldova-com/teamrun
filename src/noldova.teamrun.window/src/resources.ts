@@ -3823,6 +3823,10 @@ export class Resources {
     return `li[data-step="${step}"]`;
   }
 
+  public static formatRunNoteSelector(step: number): string {
+    return `.run-note[data-step="${step}"]`;
+  }
+
   public static formatSubAgentStepSelector(messageId: string, step: number | null): string {
     return `[data-message-id="${CSS.escape(messageId)}"] ${Resources.subAgentStepSelector}[data-step="${step}"]`;
   }

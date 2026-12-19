@@ -188,6 +188,20 @@
   padding: 0;
 }
 
+.run-toggle {
+  max-width: 100%;
+}
+
+.run-text,
+.run-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-ending {
+  flex: none;
+}
+
 .open-steps {
   margin-block-end: var(--nol-space-2);
 }

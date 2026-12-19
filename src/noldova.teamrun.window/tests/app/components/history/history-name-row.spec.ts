@@ -75,7 +75,6 @@ describe("HistoryComponent with a reply's time worked and status on its name row
       .own("Try it again.", 1).put(3, "m2", [noted(reasons)], MessageStatus.Interrupted, 1).openAsync();
     const toggles = feed.all(".run-toggle");
     await feed.clickAsync("[data-message-id=m3] .run-toggle");
-    await feed.clickAsync("[data-message-id=m3] button.call-row");
 
     expect([feed.shownTexts(".run-note"), toggles.map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])]).toEqual([[whole], ["m3"]]);
     expect(feed.all("[data-message-id=m1] :is(.run-chevron, .call)")).toEqual([]);

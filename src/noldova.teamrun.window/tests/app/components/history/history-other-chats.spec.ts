@@ -73,7 +73,8 @@ describe("HistoryComponent with messages from other chats", () => {
       expect(folded).toEqual(["1 message from Bob | 12:01 PM | check"]);
       await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
       const row = Required.of(feed.all("nol-teamrun-history-message")[0]);
-      Required.of(row.querySelector<HTMLElement>(isLastTextOnly ? ".activity-toggle" : ".run-toggle")).click();
+      if (isLastTextOnly)
+        Required.of(row.querySelector<HTMLElement>(".activity-toggle")).click();
       await Wait.until(() => expect(row.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
     });
 
