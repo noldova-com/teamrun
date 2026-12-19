@@ -11,7 +11,13 @@ LICENSE file in the root directory of this source tree.
     [style.--nol-teamrun-work-checks]="headChecks().length">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
-      <span class="sent-toggle"><span class="work-fixed">{{ count() }}</span><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span>
+      <span class="sent-toggle">
+        <span class="work-cut" [attr.data-least]="resources.leastCutOf(count())"><span class="work-room"><span class="work-fixed">{{ count() }}</span></span></span>
+        <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
+        <span class="work-last">
+          <span class="work-cut" [attr.data-least]="resources.leastCutOf(sent() + worked())"><span class="work-room"><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span></span>
+        </span>
+      </span>
       <span class="work-time">{{ time() }}</span>
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>

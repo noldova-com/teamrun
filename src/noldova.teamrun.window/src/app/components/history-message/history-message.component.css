@@ -198,7 +198,7 @@
   gap: var(--nol-space-1);
   min-width: min-content;
   max-width: max-content;
-  margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) calc(var(--nol-icon-button-target) * 2 + var(--nol-space-1));
+  margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) var(--nol-teamrun-tools-room, 0);
   anchor-name: --nol-teamrun-name-time;
 }
 
@@ -519,8 +519,20 @@
   anchor-scope: --nol-teamrun-name-time;
 }
 
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .nol-message-copy) {
+  --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target));
+}
+
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .stats-button) {
+  --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
+}
+
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .nol-message-copy):has(> .nol-message-main > .nol-message-footer .stats-button) {
+  --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
+}
+
 :host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header > .nol-message-time {
-  margin-inline-end: calc(var(--nol-icon-button-target) * 2);
+  margin-inline-end: var(--nol-teamrun-tools-room, 0);
   anchor-name: --nol-teamrun-name-time;
 }
 

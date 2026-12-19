@@ -38,8 +38,8 @@ export class ReplyHeader {
   }
 
   public expectChipGap(): void {
-    AppearanceFixture.expectPixels(this.box(".nol-message-header .nol-chip").left - this.box(".nol-message-time").right,
-      this.box(".nol-message-time").left - this.box(".nol-message-author").right + AppearanceFixture.measureLook("icon-button-target") * 2);
+    const before = [...this.root.querySelectorAll(".nol-message-time, .nol-message-copy, .stats-button")].map(t => t.getBoundingClientRect().right);
+    AppearanceFixture.expectPixels(this.box(".nol-message-header .nol-chip").left - Math.max(...before), AppearanceFixture.measureLook("space-2"));
   }
 
   private box(selector: string): DOMRect {
