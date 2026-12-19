@@ -6518,6 +6518,10 @@ export declare class Resources {
    */
   public static readonly runInBackgroundField: string;
   /**
+   * The fields of a tool step's input that name the file it works on.
+   */
+  public static readonly toolInputPathFields: readonly string[];
+  /**
    * The start of the key of a step that names neither a tool use nor an item.
    */
   public static readonly unnamedToolWindowPrefix: string;
@@ -6538,6 +6542,11 @@ export declare class Resources {
    * How many names a reply's note of changes not made by its tools shows before it counts the rest.
    */
   public static readonly outsideChangesShown: number;
+  /**
+   * The names, in lower case, of the files that only the system's file manager writes, Finder's and File Explorer's, which count as a
+   * reply's changes only when one of its tools names them.
+   */
+  public static readonly fileManagerFileNames: readonly string[];
   /**
    * The name of the Git that the evidence asks which changed paths it ignores, looked for in the path's absolute folders with this
    * process's program extension after it.
@@ -13610,6 +13619,15 @@ export declare class ToolWindows {
    * @param at When the turn ended, in milliseconds since the epoch.
    */
   public close(at: number): void;
+
+  /**
+   * Returns whether a tool step named this very file, in its `files`, as a command's write target or in its input; a folder it named
+   * doesn't name the files in it.
+   * @param path The file's absolute path.
+   * @param root The chat's folder.
+   * @returns Whether a step named the file.
+   */
+  public names(path: string, root: string): boolean;
 
   /**
    * Returns whether a changed file is the tools': at or under a path a tool step reported, in its `files` or as a command's write

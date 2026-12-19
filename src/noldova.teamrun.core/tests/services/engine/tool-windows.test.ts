@@ -129,6 +129,24 @@ export class ToolWindowsTests {
   }
 
   @TestMethod
+  public namesOnlyTheFilesAStepListsWritesOrTakesAsItsInputAndNotTheFilesUnderAFolder(): void {
+    using directory = new TemporaryDataDirectory();
+    const root = directory.path;
+    const windows = new ToolWindows();
+    windows.note(ToolWindowsTests.command("c", { command: "touch a.txt", writes: ["a.txt"], unnamedWrites: [] }), ToolWindowsTests.at(1));
+    windows.note(new TurnDetail(DetailKind.Note, "delete", { tool: "delete", status: "completed", files: [join(root, "build")] }, "acp-1"), ToolWindowsTests.at(1));
+    windows.note(new TurnDetail(DetailKind.FileChange, "Write", { tool: "Write", input: { file_path: join(root, "b.txt") }, toolUseId: "b" }, "b"), ToolWindowsTests.at(1));
+    windows.note(new TurnDetail(DetailKind.FileChange, "NotebookEdit", { tool: "NotebookEdit", input: { notebook_path: join(root, "c.ipynb") }, toolUseId: "c" }, "c"),
+      ToolWindowsTests.at(1));
+    windows.note(new TurnDetail(DetailKind.FileChange, "edit", { tool: "edit", input: { path: "d.txt" }, toolUseId: "d" }, "d"), ToolWindowsTests.at(1));
+
+    for (const name of ["a.txt", "build", "b.txt", "c.ipynb", "d.txt"])
+      Assert.isTrue(windows.names(join(root, name), root), name);
+    for (const name of [join("build", "a.js"), "other.txt", join("sub", "d.txt")])
+      Assert.isFalse(windows.names(join(root, name), root), name);
+  }
+
+  @TestMethod
   public countsNothingUnderAReportedPathAtOrAboveTheChatsFolder(): void {
     using directory = new TemporaryDataDirectory();
     const root = join(directory.path, "repo");

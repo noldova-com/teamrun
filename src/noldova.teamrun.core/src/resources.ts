@@ -1852,11 +1852,13 @@ export class Resources {
   public static readonly endedToolStatuses: readonly string[] = ["completed", "failed", "declined"];
   public static readonly terminalIdField: string = "terminalId";
   public static readonly runInBackgroundField: string = "run_in_background";
+  public static readonly toolInputPathFields: readonly string[] = [ProtocolResources.filePathField, ProtocolResources.notebookPathField, ProtocolResources.pathField];
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";
   public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
+  public static readonly fileManagerFileNames: readonly string[] = [".ds_store", "thumbs.db", "desktop.ini"];
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
   public static readonly gitSafeArguments: readonly string[] = ["-c", "core.fsmonitor=false"];

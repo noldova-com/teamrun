@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -1015,10 +1015,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async reportChangesAsync(checkpoint: string | null, signal: AbortSignal): Promise<boolean> {
     if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return false;
+    const root = this.folder.path;
     const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
+    const isLeftOut = (path: string): boolean => reported.has(CommandWrites.pathKey(path))
+      || (ReplyRun.isFileManagerFile(path) && !this.windows.names(path, root));
     let evidence: ReplyEvidence;
     try {
-      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal, this.turnStarted);
+      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, isLeftOut, signal, this.turnStarted);
     }
     catch (error) {
       if (signal.aborted) {
@@ -1033,7 +1036,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
     if (!evidence.isIgnoreChecked)
       await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
-    const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
     const outside = evidence.changes.filter(t => !changes.includes(t));
@@ -1108,6 +1110,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       source: Resources.workingTreeSource
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
+  }
+
+  private static isFileManagerFile(path: string): boolean {
+    return Resources.fileManagerFileNames.includes(basename(path).toLowerCase());
   }
 
   private static isChangedSince(path: string, since: number): boolean {

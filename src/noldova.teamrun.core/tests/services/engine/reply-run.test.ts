@@ -1265,6 +1265,73 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  @TestData(".DS_Store", true)
+  @TestData(".DS_Store", false)
+  @TestData("Thumbs.db", true)
+  @TestData("Thumbs.db", false)
+  @TestData("desktop.ini", true)
+  @TestData("desktop.ini", false)
+  @TestData("Desktop.ini", false)
+  public async saysNothingOfAFileOnlyTheFileManagerWroteAloneDuringAToolOrAfterIt(name: string, isRepository: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "sub/kept.txt": "one\n" });
+    if (isRepository)
+      ReplyRunTests.git(folder, "init", "-q");
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool("codex", "look");
+    host.adapter.steps = [open, () => writeFileSync(join(folder, "sub", name), "new"), close, () => ReplyRunTests.changeOutside(folder, { [name]: "new" })];
+
+    const reply = await ReplyRunTests.send(host, chat.id);
+
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.isUndefined(ReplyRunTests.ownChanges(reply));
+    Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+    Assert.isFalse(reply.details.some(t => ReplyRunTests.isJsonObject(t.payload) && t.payload["source"] === Resources.workingTreeSource));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesTheFileManagersFilesOutOfTheNoteAndTheCountsOfTheOthers(isRepository: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", ".DS_Store": "old" });
+    if (isRepository)
+      ReplyRunTests.git(folder, "init", "-q");
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool("codex", "edit");
+    host.adapter.steps = [open, () => {
+      writeFileSync(join(folder, "own.txt"), "two\n");
+      writeFileSync(join(folder, "desktop.ini"), "new");
+    }, close, () => ReplyRunTests.changeOutside(folder, { ".DS_Store": "new", "Thumbs.db": "new",
+      ...Object.fromEntries(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt"].map(t => [t, "new\n"])) })];
+
+    const reply = await ReplyRunTests.send(host, chat.id);
+
+    Assert.areEqual(join(folder, "own.txt"), ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField).join());
+    Assert.areEqual(6, ReplyRunTests.outsideFiles(reply).length);
+    Assert.isTrue(reply.details.some(t => t.text === "Changed while this reply ran, but not by its tools: 1.txt, 2.txt, 3.txt, 4.txt, 5.txt and 1 more"));
+  }
+
+  @TestMethod
+  @TestData(".DS_Store", "command")
+  @TestData("Thumbs.db", "file_path")
+  @TestData("desktop.ini", "path")
+  public async listsAFileWithAFileManagersNameThatAToolOfTheReplyNames(name: string, by: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "kept.txt": "one\n" });
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const path = join(folder, name);
+    const step = by === "command" ? ReplyRunTests.tool("claude", "touch", { writes: [name], unnamedWrites: [] }).open
+      : new TurnDetail(DetailKind.FileChange, "write", { tool: "write", input: { [by]: path }, toolUseId: "use-touch" }, "claude-touch");
+    host.adapter.steps = [step, () => writeFileSync(path, "new"), ReplyRunTests.tool("claude", "touch").close];
+
+    const reply = await ReplyRunTests.send(host, chat.id);
+
+    Assert.areEqual(path, ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField).join());
+    Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+  }
+
+  @TestMethod
   public async namesTheFirstFiveOutsideChangesAndCountsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "keep.txt": "one\n" });
