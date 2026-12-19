@@ -13,9 +13,8 @@ export class JoinedFileEdit extends FileEdit {
   public readonly laterStarts: ReadonlySet<number>;
 
   public constructor(first: FileEdit, later: readonly FileEdit[]) {
-    const last = later.at(-1) ?? first;
-    super(first.path, JoinedFileEdit.kindOf(first.kind, last.kind),
-      [first, ...later].flatMap(t => t.lines), last.movePath ?? first.movePath);
+    const edits = [first, ...later];
+    super(first.path, JoinedFileEdit.kindOf(first.kind, later.map(t => t.kind)), edits.flatMap(t => t.lines), edits.findLast(t => !Object.isNull(t.movePath))?.movePath ?? null);
     const starts = new Set<number>();
     let length = first.lines.length;
     for (const edit of later) {
@@ -40,12 +39,14 @@ export class JoinedFileEdit extends FileEdit {
   private static countsOf(changes: readonly (FileEdit | FileChangeSummary)[]): readonly FileChangeSummary[] {
     const additions = changes.reduce((sum, t) => sum + t.additions, 0);
     const deletions = changes.reduce((sum, t) => sum + t.deletions, 0);
-    return changes.slice(0, 1).flatMap(first => changes.slice(-1).map(last => new FileChangeSummary(first.path,
-      JoinedFileEdit.kindOf(first.kind, last.kind), additions, deletions, changes.some(t => t.hasDiff))));
+    return changes.slice(0, 1).map(first => new FileChangeSummary(first.path, JoinedFileEdit.kindOf(first.kind, changes.slice(1).map(t => t.kind)),
+      additions, deletions, changes.some(t => t.hasDiff)));
   }
 
-  private static kindOf(first: string, last: string): string {
-    const isMoved = last === ProtocolResources.moveKind && first !== ProtocolResources.addKind;
-    return isMoved || [first, last].includes(ProtocolResources.deleteKind) ? last : first;
+  private static kindOf(first: string, later: readonly string[]): string {
+    const last = later.at(-1) ?? first;
+    const kind = [first, last].includes(ProtocolResources.deleteKind) ? last : first;
+    const isAddedOrDeleted = [ProtocolResources.addKind, ProtocolResources.deleteKind].includes(kind);
+    return !isAddedOrDeleted && [first, ...later].includes(ProtocolResources.moveKind) ? ProtocolResources.moveKind : kind;
   }
 }

@@ -10,8 +10,10 @@ import { TestBed } from "@angular/core/testing";
 import { DiffLine, DiffLineKind, FileChangeSummary, FileEdit } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { JoinedFileEdit } from "../../../../src/app/models/joined-file-edit";
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
@@ -23,6 +25,18 @@ import { ShownPath } from "../../../fixtures/shown-path.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
+  const scaleProperty = "--nol-type-scale";
+  const applyScale = (scale: number): void => {
+    const root = document.documentElement;
+    const earlier = root.style.getPropertyValue(scaleProperty);
+    onTestFinished(() => {
+      root.style.setProperty(scaleProperty, earlier);
+      AppearanceFixture.reset();
+    });
+    AppearanceFixture.apply();
+    root.style.setProperty(scaleProperty, `${scale}`);
+  };
+
   it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {
     const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")]), EditedFilesFixture.edit("b.ts", [])];
     const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
@@ -181,6 +195,22 @@ describe("EditedFilesComponent", () => {
     ]);
   });
 
+  it.each(["edit move", "move edit", "move move", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])(
+    "says Moved in the top line, the row and the names a screen reader hears for the changes %s, made in one reply or in joined ones", async order => {
+      const changes = order.split(" ").map(t => ({ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "@@ -1 +1 @@\n-a\n+b" }));
+      const counts = `+${changes.length} -${changes.length}`;
+      const summaries = changes.flatMap(t => EditedFilesFixture.codexEdits([t])).map(t => FileChangeSummary.fromEdit(t));
+      for (const edits of [EditedFilesFixture.codexEdits(changes), JoinedFileEdit.of(changes.flatMap(t => EditedFilesFixture.codexEdits([t]))), JoinedFileEdit.of(summaries)]) {
+        const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
+        await files.clickAsync(files.button("button.header"));
+
+        expect(files.rowsShown()).toEqual([`Moved 1 file ${counts}`, `a.ts Moved ${counts}`]);
+        await expect.element(page.getByRole("button", { name: `Moved 1 file ${counts}`, exact: true })).toBeVisible();
+        await expect.element(page.getByRole("button", { name: `a.ts Moved ${counts}`, exact: true })).toBeVisible();
+        TestBed.resetTestingModule();
+      }
+    });
+
   it.each([
     ["only pictures", [{ path: "north.png", kind: "add" }, { path: "south.png", kind: "update" }],
       ["Added 1 file, edited 1 file", "north.png Added", "south.png Edited"]],
@@ -214,8 +244,7 @@ describe("EditedFilesComponent", () => {
 
   it.each([[900, 1], [900, 1.25], [300, 1], [300, 1.25]])(
     "lines up the numbers, the words and the arrows of all rows, closed and opened, in a card %i pixels wide at %f times the text size", async (width, scale) => {
-      AppearanceFixture.apply();
-      document.documentElement.style.setProperty("--nol-type-scale", `${scale}`);
+      applyScale(scale);
       const lines = (kind: DiffLineKind, count: number): DiffLine[] => Array.from({ length: count }, (_, index) => new DiffLine(kind, `line ${index}`));
       const edit = (path: string, kind: string, added: number, removed: number): FileEdit =>
         new FileEdit(path, kind, [...lines(DiffLineKind.Added, added), ...lines(DiffLineKind.Removed, removed)]);
@@ -225,54 +254,41 @@ describe("EditedFilesComponent", () => {
         edit("docs/lake-detour.png", "add", 0, 0), edit("src/old-route.ts", "delete", 0, 992), edit("docs/old-route.png", "delete", 0, 0),
         edit("docs/a-walk-around-the-whole-lake.md", "move", 3, 3), edit("docs/moved.png", "move", 0, 0),
         new FileChangeSummary("build.log", "add", 1_111, 0, false, true)], null, expansion, true);
-      try {
-        files.element.style.width = `${width}px`;
-        await files.clickAsync(files.button("button.header"));
-        const closed = files.columns();
-        const row = Required.of(files.all(".files > li")[5]);
-        await files.clickAsync(EditedFilesFixture.expandButton(row));
-        const opened = files.columns();
-        const card = EditedFilesFixture.box(files.element);
-        const cells = files.all(".name > .added, .name > .removed, .name > .kind, .arrow");
-        const path = PartReads.one(row, ".path");
-        const gaps = width === 900 ? [4, 4] : [1, 3];
+      files.element.style.width = `${width}px`;
+      await files.clickAsync(files.button("button.header"));
+      const closed = files.columns();
+      const row = Required.of(files.all(".files > li")[5]);
+      await files.clickAsync(EditedFilesFixture.expandButton(row));
+      const opened = files.columns();
+      const card = EditedFilesFixture.box(files.element);
+      const cells = files.all(".name > .added, .name > .removed, .name > .kind, .arrow");
+      const path = PartReads.one(row, ".path");
+      const gaps = width === 900 ? [4, 4] : [1, 3];
 
-        expect(row.querySelector(".diff")).not.toBeNull();
-        expect(closed.filter(t => t.includes(" "))).toEqual([]);
-        expect(opened).toEqual(closed);
-        files.columnGaps().forEach((gap, i) => AppearanceFixture.expectPixels(gap, EditedFilesFixture.space(gaps[i] ?? 0)));
-        expect(cells.filter(t => t.scrollWidth > t.clientWidth + 1 || EditedFilesFixture.box(t).right > card.right || EditedFilesFixture.box(t).left < card.left).map(t => t.textContent)).toEqual([]);
-        expect(path.scrollWidth > path.clientWidth).toBe(width === 300);
-        const arrow = PartReads.one(EditedFilesFixture.expandButton(row), ".material-symbols-rounded");
-        AppearanceFixture.expectPixels(EditedFilesFixture.box(arrow).right, EditedFilesFixture.box(files.one(".header .chevron")).right);
-      }
-      finally {
-        document.documentElement.style.removeProperty("--nol-type-scale");
-        AppearanceFixture.reset();
-      }
+      expect(row.querySelector(".diff")).not.toBeNull();
+      expect(closed.filter(t => t.includes(" "))).toEqual([]);
+      expect(opened).toEqual(closed);
+      files.columnGaps().forEach((gap, i) => AppearanceFixture.expectPixels(gap, EditedFilesFixture.space(gaps[i] ?? 0)));
+      expect(cells.filter(t => t.scrollWidth > t.clientWidth + 1 || EditedFilesFixture.box(t).right > card.right || EditedFilesFixture.box(t).left < card.left).map(t => t.textContent)).toEqual([]);
+      expect(path.scrollWidth > path.clientWidth).toBe(width === 300);
+      const arrow = PartReads.one(EditedFilesFixture.expandButton(row), ".material-symbols-rounded");
+      AppearanceFixture.expectPixels(EditedFilesFixture.box(arrow).right, EditedFilesFixture.box(files.one(".header .chevron")).right);
     });
 
   it.each([640, 300, 220].flatMap(width => [1, 1.25].map(scale => [width, scale] as const)))(
     "keeps each number of the top line whole and the two together, in a card %i pixels wide at %f times the text size", async (width, scale) => {
-      AppearanceFixture.apply();
-      document.documentElement.style.setProperty("--nol-type-scale", `${scale}`);
+      applyScale(scale);
       const summary = (kind: string, index: number): FileChangeSummary => new FileChangeSummary(`${index}.ts`, kind, index === 0 ? 12_345 : 0, index === 0 ? 67_890 : 0, false, true);
       const files = EditedFilesFixture.render(["update", "add", "add", "move", "move", "delete", "delete"].map(summary), null, new ReplyExpansion(), true);
-      try {
-        files.element.style.width = `${width}px`;
-        const header = files.button("button.header");
-        const parts = [".totals", ".totals > .added", ".totals > .removed"].map(t => files.one(t));
-        const totals = EditedFilesFixture.box(files.one(".totals"));
+      files.element.style.width = `${width}px`;
+      const header = files.button("button.header");
+      const parts = [".totals", ".totals > .added", ".totals > .removed"].map(t => files.one(t));
+      const totals = EditedFilesFixture.box(files.one(".totals"));
 
-        await expect.element(page.getByRole("button", { name: "Added 2 files, edited 1 file, moved 2 files, deleted 2 files +12345 -67890", exact: true })).toBeVisible();
-        expect(parts.map(t => [t.textContent, t.getClientRects().length])).toEqual([["+12345-67890", 1], ["+12345", 1], ["-67890", 1]]);
-        expect(totals.right).toBeLessThanOrEqual(EditedFilesFixture.box(files.one(".chevron")).left);
-        expect([header.scrollWidth, header.scrollHeight]).toEqual([header.clientWidth, header.clientHeight]);
-      }
-      finally {
-        document.documentElement.style.removeProperty("--nol-type-scale");
-        AppearanceFixture.reset();
-      }
+      await expect.element(page.getByRole("button", { name: "Added 2 files, edited 1 file, moved 2 files, deleted 2 files +12345 -67890", exact: true })).toBeVisible();
+      expect(parts.map(t => [t.textContent, t.getClientRects().length])).toEqual([["+12345-67890", 1], ["+12345", 1], ["-67890", 1]]);
+      expect(totals.right).toBeLessThanOrEqual(EditedFilesFixture.box(files.one(".chevron")).left);
+      expect([header.scrollWidth, header.scrollHeight]).toEqual([header.clientWidth, header.clientHeight]);
     });
 
   it("reaches Word wrap with the keyboard right after an opened file's name, and names each row by file, word and numbers", async () => {
