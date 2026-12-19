@@ -21,6 +21,22 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("HistoryComponent with pictures that are still being decoded", () => {
   let feed: OtherChatsFeed;
 
+  const holdDecodes = (): DeferredResponse => {
+    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
+    const released = new DeferredResponse();
+    onTestFinished(() => released.resolve(null));
+    vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
+      await released.promise;
+      return decode(url);
+    });
+    return released;
+  };
+
+  const places = (): string[] => [...feed.all(".nol-teamrun-image-frame"), ...feed.all(".nol-markdown-paragraph")].map(t => {
+    const { top, width, height } = t.getBoundingClientRect();
+    return `${t.getAttribute("aria-label") ?? t.textContent.trim()}: ${[top, width, height].map(u => Math.round(u * 10) / 10).join(" ")}`;
+  });
+
   beforeEach(() => feed = new OtherChatsFeed());
 
   afterEach(() => {
@@ -31,13 +47,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
 
   it("gives an attached, a linked, a generated and an inline picture its place in a chat opened fresh, so no row moves once they are drawn", async () => {
     const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
-    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
-    const released = new DeferredResponse();
-    onTestFinished(() => released.resolve(null));
-    vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
-      await released.promise;
-      return decode(url);
-    });
+    const released = holdDecodes();
     const share = (): JsonValue => feed.context.share(`data:image/png;base64,${data}`, new ImageDimensions(120, 60));
     feed.context.answer(MethodName.AttachmentShare, share).answer(MethodName.WrittenImageShare, share);
     feed.view.element().style.height = "1600px";
@@ -51,10 +61,6 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".nol-teamrun-image-frame")).toHaveLength(4), MarkdownWait.coldImport);
     await feed.view.settleAsync();
-    const places = (): string[] => [...feed.all(".nol-teamrun-image-frame"), ...feed.all(".nol-markdown-paragraph")].map(t => {
-      const { top, width, height } = t.getBoundingClientRect();
-      return `${t.getAttribute("aria-label") ?? t.textContent.trim()}: ${[top, width, height].map(u => Math.round(u * 10) / 10).join(" ")}`;
-    });
     const before = places();
     const drawnBefore = feed.all(".nol-teamrun-image").length;
 
@@ -64,5 +70,32 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
 
     expect(drawnBefore).toBe(0);
     expect(places()).toEqual(before);
+  });
+
+  it.each([
+    ["JPEG with a density", "image/jpeg", (t: HTMLCanvasElement) => DensePicture.exifJpeg(t, 144, 6), 60, 120],
+    ["JPEG with a density and a later XMP block", "image/jpeg", (t: HTMLCanvasElement) => DensePicture.withXmp(DensePicture.exifJpeg(t, 144, 6)), 60, 120],
+    ["JPEG without a density it can use", "image/jpeg", (t: HTMLCanvasElement) => DensePicture.exifJpeg(t, 300, 6), 120, 240],
+    ["PNG without a density", "image/png", (t: HTMLCanvasElement) => DensePicture.turnedPng(t, 6), 120, 240],
+    ["WebP with a density, which a browser never turns", "image/webp", (t: HTMLCanvasElement) => DensePicture.webp(t, 144, 6), 120, 60]
+  ])("gives a turned %s the same place before and after it is drawn, shared and inline", async (_name, mediaType, draw, width, height) => {
+    const data = draw(DensePicture.canvas(240, 120));
+    const released = holdDecodes();
+    feed.context.answer(MethodName.WrittenImageShare, () => feed.context.share(`data:${mediaType};base64,${data}`, ImageDimensions.ofData(data)));
+    feed.view.element().style.height = "1600px";
+    feed.own("Show it.", 0).reply(`Linked:\n\n![Linked](D:\\repo\\turned.png)\n\nInline:\n\n![Inline](data:${mediaType};base64,${data})\n\nThat is all.`, 1);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".nol-teamrun-image-frame")).toHaveLength(2), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const before = places();
+    const drawnBefore = feed.all(".nol-teamrun-image").length;
+
+    released.resolve(null);
+    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(2));
+    await feed.view.settleAsync();
+
+    expect(drawnBefore).toBe(0);
+    expect(places()).toEqual(before);
+    expect(feed.all(".nol-teamrun-image-frame").map(t => [t.offsetWidth, t.offsetHeight])).toEqual([[width, height], [width, height]]);
   });
 });

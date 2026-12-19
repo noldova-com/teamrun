@@ -29,6 +29,14 @@ export class DensePicture {
     return DensePicture.base64(bytes);
   }
 
+  public static withXmp(exifJpeg: string): string {
+    const bytes = [...atob(exifJpeg)].map(t => t.charCodeAt(0));
+    const xmp = [...DensePicture.ascii("http://ns.adobe.com/xap/1.0/"), 0, ...DensePicture.ascii("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>")];
+    const end = 4 + ((bytes[4] ?? 0) << 8 | (bytes[5] ?? 0));
+    bytes.splice(end, 0, 0xff, 0xe1, ...DensePicture.bigEndian(xmp.length + 2, 2), ...xmp);
+    return DensePicture.base64(bytes);
+  }
+
   public static turnedPng(drawn: HTMLCanvasElement, orientation: number): string {
     const bytes = DensePicture.bytesOf(drawn, "image/png");
     const exif = DensePicture.exifOf(72, drawn.width, drawn.height, orientation);
