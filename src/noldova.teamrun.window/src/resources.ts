@@ -57,6 +57,9 @@ export class Resources {
   public static readonly sentRowSelector: string = "[data-sent]";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
+  public static readonly messageSelector: string = "nol-message";
+  public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
@@ -4476,6 +4479,10 @@ export class Resources {
   public static cutNamesOf(names: readonly string[]): readonly string[] {
     return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
       : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static leastCutOf(text: string): string {
+    return text.replace(Resources.cutRestPattern, Resources.cutNamesMark);
   }
 
   public static formatGroupedWork(duration: string): string {
