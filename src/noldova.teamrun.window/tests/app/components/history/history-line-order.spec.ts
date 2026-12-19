@@ -198,7 +198,9 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
 
   it("follows the list of empty texts for the folded texts of a finished reply under the line", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, []).reply("They were right last week.", 3)
-      .from("Alice", "Are the links right?", 3).put(3, "m2", [...OrderedSteps.ran(0, "Check the list", 5), OrderedSteps.said(2, "One link is old.", 5), ...OrderedSteps.ran(3, "Open the page", 6),
+      .from("Alice", "Are the links right?", 3)
+      .put(3, "m2", [...OrderedSteps.ran(0, "Check the list", 5),
+        OrderedSteps.said(2, "One link is old.", 5), ...OrderedSteps.ran(3, "Open the page", 6),
         OrderedSteps.said(5, "Done.", 6), new MessageDetail(6, DetailKind.Plan, "Plan",
           { steps: [], explanation: null, text: "# Mend the link", approved: false }, OtherChatsFeed.at(7))], MessageStatus.Completed, 5, "Lead", 7);
     await feed.openAsync();
