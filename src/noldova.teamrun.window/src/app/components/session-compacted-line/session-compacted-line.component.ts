@@ -44,11 +44,16 @@ export class SessionCompactedLineComponent {
   });
 
   public constructor() {
-    effect(() => {
+    effect(onCleanup => {
       const note = this.note();
       const controls = this.controls();
       controls.hasChanges;
-      untracked(() => this.store.rememberMessageControls(note.messageId, controls, note.chatId));
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(note.messageId, controls, note.chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => controls.hasChanges))
+          remember();
+      });
     });
   }
 

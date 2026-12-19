@@ -84,7 +84,9 @@ describe("SessionCompactedLineComponent", () => {
       .toEqual([`${failed} · ${SessionResets.time()}`, null]);
   });
 
-  it("keeps an opened summary open when the line is created again for the same message", async () => {
+  it.each([
+    ["after", true], ["before", false]
+  ])("keeps an opened summary open when the line is created again for the same message %s the opened summary is drawn", async (_, isDrawn) => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.conversation(message.chatId)?.id).toBe(message.chatId));
     await store.selectConversation(message.chatId);
@@ -93,7 +95,8 @@ describe("SessionCompactedLineComponent", () => {
     const toggled = new Promise<void>(resolve => details.addEventListener("toggle", () => resolve(), { once: true }));
     PartReads.one(root, ".nol-teamrun-session-compacted-toggle").click();
     await toggled;
-    await fixture.whenStable();
+    if (isDrawn)
+      await fixture.whenStable();
     const note = fixture.componentRef.instance.note();
     fixture.destroy();
 

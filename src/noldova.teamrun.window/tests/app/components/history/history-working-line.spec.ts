@@ -344,6 +344,7 @@ describe("HistoryComponent's line of a group of replies", () => {
         for (let round = 0; round < 2; round++) {
           for (let page = 0; page < 40 && !feed.messageIds().includes("m1"); page++)
             await feed.scrollByAsync(-1_500);
+          await feed.readAsync("[data-message-id=m1] .activity-toggle", 0, -100);
           await feed.clickAsync("[data-message-id=m1] .activity-toggle");
           await feed.scrollToEndAsync();
           await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
