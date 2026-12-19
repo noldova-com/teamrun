@@ -63,19 +63,19 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
   it("puts the steps around a note and a sent message in rows of their own", async () => {
     feed.put(1, "m0", [...OrderedSteps.ran(0, "Check the list", 3), new MessageDetail(2, DetailKind.Note, "The session was reset.", null, OtherChatsFeed.at(4)),
       ...OrderedSteps.ran(3, "Open the page", 5), ...SendSteps.sent(5, "Dan", OtherChatsFeed.at(6)), ...OrderedSteps.ran(7, "Try the links", 7),
-      OrderedSteps.said(9, ".", 8)], MessageStatus.Completed, 3);
+      OrderedSteps.said(9, ".", 8)], MessageStatus.Completed, 3, "Lead", 8);
     await openAsync();
 
-    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM"]);
-    expect([1, 3, 5].map(t => entries()[t]?.split(" | ")[1])).toEqual(["Check the list", "Open the page", "Try the links"]);
+    expect(entries().map(t => t.split(" | ")[0])).toEqual(["12:03 PM", "12:03 PM", "12:04 PM", "12:05 PM", "12:06 PM", "12:07 PM", "12:08 PM"]);
+    expect([1, 3, 5, 6].map(t => entries()[t]?.split(" | ")[1])).toEqual(["Check the list", "Open the page", "Try the links", "Lead · Empty reply"]);
   });
 
   it("keeps one row for a reply that wrote nothing between its steps", async () => {
     feed.put(1, "m0", [...OrderedSteps.ran(0, "Check the list", 3), ...OrderedSteps.ran(2, "Open the page", 4), ...OrderedSteps.ran(4, "Try the links", 9),
-      OrderedSteps.said(6, ".", 10)], MessageStatus.Completed, 3);
+      OrderedSteps.said(6, ".", 10)], MessageStatus.Completed, 3, "Lead", 10);
     await openAsync();
 
-    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "12:03 PM | Ran 3 commands"]);
+    expect(entries()).toEqual(["12:03 PM | From Bob · Are the links right?", "12:03 PM | Ran 3 commands", "12:10 PM | Lead · Empty reply"]);
   });
 
   it("puts what runs now last among each reply's rows, for two replies that work in one line", async () => {

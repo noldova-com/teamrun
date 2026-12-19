@@ -51,7 +51,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
   it.each(["Open", "Folded"].flatMap(setting => [1, 2, 3].flatMap(heads => [check, ".work-open"].map(control => [setting, heads, control] as const))))(
     "closes and opens a line, %s by default, that joined from %s lines, also after a split and a rejoin, by %s", async (setting, heads, control) => {
       const isOpen = setting === "Open";
-      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, []).set(Resources.otherChatMessagesSetting, setting);
+      feed.set(Resources.emptyRepliesSetting, []).set(Resources.otherChatMessagesSetting, setting);
       for (const [index, name] of ["Bob", "Alice", "Carol"].slice(0, heads).entries())
         feed.from(name, "Any news?", index).reply(".", index);
       await feed.openAsync();
