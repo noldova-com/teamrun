@@ -97,7 +97,7 @@ To choose for one card only, open that card's own menu (its tune button) and tic
 A card's own choice wins over the header's; **Use what every card shows** goes back, and **Clear every card's own choice**, in the header's menu, does it for every card.
 TeamRun keeps the fields you chose across a restart.
 
-![Ray's card working in Organization · Ray, with its last message as plain text, No Git repository, and 20 files · NOTE.md, 1080.md, +18](/screenshots/organization-card-fields.png)
+![Ray's card working in Organization · Ray, with its last message as plain text, No Git repository, and its line of 20 files, cut at the card's edge](/screenshots/organization-card-fields.png)
 
 ![The Cards show menu open, with Every card shows and its fields](/screenshots/organization-cards-show.png)
 

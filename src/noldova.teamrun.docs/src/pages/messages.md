@@ -194,7 +194,8 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 
 ![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
-One teammate's replies in a row stand under one avatar and name, also with a line between them, and the name row's time and buttons speak for all of them.
+One teammate's replies in a row stand under one avatar and name, also with a line between them.
+The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
 
 **Messages from other chats** also sets whether groups start folded or open.
@@ -331,14 +332,15 @@ Claude Code sees it only as part of the chat so far, when you send your next mes
 
 ## A reply's name row
 
-A finished reply's name row shows its time and how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.
 **Copy** copies the reply's text, so a reply with no text, such as one that failed before it wrote anything, has no **Copy**.
-Its **Show stats** takes Copy's place, as it does on a reply still being written.
+Its **Show stats** takes Copy's place.
+A reply still being written has neither until it ends.
 
 ![A question, then a reply that failed after one command step and before it wrote any text, its name row with how long it worked, Show stats and Failed, and no Copy](/screenshots/messages-footer-no-text.png)
 
 Replies of one teammate that stand under one name read as one answer.
-Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them.
+Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
 **Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.

@@ -37,10 +37,11 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under **Worked for** on its name row.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
   Off, its texts and steps stay in their place, and nothing opens from **Worked for**.
-  When several replies stand under one name, one **Worked for** speaks for all of them and opens all their steps.
+  When several replies stand under one name, one **Worked for** speaks for all of them, up to the next line from another chat or of the chat's own work, and opens all their steps.
+  That line opens the steps of the replies right under it.
 - **Live step**, on by default, shows under a running reply's newest text or step what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
-- **Token counts**, off by default, shows the tokens in and out on a reply's name row, beside its time.
+- **Token counts**, off by default, shows the tokens in and out beside a reply's time, on its name row or on the line it stands right under.
   Off, the row keeps the stats button as an icon, and its panel still lists the tokens.
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
@@ -56,8 +57,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
-- **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row, and the time, **Copy** and **Rewind to here** under your own message.
-  A reply's time, how long it worked and a working reply's **Stop** show either way.
+- **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row or on the line it stands right under, and the time, **Copy** and **Rewind to here** under your own message.
+  A reply's time, how long it worked when it ran steps, and a working reply's **Stop** show either way.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 
