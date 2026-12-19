@@ -8,6 +8,7 @@
 
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 
 import { StatsWidthDirective } from "../../../src/app/components/stats-width.directive";
 import { Resources } from "../../../src/resources";
@@ -24,6 +25,7 @@ class OutsideMessageComponent {
 describe("StatsWidthDirective", () => {
   it("keeps the button's width on its message as it changes, and takes it back with the button", async () => {
     const message = document.body.appendChild(document.createElement(Resources.messageSelector));
+    onTestFinished(() => message.remove());
     const host = message.appendChild(document.createElement("div"));
     const fixture = TestBed.createComponent(OutsideMessageComponent);
     const widths = (): string => message.style.getPropertyValue(Resources.statsWidthProperty);
@@ -35,10 +37,8 @@ describe("StatsWidthDirective", () => {
     button.style.width = "72px";
     await Wait.until(() => expect(widths()).toBe("72px"));
     fixture.destroy();
-    const left = widths();
-    message.remove();
 
-    expect(left).toBe(String.empty);
+    expect(widths()).toBe(String.empty);
   });
 
   it("changes nothing around a button outside a message", async () => {
