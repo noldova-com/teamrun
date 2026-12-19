@@ -68,7 +68,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
 
   describe.each([...kinds.keys()])("with %s", label => {
     describe.each([...extras.keys()])("and %s", extra => {
-      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "32rem", "26rem", "18rem"]
+      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "40rem", "32rem", "30rem", "26rem", "18rem"]
         .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
         "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
           await openAsync(label, status, width, extra);
@@ -76,7 +76,8 @@ describe("HistoryComponent with the running tasks of a line", () => {
             await feed.clickAsync(".work-open");
           const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
           const shown = Required.of(feed.all(chip)[0]);
-          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect().right <= shown.getBoundingClientRect().left);
+          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
+            .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
           const buttons = [".empty-reply button, button.empty-reply", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
           const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 

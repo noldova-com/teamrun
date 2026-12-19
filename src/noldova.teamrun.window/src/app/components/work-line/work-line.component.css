@@ -237,7 +237,7 @@
   grid-column: 1 / -1;
 }
 
-@container (width < 32rem) {
+@container (width < 40rem) {
   :host(.crowded) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -257,6 +257,35 @@
 
   :host(.crowded.opened) .work-row {
     scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+  }
+}
+
+@container (width < 30rem) {
+  :host(.has-work) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host(.has-work) > .work-head + .work-live {
+    grid-area: 2 / 1;
+    margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.has-work.opened)::before {
+    grid-row-end: 3;
+  }
+
+  :host(.has-work.opened) > .work-head + .work-live {
+    top: calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-2));
+  }
+
+  :host(.has-work.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+  }
+}
+
+@container (width < 20rem) {
+  :host(.has-work.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + (var(--nol-line-label) + var(--nol-space-2)) * 2 + var(--nol-space-2));
   }
 }
 

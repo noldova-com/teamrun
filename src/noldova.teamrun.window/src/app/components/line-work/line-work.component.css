@@ -83,6 +83,12 @@
 }
 
 @container (width < 20rem) {
+  :host(:has(> .work-running)) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    height: auto;
+  }
+
   :host(:has(> .work-running)) > .work-words {
     display: none;
   }
