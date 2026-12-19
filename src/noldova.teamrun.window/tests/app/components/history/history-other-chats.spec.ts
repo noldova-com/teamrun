@@ -61,7 +61,7 @@ describe("HistoryComponent with messages from other chats", () => {
     feed.set(Resources.emptyRepliesSetting, []);
     await feed.view.settleAsync();
 
-    expect([listed, feed.messageIds()]).toEqual([[["m1", "m2", "m3", "m6", "m7", "m10"], 1], ["m1", "m2", "m3", "m5", "m6", "m7", "m10"]]);
+    expect([listed, feed.messageIds()]).toEqual([[["m1", "m2", "m3", "m6", "m7", "m10"], 2], ["m1", "m2", "m3", "m5", "m6", "m7", "m10"]]);
   });
 
   it.each([["no text", "", false], ["a period", ".", false], ["no text", "", true], ["a period", ".", true]])(
@@ -92,7 +92,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const listed = feed.lines().map(t => t.split(" · ").at(-1));
 
     expect(feed.messageIds()).toEqual(["m1", "m7"]);
-    expect(feed.all(".empty-reply")).toHaveLength(0);
+    expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-label"))).toEqual(["2 empty replies"]);
     expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")].map(u => u.textContent.trim()).filter(u => endings.includes(u))))
       .toEqual([["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])
@@ -159,8 +159,7 @@ describe("HistoryComponent with messages from other chats", () => {
     const entries = feed.lines().slice(1).map(t => t.split(" | ")[1]);
 
     expect(feed.messageIds()).toEqual(["m0", "m1"]);
-    expect(entries).toHaveLength(2);
-    expect(entries[1]).toBe(entries[0]);
+    expect(entries).toEqual([entries[0], entries[0], "Lead · Empty reply", "Lead · Empty reply"]);
   });
 
   it.each([["no text", ""], ["a period", "."]])("folds a finished task's replies that only thought and have %s into the line, and opens the line at one a search names",
@@ -173,7 +172,8 @@ describe("HistoryComponent with messages from other chats", () => {
 
       expect(listed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
       expect(feed.all(".nol-virtual-list-row").filter(t => t.textContent.includes("Started when a background task ended."))).toHaveLength(0);
-      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Thought once"]));
+      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Thought once",
+        "Lead · Empty reply", "Lead · Empty reply"]));
       expect(feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])).toEqual(["m2"]);
     });
 
@@ -188,7 +188,7 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.clickAsync(".work-entry .work-row");
 
     expect(closed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
-    expect(opened).toEqual(["Ran 1 command, thought once"]);
+    expect(opened).toEqual(["Ran 1 command, thought once", "Lead · Empty reply"]);
     await Wait.until(() => expect(feed.all("nol-teamrun-work-line nol-teamrun-activity-block")).toHaveLength(1));
   });
 
