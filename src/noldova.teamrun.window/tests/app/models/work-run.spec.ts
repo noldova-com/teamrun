@@ -43,8 +43,8 @@ describe("WorkRun", () => {
   it("counts a reply's steps rows as one command, and holds a lone step that opens nothing in its own row", () => {
     const step = new ActivityEntry(SampleData.detail(4, DetailKind.Command, "> npm test"), null);
     const ran = new WorkEntry("m1:steps", WorkEntryKind.Command, asked, SampleData.timestamp, "Ran npm test", String.empty, null, null, [step]);
-    const lone = new WorkEntry("m1:steps:7", WorkEntryKind.Command, asked, SampleData.timestamp, "Open the page", String.empty, null, null, [], [], false, false, [],
-      null, "m1:steps", 7);
+    const lone = new WorkEntry("m1:steps:7", WorkEntryKind.Command, asked, SampleData.timestamp, "Open the page", String.empty, null, null, [], [], false, false,
+      [], null, "m1:steps", 7);
     const run = new WorkRun(asked, [asked], [said, ran, lone]);
 
     expect([run.commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
