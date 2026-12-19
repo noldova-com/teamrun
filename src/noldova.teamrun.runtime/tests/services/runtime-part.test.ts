@@ -1062,7 +1062,7 @@ export class RuntimePartTests {
     const shared = await RuntimePartTests.callAsync(context, "teamrun.writtenImageShare", { chatId: chat, messageId: "m1", path: chart });
     await part.deactivateAsync();
 
-    Assert.areEqual(JSON.stringify({ grant: "1".padStart(32, "0") }), JSON.stringify(shared));
+    Assert.areEqual(JSON.stringify({ grant: "1".padStart(32, "0"), shownWidth: 2, shownHeight: 3 }), JSON.stringify(shared));
     const [share] = context.shares;
     Assert.areEqual(JSON.stringify([{ mediaType: "image/png", lifetime: 600000 }]), JSON.stringify(context.shares.map(t => t.options)));
     Assert.isDefined(share);

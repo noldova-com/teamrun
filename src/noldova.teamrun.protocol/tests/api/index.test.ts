@@ -247,6 +247,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.FileChangeReader);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
+    Assert.isDefined(api.ImageHeader);
+    Assert.isDefined(api.ImageHeaderReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);
     Assert.isDefined(api.DiffLine);

@@ -7,9 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { type MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ImageHeaderReader, type MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { Resources } from "../../resources";
-import { ImageHeader } from "./image-header";
 
 export class ViewedImage {
   public readonly key: string;
@@ -99,8 +98,8 @@ export class ViewedImage {
   private static isWithinPixelLimit(mediaType: string, data: string): boolean {
     if (mediaType === Resources.svgMediaType)
       return true;
-    const size = ImageHeader.sizeOf(mediaType, data);
-    return !Object.isNull(size) && size.width * size.height <= Resources.dataImagePixelLimit;
+    const header = ImageHeaderReader.readBase64(data);
+    return header?.mediaType === mediaType && header.width * header.height <= Resources.dataImagePixelLimit;
   }
 
   private static generatedNameOf(savedPath: string | null): string {

@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type GrantedFile, type IFileShareOptions, type IMethodHandler, type IRuntimeFiles, MethodFailureException, RequestContext }
   from "@noldova/desktop.runtime";
@@ -15,6 +18,7 @@ import { MessageAttachment } from "@noldova/teamrun.protocol";
 import { FileShareMethod, type IFilesContext } from "@noldova/teamrun.runtime";
 
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
+import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 class FileShare {
   public readonly file: string;
@@ -69,6 +73,19 @@ export class FileShareMethodTests {
     const [share] = files.shares;
     Assert.isDefined(share);
     Assert.isTrue(share.request === request);
+  }
+
+  @TestMethod
+  public async answersTheSizeAPictureShowsAt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const path = join(directory.path, "shot.png");
+    writeFileSync(path, Buffer.from("89504e470d0a1a0a0000000d49484452000006400000032008020000000000000000000009704859730000162500001625"
+      + "0100000000", "hex"));
+    const shareOf = async (mediaType: string): Promise<string> => JSON.stringify(await new FileShareMethod(
+      RecordingMethod.answering(new MessageAttachment("shot.png", mediaType, 5, path).toJson()), new SharingFiles()).handleAsync(FileShareMethodTests.request()));
+
+    Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant, shownWidth: 800, shownHeight: 400 }), await shareOf("image/png"));
+    Assert.areEqual(JSON.stringify({ grant: SharingFiles.grant }), await shareOf("text/plain"));
   }
 
   @TestMethod
