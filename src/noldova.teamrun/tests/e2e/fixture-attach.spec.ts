@@ -82,8 +82,8 @@ test("attaches each composer's draft, whether it may send, and the stored messag
 
   const composer = read("composers-0.txt");
   expect([passed.includes("composers-0.txt"), passed.includes("messages.txt")]).toEqual([false, false]);
-  expect([composer.includes("\"text\":\"A draft that stays.\""), composer.includes("\"isSendDisabled\":false"), composer.includes("\"isReadOnly\":false")])
-    .toEqual([true, true, true]);
+  expect([composer.includes("\"text\":\"A draft that stays.\""), composer.includes("\"isSendDisabled\":false"), composer.includes("\"isReadOnly\":false"),
+    composer.includes("\"sendHolds\":\"\"")]).toEqual([true, true, true, true]);
   expect([read("messages.txt").startsWith("chats: 0 "), read("messages.txt").includes("First message.")]).toEqual([true, true]);
 });
 

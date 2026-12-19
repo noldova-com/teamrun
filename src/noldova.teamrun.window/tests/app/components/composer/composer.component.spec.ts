@@ -85,6 +85,7 @@ import { page, userEvent } from "vitest/browser";
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
+import { SendHold } from "../../../../src/app/enums/send-hold";
 import { SendKey } from "../../../../src/app/enums/send-key";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerAttachment } from "../../../../src/app/models/composer-attachment";
@@ -186,6 +187,7 @@ describe("ComposerComponent", () => {
   const loading = (): HTMLElement => Required.of(root().querySelector<HTMLElement>(".nol-teamrun-composer-loading"));
   const summary = (): string | null => picker().getAttribute("aria-label");
   const reason = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
+  const holds = (): string | null => Required.of(root().querySelector(".nol-teamrun-composer-card")).getAttribute("data-send-holds");
   const sendButton = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send");
   const rows = (): NodeListOf<HTMLElement> => root().querySelectorAll<HTMLElement>(".nol-teamrun-composer-attachment");
   const previews = (): HTMLImageElement[] => [...root().querySelectorAll<HTMLImageElement>(".nol-teamrun-composer-preview")];
@@ -911,13 +913,13 @@ describe("ComposerComponent", () => {
       expect([first, ownMenu]).toEqual([[["@Bob", "@Alice", Resources.chatPlanFirstLabel], [Resources.planFirstLabel, "Plan"], "true"], [true, null]]);
     });
 
-  it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking", async () => {
+  it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking and goes at the next Enter", async () => {
     const data = new TeammateFixture(context);
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
     const later = new DeferredResponse();
     const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
-    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? later.promise : catalog);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
@@ -925,11 +927,17 @@ describe("ComposerComponent", () => {
     await ready();
     await type("@Alice and @Bob, have a look");
     await Wait.until(() => expect(buttonLabel()).toBe("@Alice, @Bob"));
+    await key("Enter");
     const held = [Required.of(sendButton()).disabled, risky()];
 
     later.resolve(catalog);
     await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
-    expect([held, Required.of(sendButton()).disabled]).toEqual([[true, null], false]);
+    await Wait.until(() => expect(box().readOnly).toBe(false));
+    const warned = [Required.of(sendButton()).disabled, box().value, sent().length];
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([held, warned, sent()[0]?.mentionedTeammateIds]).toEqual([[true, null], [false, "@Alice and @Bob, have a look", 0], ["alice", "bob"]]);
   });
 
   it("warns of a recipient whose provider couldn't name their modes, as one who may work without asking", async () => {
@@ -2032,6 +2040,19 @@ describe("ComposerComponent", () => {
       expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
     });
 
+    it("clears the box when Enter comes before the window has redrawn it with the flag's quote", async () => {
+      await prepare();
+      await render();
+      await ready();
+
+      button("answer").click();
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([sent()[0]?.text, answering(), box().value, holds()]).toEqual([`> ${branch.line}\n\n@Alice`, ["f1"], "", SendHold.Empty]);
+    });
+
     it("names only the flag it answers when another teammate raised the same line", async () => {
       const same = SampleFlags.of("f4", branch.line, "bob");
       SampleFlags.listIn(context, same, branch);
@@ -2443,6 +2464,15 @@ describe("ComposerComponent", () => {
 
         expect([box().value, selected(), document.activeElement === box(), sent().length])
           .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("clears the box when Enter comes before the window has redrawn it with the answer", async () => {
+        button("answer").click();
+        box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await fixture.whenStable();
+
+        expect([sent()[0]?.text, box().value, holds()]).toEqual([`${quote}Yes, release it.`, "", SendHold.Empty]);
       });
 
       it("sends the answer with the flag's id on Enter", async () => {
@@ -3351,6 +3381,170 @@ describe("ComposerComponent", () => {
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
   });
 
+  describe("with Send held back", () => {
+    const models = (takesImages: boolean = true): JsonValue => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, takesImages)]);
+    const write = (text: string): void => {
+      box().value = text;
+      box().setSelectionRange(text.length, text.length);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const submitBy = async (way: string): Promise<void> => way === "Enter" ? key("Enter") : click(Required.of(sendButton()));
+
+    it("clears the box when Enter comes before the window has redrawn it with what was typed", async () => {
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await ready();
+
+      write("hello");
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([sent()[0]?.text, box().value, holds()]).toEqual(["hello", "", SendHold.Empty]);
+    });
+
+    it("clears the box when Enter comes as soon as the unsent message read from the runtime is in it", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.DraftRead, () => reading.promise);
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const during = holds();
+
+      reading.resolve(SampleData.draftState(new Draft("c1", "hello", [], [], 3, SampleData.timestamp)));
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([during?.split(",").includes(SendHold.ReadsDraft), sent()[0]?.text, box().value]).toEqual([true, "hello", ""]);
+    });
+
+    it("clears the box when Enter comes as soon as its chat shows again with a message that isn't saved yet", async () => {
+      new StoredDrafts(context);
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await ready();
+      await type("hello");
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      const other = box().value;
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const back = box().value;
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([other, back, sent()[0]?.text, box().value]).toEqual(["", "hello", "hello", ""]);
+    });
+
+    it.each(["Enter", "a click on Send"])("sends once the chosen model list is read, for %s that came during the read, and keeps the text as it was", async way => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      const before = [holds(), sendButton()?.disabled];
+
+      await submitBy(way);
+      const during = [box().value, box().readOnly, sendButton()?.disabled, sent().length];
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(box().value).toBe(""));
+
+      expect([before, during, sent()[0]?.text, box().readOnly]).toEqual([[SendHold.ReadsModels, false], ["hello", true, true, 0], "hello", false]);
+    });
+
+    it.each(["Enter", "a click on Send"])("sends once the models of every teammate the message names are read, for %s that came during the read", async way => {
+      const reading = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      data.teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : models());
+      await prepare();
+      await render();
+      await ready();
+      await type("@Bob @Zoe hello");
+      await ready();
+      const before = holds();
+
+      await submitBy(way);
+      const during = [box().value, sent().length];
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([before, during, sent()[0]?.mentionedTeammateIds]).toEqual([SendHold.ReadsModels, ["@Bob @Zoe hello", 0], ["bob", "zoe"]]);
+    });
+
+    it("sends nothing and gives the box back when the read says the model takes no images", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      await pick([imageFile("image.png")]);
+      await type("what is this?");
+
+      await key("Enter");
+      reading.resolve(models(false));
+      await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([sent().length, box().value, holds()]).toEqual([0, "what is this?", SendHold.ImagesUnsupported]);
+    });
+
+    it("leaves the message unsent in its chat when another chat is shown during the read, whose box takes text at once", async () => {
+      const stored = new StoredDrafts(context);
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      await render();
+      await type("hello");
+      await key("Enter");
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect([box().value, box().readOnly]).toEqual(["", false]));
+      reading.resolve(models());
+      await ready();
+      fixture.componentRef.setInput("conversationId", "c1");
+      await Wait.until(() => expect(box().value).toBe("hello"));
+
+      expect([sent().length, box().readOnly, stored.textOf("c1")]).toEqual([0, false, "hello"]);
+    });
+
+    it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
+      const acting = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      context.answer(MethodName.ChatAddMember, () => acting.promise);
+      const store = await prepare();
+      await render();
+      await ready();
+      const empty = holds();
+      await type("hello");
+      const free = [holds(), sendButton()?.disabled];
+
+      const adding = store.addMember("c1", "bob");
+      await fixture.whenStable();
+      const during = [holds(), sendButton()?.disabled];
+      const member = new ChatMember("c1", "bob", "t", null, false);
+      data.members.push(member);
+      acting.resolve(member.toJson());
+      await adding;
+      await fixture.whenStable();
+
+      expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+    });
+  });
+
   it("sends nothing for an Enter held down since before the message box had the focus", async () => {
     context.answer(MethodName.MessageSend, answered);
     await prepare();
@@ -3797,7 +3991,7 @@ describe("ComposerComponent", () => {
     await pick([imageFile("image.png")]);
     await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
     await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
-    expect(sendButton()?.disabled).toBe(true);
+    expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.ImagesUnsupported]);
     expect(note()).toBeUndefined();
     for (const written of ["@Bob please look", "@Offline please look", "@Alice please look"]) {
       await type(written);
@@ -4328,6 +4522,22 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       await escape();
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
+    });
+
+    it.each(["first", "first, changed"])("clears the box when Enter saves a waiting message's edit as \"%s\" before the window has redrawn it", async text => {
+      await running();
+      await listed(waiting("w1", "first"));
+
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      if (text !== "first") {
+        box().value = text;
+        box().dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(edited()).toEqual([`w1:${text}:0`]));
+      await fixture.whenStable();
+
+      expect([box().value, editingNote(), added()]).toEqual(["", undefined, []]);
     });
 
     it("saves /reset or /logout typed in an edit as the waiting message's text with its files, by Save or Enter, and runs neither", async () => {
@@ -7603,7 +7813,7 @@ describe("ComposerComponent", () => {
       await type("hello");
 
       expect(hint()).toBe(Resources.formatProviderNeeded("Codex"));
-      expect(sendButton()?.disabled).toBe(true);
+      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NeedsProvider]);
       expect(picker().disabled).toBe(false);
       expect(context.count(MethodName.ProviderModelCatalog)).toBe(0);
       await chooseProvider();
