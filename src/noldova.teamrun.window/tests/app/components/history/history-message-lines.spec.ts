@@ -20,13 +20,14 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
 
   afterEach(() => feed.release());
 
-  it("opens an empty reply that ran no steps under its check with no line of work, with only the last text shown", async () => {
+  it("lists an empty reply that ran no steps in the line its check opens, with no row of its own, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true).from("Bob", "Ready.", 2).reply(".", 3);
     await feed.openAsync();
     await feed.clickAsync(".empty-reply");
 
-    await Wait.until(() => expect(feed.rows()).toEqual(["1 message from Bob | 12:02 PM | check", "no name | no time | ."]), MarkdownWait.coldImport);
-    expect(feed.all("nol-teamrun-history-message .activity-line")).toEqual([]);
+    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "12:02 PM | From Bob · Ready.", "12:03 PM | Lead · Empty reply"]),
+      MarkdownWait.coldImport);
+    expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM | check"], []]);
   });
 
   it("sets the steps after an image still being made right under the steps before it while those are closed, and apart once they open", async () => {

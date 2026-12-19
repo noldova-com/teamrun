@@ -122,45 +122,6 @@
   margin-inline-start: auto;
 }
 
-.nol-teamrun-running-tasks ::ng-deep .nol-chip-text {
-  overflow: clip;
-  overflow-clip-margin: var(--nol-space-1);
-}
-
-.running-work {
-  padding: 0;
-  border: 0;
-  border-radius: var(--nol-radius-small);
-  background: none;
-  color: inherit;
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.running-work-separator {
-  white-space: pre;
-}
-
-.running-work:only-child::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--nol-border-width) * -1);
-}
-
-.running-work:hover {
-  color: var(--nol-text);
-}
-
-.running-work:focus-visible {
-  outline: var(--nol-border-width) solid var(--nol-accent);
-  outline-offset: var(--nol-border-width);
-
-  @media (forced-colors: active) {
-    outline: calc(var(--nol-border-width) * 2) solid Highlight;
-  }
-}
-
 .activity-toggle,
 .run-toggle,
 .run-note,

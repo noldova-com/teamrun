@@ -9,8 +9,8 @@ LICENSE file in the root directory of this source tree.
 @if (live() !== null && !isListed() && !stopping()) {
   <nol-teamrun-teammate-status class="work-dot" aria-hidden="true" [status]="working()" [labelled]="false" />
 }
-@if (replies().length > 0 && (!isListed() || stopping())) {
-  <span class="work-words" [class.resting]="live() === null" [class.written]="written() !== null">{{ words() }}</span>
+@if (words(); as text) {
+  <span class="work-words" [class.written]="written() !== null">{{ text }}</span>
 }
 @if (waiting() > 0) {
   <button type="button" class="work-waiting" data-nol-resizes-row [attr.aria-expanded]="isWaitingOpen()" (click)="waitingToggled.emit()">{{ resources.formatTurnsWaiting(waiting()) }}</button>
@@ -18,4 +18,7 @@ LICENSE file in the root directory of this source tree.
 @if (canStop()) {
   <button type="button" nol-icon-button class="work-stop" [icon]="resources.stopGlyph" [label]="stopLabel()" [nolTooltip]="stopLabel()"
     [nolTooltipDescription]="stopNames()" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="stop()"></button>
+}
+@if (hasRunningWork()) {
+  <nol-teamrun-running-work class="work-running" [replies]="replies()" />
 }

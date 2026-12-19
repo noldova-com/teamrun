@@ -55,6 +55,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   When it ran steps but wrote nothing else, only its steps and its name row show.
   A reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
+  A line has one check for all its empty replies, and selecting it opens the line with those replies in their places.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row or on the line it stands right under, and the time, **Copy** and **Rewind to here** under your own message.

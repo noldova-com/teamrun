@@ -75,11 +75,11 @@
 }
 
 .work-head.has-check {
-  padding-inline-end: calc(var(--nol-icon-button-target) * var(--nol-teamrun-work-checks));
+  padding-inline-end: var(--nol-icon-button-target);
 }
 
 .work-head.has-check.has-tools {
-  padding-inline-end: calc(var(--nol-icon-button-target) * (var(--nol-teamrun-work-checks) + 2));
+  padding-inline-end: calc(var(--nol-icon-button-target) * 3);
 }
 
 .work-checks {
@@ -91,7 +91,7 @@
 }
 
 .work-head.has-check .work-tools {
-  inset-inline-start: calc(var(--nol-teamrun-work-end) + var(--nol-teamrun-chevron-gap) - var(--nol-teamrun-chevron-inset) + var(--nol-icon-button-target) * (var(--nol-teamrun-work-checks) + 1));
+  inset-inline-start: calc(var(--nol-teamrun-work-end) + var(--nol-teamrun-chevron-gap) - var(--nol-teamrun-chevron-inset) + var(--nol-icon-button-target) * 2);
 }
 
 .work-open {
@@ -285,7 +285,7 @@
   grid-column: 3 / -1;
 }
 
-.work-entry:has(> :is(.work-remove, .work-check)) > .work-row > .work-said {
+.work-entry:has(> .work-remove) > .work-row > .work-said {
   padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
 }
 
@@ -298,12 +298,7 @@
   font-size: var(--nol-text-label);
 }
 
-.work-check {
-  display: flex;
-}
-
-.work-remove,
-.work-check {
+.work-remove {
   grid-column: 4;
   grid-row: 1;
   align-self: center;

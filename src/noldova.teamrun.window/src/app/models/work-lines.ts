@@ -130,7 +130,7 @@ export class WorkLines {
   public constructor(private readonly source: ConversationHistorySource, private readonly store: ChatStoreService, private readonly formatter: FormatterService,
     private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
-    private readonly canJoin: (message: Message) => boolean) {
+    private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesTo: (message: Message) => readonly Message[]) {
   }
 
   public runOf(message: Message): WorkRun | null {
@@ -337,7 +337,9 @@ export class WorkLines {
     const chatId = messages[0]?.chatId ?? String.empty;
     const running = this.runningOf(chatId).flatMap(t => messages.filter(u => u.id === t.messageId).map(started => new WorkEntry(`${t.messageId}:task:${t.id}`,
       WorkEntryKind.Command, started, t.startedAt, t.description ?? t.command, String.empty, null, t.output, [], [], true)));
-    return WorkLines.sorted([...messages.flatMap(t => this.entriesIn(t)), ...running]);
+    const empty = messages.flatMap(t => this.emptyRepliesTo(t)).map(t =>
+      new WorkEntry(`${t.id}:empty`, WorkEntryKind.Empty, t, t.endedAt ?? t.createdAt, this.nameOf(t), Resources.workEmptyReply));
+    return WorkLines.sorted([...messages.flatMap(t => this.entriesIn(t)), ...empty, ...running]);
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {

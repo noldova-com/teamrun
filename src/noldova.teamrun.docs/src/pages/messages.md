@@ -164,9 +164,13 @@ A reply with something to read ends the group: the message it answers stays in t
 A reply to one of these messages stays in its line from its first moment.
 While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
-Once a reply ended and its background task still runs, the line says so, such as **1 task running**.
+While background tasks or sub-agents of its replies run, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
+The count stays there once the reply ended, for as long as the work runs.
+Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
 ![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+
+![A line of two messages from Bob and Carol whose reply runs a command, with Stop and then 1 task running at its end](/screenshots/messages-grouped-task.png)
 
 Once the reply has something for you, it gets rows of its own under the line, and stays there.
 That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
@@ -182,10 +186,12 @@ In a narrow chat the names are cut first, then the time is left out and the rest
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
-When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside that message's time, also when the teammate thought before it answered.
+When the teammate here answers a message from another chat with nothing to read, the reply becomes a check beside the line's time, also when the teammate thought before it answered.
 A reply with no text always does; add texts such as `.` under **Settings › TeamRun › Treat as an empty reply**.
 The line of a finished sub-agent or background command gets the same check when the reply it started says nothing.
-Point at the check to see who answered, when and how long it took, and select it to show the reply.
+A line has one check, however many of its replies were empty.
+Point at the check to see who answered, when and how long each took.
+Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, under what it thought; select the check or the line again to close the group.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
@@ -193,6 +199,8 @@ Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
 ![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
+
+![An open line of three messages from Bob, Carol and Alice with one check beside its time, and a row for each of Lead's two empty replies among the messages](/screenshots/messages-grouped-check.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).

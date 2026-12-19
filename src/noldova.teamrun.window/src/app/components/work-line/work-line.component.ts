@@ -99,11 +99,7 @@ export class WorkLineComponent {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
-  protected readonly checked: Signal<readonly Message[]> = computed(() => {
-    const rows = this.rows();
-    return this.run().messages.filter(t => rows.emptyRepliesTo(t).some(u => u.id !== t.id));
-  });
-  protected readonly headChecks: Signal<readonly Message[]> = computed(() => this.checked().length > Resources.workChecksShown ? [] : this.checked());
+  protected readonly emptyReplies: Signal<readonly Message[]> = computed(() => this.run().messages.flatMap(t => this.rows().workRepliesTo(t)));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -142,7 +138,7 @@ export class WorkLineComponent {
     return this.run().received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
   protected readonly time: Signal<string> = computed(() => {
-    const { entries } = this.run();
+    const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
     const last = entries.reduce((_, entry) => entry).time;
     const reply = this.part()?.last.createdAt ?? last;
     const end = Date.parse(reply) < Date.parse(last) ? last : reply;
@@ -298,10 +294,6 @@ export class WorkLineComponent {
 
   protected describe(entry: WorkEntry): string {
     return `${entry.lead}, ${this.timeOf(entry)}`;
-  }
-
-  protected entryCheckOf(entry: WorkEntry): Message | null {
-    return entry.kind === WorkEntryKind.From && this.headChecks().length === 0 && Object.isNull(this.queuedOf(entry)) && this.checked().includes(entry.message) ? entry.message : null;
   }
 
   protected movableOf(entry: WorkEntry): number | null {

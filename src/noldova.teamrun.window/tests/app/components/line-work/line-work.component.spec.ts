@@ -127,6 +127,6 @@ describe("LineWorkComponent", () => {
     fixture.componentRef.setInput("replies", [LineReplies.of("Ann", MessageStatus.Completed, LineSteps.ran)]);
     await fixture.whenStable();
 
-    expect([PartReads.text(root, ".work-words"), root.querySelectorAll(".work-dot, .work-stop").length]).toEqual(["1 task running", 0]);
+    expect([PartReads.text(root, ".nol-chip"), root.querySelectorAll(".work-dot, .work-words, .work-stop").length]).toEqual(["1 task running", 0]);
   });
 });

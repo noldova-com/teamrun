@@ -96,11 +96,11 @@ describe("HistoryComponent with the work of replies to other chats on their line
     }
     const live = [feed.all(".work-dot").length, feed.all(stop).length];
     await feed.putAsync(2, "m1", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
-    await Wait.until(() => expect(feed.shownTexts(words)).toEqual(["1 task running"]));
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-line-work .nol-chip")).toEqual(["1 task running"]));
     const resting = [feed.all(".work-dot").length, feed.all(stop).length];
     feed.context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
 
-    await Wait.until(() => expect(feed.all(words)).toHaveLength(0));
+    await Wait.until(() => expect(feed.all("nol-teamrun-line-work")).toHaveLength(0));
     expect(shown).toEqual([Resources.formatTurnsWaiting(1), "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
     expect([live, resting, outline()]).toEqual([[1, 1], [0, 0], [group]]);
   });

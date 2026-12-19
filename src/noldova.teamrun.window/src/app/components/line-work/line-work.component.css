@@ -34,8 +34,13 @@
   white-space: nowrap;
 }
 
-.work-words.resting {
-  margin-inline-start: calc(var(--nol-spinner) + var(--nol-space-2));
+:host(:has(> .work-running)) > .work-words:not(.written) {
+  max-width: min(50cqw, max(8ch, 100cqw - 20rem));
+}
+
+:host(:has(> .work-running.several)) > .work-words {
+  min-width: 4ch;
+  max-width: min(50cqw, max(4ch, 100cqw - 26rem));
 }
 
 .work-words.written {
@@ -71,4 +76,21 @@
 
 .work-stop {
   margin-inline-start: auto;
+}
+
+.work-stop + .work-running {
+  margin-inline-start: 0;
+}
+
+@container (width < 20rem) {
+  .work-running {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 6ch;
+    max-width: max-content;
+  }
+
+  :host(:has(> .work-running)) > .work-words {
+    display: none;
+  }
 }

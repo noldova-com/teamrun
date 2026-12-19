@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, DetailKind, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../src/resources";
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { LineSteps } from "../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
@@ -54,5 +55,31 @@ describe("the messages page's docs shot of messages from and to other chats in g
       MarkdownWait.coldImport);
     expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
     await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows the one check of an open line whose replies were empty, each with a row in its place, in light and dark", async () => {
+    feed = new OtherChatsFeed("480px", "Trail notes").set(Resources.emptyRepliesSetting, ["."]).from("Bob", "The Ridge loop is open again.", 2).reply(".", 2)
+      .from("Carol", "Car park B is full.", 3).reply("", 3)
+      .from("Alice", "The lake path is dry.", 4);
+    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
+    await feed.openAsync();
+    await feed.clickAsync(".empty-reply");
+
+    await Wait.until(() => expect(feed.lines().filter(t => t.endsWith("Lead · Empty reply"))).toHaveLength(2), MarkdownWait.coldImport);
+    expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
+    await DocsShot.takeAsync("messages-grouped-check", Required.of(feed.all(".nol-virtual-list-rows")[0]));
+  });
+
+  it("shows a working reply's line with Stop and then its running task at the end, in light and dark", async () => {
+    feed = new OtherChatsFeed("560px", "Trail notes").from("Bob", "The Windows link is new.", 3).from("Carol", "The Mac link too.", 3)
+      .put(2, "m1", LineSteps.at(LineSteps.ran.slice(0, 2), OtherChatsFeed.at(3)), MessageStatus.Running, 3);
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m2", "claude", "npm run build",
+      BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "")]));
+    feed.view.element().style.zoom = "2";
+    await feed.openAsync();
+
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .nol-chip")).toEqual(["1 task running"]), MarkdownWait.coldImport);
+    expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
+    await DocsShot.takeAsync("messages-grouped-task", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 });

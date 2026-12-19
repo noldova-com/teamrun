@@ -70,7 +70,7 @@ export class SourceRows {
     private readonly receivedOf: (message: Message) => WakeReceived | null,
     runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
-    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin);
+    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.workRepliesTo(t));
   }
 
   public leavesLine(message: Message): boolean {
@@ -103,6 +103,10 @@ export class SourceRows {
 
   public emptyRepliesTo(message: Message): readonly Message[] {
     return this.arrangement().emptyRepliesTo(message.id);
+  }
+
+  public workRepliesTo(message: Message): readonly Message[] {
+    return this.emptyRepliesTo(message).filter(t => t !== message || this.endsTask(t));
   }
 
   public areRepliesOpen(message: Message): boolean {
@@ -153,8 +157,11 @@ export class SourceRows {
 
   public show(message: Message): void {
     const source = this.arrangement().answeredBy(message.id);
+    const run = Object.isNull(source) ? null : this.work.runOf(source);
     this.work.show(message);
-    if (!Object.isNull(source) && source.id !== message.id)
+    if (!Object.isNull(run))
+      this.work.setOpen(run, true);
+    if (!Object.isNull(this.askedOutside(message)))
       this.showReply(message);
   }
 
@@ -162,14 +169,22 @@ export class SourceRows {
     this.choices.replies.update(t => new Set([...t, reply.id]));
   }
 
+  private endsTask(reply: Message): boolean {
+    const wake = FormatterService.wakeReceivedOf(reply);
+    return !Object.isNull(wake) && !Object.isNull(wake.task);
+  }
+
+  private askedOutside(reply: Message): Message | null {
+    const source = this.arrangement().answeredBy(reply.id);
+    return Object.isNull(source) || source.id === reply.id || this.isWork(source) ? null : source;
+  }
+
   private isHiddenEmptyReply(message: Message): boolean {
-    const source = this.arrangement().answeredBy(message.id);
-    return !Object.isNull(source) && source.id !== message.id && !this.isReplyOpen(message);
+    return !Object.isNull(this.askedOutside(message)) && !this.isReplyOpen(message);
   }
 
   private isShownEmptyReply(message: Message): boolean {
-    const source = this.arrangement().answeredBy(message.id);
-    return !Object.isNull(source) && source.id !== message.id && this.isReplyOpen(message);
+    return !Object.isNull(this.askedOutside(message)) && this.isReplyOpen(message);
   }
 
   private isReplyOpen(reply: Message): boolean {
