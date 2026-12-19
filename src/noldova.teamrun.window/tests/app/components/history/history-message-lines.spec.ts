@@ -30,6 +30,32 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM | check"], []]);
   });
 
+  it("opens an empty reply to a message with a note as a row under its check, with no line of work when it ran no steps, with only the last text shown", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).reply(".", 3);
+    await feed.openAsync();
+    const closed = feed.messageIds();
+    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
+
+    await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
+    expect([closed, feed.all("nol-teamrun-history-message .activity-line").length]).toEqual([[], 0]);
+    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
+    expect(feed.messageIds()).toEqual([]);
+  });
+
+  it("opens an empty reply to a message with a note under its check with the thought it had, with only the last text shown", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).thought(".", 3);
+    await feed.openAsync();
+    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
+    await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
+    const label = feed.shownTexts("nol-teamrun-history-message .activity-toggle .activity-text");
+    await feed.clickAsync("nol-teamrun-history-message .activity-toggle");
+
+    await Wait.until(() => expect(feed.all("nol-teamrun-history-message")[0]?.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
+    expect([label.length, feed.lines()]).toEqual([1, []]);
+  });
+
   it("sets the steps after an image still being made right under the steps before it while those are closed, and apart once they open", async () => {
     const image = new MessageDetail(1, DetailKind.Note, "Generated image: not saved",
       { itemType: "imageGeneration", status: "inProgress", savedPath: null, imageData: null, mediaType: null }, SampleData.timestamp);
