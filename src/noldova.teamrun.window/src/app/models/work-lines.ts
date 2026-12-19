@@ -343,8 +343,8 @@ export class WorkLines {
     const running = this.runningOf(chatId).flatMap(t => messages.filter(u => u.id === t.messageId).map(started => new WorkEntry(`${t.messageId}:task:${t.id}`,
       WorkEntryKind.Command, started, t.startedAt, t.description ?? t.command, String.empty, null, t.output, [], [], true)));
     const entries = [...messages.flatMap(t => this.entriesIn(t)), ...running];
-    const empty = entries.length === 0 ? [] : this.emptyRepliesOn(messages).map(t =>
-      new WorkEntry(`${t.id}:empty`, WorkEntryKind.Empty, t, t.endedAt ?? t.createdAt, this.nameOf(t), Resources.workEmptyReply));
+    const empty = entries.length === 0 ? [] : this.emptyRepliesOn(messages).flatMap(t => [t.endedAt].filter(u => !Object.isNull(u))
+      .map(u => new WorkEntry(`${t.id}:empty`, WorkEntryKind.Empty, t, u, this.nameOf(t), Resources.workEmptyReply)));
     return WorkLines.sorted([...entries, ...empty]);
   }
 
