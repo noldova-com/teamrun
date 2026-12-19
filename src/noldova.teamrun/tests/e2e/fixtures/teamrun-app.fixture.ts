@@ -772,6 +772,7 @@ export class TeamRunApp {
         isListOpen: box?.getAttribute("aria-expanded") ?? null,
         isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
         isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.getAttribute("aria-disabled") === "true" : null,
+        sendHolds: composer.querySelector(".nol-teamrun-composer-card")?.getAttribute("data-send-holds") ?? null,
         loading: composer.querySelector(".nol-teamrun-composer-loading")?.textContent ?? null,
         focus: active === null ? null : `${active.tagName.toLowerCase()}.${[...active.classList].join(".")}`
       });

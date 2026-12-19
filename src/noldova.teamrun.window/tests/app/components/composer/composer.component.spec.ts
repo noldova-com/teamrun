@@ -85,6 +85,7 @@ import { page, userEvent } from "vitest/browser";
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
+import { SendHold } from "../../../../src/app/enums/send-hold";
 import { SendKey } from "../../../../src/app/enums/send-key";
 import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ComposerAttachment } from "../../../../src/app/models/composer-attachment";
@@ -186,6 +187,7 @@ describe("ComposerComponent", () => {
   const loading = (): HTMLElement => Required.of(root().querySelector<HTMLElement>(".nol-teamrun-composer-loading"));
   const summary = (): string | null => picker().getAttribute("aria-label");
   const reason = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
+  const holds = (): string | null => Required.of(root().querySelector(".nol-teamrun-composer-card")).getAttribute("data-send-holds");
   const sendButton = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send");
   const rows = (): NodeListOf<HTMLElement> => root().querySelectorAll<HTMLElement>(".nol-teamrun-composer-attachment");
   const previews = (): HTMLImageElement[] => [...root().querySelectorAll<HTMLImageElement>(".nol-teamrun-composer-preview")];
@@ -2032,6 +2034,19 @@ describe("ComposerComponent", () => {
       expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
     });
 
+    it("clears the box when Enter comes before the window has redrawn it with the flag's quote", async () => {
+      await prepare();
+      await render();
+      await ready();
+
+      button("answer").click();
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([sent()[0]?.text, answering(), box().value, holds()]).toEqual([`> ${branch.line}\n\n@Alice`, ["f1"], "", SendHold.Empty]);
+    });
+
     it("names only the flag it answers when another teammate raised the same line", async () => {
       const same = SampleFlags.of("f4", branch.line, "bob");
       SampleFlags.listIn(context, same, branch);
@@ -2443,6 +2458,15 @@ describe("ComposerComponent", () => {
 
         expect([box().value, selected(), document.activeElement === box(), sent().length])
           .toEqual([`${draft}${gap}${quote}Yes, release it.`, "Yes, release it.", true, 0]);
+      });
+
+      it("clears the box when Enter comes before the window has redrawn it with the answer", async () => {
+        button("answer").click();
+        box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await fixture.whenStable();
+
+        expect([sent()[0]?.text, box().value, holds()]).toEqual([`${quote}Yes, release it.`, "", SendHold.Empty]);
       });
 
       it("sends the answer with the flag's id on Enter", async () => {
@@ -3351,6 +3375,110 @@ describe("ComposerComponent", () => {
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
   });
 
+  describe("with Send held back", () => {
+    const write = (text: string): void => {
+      box().value = text;
+      box().setSelectionRange(text.length, text.length);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    it("clears the box when Enter comes before the window has redrawn it with what was typed", async () => {
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await ready();
+
+      write("hello");
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([sent()[0]?.text, box().value, holds()]).toEqual(["hello", "", SendHold.Empty]);
+    });
+
+    it("clears the box when Enter comes as soon as the unsent message read from the runtime is in it", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.DraftRead, () => reading.promise);
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const during = holds();
+
+      reading.resolve(SampleData.draftState(new Draft("c1", "hello", [], [], 3, SampleData.timestamp)));
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([during?.split(",").includes(SendHold.ReadsDraft), sent()[0]?.text, box().value]).toEqual([true, "hello", ""]);
+    });
+
+    it("clears the box when Enter comes as soon as its chat shows again with a message that isn't saved yet", async () => {
+      new StoredDrafts(context);
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await ready();
+      await type("hello");
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      fixture.detectChanges();
+      const other = box().value;
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      const back = box().value;
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await fixture.whenStable();
+
+      expect([other, back, sent()[0]?.text, box().value]).toEqual(["", "hello", "hello", ""]);
+    });
+
+    it("names the model list it still reads, during which Enter sends nothing, and sends at the next Enter once it's read", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await key("Enter");
+      const during = [holds(), sendButton()?.disabled, box().value, box().readOnly];
+
+      reading.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
+      await Wait.until(() => expect(holds()).toBe(""));
+      const read = [box().value, sent().length];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, read, sent()[0]?.text]).toEqual([[SendHold.ReadsModels, true, "hello", false], ["hello", 0], "hello"]);
+    });
+
+    it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
+      const acting = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      context.answer(MethodName.ChatAddMember, () => acting.promise);
+      const store = await prepare();
+      await render();
+      await ready();
+      const empty = holds();
+      await type("hello");
+      const free = [holds(), sendButton()?.disabled];
+
+      const adding = store.addMember("c1", "bob");
+      await fixture.whenStable();
+      const during = [holds(), sendButton()?.disabled];
+      const member = new ChatMember("c1", "bob", "t", null, false);
+      data.members.push(member);
+      acting.resolve(member.toJson());
+      await adding;
+      await fixture.whenStable();
+
+      expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+    });
+  });
+
   it("sends nothing for an Enter held down since before the message box had the focus", async () => {
     context.answer(MethodName.MessageSend, answered);
     await prepare();
@@ -3797,7 +3925,7 @@ describe("ComposerComponent", () => {
     await pick([imageFile("image.png")]);
     await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
     await Wait.changed(() => expect(previews().map(t => t.alt)).toEqual(["image.png"]));
-    expect(sendButton()?.disabled).toBe(true);
+    expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.ImagesUnsupported]);
     expect(note()).toBeUndefined();
     for (const written of ["@Bob please look", "@Offline please look", "@Alice please look"]) {
       await type(written);
@@ -4328,6 +4456,22 @@ describe("ComposerComponent", () => {
       expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       await escape();
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
+    });
+
+    it.each(["first", "first, changed"])("clears the box when Enter saves a waiting message's edit as \"%s\" before the window has redrawn it", async text => {
+      await running();
+      await listed(waiting("w1", "first"));
+
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+      if (text !== "first") {
+        box().value = text;
+        box().dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await Wait.until(() => expect(edited()).toEqual([`w1:${text}:0`]));
+      await fixture.whenStable();
+
+      expect([box().value, editingNote(), added()]).toEqual(["", undefined, []]);
     });
 
     it("saves /reset or /logout typed in an edit as the waiting message's text with its files, by Save or Enter, and runs neither", async () => {
@@ -7603,7 +7747,7 @@ describe("ComposerComponent", () => {
       await type("hello");
 
       expect(hint()).toBe(Resources.formatProviderNeeded("Codex"));
-      expect(sendButton()?.disabled).toBe(true);
+      expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NeedsProvider]);
       expect(picker().disabled).toBe(false);
       expect(context.count(MethodName.ProviderModelCatalog)).toBe(0);
       await chooseProvider();

@@ -79,6 +79,7 @@ import {
 
 import { Resources } from "../../../resources";
 import { ImageOpenMode } from "../../enums/image-open-mode";
+import { SendHold } from "../../enums/send-hold";
 import { SendKey } from "../../enums/send-key";
 import { DraftUnreadableException } from "../../exceptions/draft-unreadable.exception";
 import type { IComposerDraft } from "../../interfaces/i-composer-draft";
@@ -322,6 +323,7 @@ export class ComposerComponent {
   protected readonly imagesUnsupported: Signal<boolean>;
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
+  protected readonly sendHolds: Signal<readonly SendHold[]>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
@@ -478,9 +480,21 @@ export class ComposerComponent {
       }
     });
     this.canCompose = computed(() => !this.preparing() && !this.restoring());
-    this.canSend = computed(() => this.canCompose() && !store.isActing() && !Object.isNull(this.kind())
-      && (!Object.isNull(this.editing()) || (!this.modelsLoading() && !this.recipientsLoading() && !this.imagesUnsupported() && !this.needsProvider()))
-      && (!String.isNullOrWhitespace(this.text()) || this.attachments().length > 0 || (this.editing()?.message.attachments.length ?? 0) > 0));
+    this.sendHolds = computed(() => {
+      const editing = this.editing();
+      const isNew = Object.isNull(editing);
+      const holds = new Map<SendHold, boolean>()
+        .set(SendHold.Preparing, this.preparing())
+        .set(SendHold.ReadsDraft, this.restoring())
+        .set(SendHold.Acting, store.isActing())
+        .set(SendHold.NoKind, Object.isNull(this.kind()))
+        .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
+        .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
+        .set(SendHold.NeedsProvider, isNew && this.needsProvider())
+        .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
+      return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
+    });
+    this.canSend = computed(() => this.sendHolds().length === 0);
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -1100,6 +1114,7 @@ export class ComposerComponent {
   protected edit(value: string): void {
     this.fill(value);
     this.changed();
+    this.changes.detectChanges();
   }
 
   protected selectKind(kind: string, chosen: boolean = true): void {
