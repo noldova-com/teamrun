@@ -31,7 +31,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
 
   afterEach(() => feed.release());
 
-  it.each([1, 2, 4, 20])("shows one check for %s messages whose replies were all empty, which opens and closes the group with each in its place", async count => {
+  it.each([1, 2, 4, 20])("shows one check for %s messages whose replies were all empty, which opens and closes the group with each in place", async count => {
     for (let index = 0; index < count; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(index % 2 === 0 ? "." : "", index);
     await feed.openAsync();
@@ -104,6 +104,43 @@ describe("HistoryComponent with the empty replies of a line", () => {
         await feed.openAsync();
 
         expect(await opened()).toEqual(["1 empty reply", 1, "Lead · Empty reply", 2]);
+      });
+  });
+
+  describe.each([false, true])("under a reply of the same teammate: %s", isUnderReply => {
+    it.each(["a text of the setting", "steps and no text", "steps and a text of the setting", "all of them"])(
+      "shows no Copy, no stats and no loose \".\" at any place the pointer goes, closed and opened, after %s", async kind => {
+        const tools = ":is(.work-copy, .work-stats, .nol-message-copy, .stats-button)";
+        const seen = (): readonly string[] => feed.all(tools)
+          .filter(t => t.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(t => t.className);
+        const loose = (): readonly string[] => feed.all("*").filter(t => t.childElementCount === 0 && t.textContent.trim() === ".").map(t => t.className);
+        const found: string[] = [];
+        const pointAsync = async (places: string): Promise<void> => {
+          for (const [index, place] of feed.all(places).entries()) {
+            place.dataset["testid"] = `pointed-${String(index)}`;
+            await userEvent.hover(place);
+            await feed.view.settleAsync();
+            found.push(...seen(), ...loose());
+            await userEvent.unhover(place);
+          }
+        };
+        const replies: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["a text of the setting", [SampleData.detail(0, DetailKind.Text, ".")]],
+          ["steps and no text", LineSteps.timed(LineSteps.all, 1)], ["steps and a text of the setting", stepped(1)]]);
+        if (isUnderReply)
+          feed.own("Go.", 0).reply("I'll look.", 0).measured(9_000, 800);
+        for (const details of kind === "all of them" ? replies.values() : [Required.of(replies.get(kind))])
+          feed.from("Bob", "Any news?", 1).replyWith(details, 1).measured(12_000, 3_400);
+        await feed.openAsync();
+        await pointAsync(`.work-open, ${check}`);
+        await feed.clickAsync(".work-open");
+        const rows = feed.all(".work-entry").length;
+        await pointAsync(`.work-open, ${check}, .work-entry`);
+
+        expect([found, rows >= (kind === "all of them" ? 6 : 2)]).toEqual([[], true]);
+        if (!isUnderReply)
+          return;
+        await userEvent.hover(Required.of(feed.all("[data-message-id=m1]")[0]));
+        await Wait.until(() => expect(seen().length).toBeGreaterThan(0));
       });
   });
 
