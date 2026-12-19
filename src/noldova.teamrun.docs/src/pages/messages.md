@@ -157,6 +157,8 @@ Messages to other chats count toward **Teammate hand-offs** too.
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
 Click it to see a row for each message, in order, and again to fold them into one.
+The times run from the first message to the last, or to when the last reply or background command of the line ended.
+While one of them works, the second time is the current minute.
 Each row shows a short message whole, and a long one's first words until you click it.
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
@@ -178,7 +180,12 @@ Only the last text counts: a reply that said something before it ended on an emp
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from Bob, Carol · 2 sent · 12:02–12:03 ›**.
-Open the group to see that reply, with its steps and the messages it sent, in its place.
+Open the group to see that reply, with its steps, its texts and the messages it sent, in the order they happened.
+The steps between two texts, notes or sent messages share one row, with the time of the first of them and what they did, such as **Ran 2 commands**; a step alone shows its title.
+What the reply does now is always in its last row, with a green dot, and a background command keeps its own row at the time it started.
+
+![An open line of a message from Bob with Lead's reply to it at work: a step, a text, a row for two commands, another text, and the step that runs now last with a green dot](/screenshots/messages-grouped-order.png)
+
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
 A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
