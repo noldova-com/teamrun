@@ -1,0 +1,112 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import "@noldova/context.core";
+import { BackgroundTask, BackgroundTaskStatus, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+
+import { ClockService } from "../../../../src/app/services/clock.service";
+import { Resources } from "../../../../src/resources";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PartShifts } from "../../../fixtures/part-shifts.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+import { WatchedPart } from "../../../fixtures/watched-part.fixture";
+
+describe("HistoryComponent with the time a line's work covers", () => {
+  let feed: OtherChatsFeed;
+  const clock = (): FakeClock => {
+    const service = TestBed.inject(ClockService);
+    if (!(service instanceof FakeClock))
+      throw new Error("The test has no clock of its own.");
+    return service;
+  };
+  const time = (): string | undefined => feed.shownTexts(".work-time")[0];
+  const setClock = (minute: number): void => clock().advance(Date.parse(OtherChatsFeed.at(minute)) - clock().now());
+  const task = (status: BackgroundTaskStatus, startMinute: number, endMinute: number | null): BackgroundTask => new BackgroundTask("b1", "c1", "m1", "claude",
+    "npm run build", status, null, OtherChatsFeed.at(startMinute), Object.isNull(endMinute) ? null : OtherChatsFeed.at(endMinute), "");
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "Build it.", 20);
+  });
+
+  afterEach(() => feed.release());
+
+  it.each([[43, "· 12:20–12:43 PM"], [20, "· 12:20 PM"], [11 * 60 + 50, "· 12:20–11:50 PM"], [12 * 60 + 10, "· 12:20 PM–12:10 AM"]])(
+    "ends at the current minute while a reply works, at minute %s", async (minute, shown) => {
+      feed.put(1, "m0", OrderedSteps.runs(0, "Build the site", 20), MessageStatus.Running, 20);
+      setClock(minute);
+      await feed.openAsync();
+
+      expect(time()).toBe(shown);
+    });
+
+  it("moves on with the clock while the reply works, with the line's other parts in place and no live region in the line, then stays where the work ended", async () => {
+    feed.put(1, "m0", OrderedSteps.runs(0, "Build the site", 20), MessageStatus.Running, 20);
+    setClock(42);
+    await feed.openAsync();
+    const shown = [time()];
+    const shifts = await PartShifts.inWindowAsync([".work-names", ".sent-chevron", ".work-live .work-words", ".work-stop"]
+      .map(t => new WatchedPart(t, () => feed.all(`nol-teamrun-work-line ${t}`)[0])), async () => {
+      clock().advance(60_000);
+      await feed.view.settleAsync();
+    });
+    shown.push(time());
+    const running = clock().running;
+    await feed.putAsync(1, "m0", [...OrderedSteps.ran(0, "Build the site", 20), OrderedSteps.said(2, ".", 43)], MessageStatus.Completed, 20);
+    const stopped = running - clock().running;
+    clock().advance(600_000);
+    await feed.view.settleAsync();
+
+    expect([...shown, time()]).toEqual(["· 12:20–12:42 PM", "· 12:20–12:43 PM", "· 12:20 PM"]);
+    expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
+    expect([stopped > 0, feed.all("nol-teamrun-work-line [aria-live], nol-teamrun-work-line [role=status]").length]).toEqual([true, 0]);
+  });
+
+  it.each([MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted])(
+    "ends when a reply that is %s ended, long after its last row started, and doesn't follow the clock", async status => {
+      feed.put(1, "m0", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], status, 20, "Lead", 43);
+      setClock(58);
+      await feed.openAsync();
+      const shown = time();
+      clock().advance(120_000);
+      await feed.view.settleAsync();
+
+      expect([shown, time()]).toEqual(["· 12:20–12:43 PM", "· 12:20–12:43 PM"]);
+    });
+
+  it.each([[MessageStatus.Completed, "a command alone"], [MessageStatus.Running, "a reply and a command"]])(
+    "ends at the current minute while a background command works, with the reply %s: %s", async status => {
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task(BackgroundTaskStatus.Running, 21, null)]));
+      feed.put(1, "m0", OrderedSteps.ran(0, "Build the site", 20), status, 20);
+      setClock(43);
+      await feed.openAsync();
+
+      await Wait.until(() => expect(time()).toBe("· 12:20–12:43 PM"));
+    });
+
+  it("ends when the reply's last background command ended", async () => {
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task(BackgroundTaskStatus.Completed, 21, 37)]));
+    feed.put(1, "m0", [...OrderedSteps.ran(0, "Build the site", 20), OrderedSteps.said(2, ".", 20)], MessageStatus.Completed, 20);
+    setClock(58);
+    await feed.openAsync();
+
+    await Wait.until(() => expect(time()).toBe("· 12:20–12:37 PM"));
+  });
+
+  it("keeps the messages' own range in a line whose replies ran nothing, with no clock", async () => {
+    feed.put(1, "m0", [OrderedSteps.said(0, ".", 20)], MessageStatus.Completed, 20, "Lead", 43).from("Alice", "Thanks.", 25);
+    setClock(58);
+    await feed.openAsync();
+
+    expect([time(), clock().intervals.filter(t => t === Resources.clockIntervalMilliseconds)]).toEqual(["· 12:20–12:25 PM", []]);
+  });
+});

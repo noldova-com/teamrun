@@ -264,10 +264,11 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number, name: string = "Lead"): this {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number, name: string = "Lead",
+    endMinute: number = minute): this {
     const at = OtherChatsFeed.at(minute);
     const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
-    const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const endedAt = !isOpen ? new Date(Date.parse(OtherChatsFeed.at(endMinute)) + 1_000).toISOString() : null;
     const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], name.toLowerCase(), name, [], null, false, null, false, this.isChatStarted(origin));
     this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;

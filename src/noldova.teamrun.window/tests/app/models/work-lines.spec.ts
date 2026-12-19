@@ -131,7 +131,7 @@ describe("WorkLines", () => {
     const reply = answer([SampleData.detail(0, DetailKind.Text, "Looking."), new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash" }, at),
       SampleData.detail(2, DetailKind.Text, "Both know.")]);
 
-    expect(rowsOf([wake, reply]).work.lineOf(wake)?.entries.map(t => t.key)).toEqual(["m0:from:0", "m1:steps", "m1:text:0"]);
+    expect(rowsOf([wake, reply]).work.lineOf(wake)?.entries.map(t => t.key)).toEqual(["m0:from:0", "m1:text:0", "m1:steps"]);
   });
 
   it("puts a reply that starts quietly after a teammate's reply on a line, and shows one that already carries a picture", () => {
