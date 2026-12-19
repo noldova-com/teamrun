@@ -45,6 +45,7 @@ export class JoinedFileEdit extends FileEdit {
   }
 
   private static kindOf(first: string, last: string): string {
-    return [first, last].includes(ProtocolResources.deleteKind) ? last : first;
+    const isMoved = last === ProtocolResources.moveKind && first !== ProtocolResources.addKind;
+    return isMoved || [first, last].includes(ProtocolResources.deleteKind) ? last : first;
   }
 }

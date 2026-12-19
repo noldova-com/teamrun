@@ -1400,8 +1400,10 @@ export class Resources {
   public static readonly editedFilesGlyph: IconName = "edit_document";
   public static readonly addedChangeKind: string = "add";
   public static readonly deletedChangeKind: string = "delete";
+  public static readonly movedChangeKind: string = "move";
   public static readonly addedFileLabel: string = "Added";
   public static readonly deletedFileLabel: string = "Deleted";
+  public static readonly movedFileLabel: string = "Moved";
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";

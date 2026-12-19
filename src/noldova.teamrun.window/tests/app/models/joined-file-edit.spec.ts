@@ -12,7 +12,7 @@ import { JoinedFileEdit } from "../../../src/app/models/joined-file-edit";
 
 describe("JoinedFileEdit", () => {
   const kinds = [["update"], ["add", "update"], ["update", "delete"], ["update", "delete", "add"], ["add", "delete", "add"],
-    ["delete", "add"], ["delete", "add", "update"]];
+    ["delete", "add"], ["delete", "add", "update"], ["update", "move"], ["add", "move"], ["move", "delete"]];
 
   it.each(kinds.map(t => t.join(", ")))("counts and names a file's changes %s the same with their lines and with only their counts", names => {
     const edits = names.split(", ").map(t => new FileEdit("a.ts", t, []));
@@ -21,5 +21,11 @@ describe("JoinedFileEdit", () => {
     const [counted] = JoinedFileEdit.of(edits.map(t => FileChangeSummary.fromEdit(t)));
 
     expect([counted?.path, counted?.kind, counted?.additions, counted?.deletions]).toEqual([full?.path, full?.kind, full?.additions, full?.deletions]);
+  });
+
+  it("names a file moved by a later reply as moved, unless an earlier one added it", () => {
+    const kindOf = (...names: readonly string[]): string | undefined => JoinedFileEdit.of(names.map(t => new FileEdit("a.ts", t, [])))[0]?.kind;
+
+    expect([kindOf("update", "move"), kindOf("move", "update"), kindOf("add", "move"), kindOf("move", "delete")]).toEqual(["move", "move", "add", "delete"]);
   });
 });

@@ -466,6 +466,8 @@ export class FormatterService {
   public fileChangeLabel(kind: string): string {
     if (kind === Resources.addedChangeKind)
       return Resources.addedFileLabel;
+    if (kind === Resources.movedChangeKind)
+      return Resources.movedFileLabel;
     return kind === Resources.deletedChangeKind ? Resources.deletedFileLabel : Resources.editedFileLabel;
   }
 

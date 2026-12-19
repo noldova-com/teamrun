@@ -49,10 +49,20 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 }
 
 .files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: var(--nol-border-width) solid var(--nol-card-border);
+}
+
+.files > li,
+.file {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-width: 0;
 }
 
 .files > li + li {
@@ -60,22 +70,20 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
 }
 
 .file {
-  display: flex;
-  gap: var(--nol-space-1);
   align-items: center;
   padding-inline-end: calc(var(--nol-space-3) - (var(--nol-icon-button-target) - var(--nol-icon)) / 2);
 }
 
 .name {
-  display: flex;
-  flex: 1;
-  gap: var(--nol-space-3);
+  display: grid;
+  grid-row: 1;
+  grid-column: 1 / 5;
+  grid-template-columns: subgrid;
   align-items: center;
   align-self: stretch;
   min-width: 0;
   min-height: var(--nol-code-header-height);
   padding: 0;
-  padding-inline-start: var(--nol-space-3);
   border: 0;
   background: none;
   color: var(--nol-text);
@@ -88,12 +96,22 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   cursor: default;
 }
 
+.name > * {
+  grid-row: 1;
+  white-space: nowrap;
+}
+
 .label {
   display: flex;
-  flex: 1;
+  grid-column: 1;
   gap: var(--nol-space-2);
   align-items: center;
   min-width: 0;
+  padding-inline-start: var(--nol-space-3);
+}
+
+.open .label {
+  padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
 }
 
 .path {
@@ -113,8 +131,24 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   color: var(--nol-text-muted);
 }
 
+.name > .added,
+.name > .removed {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.name > .added {
+  grid-column: 2;
+  margin-inline-start: var(--nol-space-3);
+}
+
+.name > .removed {
+  grid-column: 3;
+}
+
 .kind {
-  flex-shrink: 0;
+  grid-column: 4;
+  margin-inline-start: var(--nol-space-3);
   color: var(--nol-text-muted);
 }
 
@@ -127,8 +161,21 @@ button.header:is(:hover, [data-nol-state="Hover"]) {
   color: var(--nol-removed);
 }
 
+.wrap {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+}
+
+.arrow {
+  grid-row: 1;
+  grid-column: 5;
+  margin-inline-start: var(--nol-space-1);
+}
+
 .diff {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: minmax(max-content, 1fr);
   max-height: calc(24rem * var(--nol-type-scale));
   overflow: auto;

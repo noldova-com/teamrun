@@ -7,7 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { DetailKind, type DiffLine, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type DiffLine, FileChangeReader, type FileChangeSummary, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
@@ -38,7 +38,7 @@ export class EditedFilesFixture {
       this.expansion.fileList()].join(" ");
   }
 
-  public static render(edits: readonly FileEdit[], rootPath: string | null = null, expansion: ReplyExpansion = new ReplyExpansion(),
+  public static render(edits: readonly (FileEdit | FileChangeSummary)[], rootPath: string | null = null, expansion: ReplyExpansion = new ReplyExpansion(),
     foldable: boolean = false): EditedFilesFixture {
     TestBed.configureTestingModule({ imports: [EditedFilesComponent] });
     const fixture = TestBed.createComponent(EditedFilesComponent);
@@ -88,13 +88,8 @@ export class EditedFilesFixture {
     return PartReads.buttonOf(PartReads.one(root, `button[aria-label="${label}"]`));
   }
 
-  public static iconButtons(row: ParentNode): HTMLButtonElement[] {
-    return [...row.querySelectorAll<HTMLButtonElement>(".file > button[nol-icon-button]")];
-  }
-
   public static expandButton(row: ParentNode): HTMLButtonElement {
-    const button = EditedFilesFixture.iconButtons(row)[1];
-    return PartReads.buttonOf(button);
+    return PartReads.buttonOf(row.querySelector(".file > .arrow"));
   }
 
   public static expandedStates(row: ParentNode): ExpandedStates {
@@ -130,6 +125,12 @@ export class EditedFilesFixture {
     const header = this.one(".header");
     return [EditedFilesFixture.countsOf(header, ".glyph + span"),
       ...this.all("button.name").map(t => `${t.querySelector(".path")?.textContent} ${EditedFilesFixture.countsOf(t, ".kind")}`)];
+  }
+
+  public columns(): string[] {
+    const edgeOf = (selector: string, edge: (rect: DOMRect) => number): string =>
+      [...new Set(this.all(selector).map(t => Math.round(edge(EditedFilesFixture.box(t)) * 4) / 4))].join(" ");
+    return [edgeOf(".name > .added", t => t.right), edgeOf(".name > .removed", t => t.right), edgeOf(".name > .kind", t => t.left), edgeOf(".arrow", t => t.right)];
   }
 
   public async clickAsync(button: HTMLElement): Promise<void> {
