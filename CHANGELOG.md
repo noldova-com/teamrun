@@ -7,6 +7,58 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.31
+
+### Changed
+
+- **Replies to other chats' messages work inside the line:** a chat that gets many messages from other chats no longer moves up and down as each reply starts and ends (#1555).
+  The line, such as **5 messages from Bob, Carol · 2 sent**, says what the reply does while it works and has its Stop.
+  The line shows the words a reply writes as it writes them.
+  A reply gets rows of its own once it has something for you, such as a last text, a question, an error, a page or a message that couldn't be sent, which shows as an error naming whom it was for.
+  A reply that only changed files, or that you stopped, stays in the line.
+  An answer that another chat waits for stays in the line.
+- **One line for work between your messages:** everything between two things for you, such as messages from other chats, the replies to them and background commands, folds into one line that opens as one list (#1567).
+  The line reads like "3 messages from Carol, Dan · 2 sent · worked for 21s · 11:36–11:39 AM", and in a narrow chat its names are cut first while its arrow stays.
+  A reply to your own message never goes into the line: right after your message it keeps its name, its "Working for…" and its Stop, and right under a line it stands there without a name, and the line's row shows what it is doing, with its Stop.
+  A reply that another chat or a background command started stays in the line unless its last text, a question, a permission, an error, a page or a picture is for you; changed files alone keep it in the line.
+  The opened list has one row for each message, command and sent message, with its time, and a row opens to its steps.
+  One teammate's replies in a row stand under one name, also with a line between them.
+  Their name row speaks for all of them, with one time, one "Worked for", one Stop, and Copy and Show stats beside the time, and nothing comes under the last text.
+  Replies right under a line, from another chat or of this chat's own work, have no time row of their own, also when they start with a step: their time, Copy and Show stats are on that line's row, and that Copy takes only the replies below the line.
+  Copy and Show stats also read those of the replies that aren't loaded yet, and Show stats says when some aren't counted.
+  Messages that are already loaded show at once while the ones around them are read, and stay when those can't be read.
+- **Waiting messages:** each message waiting its turn shows as your message above the box, with **Waiting** under it and its menu beside it, in place of a one-line row with a chip (#1568).
+  A message with only files shows how many as its text.
+- **The chat's terminal and background steps:** a code block's Run that opens in the chat now shows its terminal with the code block's fill, edge and corners (#1569).
+  A teammate's background command names its step by its description, such as "Started in the background: Build the guide", in place of "Started a background command".
+  The row for a sub-agent or background command that woke the chat names it alone when it succeeded, and adds how it ended only when it didn't, such as "Background command "Build" · Failed (exit code 1)" or "· Stopped", so its arrow stays with its name.
+- **Each request or error said once:** a reply's time now follows the teammate's name, and its header no longer repeats Waiting for permission, Waiting for your answer or Failed when the card or the red error under it says so (#1580).
+  Answer and Skip, and Allow and Deny, start at the card's left edge, and an open question card leaves out the "asks you" line the name above already says.
+  A failed reply no longer shows a Choose a model button: pick the model in the message box or the teammate's dialog.
+  In a manager's chat, the line for a waiting teammate shows its name, the time and the chat, and a question from another chat opens by its own words, with an arrow after them.
+  The checkpoint warning has no border.
+- **Lighter result cards:** a page a reply shows is one line with its title as a link, then its version, who made or edited it and how long ago (#1582).
+  Your message lists each attached file on its own line with its size, and a reply's pictures sit side by side when they fit.
+  A plan has the files card's raised fill with no outline, and opens by itself while it waits for your approval.
+  A link card has no outline, and a picture the reply's last paragraph already links shows no caption under it.
+  Cards, pictures and errors sit 1.25rem from the text around them and from each other, and a list's items sit a little farther apart.
+- **The message box shows who you're writing to and what its button does:** the picker follows the teammates you mention, and names each when there are several (#1583).
+  You can open each one's model and permissions on its own, and the permissions warn while any of them can act without asking.
+  While a reply runs, the send button names its way in words, Steer, Queue or Stop and send, next to Stop.
+  While you edit a waiting message, Cancel and Save take the place of the other buttons.
+
+### Removed
+
+- **Why a reply started:** the Chat details setting is gone, and a reply you didn't ask for no longer opens with the note on what started it (#1625).
+  The shared line already shows such a reply's work, and a value you saved for the setting does nothing.
+- **The two grouping settings:** Group messages from other chats in a row and Group messages sent to other chats in a row are gone, and such messages always fold into one line (#1627).
+  A value you saved for either one does nothing.
+
+### Fixed
+
+- **A chat left open keeps no more than it needs:** while messages keep coming, TeamRun lets go of rows far from the ones you see, and reads them again when you scroll to them (#1567).
+- **History keeps its place on a fast scroll up:** when a fast scroll takes the view above every loaded message and the earlier messages then load, the messages in view stay where they are in place of jumping (#1670).
+
 ## 0.0.30
 
 ### Added
