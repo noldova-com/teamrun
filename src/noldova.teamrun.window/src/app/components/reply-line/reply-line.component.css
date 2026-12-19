@@ -11,47 +11,10 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
-:host(.nol-teamrun-reply-line-grouped) {
-  padding-block-start: var(--nol-space-2);
-}
-
-:host(.nol-teamrun-reply-line-grouped.nol-teamrun-reply-line-tight) {
-  padding-block-start: var(--nol-space-1);
-}
-
 .reply-line {
   display: grid;
   grid-template-columns: minmax(0, max-content) max-content var(--nol-icon-button-target) minmax(0, 1fr);
   column-gap: var(--nol-space-1);
-}
-
-.reply-work {
-  grid-row: 1;
-  grid-column: 3 / -1;
-}
-
-.reply-work.after-check {
-  grid-column: 4;
-}
-
-.reply-line.working {
-  grid-template-columns: minmax(0, max-content) max-content var(--nol-icon-button-target) minmax(min-content, 1fr);
-}
-
-.reply-line.working .sender-label {
-  flex-wrap: nowrap;
-}
-
-.reply-line.working .fold-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@container (inline-size < max(30rem, 37em)) {
-  .reply-line.working > :is(.reply-time, .time-size) {
-    display: none;
-  }
 }
 
 .sender-label,
@@ -118,46 +81,21 @@
 }
 
 :host(.nol-teamrun-reply-line-flashing) {
-  --nol-teamrun-reply-flash: color-mix(in srgb, var(--nol-accent) 18%, transparent);
-
-  background-clip: content-box;
-  animation: nol-teamrun-reply-flash 1.6s ease-out var(--nol-teamrun-reply-flash-delay, 0ms);
-
-  @media (prefers-reduced-motion: reduce) {
-    animation-timing-function: step-end;
-  }
+  anchor-scope: --nol-teamrun-mark-start, --nol-teamrun-mark-end;
 }
 
-@keyframes nol-teamrun-reply-flash {
-  from {
-    background-color: var(--nol-teamrun-reply-flash);
-  }
+:host(.nol-teamrun-reply-line-flashing) > .reply-line {
+  anchor-name: --nol-teamrun-mark-start;
 }
 
-@keyframes nol-teamrun-reply-flash-outline {
-  from {
-    opacity: 1;
-  }
+:host(.nol-teamrun-reply-line-flashing) > :last-child {
+  anchor-name: --nol-teamrun-mark-end;
 }
 
-@media (forced-colors: active) {
-  :host(.nol-teamrun-reply-line-flashing) {
-    position: relative;
-    animation: none;
-  }
+:host(.nol-teamrun-reply-line-flashing) > .reply-line:last-child {
+  anchor-name: --nol-teamrun-mark-start, --nol-teamrun-mark-end;
+}
 
-  :host(.nol-teamrun-reply-line-flashing)::after {
-    content: "";
-    position: absolute;
-    inset: var(--nol-message-block-gap) 0 0;
-    outline: calc(var(--nol-border-width) * 2) solid Highlight;
-    outline-offset: calc(var(--nol-border-width) * -2);
-    opacity: 0;
-    pointer-events: none;
-    animation: nol-teamrun-reply-flash-outline 1.6s ease-out var(--nol-teamrun-reply-flash-delay, 0ms);
-
-    @media (prefers-reduced-motion: reduce) {
-      animation-timing-function: step-end;
-    }
-  }
+:host(.nol-teamrun-reply-line-flashing)::after {
+  inset-block: calc(anchor(--nol-teamrun-mark-start top) - var(--nol-space-3)) calc(anchor(--nol-teamrun-mark-end bottom) - var(--nol-space-3));
 }

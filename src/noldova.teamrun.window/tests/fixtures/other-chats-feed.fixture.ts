@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
-  MessageSender, MessageStatus, MethodName, ReplyStartReader, Teammate
+  MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -23,6 +23,7 @@ import { HistoryComponent } from "../../src/app/components/history/history.compo
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
+import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
 import { EarlierRead } from "./earlier-read.fixture";
@@ -50,7 +51,7 @@ export class OtherChatsFeed {
   public readonly context: FakeWindowPartContext;
   public readonly view: HistoryView;
 
-  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false, formats: TimeFormats = TimeFormats.none) {
+  public constructor(width: string = "900px", place: string = "Second", isPartOnly: boolean = false) {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     this.context = SampleData.createContext()
@@ -60,12 +61,13 @@ export class OtherChatsFeed {
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, t => this.pageOf(t));
     ChatDetails.register(this.context);
+    TimeFormatService.register(this.context);
     const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },
       ChatStoreService.provider];
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
-        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(formats))]
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(TimeFormats.none))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
@@ -77,6 +79,10 @@ export class OtherChatsFeed {
 
   public from(name: string, text: string, minute: number): this {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender("c2", name.toLowerCase(), name));
+  }
+
+  public fromWith(name: string, details: readonly MessageDetail[], minute: number): this {
+    return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
   }
 
   public fromWithNote(name: string, text: string, note: string, minute: number): this {
@@ -108,6 +114,11 @@ export class OtherChatsFeed {
   public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {
     this.replyWith(details, minute);
     this.messages.push(...this.messages.splice(-1).map(t => t.withFiles(files)));
+    return this;
+  }
+
+  public measured(inputTokens: number, outputTokens: number): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withProvenance(SampleData.provenance.withUsage(new ReplyUsage(inputTokens, outputTokens, null, null)))));
     return this;
   }
 
@@ -201,9 +212,8 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public holdEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
-      : this.earlier.promise.then(() => this.pageOf(t)));
+  public holdEarlier(isHeld: (read: EarlierRead) => boolean = () => true): this {
+    this.context.answer(MethodName.MessagePage, t => OtherChatsFeed.isRead(t, isHeld) ? this.earlier.promise.then(() => this.pageOf(t)) : this.pageOf(t));
     return this;
   }
 
@@ -212,9 +222,8 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public failEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
-      : Promise.reject(new Error("The chat can't be read.")));
+  public failEarlier(isFailed: (read: EarlierRead) => boolean = () => true): this {
+    this.context.answer(MethodName.MessagePage, t => OtherChatsFeed.isRead(t, isFailed) ? Promise.reject(new Error("The chat can't be read.")) : this.pageOf(t));
     return this;
   }
 
@@ -255,12 +264,12 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): this {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number, name: string = "Lead"): this {
     const at = OtherChatsFeed.at(minute);
     const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
     const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
     const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
-      status === MessageStatus.Pending ? null : at, endedAt, [], "lead", "Lead", [], null, false, null, false, this.isChatStarted(origin));
+      status === MessageStatus.Pending ? null : at, endedAt, [], name.toLowerCase(), name, [], null, false, null, false, this.isChatStarted(origin));
     this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;
     return this;
   }
@@ -374,20 +383,27 @@ export class OtherChatsFeed {
 
   public crowded(): string[] {
     const edge = Required.of(this.view.viewport()).getBoundingClientRect().right;
-    return this.all(".reply-time, .group-time, .empty-reply").flatMap(t => {
+    return this.all(".reply-time, .group-time, .empty-reply, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
       const box = t.getBoundingClientRect();
-      const line = Required.of(t.closest<HTMLElement>(".sent-line"));
+      const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row, .work-head"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
         return [];
-      const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle")].flatMap(u => [...u.getClientRects()]);
+      if (t.matches(".work-time") && box.top >= Required.of(t.closest(".work-words")).getBoundingClientRect().bottom - 0.5)
+        return [];
+      const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
+        .flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
       return isCovered || isCut ? [`${t.className} ${t.textContent.trim()} covered ${isCovered} cut ${isCut}`] : [];
     });
   }
 
-  public tightness(): boolean[] {
-    return this.all("nol-teamrun-reply-line").map(t => t.classList.contains("nol-teamrun-reply-line-tight"));
+  public messageEnd(): number {
+    const probe = Required.of(this.all(".last-row").at(-1)).appendChild(document.createElement("div"));
+    probe.style.paddingBlockEnd = "var(--nol-teamrun-message-end)";
+    const end = Number.parseFloat(getComputedStyle(probe).paddingBlockEnd);
+    probe.remove();
+    return end;
   }
 
   public lineTopsOf(selector: string): number[] {
@@ -424,14 +440,22 @@ export class OtherChatsFeed {
   }
 
   public outline(): string[] {
-    return this.all("nol-teamrun-source-group-line, nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
-      const time = t.querySelector(".group-time, .reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
-      if (t.matches("nol-teamrun-source-group-line"))
-        return `${t.querySelector(".sent-toggle")?.textContent} ${time}`;
+    return this.all("nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
+      const time = t.querySelector(".reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
       if (t.matches("nol-teamrun-reply-line"))
         return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
       return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");
     });
+  }
+
+  public rows(): string[] {
+    return this.all("nol-teamrun-work-line, nol-teamrun-history-message").map(t => this.outlineOf(t));
+  }
+
+  public lines(): string[] {
+    return this.all("nol-teamrun-work-line .work-open, nol-teamrun-work-line .work-entry").map(t => t.matches(".work-open")
+      ? `${t.querySelector(".sent-toggle")?.textContent?.trim()} ${t.querySelector(".work-time")?.textContent?.trim()}`
+      : [t.querySelector(".work-stamp")?.textContent?.trim(), t.querySelector(".work-text")?.textContent?.trim()].join(" | "));
   }
 
   public all(selector: string): HTMLElement[] {
@@ -454,6 +478,7 @@ export class OtherChatsFeed {
   public release(): void {
     this.view.disconnect();
     ChatDetails.release(this.context);
+    TimeFormatService.release(this.context);
     ChatStoreService.release(this.context);
     AppearanceFixture.reset();
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
@@ -475,10 +500,18 @@ export class OtherChatsFeed {
 
   private pageOf(parameters: JsonValue): JsonValue {
     const read = MessagePageParams.fromJson(parameters);
-    if (!Object.isNull(read.beforeSequence))
-      this.reads.push(new EarlierRead(Math.max(0, read.beforeSequence - read.limit), read.beforeSequence));
+    this.reads.push(...OtherChatsFeed.readOf(parameters));
     const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
     return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
+  }
+
+  private outlineOf(row: HTMLElement): string {
+    if (row.matches("nol-teamrun-work-line"))
+      return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(),
+        row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
+        ...row.querySelector(".work-head .empty-reply") ? ["check"] : []].join(" | ");
+    const time = row.querySelector(".nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
+    return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
   }
 
   private textsOf(row: HTMLElement): string[] {
@@ -511,7 +544,16 @@ export class OtherChatsFeed {
       : OtherChatsFeed.starts.isFromAnotherChat(source) || this.isChatStarted(OtherChatsFeed.starts.sourceIdOf(source));
   }
 
-  private static at(minute: number): string {
+  private static readOf(parameters: JsonValue): readonly EarlierRead[] {
+    const { beforeSequence, limit } = MessagePageParams.fromJson(parameters);
+    return Object.isNull(beforeSequence) ? [] : [new EarlierRead(Math.max(0, beforeSequence - limit), beforeSequence)];
+  }
+
+  private static isRead(parameters: JsonValue, matches: (read: EarlierRead) => boolean): boolean {
+    return OtherChatsFeed.readOf(parameters).some(matches);
+  }
+
+  public static at(minute: number): string {
     return new Date(OtherChatsFeed.start + minute * 60_000).toISOString();
   }
 }

@@ -90,7 +90,7 @@ describe("the settings page's docs shot of a reply that ended on a thought, with
     AppearanceFixture.reset();
   });
 
-  it("shows the reply's Worked for line and its To Bob line, and no thought, in light and dark", async () => {
+  it("shows the reply's Worked for line with the message it sent to Bob, and no thought, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -98,11 +98,11 @@ describe("the settings page's docs shot of a reply that ended on a thought, with
     await Wait.until(() => expect(shot.rows().length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shot.row().querySelector(".sent-toggle")).not.toBeNull();
+      expect(shot.row().querySelector(".activity-toggle .name-text")?.textContent).toBe("Worked for 9s · 1 message to Bob");
     }, MarkdownWait.coldImport);
     const framed = shot.row();
     expect(framed.textContent).toContain("Worked for 9s");
-    expect(framed.textContent).toContain("To Bob");
+    expect(framed.textContent).toContain("1 message to Bob");
     expect(framed.textContent).not.toContain("Nothing to answer here.");
     await DocsShot.takeAsync("settings-last-text-only", DocsShot.rowOf(framed), true);
   });

@@ -103,28 +103,25 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
-When an answer comes back, the asking chat shows each reply as one small muted line with no avatar, **From** *the teammate* *the other chat* **›**, and its time.
-For an organization chat, you might see **From Bob · Operations ›**; for another chat, **From Alice in First ›**.
-The line starts folded, like a **To** line; click **›** or press Enter on it to read the reply, and again to fold it.
-The opened reply takes the line's muted color and smaller size, as an opened **To** line's text does, and a reply that failed or was stopped says so there.
-Select *the other chat* to go there.
-If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
+When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
+Click **›** or press Enter on it to open a list with a row for each message and its time, such as **From Bob** and the reply's first words, and again to fold it.
+A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
+A reply that failed or was stopped says so in its row.
+Select a chat named in the opened reply to go there.
+If the work never came back, its row says why.
 When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
 
-![Bob's reply from Operations folded to its From Bob · Operations › line with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
+![Bob's reply from Operations folded into its line, 1 message from Bob, with its time, under the message that sent him the work and above Builder's answer to it](/screenshots/messages-reply-after-background.png)
 
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
-When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
+When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats**.
 
-A message a teammate sends from another chat shows the same way, under the teammate's name with *its chat* and the **›** button.
-Such a message or reply shows folded to that line, so a long report doesn't fill the chat.
-Click **›** or press Enter on it to read the message, and again to fold it.
-Select *its chat* to go there.
-The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
-For an organization chat, you might see **From Bob · Operations ›**.
+A message a teammate sends from another chat folds into the same line, so a long report doesn't fill the chat.
+Open the line, then choose the message's **›** to read it, and again to fold it.
+The opened text takes the line's muted color and smaller size.
 The person's own messages, and the replies written in this chat, always show in full.
 
-![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
+![A status report from Bob · Operations folded into its line, 1 message from Bob, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
 
 For a long message, you may see a preview and **Loading the rest…** underneath it.
 If loading fails, TeamRun shows how many characters you can read.
@@ -133,10 +130,9 @@ Choose **Retry** beside that count to load the rest of that part.
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
 A message a teammate sends to its own chat shows like the chat's other messages.
-In the sending teammate's reply, the message it sent shows where it was sent, as **To** *the teammates* **in** *the chat* **›**, and not as a step too.
-A send that hasn't finished shows only its step, such as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+In the sending teammate's reply, the message it sent is a step, such as **Sent 1 message to Bob**, that opens to the message and where it was sent.
+A send that hasn't finished shows as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 The step names up to three teammates and counts the others.
-Two or more messages a reply sends with nothing to read between them fold into one line, such as **3 messages to Bob, Alice ›**, which opens to a **To** line for each.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
 For an organization chat, you might see **Reply to Bob · Operations ›**.
@@ -150,17 +146,18 @@ A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, G
 
 ![A working reply's steps: Listed the teammates, Read a chat's messages, Checked the Git status, Read the changes, Started a sub-agent, Committed changes and Sending a message to Bob and Ana](/screenshots/messages-steps.png)
 
-**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to**, **From** and **No reply from** lines, and messages from other chats, start folded or open.
-Click **›** or press Enter on it to open or fold a line.
+**Settings › TeamRun › Messages from other chats** decides whether **Reply to** lines, and the lines that messages from other chats fold into, start folded or open.
+**Open** shows a line's rows, while a long message in it still opens with its own **›**.
+Click **›** or press Enter on one to open or fold it.
 It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
 ### Several messages from other chats
 
-Two or more **From** lines in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
-Click it to see a line for each message, in order, and again to fold them into one.
-Each line then shows as **Messages from other chats** says: folded until you click it, or open with its text.
+Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
+Click it to see a row for each message, in order, and again to fold them into one.
+Each row shows a short message whole, and a long one's first words until you click it.
 One you open or fold yourself stays that way, also after you close the group and open it again.
 A message you have open when another one joins it stays open, and the words you read stay where they are.
 A reply with something to read ends the group, and the message it answers stays in view above it.
@@ -177,9 +174,9 @@ Only the last text counts: a reply that said something before it ended on an emp
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
-Open the group to see that reply, with its steps and **To** lines, in its place.
+Open the group to see that reply, with its steps and the messages it sent, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
-A single **From** line works the same: it says what the reply to it does, and opens to the message and that reply's steps.
+A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
@@ -195,12 +192,12 @@ A reply to another chat's message or to a background task that ran steps, change
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Two messages from Bob and Carol and one sent message folded into one line, the reply to Alice with its two messages to Bob and Carol in one line, and a message from Bob with a check beside its time](/screenshots/messages-grouped.png)
+![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
-When the same teammate answers several single **From** lines in a row, its avatar and name show once, above the first reply.
-They show again after a group, after another teammate or you write, and once **Group messages within** has passed.
+One teammate's replies in a row stand under one avatar and name, also with a line between them, and the name row's time and buttons speak for all of them.
+The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
 
-**Messages from other chats** also sets whether groups start folded or open, both for messages from other chats and for the messages one reply sends.
+**Messages from other chats** also sets whether groups start folded or open.
 
 ## Write while a reply runs
 
@@ -342,17 +339,25 @@ Its **Show stats** takes Copy's place, as it does on a reply still being written
 ![A reply that failed after one command step and before it wrote any text, its footer with how long it worked and Show stats, and no Copy](/screenshots/messages-footer-no-text.png)
 
 Replies of one teammate that stand under one name read as one answer.
-Their lines are as far apart as two paragraphs of one reply, and one footer comes under the last of them.
-It shows when you point at or focus any of them.
+Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them.
+It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
+**Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
 A reply that a background task started and that had nothing to say isn't in the chat, but its time and usage count, and its line starts with **No text**.
 **Time in background** adds up how long their background work went on after them, and counts work that ran at the same time once.
 When the replies are from more than one day, each line shows its date too.
 With more than about 950 messages from the first of them to the last, **Copy** and **Show stats** take only the latest replies, and the panel says so; it also says when the earlier ones are still being read.
-While one of them is still being written, the footer shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
+While one of them is still being written, the name row shows how long the work has taken, and **Copy** and **Show stats** come back when it ends.
 A panel you opened from **Show stats** stays open until you close it, also when another reply joins.
 A reply with its own name line, such as one after a note, has its own footer.
+A reply right under a line from another chat has no name row of its own, also when it answers your message or starts with a step.
+The line speaks for it: its time joins the line's, and its **Copy** and **Show stats** are at the end of the line's row, after the time.
+While it is still being written, the line's row shows what it is doing, with **Stop**.
+The line's **Copy** takes only the replies below it, up to the next line or name.
+Only a reply that needs its own name keeps it there, such as one that failed or one that came much later.
+Replies right under a line of this chat's own work, such as the commands a teammate ran in the background, have no name row either: they join that line, their **Copy** and **Show stats** are at the end of its row, and that **Copy** also takes only the replies below the line.
+With **Show only a reply's last text** on, opening a line also shows the steps of the replies below it; with it off, their steps stay in their place under the line.
 
 The files these replies edited are in one card under the last of them.
 
@@ -364,13 +369,14 @@ What you opened in the card stays open when another reply joins.
 
 ![Three replies from Builder under one name, and one card under the last that lists two edited files, one open with the changes of two replies](/screenshots/messages-joined-files.png)
 
-![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats under the second](/screenshots/messages-footer-joined.png)
+![A question, then two replies from Builder under one name, as far apart as two paragraphs, with one Copy and one Show stats beside the time on the name row](/screenshots/messages-footer-joined.png)
 
-A reply without its own name line shows its time only while something in it has the focus, such as **Copy** right after you click it.
+The time on the name row is the first reply's.
+A reply without its own name line shows its time only while something in it has the focus, such as a link you tab to.
 The time is to the left of the reply's text wherever it fits there.
-In a window too narrow for that, it's after **Copy** and **Show stats**, and it isn't shown when the footer has no room for it or the reply has no footer.
+In a window too narrow for that, it isn't shown.
 
-![Two replies from Builder under one name in a narrow window, the second one's footer with how long it worked, Copy with the focus, Show stats and the time](/screenshots/messages-footer-time.png)
+![Two replies from Builder under one name in a narrow window, the name row with the first reply's time and how long both worked, and no time beside the second](/screenshots/messages-footer-time.png)
 
 ## Attach files
 

@@ -45,11 +45,10 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats** sets how the **To**, **Reply to**, **From** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
-  It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
+- **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
+  It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
-  Two or more **From** lines in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
-  Two or more **To** lines in a row in a reply fold the same way ([Messages to other chats](messages.md#messages-to-other-chats)).
+  Messages from other chats in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
   When it ran steps but wrote nothing else, only its steps and its **Worked for** line show; with **Show only a reply's last text** on, replies in a row under one name share that line.

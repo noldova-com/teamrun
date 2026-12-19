@@ -167,10 +167,10 @@ describe("ConversationComponent", () => {
     await Wait.until(() => expect(element().querySelector(`${Resources.subAgentStepSelector} nol-tool-call`)).not.toBeNull());
     await settle();
     const press = (target: Element | null): boolean => target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })) ?? false;
-    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] nol-tool-call`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
+    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] .call-row`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
       .map(t => element().querySelector(t));
 
-    expect(outside.every(t => !Object.isNull(t))).toBe(true);
+    expect(outside.map(t => !Object.isNull(t))).toEqual([true, true, true, true]);
     expect(press(element().querySelector(`${Resources.subAgentStepSelector}[data-step="1"] nol-tool-call`))).toBe(true);
     expect(store().subAgentFocus()?.step).toBe(1);
     for (const target of outside) {
@@ -291,13 +291,13 @@ describe("ConversationComponent", () => {
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-history-message .cancel")).not.toBeNull(), MarkdownWait.coldImport);
       const first = store().stopRunning("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
+      Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-history-message .cancel")).click();
       expect(await store().stopRunning("c1")).toBe(false);
       expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
@@ -375,7 +375,7 @@ describe("ConversationComponent", () => {
     it.each([
       { reply: "a finished reply's footer row", status: MessageStatus.Completed },
       { reply: "a running reply's row with Stop", status: MessageStatus.Running }
-    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+    ])("keeps $reply whole in the history, its last row space-3 of room under it, and a space step between the history and the composer's top edge", async ({ status }) => {
       const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
       replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
@@ -383,13 +383,17 @@ describe("ConversationComponent", () => {
       shown.set(true);
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
       await settle();
-      const gap = (): number => {
-        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
-        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+      const fits = (): boolean[] => {
+        const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
+        const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
+        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
+        const gap = Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom;
+        const room = Number.parseFloat(getComputedStyle(last).paddingBlockEnd);
+        const under = viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+        return [Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0];
       };
 
-      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+      await Wait.until(() => expect(fits()).toEqual([true, true, true]));
     });
 
     it("starts the history right under the teammate row, with no line between them", async () => {

@@ -18,7 +18,6 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
-import { LineWorkComponent } from "../line-work/line-work.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import type { SourceLabel } from "../../models/source-label";
@@ -38,13 +37,12 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-reply-line",
-  imports: [ButtonComponent, EmptyReplyCheckComponent, LineWorkComponent, MarkdownViewComponent],
+  imports: [ButtonComponent, EmptyReplyCheckComponent, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
-  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "./reply-line.component.css"],
+  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
   host: {
-    class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()", "[class.nol-teamrun-reply-line-grouped]": "isGrouped()",
-    "[class.nol-teamrun-reply-line-tight]": "isTight()", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",
+    class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",
     "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()", "[attr.data-line]": "replyIndex()"
   }
 })
@@ -102,8 +100,6 @@ export class ReplyLineComponent {
   protected readonly time: Signal<string> = computed(() => this.times.time(this.message().createdAt));
   protected readonly fullTime: Signal<string> = computed(() => this.times.dateTime(this.message().createdAt));
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isLineOpen(this.message(), this.replyIndex()));
-  protected readonly isGrouped: Signal<boolean> = computed(() => !Object.isNull(this.rows().runOf(this.message())));
-  protected readonly isTight: Signal<boolean> = computed(() => this.rows().isTight(this.message(), this.replyIndex()));
   protected readonly chatLabel: Signal<string | null> = computed(() =>
     this.rows().labels.chatLabelOf(this.reply().name, this.received().chatId));
   protected readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => this.rows().sourceLabels());
@@ -111,10 +107,6 @@ export class ReplyLineComponent {
     .map(t => this.times.time(t).replace(Resources.digitPattern, Resources.widestDigit)));
   protected readonly hasEmptyReply: Signal<boolean> = computed(() => this.replyIndex() === this.received().replies.length - 1
     && this.rows().emptyRepliesTo(this.message()).length > 0);
-  protected readonly workers: Signal<readonly Message[]> = computed(() => {
-    const line = this.rows().lineOf(this.message());
-    return Object.isNull(line) || line.isGroup ? [] : this.rows().workingIn(line);
-  });
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -128,10 +120,6 @@ export class ReplyLineComponent {
       const message = this.message();
       if (this.isOpen())
         untracked(() => this.clipped.loadShown(this, message));
-    });
-    effect(() => {
-      const isOpen = this.isOpen();
-      untracked(() => this.rows().keepShown(this.message(), this.replyIndex(), isOpen));
     });
     effect(() => {
       if (!this.awaitsFlash())

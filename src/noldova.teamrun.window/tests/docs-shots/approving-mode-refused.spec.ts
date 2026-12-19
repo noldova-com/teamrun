@@ -96,9 +96,8 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
-    await Wait.until(() => expect(shownIn(".nol-tool-call-toggle")).not.toBeNull(), MarkdownWait.coldImport);
-    reply()?.querySelector<HTMLButtonElement>(".nol-tool-call-toggle")?.click();
-    await Wait.until(() => expect(shownIn(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true"), MarkdownWait.coldImport);
+    await Wait.until(() => expect([shownIn(".activity-toggle")?.getAttribute("aria-expanded"), shownIn(".call-title")?.tagName]).toEqual(["true", "SPAN"]),
+      MarkdownWait.coldImport);
   };
 
   afterEach(() => {

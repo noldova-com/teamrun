@@ -867,26 +867,6 @@ describe("FormatterService", () => {
     expect(sent).toEqual([["Sent", "Cut"], ["Sent", "Cut"], ["Sent", "Cut"]]);
   });
 
-  it("leaves out of a run's steps only the sends that have their own line, whichever tool or provider sent them, and holds the list", () => {
-    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
-    const message = reply([
-      detail(0, DetailKind.Command, "> ls", { tool: "Bash" }),
-      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(2, 1, sendResult),
-      SendSteps.call(3, "teamrun_message_report", { teammate_id: "bob", text: "Reported" }), SendSteps.answer(4, 3, sendResult),
-      SendSteps.codex(5, { chat_id: "c1", text: "From Codex" }, sendResult),
-      SendSteps.call(6, "teamrun_send_message", { chat_id: "c9", text: "Failed" }),
-      detail(7, DetailKind.Note, "No chat c9.", { toolUseId: "tu-6", isError: true }),
-      SendSteps.call(8, "teamrun_send_message", null), SendSteps.answer(9, 8, sendResult),
-      SendSteps.call(10, "teamrun_list_chats", { text: "Listed" }), SendSteps.answer(11, 10, "[]")
-    ], MessageStatus.Completed);
-    const [segment] = formatter().segments(message);
-    const steps = formatter().stepsIn(message, Required.of(segment));
-
-    expect(steps.map(t => t.detail.sequence)).toEqual([0, 6, 8, 10]);
-    expect(formatter().stepsIn(message, Required.of(segment))).toBe(steps);
-    expect(formatter().activity(message)).toHaveLength(7);
-  });
-
   it("names a background command's step by its description, and by the tool's words when it has none", () => {
     const described = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: "  Take the guide's pictures " });
     const blank = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: " " });
@@ -917,17 +897,17 @@ describe("FormatterService", () => {
       .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
   });
 
-  it("keeps a thought's first title once a send after it has its own line, while the reply still grows", () => {
+  it("keeps a thought's first title once a send after it is a step of its own, while the reply still grows", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const thought = detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
     const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
     const titles = [[thought], [thought, call], [thought, call, SendSteps.answer(2, 1, sendResult)]]
       .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).growingTitles());
 
-    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea."]]);
+    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea.", "Sent a message to Bob"]]);
   });
 
-  it("names no latest step while a send's line is the newest thing, but a step that still runs or came after it", () => {
+  it("names a send as the latest step while it is the newest thing, and a step that still runs or came after it otherwise", () => {
     const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
     const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
     const sent = [call, SendSteps.answer(3, 2, sendResult)];
@@ -937,7 +917,7 @@ describe("FormatterService", () => {
 
     expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []]
       .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).latest()))
-      .toEqual([2, null, null, 1, 4, null]);
+      .toEqual([2, 2, 2, 1, 4, null]);
   });
 
   it("leaves a Browser read out of the calls allowed without asking until its result comes, and a read that ended in an error", () => {
@@ -1802,5 +1782,15 @@ describe("FormatterService", () => {
 
     expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
       .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
+  });
+
+  it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {
+    const at = SampleData.timestamp;
+    const woken = (payload: JsonObject): Message => new Message("r1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", payload, at)], SampleData.provenance, at, at, at);
+
+    expect([{ source: "wake", taskId: "t1", command: "npm run docs", description: "Build the guide" }, { source: "wake", taskId: "t1", command: "npm run docs" },
+      { source: "wake", taskId: "t1" }, { source: "wake" }].map(t => formatter().endedTaskOf(woken(t))))
+      .toEqual(["Build the guide", "npm run docs", Resources.workBackgroundCommand, null]);
   });
 });

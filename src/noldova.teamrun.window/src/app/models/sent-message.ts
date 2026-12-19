@@ -45,6 +45,11 @@ export class SentMessage {
     return this.names.length > 0 || Object.isUndefined(reported) ? this.names : [reported];
   }
 
+  public static recipientsOf(sent: readonly SentMessage[], teammates: readonly Teammate[]): readonly string[] {
+    const names = [...new Set(sent.flatMap(t => t.recipientsIn(teammates)))];
+    return names.length === 0 ? [Resources.sentTeammateName] : names;
+  }
+
   public addressedIn(roster: StepRoster): readonly string[] {
     const { teammates, senderId } = roster;
     const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);

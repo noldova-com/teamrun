@@ -46,7 +46,6 @@ export class FormatterService {
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
-  private readonly stepsHeld: WeakMap<ReplySegment, readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
@@ -308,7 +307,7 @@ export class FormatterService {
     return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
   }
 
-  private isWrittenNote(detail: MessageDetail): boolean {
+  public isWrittenNote(detail: MessageDetail): boolean {
     return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
       && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
@@ -425,11 +424,13 @@ export class FormatterService {
     return held;
   }
 
-  public activitySummary(entries: readonly ActivityEntry[], files: readonly FileChangeSummary[] | null = null): string {
+  public activitySummary(entries: readonly ActivityEntry[], files: readonly FileChangeSummary[] | null = null, sent: readonly SentMessage[] = [],
+    teammates: readonly Teammate[] = []): string {
     const counts: Record<StepCategory, number> = {
       [StepCategory.Command]: 0, [StepCategory.Edit]: 0, [StepCategory.Read]: 0, [StepCategory.Search]: 0, [StepCategory.Thought]: 0, [StepCategory.Other]: 0
     };
-    for (const entry of entries.filter(t => t.detail.kind !== DetailKind.Text))
+    const sequences = new Set(sent.map(t => t.sequence));
+    for (const entry of entries.filter(t => t.detail.kind !== DetailKind.Text && !sequences.has(t.detail.sequence)))
       counts[this.categoryOf(entry.detail)] += 1;
     const parts: string[] = [];
     if (counts[StepCategory.Command] > 0)
@@ -443,6 +444,8 @@ export class FormatterService {
       parts.push(Resources.formatThoughtCount(counts[StepCategory.Thought]));
     if (counts[StepCategory.Other] > 0)
       parts.push(Resources.formatOtherStepCount(counts[StepCategory.Other], parts.length === 0));
+    if (sent.length > 0)
+      parts.push(Resources.formatSentPart(sent.length, SentMessage.recipientsOf(sent, teammates)));
     return Resources.formatActivitySummary(parts);
   }
 
@@ -589,16 +592,6 @@ export class FormatterService {
     return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
   }
 
-  public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
-    const held = this.stepsHeld.get(segment);
-    if (!Object.isUndefined(held))
-      return held;
-    const sent = new Set(this.sentOf(message, segment.entries).map(t => t.sequence));
-    const steps = segment.entries.filter(t => !sent.has(t.detail.sequence));
-    this.stepsHeld.set(segment, steps);
-    return steps;
-  }
-
   public endsWithSent(message: Message, steps: readonly ActivityEntry[]): boolean {
     const last = this.activity(message).at(-1);
     if (Object.isUndefined(last) || this.sentOf(message, [last]).length === 0)
@@ -676,7 +669,7 @@ export class FormatterService {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const newest = entries.at(-1);
     const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.isUnderway(t, last)) ?? newest;
-    if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
+    if (Object.isUndefined(entry))
       return null;
     const step = this.stepOf(entry, rootPath, roster);
     return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).reduce((shown, t) => new ActivityStep(shown.sequence,
@@ -777,6 +770,10 @@ export class FormatterService {
   public liveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
       ?? this.newestActiveIn(members);
+  }
+
+  public askingIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => t.status === MessageStatus.AwaitingApproval) ?? null;
   }
 
   public newestActiveIn(members: readonly Message[]): Message | null {
@@ -1186,6 +1183,10 @@ export class FormatterService {
     });
   }
 
+  public static isMovable(detail: MessageDetail | undefined): boolean {
+    return detail?.kind === DetailKind.Command && FormatterService.payloadOf(detail)?.[Resources.movableField] === true;
+  }
+
   private static payloadOf(detail: MessageDetail): JsonObject | null {
     return FormatterService.isJsonObject(detail.payload) ? detail.payload : null;
   }
@@ -1200,5 +1201,46 @@ export class FormatterService {
 
   private static isMessageStatus(value: JsonValue | undefined): value is MessageStatus {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
+  }
+
+  public endedTaskOf(message: Message): string | null {
+    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  }
+
+  private wakeTextOf(message: Message, field: string): string | null {
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const text = payload?.[field];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
+  }
+
+  public isFolderNotice(detail: MessageDetail): boolean {
+    return this.isWorkingTreeEvidence(detail) && (detail.kind === DetailKind.FileChange && !this.isOwnFolderEvidence(detail)
+      || !Object.isUndefined(FormatterService.payloadOf(detail)?.[Resources.foldersField]));
+  }
+
+  public isLineNote(detail: MessageDetail): boolean {
+    return this.isWrittenNote(detail) && !this.isSustainNote(detail) || this.isWorkingTreeEvidence(detail) && !this.isOwnFolderEvidence(detail)
+      && FormatterService.payloadOf(detail)?.[ProtocolResources.repeatedNoteField] !== true;
+  }
+
+  public static hasBody(call: ToolCall): boolean {
+    const isErrorTitled = Resources.formatStepEnding(call.status, call.error).length > 0;
+    return !Object.isNull(call.error) && !isErrorTitled || !Object.isNull(call.input) || !String.isNullOrWhitespace(call.output) || call.children.length > 0 || call.hasOutputControl
+      || Object.isNull(call.output) && call.outputState !== ToolCallOutputState.None;
+  }
+
+  public isOwnFolderEvidence(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.FileChange && this.isWorkingTreeEvidence(detail)
+      && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
+  }
+
+  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+    const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
+    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
+      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
+
+    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
   }
 }

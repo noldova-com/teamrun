@@ -1,0 +1,92 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
+import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+import { Resources } from "../../../../src/resources";
+
+describe("HistoryComponent with a reply's time worked and status on its name row", () => {
+  const row = "[data-message-id=m1] .nol-message-header";
+  const worked = Resources.formatWorkedFor(Resources.formatDuration(1_000));
+  let feed: OtherChatsFeed;
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed();
+  });
+
+  afterEach(() => feed.release());
+
+  const shownAsync = async (width: string, status: MessageStatus, isLastTextOnly: boolean): Promise<void> => {
+    feed.view.element().style.width = width;
+    const note = new MessageDetail(0, DetailKind.Note, "TeamRun stopped this reply.", null, OtherChatsFeed.at(0));
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Start the dev server.", 0).put(1, "m0", [note], status, 0, "Claude Code \u00b7 Work").openAsync();
+  };
+  const nameText = (): HTMLElement => Required.of(feed.all(`${row} .name-text`)[0]);
+  const statusText = (): HTMLElement => Required.of(feed.all(`${row} .header-chip .nol-chip-text`)[0]);
+  const isWhole = (part: HTMLElement): boolean => {
+    const box = part.getBoundingClientRect();
+    return box.width > 0 && part.scrollWidth <= part.clientWidth && box.right <= feed.view.element().getBoundingClientRect().right;
+  };
+
+  describe.each([true, false])("with only the last text shown: %s", isLastTextOnly => {
+    it.each([MessageStatus.Interrupted, MessageStatus.Cancelled, MessageStatus.Failed].flatMap(status => ["260px", "320px", "374px", "426px", "480px"].map(width => [status, width] as const)))(
+      "shows the status %s and the time worked whole in a chat %s wide", async (status, width) => {
+        await shownAsync(width, status, isLastTextOnly);
+        const [text, chip] = [nameText(), statusText()];
+
+        expect([isWhole(text), isWhole(chip), [worked, Resources.shortWorkOf(worked)].includes(text.textContent)]).toEqual([true, true, true]);
+      });
+
+    it("keeps the name, the time, the full time worked and the status on one line in a chat of a normal width", async () => {
+      await shownAsync("900px", MessageStatus.Interrupted, isLastTextOnly);
+      const [text, chip] = [nameText(), statusText()];
+      const middles = [".nol-message-author", ".nol-message-time", ".name-text", ".header-chip"].map(t => Required.of(feed.all(`${row} ${t}`)[0]).getBoundingClientRect())
+        .map(t => (t.top + t.bottom) / 2);
+
+      expect([text.textContent, isWhole(text), isWhole(chip)]).toEqual([worked, true, true]);
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+      expect(chip.getBoundingClientRect().left - text.getBoundingClientRect().right).toBeLessThan(120);
+    });
+  });
+
+  it.each([[true, "BUTTON"], [false, "DIV"]] as const)("puts the time worked on one baseline with the time beside it, with only the last text shown: %s", async (isLastTextOnly, parent) => {
+    await shownAsync("900px", MessageStatus.Interrupted, isLastTextOnly);
+    const text = nameText();
+    const [time, worked] = [Required.of(feed.all(`${row} .nol-message-time`)[0]), text].map(t => VisibleText.edgesOf(t).baseline);
+
+    expect(text.closest(".name-work > *")?.tagName).toBe(parent);
+    expect(Math.abs(Required.of(time) - Required.of(worked))).toBeLessThan(0.5);
+  });
+
+  it("shows TeamRun's own note that its row holds whole without an arrow, and one with more to say with an arrow that opens the rest", async () => {
+    const noted = (text: string): MessageDetail => new MessageDetail(0, DetailKind.Note, text, null, OtherChatsFeed.at(0));
+    const whole = `TeamRun stopped this reply because ${"the mode change timed out, ".repeat(8)}as it did before.`;
+    const reasons = "TeamRun stopped this reply.\nThe mode change timed out.";
+    await feed.set(Resources.showLastTextOnlySetting, false).own("Start the dev server.", 0).put(1, "m0", [noted(whole)], MessageStatus.Interrupted, 0)
+      .own("Try it again.", 1).put(3, "m2", [noted(reasons)], MessageStatus.Interrupted, 1).openAsync();
+    const toggles = feed.all(".run-toggle");
+    await feed.clickAsync("[data-message-id=m3] .run-toggle");
+    await feed.clickAsync("[data-message-id=m3] button.call-row");
+
+    expect([feed.shownTexts(".run-note"), toggles.map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])]).toEqual([[whole], ["m3"]]);
+    expect(feed.all("[data-message-id=m1] :is(.run-chevron, .call)")).toEqual([]);
+    expect(feed.all("[data-message-id=m3] .call-body")[0]?.textContent).toContain("The mode change timed out.");
+  });
+
+  it("keeps the time of a running reply and its Stop whole beside the name in a narrow chat", async () => {
+    feed.view.element().style.width = "320px";
+    await feed.own("Run the tests.", 0).put(1, "m0", [WorkingGroup.command("Run the tests")], MessageStatus.Running, 0, "Claude Code \u00b7 Work").openAsync();
+    const [text, stop] = [".name-text", ".cancel"].map(t => Required.of(feed.all(`${row} ${t}`)[0]));
+
+    expect([isWhole(Required.of(text)), isWhole(Required.of(stop))]).toEqual([true, true]);
+  });
+});

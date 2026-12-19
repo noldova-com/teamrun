@@ -168,6 +168,25 @@ describe("ReplyReasons", () => {
     expect([...read, reasons.leaves(sending)]).toEqual([true, false, true, false, true, true, false]);
   });
 
+  it("lists a reply's changed files only when one is in the chat's folder, without a command's output but with a picture it wrote", () => {
+    const reply = SendSteps.reply([SampleData.detail(0, DetailKind.Text, "Done.")]);
+    const own = reply.withDetail(new MessageDetail(1, DetailKind.FileChange, "Changed files", { files: ["D:\\repo\\a.ts"], status: "completed",
+      source: "workingTree", changes: [{ path: "D:\\repo\\a.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" }] }, at));
+    const written = reply.withFiles([new FileChangeSummary("a.ts", "update", 1, 1, true), new FileChangeSummary("out.txt", "create", 1, 0, false, true),
+      new FileChangeSummary("shot.png", "create", 0, 0, false, true)]);
+    const outside = reply.withFiles([new FileChangeSummary("D:\\other\\notes.md", "update", 1, 1, true)]);
+    const inside = reply.withFiles([new FileChangeSummary("d:/Repo/src/a.ts", "update", 1, 1, true)]);
+    const output = reply.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)]);
+    const read = [own, written, outside, inside, output].map(t => reasons.changedFilesOf(t).length);
+    const folder = vi.spyOn(store, "folderOf").mockReturnValue("D:\\repo\\");
+    read.push(reasons.changedFilesOf(inside).length);
+    folder.mockReturnValue(null);
+    read.push(reasons.changedFilesOf(inside).length, reasons.changedFilesOf(written).length);
+
+    expect(read).toEqual([1, 2, 0, 1, 0, 1, 0, 2]);
+    expect(reasons.changedFilesOf(written).map(t => t.path)).toEqual(["a.ts", "shot.png"]);
+  });
+
   it("reads the listed texts again when the setting changes", () => {
     const reply = SendSteps.reply([SampleData.detail(0, DetailKind.Text, "Noted.")]);
     const before = reasons.leaves(reply);

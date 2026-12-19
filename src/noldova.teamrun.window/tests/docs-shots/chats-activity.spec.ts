@@ -117,7 +117,7 @@ describe("the chats page's docs shots of a reply's activity", () => {
     await showAsync(done);
     await Wait.until(() => expect(texts(".run-toggle").join(" ")).toContain("Ran 2 commands, thought once"), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-title")).toEqual(expect.arrayContaining(["Check the working tree", "Ran a command"])),
+    await Wait.until(() => expect(texts(".call-title")).toEqual(expect.arrayContaining(["Check the working tree", "Ran a command"])),
       MarkdownWait.coldImport);
     const framed = Required.of(reply());
     await DocsShot.takeAsync("chats-activity-steps", DocsShot.rowOf(framed), true);

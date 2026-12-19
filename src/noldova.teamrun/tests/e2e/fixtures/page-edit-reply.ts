@@ -36,6 +36,6 @@ export class PageEditReply {
 
   private async expectStepsAsync(): Promise<void> {
     for (const step of PageEditReply.STEPS)
-      await expect(this.reply.locator(".nol-tool-call-title").and(this.reply.getByText(step, { exact: true }))).toBeVisible({ timeout: 60_000 });
+      await expect(this.reply.locator(".call-title").and(this.reply.getByText(step, { exact: true }))).toBeVisible({ timeout: 60_000 });
   }
 }

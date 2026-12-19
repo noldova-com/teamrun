@@ -34,9 +34,7 @@ test("the approving page's Plan first shot: a cancelled Codex reply with its ste
   await expect(reply.getByText("Cancelled", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("Escape");
   await reply.getByRole("button", { name: "1 step", exact: true }).click();
-  const step = reply.getByRole("button", { name: ApprovingPlanFirst.NOTE, exact: true });
-  await step.click();
-  await expect(step).toHaveAttribute("aria-expanded", "true");
+  await expect(reply.locator(".call-title").and(reply.getByText(ApprovingPlanFirst.NOTE, { exact: true }))).toBeVisible();
   await DocsShot.takeAsync(page, "approving-plan-first-stop", reply);
   expect(app.unexpectedFailures).toEqual([]);
 });

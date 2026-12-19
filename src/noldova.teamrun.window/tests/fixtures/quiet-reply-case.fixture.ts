@@ -16,7 +16,8 @@ export class QuietReplyCase {
   private constructor(
     public readonly name: string,
     public readonly details: readonly MessageDetail[],
-    public readonly status: MessageStatus = MessageStatus.Completed
+    public readonly status: MessageStatus = MessageStatus.Completed,
+    public readonly isOnLine: boolean = false
   ) {
   }
 
@@ -29,7 +30,7 @@ export class QuietReplyCase {
     return new QuietReplyCase("a wake note, steps and a dot", [
       QuietReplyCase.note(0, { source: "wake", taskId: "t1", command: "npm run docs", description: "Build the guide" }), QuietReplyCase.thought(1),
       ...QuietReplyCase.step(2), QuietReplyCase.thought(4), SampleData.detail(5, DetailKind.Text, "."),
-      QuietReplyCase.note(6, { source: "workingTree", changesNote: true, partialEvidence: true }), QuietReplyCase.outsideChange(7)]);
+      QuietReplyCase.note(6, { source: "workingTree", changesNote: true, partialEvidence: true }), QuietReplyCase.outsideChange(7)], MessageStatus.Completed, true);
   }
 
   public static single(): readonly QuietReplyCase[] {

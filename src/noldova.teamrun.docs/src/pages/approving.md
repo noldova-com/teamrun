@@ -150,7 +150,7 @@ When the provider refuses the switch, doesn't answer in time, or can't switch a 
 The same goes for a reply that was just starting when you turned Plan first on.
 The teammate's next reply then starts in a new session.
 
-![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
+![A cancelled Codex reply with its steps opened, whose one step says Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
 
 The other providers' plan modes show only their checklist.
 

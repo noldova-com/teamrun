@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
+import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 import "@noldova/context.core";
-import type { Message } from "@noldova/teamrun.protocol";
-import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { type Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { IconButtonComponent, ToolCallStatus, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { TeammateStatus } from "../../enums/teammate-status";
@@ -33,12 +33,18 @@ export class LineWorkComponent {
 
   public readonly replies: InputSignal<readonly Message[]> = input.required<readonly Message[]>();
 
+  public readonly waiting: InputSignal<number> = input(0);
+  public readonly isWaitingOpen: InputSignal<boolean> = input(false);
+  public readonly isListed: InputSignal<boolean> = input(false);
+  public readonly waitingToggled: OutputEmitterRef<void> = output();
+
   protected readonly resources: typeof Resources = Resources;
-  protected readonly working: TeammateStatus = TeammateStatus.Working;
-  protected readonly live: Signal<Message | null> = computed(() => this.formatter.newestActiveIn(this.replies()));
+  protected readonly live: Signal<Message | null> = computed(() =>
+    this.formatter.askingIn(this.replies()) ?? this.formatter.newestActiveIn(this.replies()));
+  protected readonly working: Signal<TeammateStatus> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working);
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
-  protected readonly stopping: Signal<boolean> = computed(() => this.stoppable().every(t => this.store.isCancelling(t.id)));
+  protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   protected readonly stopLabel: Signal<string> = computed(() => Resources.formatStopReplies(this.stoppable().length));
   protected readonly stopNames: Signal<string | null> = computed(() => this.stoppable().length < 2 ? null
     : Resources.formatNames([...new Set(this.stoppable().map(t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers())))]));
@@ -50,7 +56,7 @@ export class LineWorkComponent {
   protected readonly words: Signal<string> = computed(() => {
     const live = this.live();
     return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator)
-      : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
+      : this.stopping() ? Resources.stoppingLabel : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
   });
 
   protected stop(): void {
@@ -60,8 +66,6 @@ export class LineWorkComponent {
 
   private stateOf(live: Message): string | null {
     const retry = this.store.retryingReplies().get(live.id);
-    if (this.formatter.isWaitingForTurn(live))
-      return Resources.waitingForTurnLabel;
     if (this.store.isCancelling(live.id))
       return Resources.stoppingLabel;
     if (!Object.isUndefined(retry))
@@ -70,7 +74,9 @@ export class LineWorkComponent {
       return Resources.savingCheckpointLabel;
     if (this.store.compactingReplies().has(live.id))
       return Resources.compactingLabel;
-    return null;
+    if (this.formatter.isWaitingForTurn(live))
+      return Resources.waitingForTurnLabel;
+    return live.status === MessageStatus.AwaitingApproval ? Resources.workStepEndings[ToolCallStatus.AwaitingPermission] : null;
   }
 
   private stepOf(live: Message): string {
