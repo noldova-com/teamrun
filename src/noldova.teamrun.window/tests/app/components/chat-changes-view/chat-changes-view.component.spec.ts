@@ -99,6 +99,18 @@ describe("ChatChangesViewComponent", () => {
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/7"]);
   });
 
+  it("shows no line counts for a pull request and a repository whose changed files have no lines", async () => {
+    pullRequests.set("noldova-com/app:feature", new BranchPullRequest(PullRequestSamples.item("app", 7, ReferenceState.Open, 2,
+      new HostChanges(0, 0, 1, "feature", "main", "a".repeat(40))), []));
+    totals = new DiffTotals(1, 0, 0);
+    const shown = await PullRequestViewPage.renderAsync(ChatChangesViewComponent, context);
+    page = shown;
+    await ChatStoreService.of(context).conversationInView(SampleData.conversation.id);
+
+    await Wait.until(() => expect([shown.texts(".title")[0], shown.rows(".repository")]).toEqual(["#7 Change 7", ["repo | 1 file"]]));
+    expect(shown.rows(".pull-request .meta")[0]).toBe("Waiting for review");
+  });
+
   it("reads the uncommitted lines again when Git says the repository changed, and says when they can't be read", async () => {
     const shown = await PullRequestViewPage.renderAsync(ChatChangesViewComponent, context);
     page = shown;

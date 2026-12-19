@@ -29,7 +29,8 @@ describe("the approving page's docs shot of the Edited files panel", () => {
   const link = "@@ -4,3 +4,3 @@\n ## Read more\n-See the [changes](/changelog).\n+See the [changes](/releases).\n";
   const links = "@@ -8,2 +8,3 @@\n test(\"links\", async () => {\n+  await expectPage(\"/releases\");\n });\n";
   const replies = [JoinedFiles.replyOf(1, "The link now opens the new page.", JoinedFiles.edit("docs/install.md", link)),
-    JoinedFiles.replyOf(2, "The link has a test now.", JoinedFiles.edit("tests/links.test.ts", links))];
+    JoinedFiles.replyOf(2, "The link has a test now.", JoinedFiles.edit("tests/links.test.ts", links),
+      JoinedFiles.edit("docs/install.png", String.empty, "add", 1))];
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ChangesViewComponent>;
 
@@ -52,7 +53,7 @@ describe("the approving page's docs shot of the Edited files panel", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
-    await Wait.until(() => expect(element.querySelectorAll("nol-teamrun-edited-files .name")).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element.querySelectorAll("nol-teamrun-edited-files .name")).toHaveLength(3), MarkdownWait.coldImport);
   });
 
   afterEach(async () => {

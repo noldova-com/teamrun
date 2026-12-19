@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 import { DiffLine, DiffLineKind } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
@@ -175,6 +175,35 @@ describe("EditedFilesComponent", () => {
       ["Added 1 file, edited 1 file, deleted 1 file +2 -3", "a.ts Added +1 -0", "b.ts Edited +1 -1", "c.ts Deleted +0 -2"],
       ["Edited 2 files +2 -1", "a.ts Edited +1 -1", "b.ts Edited +1 -0"]
     ]);
+  });
+
+  it.each([
+    ["only pictures", [{ path: "north.png", kind: "add" }, { path: "south.png", kind: "update" }],
+      ["Added 1 file, edited 1 file", "north.png Added", "south.png Edited"]],
+    ["only text files", [{ path: "a.ts", kind: "add", diff: "x\n" }, { path: "b.ts", kind: "delete", diff: "y\n" }],
+      ["Added 1 file, deleted 1 file +1 -1", "a.ts Added +1 -0", "b.ts Deleted +0 -1"]],
+    ["a picture and a text file", [{ path: "north.png", kind: "add" }, { path: "a.ts", kind: "add", diff: "x\n" }],
+      ["Added 2 files +1 -0", "north.png Added", "a.ts Added +1 -0"]],
+    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Edited 1 file", "b.ts Edited"]],
+    ["an empty new file", [{ path: "empty.txt", kind: "add", diff: "" }], ["Added 1 file", "empty.txt Added"]]
+  ])("shows line counts only where lines were counted, folded and opened, for a card with %s", async (_, changes, expected) => {
+    const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
+    const folded = files.rowsShown();
+    await files.clickAsync(files.button("button.header"));
+
+    expect(folded).toEqual(expected.slice(0, 1));
+    expect(files.rowsShown()).toEqual(expected);
+  });
+
+  it("gives a screen reader no counts for files without lines, and ends their word where the counts would end", async () => {
+    const changes = [{ path: "north.png", kind: "add" }, { path: "south.png", kind: "add" }];
+    const pictures = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
+    await pictures.clickAsync(pictures.button("button.header"));
+
+    await expect.element(page.getByRole("button", { name: "Added 2 files", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "north.png Added", exact: true })).toBeVisible();
+    for (const name of pictures.all("button.name"))
+      AppearanceFixture.expectPixels(EditedFilesFixture.box(PartReads.one(name, ".kind")).right, EditedFilesFixture.box(name).right);
   });
 
   it("names a single file and offers each hidden file in the plural", () => {
