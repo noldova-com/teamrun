@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { BackgroundTask, BackgroundTaskStatus, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../../src/resources";
@@ -114,8 +114,11 @@ describe("HistoryComponent with the dot of running work", () => {
   });
 
   it("stays in the heading of an open line while one of its replies waits for a permission and a later one thinks", async () => {
-    feed = new OtherChatsFeed().own("Check the list first.", 1).reply("It's checked.", 1).from("Bob", "Are the links right?", 3);
-    await feed.put(3, "m2", written, MessageStatus.AwaitingApproval, 3).put(4, "m0", steps.slice(0, 2), MessageStatus.Running, 4).openAsync();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).own("Check the list first.", 1).reply("It's checked.", 1)
+      .from("Bob", "Are the links right?", 3);
+    feed.context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null,
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
+    await feed.put(3, "m2", steps, MessageStatus.AwaitingApproval, 3).put(4, "m0", steps.slice(0, 2), MessageStatus.Running, 4).openAsync();
     await feed.clickAsync(".work-open");
 
     expect([heading(), marked(), feed.all(".work-dot.waiting").length])
