@@ -59,6 +59,44 @@ export class FileChangeReaderTests {
   }
 
   @TestMethod
+  public callsAFileMovedWhateverTheOrderOfItsMovesAndEditsAndKeepsTheWordOfOneAddedOrDeletedFirst(): void {
+    const changes: Readonly<Record<string, JsonValue>> = {
+      edit: { path: "plan.md", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
+      move: { path: "plan.md", kind: { type: "update", move_path: "docs/plan.md" }, diff: "@@ -1 +1 @@\n-a\n+b" },
+      add: { path: "plan.md", kind: "add", diff: "a\n" },
+      delete: { path: "plan.md", kind: "delete", diff: "a\n" }
+    };
+    const read = (order: string): string => new FileChangeReader()
+      .editsOf(FileChangeReaderTests.message(order.split(" ").map(t => ({ changes: [changes[t] ?? null] }))))
+      .map(t => `${t.kind}:${t.movePath ?? ""}:${t.additions}:${t.deletions}`).join(",");
+
+    for (const order of ["edit move", "move edit", "move move"])
+      Assert.areEqual("move:docs/plan.md:2:2", read(order));
+    for (const order of ["edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])
+      Assert.areEqual("move:docs/plan.md:3:3", read(order));
+    Assert.areEqual("update::2:2", read("edit edit"));
+    Assert.areEqual("update::3:3", read("edit edit edit"));
+    Assert.areEqual("add::2:1", read("add move"));
+    Assert.areEqual("add::3:2", read("add edit move"));
+    Assert.areEqual("delete::1:2", read("delete move"));
+    Assert.areEqual("move:docs/plan.md:1:2", read("move delete"));
+  }
+
+  @TestMethod
+  public keepsAMoveThroughTheWorkingTreesComparisonWithAndWithoutItsWholeDiff(): void {
+    const cut = Array.from({ length: Resources.maximumDiffLines }, (_, i) => ` line ${i}`).join("\n");
+    const compared = (path: string, kind: JsonValue, diff: string): JsonValue => ({ status: "completed", source: "workingTree", changes: [{ path, kind, diff }] });
+    const move = (path: string): JsonValue => ({ type: "update", move_path: `docs/${path}` });
+    const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
+      { changes: [{ path: "whole.md", kind: move("whole.md"), diff: "-a" }, { path: "cut.md", kind: move("cut.md"), diff: "-a" }, { path: "later.md", diff: "-a" }] },
+      compared("whole.md", "update", "@@ -1 +1 @@\n-x\n+y\n"), compared("cut.md", "update", cut), compared("later.md", move("later.md"), cut)
+    ]));
+
+    Assert.areEqual("whole.md:move:docs/whole.md:1:1,cut.md:move:docs/cut.md:0:1,later.md:move:docs/later.md:0:1",
+      edits.map(t => `${t.path}:${t.kind}:${t.movePath ?? ""}:${t.additions}:${t.deletions}`).join(","));
+  }
+
+  @TestMethod
   public readsCodexKindsAndCountsANewOrDeletedFilesContentAsItsLines(): void {
     const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
       { changes: [

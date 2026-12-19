@@ -1392,8 +1392,10 @@ export class Resources {
   public static readonly editedFilesGlyph: IconName = "edit_document";
   public static readonly addedChangeKind: string = "add";
   public static readonly deletedChangeKind: string = "delete";
+  public static readonly movedChangeKind: string = "move";
   public static readonly addedFileLabel: string = "Added";
   public static readonly deletedFileLabel: string = "Deleted";
+  public static readonly movedFileLabel: string = "Moved";
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
@@ -3773,6 +3775,10 @@ export class Resources {
 
   public static formatEditCount(count: number): string {
     return count === 1 ? "edited 1 file" : `edited ${count} files`;
+  }
+
+  public static formatMoveCount(count: number): string {
+    return count === 1 ? "moved 1 file" : `moved ${count} files`;
   }
 
   public static formatDeleteCount(count: number): string {
