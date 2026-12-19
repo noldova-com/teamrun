@@ -27,7 +27,10 @@ export class StepsMember {
     new StepsMember("running, from another teammate", MessageStatus.Running, { isOther: true }), new StepsMember("running, twenty minutes late", MessageStatus.Running, { isLate: true })
   ].map(t => t.at(place)));
 
-  public static readonly all: readonly StepsMember[] = [...StepsMember.ended, ...StepsMember.checked, ...StepsMember.running];
+  public static readonly asking: readonly StepsMember[] = StepsMember.places.map(place =>
+    new StepsMember("waiting for permission", MessageStatus.AwaitingApproval).at(place));
+
+  public static readonly all: readonly StepsMember[] = [...StepsMember.ended, ...StepsMember.checked, ...StepsMember.running, ...StepsMember.asking];
   public static readonly basic: readonly StepsMember[] = StepsMember.ended.filter(t => t.status === MessageStatus.Completed && t.hasSteps && !t.isOther && !t.isLate);
 
   public readonly hasSteps: boolean;
@@ -55,6 +58,14 @@ export class StepsMember {
 
   public get isRunning(): boolean {
     return this.status === MessageStatus.Running;
+  }
+
+  public get isAsking(): boolean {
+    return this.status === MessageStatus.AwaitingApproval;
+  }
+
+  public get isLive(): boolean {
+    return this.isRunning || this.isAsking;
   }
 
   public get isWake(): boolean {
@@ -86,6 +97,6 @@ export class StepsMember {
   }
 
   public keepsName(before: StepsMember | undefined): boolean {
-    return Object.isUndefined(before) || this.isLate || this.isOther !== before.isOther || ![MessageStatus.Completed, MessageStatus.Running].includes(this.status);
+    return Object.isUndefined(before) || this.isLate || this.isOther !== before.isOther || !this.isLive && this.status !== MessageStatus.Completed;
   }
 }

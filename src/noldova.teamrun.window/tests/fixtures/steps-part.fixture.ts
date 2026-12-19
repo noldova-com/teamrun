@@ -18,12 +18,12 @@ export class StepsPart {
     this.end = start;
   }
 
-  public get isRunning(): boolean {
-    return this.members.some(t => t.isRunning);
+  public get isLive(): boolean {
+    return this.members.some(t => t.isLive);
   }
 
   public get isCopyable(): boolean {
-    return this.members.length > 0 && !this.isRunning;
+    return this.members.length > 0 && !this.isLive;
   }
 
   public add(member: StepsMember, minute: number, text: string): void {

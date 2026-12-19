@@ -7,17 +7,22 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { DetailKind, MessageDetail, MessageIdParams, MessageSender, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
-import { ClipboardWriter } from "@noldova/ui.components.angular";
+import { Approval, ApprovalKind, ApprovalStatus, ChatRewoundPayload, ContentClip, ContentRange, DetailKind, EventName, MessageDetail, MessageIdParams, MessageSender, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ClipboardWriter, ToolCallStatus } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
+import type { EarlierRead } from "../../../fixtures/earlier-read.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with one row that speaks for each part of a group of replies", () => {
@@ -61,6 +66,12 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
   };
   const chatLine = (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1).from("Bob", "Is it out?", 2);
   const commandLine = (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1).put(2, "m1", [WorkingGroup.woke, stepAt(2)], MessageStatus.Completed, 2);
+  const asking = (sequence: number): Approval => new Approval("ap1", `m${sequence}`, ApprovalKind.Command, "exec", "npm publish", null,
+    SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null);
+  const tones = (): readonly string[] => {
+    const owners = ownersOf(dot);
+    return feed.all(dot).map((t, index) => `${owners[index]} ${t.classList.contains("waiting") ? "waits for you" : "works"}`);
+  };
 
   describe.each([true, false])("with only the last text shown: %s", isLastTextOnly => {
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, isLastTextOnly));
@@ -82,6 +93,66 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
 
         expect(seen).toEqual([1, 2, 3].map(() => [["the line"], ["the line"]]));
         expect(await stoppedAsync()).toEqual(["m8"]);
+      });
+
+    it.each([
+      ["a later reply, on the name row", "m1", 2, "m0", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1)],
+      ["a later reply's wake, on the name row once it asks and on a line of its own until then", "m1", 3, "m2", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1).reply("It runs.", 2)],
+      ["a reply after a message that still waits, on the name row", "m1", 4, "m0", (): OtherChatsFeed => chatLine().put(3, "m2", [], MessageStatus.Pending, 2)],
+      ["a later reply, on the line of another chat's message", "the line", 4, "m0", (): OtherChatsFeed => chatLine().reply("I look.", 3)],
+      ["a later reply, on the line of this chat's own command", "the line", 4, "m0", (): OtherChatsFeed => commandLine().reply("I look.", 3)]
+    ] as const)("shows that %s, waits for the person only while it asks for permission", async (_, owner, sequence, origin, start) => {
+      const details = [...origin === "m2" ? [WorkingGroup.woke] : [], stepAt(3)];
+      const asked = asking(sequence);
+      await start().put(sequence, origin, details, MessageStatus.Running, 3).openAsync();
+      const seen = [tones()];
+      for (const moment of [new ReplyMoment("asking", sequence, origin, details, MessageStatus.AwaitingApproval, asked),
+        new ReplyMoment("answered", sequence, origin, details, MessageStatus.Running, asked.withDecision("yes", SampleData.timestamp))]) {
+        await feed.playAsync(moment);
+        seen.push(tones());
+      }
+
+      expect(seen).toEqual([[origin === "m2" ? "the line works" : `${owner} works`], [`${owner} waits for you`], [`${owner} works`]]);
+    });
+
+    it.each([["the name row", "m1", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1)], ["the line", "the line", chatLine]] as const)(
+      "shows on %s that an earlier reply waits for the person while a later one runs, and stops the one that runs", async (_, owner, start) => {
+        const first = owner === "m1" ? 2 : 3;
+        feed.context.answer(MethodName.ApprovalList, () => [asking(first).toJson()]);
+        await start().put(first, "m0", [stepAt(3)], MessageStatus.AwaitingApproval, 3).put(first + 1, "m0", [stepAt(4)], MessageStatus.Running, 4).openAsync();
+
+        expect([tones(), ownersOf(stop)]).toEqual([[`${owner} waits for you`], [owner]]);
+        expect(feed.shownTexts("nol-teamrun-work-line .work-live .work-words")).toEqual(owner === "m1" ? [] : [Resources.workStepEndings[ToolCallStatus.AwaitingPermission]]);
+        expect(await stoppedAsync()).toEqual([`m${first + 1}`]);
+      });
+
+    it("counts up the time and the waiting messages of a later running reply on the name row", async () => {
+      await feed.own("Build it.", 0).reply("I build it.", 1).put(2, "m0", [stepAt(2)], MessageStatus.Running, 2).from("Bob", "Is it out?", 3)
+        .put(4, "m3", [], MessageStatus.Pending, 3).openAsync();
+      const clock = TestBed.inject(ClockService);
+      const seen: (readonly string[])[] = [];
+      for (const minutes of [3, 1]) {
+        if (clock instanceof FakeClock)
+          clock.advance(minutes * 60_000);
+        await feed.view.settleAsync();
+        seen.push(feed.shownTexts("[data-message-id=m1] .name-text"));
+      }
+
+      expect(seen).toEqual([["Working for 1m 1s"], ["Working for 2m 1s"]]);
+      expect([ownersOf(".line-waiting"), feed.shownTexts(".line-waiting, .work-waiting")]).toEqual([["m1"], [Resources.formatTurnsWaiting(1)]]);
+    });
+
+    it.each([["the name row", ".stats-button", (): OtherChatsFeed => feed.own("Build it.", 0)], ["the line", ".work-stats", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 0).from("Bob", "Is it out?", 1)]] as const)(
+      "adds up the tokens and the time of every reply of the part in the stats opened from %s, and lists each one", async (_, button, start) => {
+        await start().reply("First.", 2).measured(1_000, 20).reply("Second.", 3).measured(2_000, 300).reply("Third.", 4).measured(4_000, 5_000).openAsync();
+        Required.of(feed.all(button).at(-1)).click();
+        await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats")).not.toBeNull());
+        const shown = (rows: string): readonly string[] => [...document.querySelectorAll(`nol-teamrun-reply-stats ${rows} .stats-row`)]
+          .map(t => [...t.children].map(u => u.textContent.trim()).join(": "));
+
+        expect([shown(".stats-rows"), shown(".stats-replies")]).toEqual([["Tokens in: 7,000", "Tokens out: 5,320", "Time worked: 3s", "Model: gpt-5 \u00b7 high"],
+          ["12:02 PM: 1,000 tokens in \u00b7 20 tokens out \u00b7 1s", "12:03 PM: 2,000 tokens in \u00b7 300 tokens out \u00b7 1s",
+            "12:04 PM: 4,000 tokens in \u00b7 5,000 tokens out \u00b7 1s"]]);
       });
 
     it("joins the reply to a command that the reply above started to that reply's name row, whose Copy takes both", async () => {
@@ -181,6 +252,127 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     };
 
     expect([await placeOfAsync("m1"), await placeOfAsync("m3")]).toEqual([[false, true], [true, true]]);
+  });
+
+  describe.each([["the name row", "m48", ".stats-button", ".nol-message-copy"], ["the line", "m47", ".work-stats", ".work-copy"]] as const)(
+    "after a jump to the start of a part that goes on past the rows read, on %s", (owner, start, stats, copy) => {
+      const pageEnd = Resources.messagePageSize;
+      const isPast = (read: EarlierRead): boolean => read.before > pageEnd;
+      const textsOf = (count: number): readonly string[] => Array.from({ length: count }, (_, index) => `Part ${index + 1}.`);
+      const buttonOf = (selector: string): HTMLElement | undefined => feed.all(owner === "the line" ? selector : `[data-message-id=${start}] ${selector}`).at(-1);
+      const notes = (): readonly (string | null)[] => [...document.querySelectorAll("nol-teamrun-reply-stats .stats-note")].map(t => t.textContent);
+      const jumpAsync = async (count: number, prepare: (all: OtherChatsFeed) => OtherChatsFeed, status: MessageStatus = MessageStatus.Completed): Promise<void> => {
+        for (let index = 0; index < 45; index++)
+          feed.own(`Before ${index}.`, 0);
+        feed.own("Build it.", 0).reply("I build it.", 0);
+        if (owner === "the line")
+          feed.from("Bob", "Is it out?", 1);
+        else
+          feed.own("Go on.", 1);
+        for (const text of textsOf(count).slice(0, -1))
+          feed.reply(text, 2);
+        feed.put(47 + count, "m45", [said(`Part ${count}.`)], status, 3);
+        for (let index = 0; index < 200; index++)
+          feed.own(`After ${index}.`, 4);
+        await prepare(feed).openAsync();
+        await feed.showAsync(Number(start.slice(1)), owner === "the line" ? "out" : "Part 1.");
+        await Wait.until(() => expect(buttonOf(stats)).toBeDefined());
+      };
+      const openStatsAsync = async (): Promise<void> => {
+        Required.of(buttonOf(stats)).click();
+        await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats")).not.toBeNull());
+      };
+
+      it("says that the later replies aren't counted while they're read, and copies and counts them all once they are", async () => {
+        await jumpAsync(60, all => all.holdEarlier(isPast));
+        Required.of(buttonOf(copy)).click();
+        await feed.view.settleAsync();
+        const before = [...clipboard().texts];
+        await openStatsAsync();
+        const waiting = notes();
+        await feed.readEarlierAsync();
+        await Wait.until(() => expect(clipboard().texts).toHaveLength(1));
+
+        expect([before, waiting.includes(Resources.unreadLaterRepliesNote), notes().includes(Resources.unreadLaterRepliesNote)]).toEqual([[], true, false]);
+        expect(clipboard().texts).toEqual([textsOf(60).join("\n\n")]);
+        expect(document.querySelectorAll("nol-teamrun-reply-stats .stats-replies .stats-row")).toHaveLength(60);
+      });
+
+      it("copies nothing and keeps saying so when the later replies can't be read, then copies them all once they can", async () => {
+        await jumpAsync(60, all => all.failEarlier(isPast));
+        Required.of(buttonOf(copy)).click();
+        await feed.view.settleAsync();
+        const failed = [...clipboard().texts];
+        await openStatsAsync();
+        const waiting = notes();
+        feed.allowEarlier();
+        Required.of(buttonOf(copy)).click();
+        await Wait.until(() => expect(clipboard().texts).toHaveLength(1));
+
+        expect([failed, waiting.includes(Resources.unreadLaterRepliesNote)]).toEqual([[], true]);
+        expect(clipboard().texts).toEqual([textsOf(60).join("\n\n")]);
+      });
+
+      it("copies every later reply when they come a few at a time", async () => {
+        await jumpAsync(120, all => all.shortenLongReads(20));
+        Required.of(buttonOf(copy)).click();
+        await Wait.until(() => expect(clipboard().texts).toHaveLength(1));
+
+        expect(clipboard().texts).toEqual([textsOf(120).join("\n\n")]);
+      });
+
+      it("says that there are more replies than TeamRun reads at once, and counts and copies only the first ones", async () => {
+        const count = Resources.historyHeldRows + 200;
+        await jumpAsync(count, all => all);
+        await openStatsAsync();
+        await Wait.until(() => expect(notes()).toContain(Resources.tooManyRepliesNote));
+        Required.of(buttonOf(copy)).click();
+        await Wait.until(() => expect(clipboard().texts).toHaveLength(1));
+        const copied = clipboard().texts.join().split("\n\n");
+
+        expect(copied).toEqual(textsOf(copied.length));
+        expect(copied.length).toBeGreaterThanOrEqual(Resources.joinedRepliesReach);
+        expect(copied.length).toBeLessThan(count);
+      });
+
+      it("copies nothing once the later replies show that the last one still runs", async () => {
+        await jumpAsync(60, all => all.holdEarlier(isPast), MessageStatus.Running);
+        Required.of(buttonOf(copy)).click();
+        await feed.readEarlierAsync();
+        await Wait.until(() => expect(buttonOf(copy)).toBeUndefined());
+
+        expect([clipboard().texts, buttonOf(stats)]).toEqual([[], undefined]);
+      });
+    });
+
+  it("says that the replies before and after aren't counted while both are read", async () => {
+    feed.own("Build it.", 0);
+    for (let index = 1; index <= 160; index++)
+      feed.reply(`Part ${index}.`, index / 10);
+    for (let index = 0; index < 200; index++)
+      feed.own(`After ${index}.`, 20);
+    await feed.holdEarlier(t => t.start !== 50 || t.before !== 100).openAsync();
+    await feed.showAsync(50, "Part 50.");
+    await Wait.until(() => expect(feed.all("[data-message-id=m50] .stats-button")).toHaveLength(1));
+    await feed.clickAsync("[data-message-id=m50] .stats-button");
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats")).not.toBeNull());
+
+    expect([...document.querySelectorAll("nol-teamrun-reply-stats .stats-note")].map(t => t.textContent)).toContain(Resources.unreadRepliesAroundNote);
+  });
+
+  it.each([["reply is", 3, 1], ["message and reply are", 2, 0]] as const)("copies nothing from a line whose %s removed while the rest of the reply's text loads", async (_, from, lines) => {
+    const whole = "It's out. ".repeat(50);
+    const cut = new MessageDetail(1, DetailKind.Text, "It's out.", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
+    const rest = new DeferredResponse();
+    feed.context.answer(MethodName.MessageContentRead, () => rest.promise);
+    await chatLine().replyWith([cut], 3).openAsync();
+    Required.of(feed.all(".work-copy").at(-1)).click();
+    feed.context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", from).toJson());
+    await feed.view.settleAsync();
+    rest.resolve(new ContentRange(whole, whole.length, true).toJson());
+    await feed.view.settleAsync();
+
+    expect([feed.all("nol-teamrun-work-line").length, feed.all(".work-copy").length, clipboard().texts]).toEqual([lines, 0, []]);
   });
 
   describe("under an opened line taller than the view", () => {

@@ -11,5 +11,5 @@ import { StepsTable } from "../../../fixtures/steps-table.fixture";
 
 describe("HistoryComponent with three replies in a group, in each place", () => {
   StepsTable.check(StepsMember.basic.flatMap(first => StepsMember.basic.flatMap(second =>
-    [...StepsMember.checked, ...StepsMember.running.filter(t => t.hasSteps && t.hasText && !t.isOther && !t.isLate)].map(last => [first, second, last]))));
+    [...StepsMember.checked, ...StepsMember.asking, ...StepsMember.running.filter(t => t.hasSteps && t.hasText && !t.isOther && !t.isLate)].map(last => [first, second, last]))));
 });

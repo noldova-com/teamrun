@@ -234,6 +234,33 @@ describe("ConversationHistorySource", () => {
     expect(source.held.map(t => t.sequence)).toEqual(range(0, 12).map(t => t.sequence));
   });
 
+  it("reads on until later rows that come a few at a time reach the rows it holds", async () => {
+    const reads: string[] = [];
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(Math.max(start, end - 3), end));
+    });
+
+    await source.readLaterAsync(3, 10, kept);
+
+    expect(reads).toEqual(["3-10", "3-7", "3-4"]);
+    expect(source.held.map(t => t.sequence)).toEqual(range(0, 10).map(t => t.sequence));
+  });
+
+  it("reads the later rows itself when the read it waited for was left", async () => {
+    const first = new DeferredResponse();
+    let count = 0;
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end) =>
+      count++ === 0 ? first.promise.then(() => range(start, end)) : Promise.resolve(range(start, end)));
+
+    const left = expect(source.readLaterAsync(3, 6, new AbortController().signal)).rejects.toThrow("The read was left.");
+    const waiting = source.readLaterAsync(3, 6, kept);
+    first.reject(new Error("The read was left."));
+    await Promise.all([left, waiting]);
+
+    expect([count, source.held.length]).toEqual([2, 6]);
+  });
+
   it("keeps a row a change reached during a read, and holds no row a removal took meanwhile", async () => {
     let answer: (messages: readonly Message[]) => void = () => undefined;
     const source = new ConversationHistorySource(page([], 3), () => new Promise(resolve => answer = resolve));

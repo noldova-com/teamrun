@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
-  MessageSender, MessageStatus, MethodName, ReplyStartReader, Teammate
+  MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -117,6 +117,11 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public measured(inputTokens: number, outputTokens: number): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withProvenance(SampleData.provenance.withUsage(new ReplyUsage(inputTokens, outputTokens, null, null)))));
+    return this;
+  }
+
   public leaveOutSteps(): this {
     this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details, true).withFiles(t.files)));
     return this;
@@ -207,9 +212,8 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public holdEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
-      : this.earlier.promise.then(() => this.pageOf(t)));
+  public holdEarlier(isHeld: (read: EarlierRead) => boolean = () => true): this {
+    this.context.answer(MethodName.MessagePage, t => OtherChatsFeed.isRead(t, isHeld) ? this.earlier.promise.then(() => this.pageOf(t)) : this.pageOf(t));
     return this;
   }
 
@@ -218,9 +222,8 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public failEarlier(): this {
-    this.context.answer(MethodName.MessagePage, t => Object.isNull(MessagePageParams.fromJson(t).beforeSequence) ? this.pageOf(t)
-      : Promise.reject(new Error("The chat can't be read.")));
+  public failEarlier(isFailed: (read: EarlierRead) => boolean = () => true): this {
+    this.context.answer(MethodName.MessagePage, t => OtherChatsFeed.isRead(t, isFailed) ? Promise.reject(new Error("The chat can't be read.")) : this.pageOf(t));
     return this;
   }
 
@@ -497,8 +500,7 @@ export class OtherChatsFeed {
 
   private pageOf(parameters: JsonValue): JsonValue {
     const read = MessagePageParams.fromJson(parameters);
-    if (!Object.isNull(read.beforeSequence))
-      this.reads.push(new EarlierRead(Math.max(0, read.beforeSequence - read.limit), read.beforeSequence));
+    this.reads.push(...OtherChatsFeed.readOf(parameters));
     const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
     return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
   }
@@ -540,6 +542,15 @@ export class OtherChatsFeed {
       return false;
     return source.author === MessageAuthor.Provider ? source.isChatStarted
       : OtherChatsFeed.starts.isFromAnotherChat(source) || this.isChatStarted(OtherChatsFeed.starts.sourceIdOf(source));
+  }
+
+  private static readOf(parameters: JsonValue): readonly EarlierRead[] {
+    const { beforeSequence, limit } = MessagePageParams.fromJson(parameters);
+    return Object.isNull(beforeSequence) ? [] : [new EarlierRead(Math.max(0, beforeSequence - limit), beforeSequence)];
+  }
+
+  private static isRead(parameters: JsonValue, matches: (read: EarlierRead) => boolean): boolean {
+    return OtherChatsFeed.readOf(parameters).some(matches);
   }
 
   public static at(minute: number): string {

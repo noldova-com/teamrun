@@ -39,7 +39,8 @@ export class LineWorkComponent {
   public readonly waitingToggled: OutputEmitterRef<void> = output();
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly live: Signal<Message | null> = computed(() => this.formatter.newestActiveIn(this.replies()));
+  protected readonly live: Signal<Message | null> = computed(() =>
+    this.formatter.askingIn(this.replies()) ?? this.formatter.newestActiveIn(this.replies()));
   protected readonly working: Signal<TeammateStatus> = computed(() => this.live()?.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working);
   private readonly stoppable: Signal<readonly Message[]> = computed(() => this.formatter.stoppableOf(this.replies()));
   protected readonly canStop: Signal<boolean> = computed(() => this.stoppable().length > 0);
@@ -54,7 +55,8 @@ export class LineWorkComponent {
   });
   protected readonly words: Signal<string> = computed(() => {
     const live = this.live();
-    return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator) : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
+    return Object.isNull(live) ? this.headers.runningWorkOf(this.replies()).map(t => t.label).join(Resources.runningWorkSeparator)
+      : this.stopping() ? Resources.stoppingLabel : this.stateOf(live) ?? this.written() ?? this.stepOf(live);
   });
 
   protected stop(): void {

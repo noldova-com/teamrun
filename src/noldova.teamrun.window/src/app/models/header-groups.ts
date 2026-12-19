@@ -69,19 +69,21 @@ export class HeaderGroups {
 
   private partWith(members: readonly Message[], index: number, groupEnd: number): ReplyPart {
     const first = members.reduce(earliest => earliest);
-    const waitsForEarlier = index === 0 && first.author !== MessageAuthor.User && !this.rows.work.isUnderLine(first);
-    return new ReplyPart(members, members.flatMap(t => [t, ...this.groups.quietAfter(t)]), index > 0, waitsForEarlier ? this.unreadBefore(first) : null,
-      groupEnd);
+    const last = members.reduce((_, member) => member);
+    const isReplies = first.author !== MessageAuthor.User;
+    const before = isReplies && index === 0 && !this.rows.work.isUnderLine(first) ? this.unreadBeyond(first, -1) : null;
+    return new ReplyPart(members, members.flatMap(t => [t, ...this.groups.quietAfter(t)]), index > 0, Object.isNull(before) ? null : before + 1,
+      isReplies ? this.unreadBeyond(last, 1) : null, groupEnd);
   }
 
-  private unreadBefore(first: Message): number | null {
-    let start = first.sequence;
-    let before = this.rows.source.heldAt(start - 1);
-    while (!Object.isNull(before) && this.isPassed(before)) {
-      start = before.sequence;
-      before = this.rows.source.heldAt(start - 1);
+  private unreadBeyond(edge: Message, step: -1 | 1): number | null {
+    let sequence = edge.sequence + step;
+    let beyond = this.rows.source.heldAt(sequence);
+    while (!Object.isNull(beyond) && this.isPassed(beyond) && (step < 0 || !this.rows.work.drawsLine(beyond))) {
+      sequence += step;
+      beyond = this.rows.source.heldAt(sequence);
     }
-    return start > 0 && Object.isNull(before) ? start : null;
+    return Object.isNull(beyond) && sequence >= 0 && sequence < this.rows.source.length() ? sequence : null;
   }
 
   private earlierOf(message: Message): Message | null {

@@ -180,6 +180,11 @@ export class WorkLines {
     return this.followerIds().has(message.id);
   }
 
+  public drawsLine(message: Message): boolean {
+    const run = this.runOf(message);
+    return !Object.isNull(run) && WorkLines.drawsHead(run);
+  }
+
   public editsOf(message: Message): readonly FileEdit[] {
     return this.reasons.editsOf(message);
   }
@@ -193,8 +198,8 @@ export class WorkLines {
     return Object.isNull(next) ? null : this.runOf(next);
   }
 
-  public waitingOn(message: Message): number {
-    return this.direct()?.id === message.id ? this.waitingCount() : 0;
+  public waitingOn(workers: readonly Message[]): number {
+    return workers.some(t => t.id === this.direct()?.id) ? this.waitingCount() : 0;
   }
 
   public waitingIn(run: WorkRun, workers: readonly Message[] = []): number {

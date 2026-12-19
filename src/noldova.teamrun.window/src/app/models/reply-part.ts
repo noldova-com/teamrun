@@ -14,15 +14,15 @@ export class ReplyPart {
   public readonly groupEnd: number;
 
   public constructor(public readonly members: readonly Message[], public readonly workers: readonly Message[], public readonly isUnderLine: boolean = false,
-    public readonly unreadBefore: number | null = null, groupEnd: number | null = null) {
+    public readonly unreadBefore: number | null = null, public readonly unreadAfter: number | null = null, groupEnd: number | null = null) {
     this.first = members.reduce(first => first);
     this.last = members.reduce((_, member) => member);
     this.groupEnd = groupEnd ?? this.last.sequence;
   }
 
   public equals(other: ReplyPart): boolean {
-    return this.isUnderLine === other.isUnderLine && this.unreadBefore === other.unreadBefore && ReplyPart.areSame(this.members, other.members)
-      && ReplyPart.areSame(this.workers, other.workers);
+    return this.isUnderLine === other.isUnderLine && this.unreadBefore === other.unreadBefore && this.unreadAfter === other.unreadAfter
+      && ReplyPart.areSame(this.members, other.members) && ReplyPart.areSame(this.workers, other.workers);
   }
 
   public isNamedBy(message: Message): boolean {

@@ -268,7 +268,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public async readLaterAsync(after: number, end: number, left: AbortSignal): Promise<void> {
     while (!Object.isNull(this.laterRead))
-      await this.laterRead;
+      await this.laterRead.catch(() => undefined);
     const last = Math.min(end, this.length());
     if (left.aborted || after >= last || !Object.isNull(this.heldAt(after)))
       return;
@@ -286,13 +286,16 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private async readPageAfterAsync(start: number, end: number, left: AbortSignal): Promise<void> {
-    const messages = await this.reader(start, end, left, false);
-    const read = messages.filter(t => t.sequence >= start && t.sequence < end);
-    const first = read[0]?.sequence;
-    if (Object.isUndefined(first))
-      return;
-    this.holdRead(read, first, first + read.length);
-    this.forget(first, first + read.length);
-    this.tellKept(read);
+    for (let stop = end; stop > start;) {
+      const messages = await this.reader(start, stop, left, false);
+      const read = messages.filter(t => t.sequence >= start && t.sequence < stop);
+      const first = read[0]?.sequence;
+      if (Object.isUndefined(first))
+        return;
+      this.holdRead(read, first, first + read.length);
+      this.forget(first, first + read.length);
+      this.tellKept(read);
+      stop = first;
+    }
   }
 }

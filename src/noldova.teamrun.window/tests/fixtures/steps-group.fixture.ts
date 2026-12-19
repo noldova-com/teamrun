@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalStatus, DetailKind, MessageDetail, MessageIdParams, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import type { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { cdp } from "vitest/browser";
@@ -14,6 +14,7 @@ import { cdp } from "vitest/browser";
 import { Resources } from "../../src/resources";
 import { OtherChatsFeed } from "./other-chats-feed.fixture";
 import { Required } from "./required.fixture";
+import { SampleData } from "./sample-data.fixture";
 import type { StepsMember } from "./steps-member.fixture";
 import { StepsPart } from "./steps-part.fixture";
 import { Wait } from "./wait.fixture";
@@ -31,6 +32,7 @@ export class StepsGroup {
   private readonly texts: string[] = [];
   private readonly minutes: number[] = [];
   private readonly live: string[] = [];
+  private readonly asked: Approval[] = [];
   private readonly firstId: string;
 
   public readonly length: number;
@@ -67,8 +69,11 @@ export class StepsGroup {
       this.ids.push(origin);
       this.texts.push(details.filter(t => [DetailKind.Text, DetailKind.Error].includes(t.kind)).map(t => t.text).join(Resources.paragraphSeparator));
       this.minutes.push(minute);
-      if (member.isRunning)
+      if (member.isLive)
         this.live.push(origin);
+      if (member.isAsking)
+        this.asked.push(new Approval(`ap-${origin}`, origin, ApprovalKind.Command, "exec", "npm publish", null, SampleData.approval.options, ApprovalStatus.Pending, null,
+          OtherChatsFeed.at(minute), null));
       if (member.hasCheck) {
         feed.put(++sequence, origin, [WorkingGroup.woke], MessageStatus.Running, minute);
         this.live.push(`m${sequence}`);
@@ -107,7 +112,7 @@ export class StepsGroup {
   private expectedControls(isLastTextOnly: boolean): string {
     return this.parts().map(part => {
       const shown = [...part.isLine ? [] : ["name"], "time", ...part.isCopyable ? ["Copy"] : [],
-        ...part.isRunning || part.members.some(t => t.hasCheck) ? ["status", "Stop"] : [],
+        ...part.isLive || part.members.some(t => t.hasCheck) ? [part.members.some(t => t.isAsking) ? "waiting status" : "status", "Stop"] : [],
         ...part.isLine || isLastTextOnly && part.members.some(t => t.hasSteps) ? ["steps"] : []];
       return `${part.owner}: ${shown.join(", ")}`;
     }).join("; ");
@@ -115,7 +120,7 @@ export class StepsGroup {
 
   private expectedLines(): string {
     return this.parts().filter(t => t.isLine).map(({ start, end, members, isCommand }) => {
-      const ended = members.filter(t => !t.isRunning);
+      const ended = members.filter(t => !t.isLive);
       const seconds = ended.length + (isCommand ? 1 : 0);
       const worked = isCommand || ended.some(t => t.hasSteps) ? `, worked for ${Resources.formatDuration(seconds * 1_000)}` : String.empty;
       return `${StepsGroup.clock(start)}${end === start ? String.empty : `\u2013${StepsGroup.clock(end)}`} PM${worked}`;
@@ -148,6 +153,10 @@ export class StepsGroup {
     return feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId);
   }
 
+  public get approvals(): readonly Approval[] {
+    return this.asked;
+  }
+
   public get liveIds(): readonly string[] {
     return this.live;
   }
@@ -161,7 +170,8 @@ export class StepsGroup {
         return [];
       const next = owners.slice(index).find(t => !Object.isUndefined(t.dataset["messageId"]))?.dataset["messageId"];
       const shown = StepsGroup.controls.flatMap(([control, selector]) => [...owner.querySelectorAll(selector)]
-        .filter(t => t.checkVisibility({ visibilityProperty: true })).map(() => control));
+        .filter(t => t.checkVisibility({ visibilityProperty: true }))
+        .map(t => control === "status" && t.classList.contains("waiting") ? `waiting ${control}` : control));
       return shown.length === 0 ? [] : [`${owner.matches("nol-teamrun-work-line") ? "line above " : String.empty}${next ?? "the end"}: ${shown.join(", ")}`];
     }).join("; ");
   }

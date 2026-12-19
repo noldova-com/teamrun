@@ -7,6 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
+import { MethodName } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
@@ -42,6 +43,7 @@ export class StepsTable {
         const groups: StepsGroup[] = [];
         for (const members of mixes.slice(index * StepsTable.pageSize, (index + 1) * StepsTable.pageSize))
           groups.push(new StepsGroup(feed, members, groups));
+        feed.context.answer(MethodName.ApprovalList, () => groups.flatMap(t => t.approvals).map(t => t.toJson()));
         await feed.openAsync();
         const wrong = groups.flatMap(t => t.differencesIn(feed, groups, isLastTextOnly));
         await StepsGroup.openAllAsync(feed);

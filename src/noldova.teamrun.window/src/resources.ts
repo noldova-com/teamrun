@@ -880,7 +880,9 @@ export class Resources {
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
   public static readonly workChecksShown: number = 3;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
-  public static readonly tooManyRepliesNote: string = "There are more replies under this name than TeamRun reads at once. Only these are counted, and Copy takes only these.";
+  public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";
+  public static readonly unreadRepliesAroundNote: string = "The replies before and after these aren't read yet, so they aren't counted.";
+  public static readonly tooManyRepliesNote: string = "There are more replies here than TeamRun reads at once. Only these are counted, and Copy takes only these.";
   public static readonly historyReadAhead: number = 8_000;
   public static readonly historyWarmUpTag: string = "nol-teamrun-history-warm-up";
   public static readonly historyWarmUpQuestion: string = "Warm up";
