@@ -49,9 +49,9 @@ LICENSE file in the root directory of this source tree.
   }
   </div>
 }
-@if (working().length > 0 || waiting() > 0) {
-  <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen()" [isListed]="isListed()"
-    (waitingToggled)="lines().toggleWaiting()" />
+@if (working().length > 0 || waiting().length > 0) {
+  <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting().length" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
+    (waitingToggled)="lines().toggleWaiting(waiting())" />
 }
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>

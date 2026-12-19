@@ -32,6 +32,7 @@ import type { ReplyStats } from "../../models/reply-stats";
 import { ReplyTools } from "../../models/reply-tools";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { SourceRows } from "../../models/source-rows";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import type { WorkEntry } from "../../models/work-entry";
 import type { WorkLines } from "../../models/work-lines";
 import type { WorkRun } from "../../models/work-run";
@@ -115,9 +116,9 @@ export class WorkLineComponent {
   private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
   private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
-  protected readonly waiting: Signal<number> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
+  protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
-    ...this.lines().isWaitingOpen() ? this.run().waiting.map(t => t.entry) : []]);
+    ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.map(t => t.entry) : []]);
   protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && this.run().entries.some(t => t.isRunning));
   protected readonly count: Signal<string> = computed(() => {
     const { received, sent, commands, entries } = this.run();
@@ -160,7 +161,7 @@ export class WorkLineComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting()}`);
+  protected readonly besideNames: Signal<string> = computed(() => `${this.sent()}${this.worked()}${this.time()}${this.working().length}${this.waiting().length}`);
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, linkedSignal, type Signal, signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
   type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, MessageStatus, Resources as ProtocolResources
@@ -99,7 +99,6 @@ export class WorkLines {
   private readonly followerIds: Signal<ReadonlySet<string>> = computed(() =>
     new Set([...this.found().followers].filter(([run]) => WorkLines.drawsHead(run)).map(([, follower]) => follower.id)));
 
-  private readonly openWaiting: WritableSignal<boolean> = signal(false);
   private readonly direct: Signal<Message | null> = computed(() => {
     this.source.revision();
     let direct: Message | null = null;
@@ -116,9 +115,15 @@ export class WorkLines {
     new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => WorkLines.lastOf(t) + 1)));
   private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
     new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t) && !this.startsOnReplyAbove(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
-  private readonly waitingCount: Signal<number> = computed(() => [...new Set(this.runs().values())].reduce((sum, t) => sum + t.waiting.length, 0));
+  private readonly waitingRuns: Signal<readonly WorkRun[]> = computed(() => [...new Set(this.runs().values())].filter(t => t.waiting.length > 0));
+  private readonly waitingAfter: Signal<readonly WaitingEntry[]> = computed(() => this.waitingRuns().filter(t => this.isAfterDirect(t)).flatMap(t => t.waiting));
+  private readonly openWaiting: WritableSignal<ReadonlySet<string>> = linkedSignal<readonly (readonly WaitingEntry[])[], ReadonlySet<string>>({
+    source: () => [this.waitingAfter(), ...this.waitingRuns().filter(t => !this.isAfterDirect(t)).map(t => t.waiting)],
+    computation: (groups, previous) => Object.isUndefined(previous) ? new Set()
+      : new Set(groups.filter(t => t.some(u => previous.value.has(u.reply.id))).flat().map(t => t.reply.id)),
+    equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
+  });
 
-  public readonly isWaitingOpen: Signal<boolean> = computed(() => this.openWaiting() && this.waitingCount() > 0);
   public readonly shape: Signal<string> = computed(() =>
     [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
 
@@ -198,19 +203,24 @@ export class WorkLines {
     return Object.isNull(next) ? null : this.runOf(next);
   }
 
-  public waitingOn(workers: readonly Message[]): number {
-    return workers.some(t => t.id === this.direct()?.id) ? this.waitingCount() : 0;
+  public waitingOn(workers: readonly Message[]): readonly WaitingEntry[] {
+    return workers.some(t => t.id === this.direct()?.id) ? this.waitingAfter() : [];
   }
 
-  public waitingIn(run: WorkRun, workers: readonly Message[] = []): number {
-    const direct = this.direct();
-    if (workers.some(t => t.id === direct?.id))
-      return this.waitingCount();
-    return Object.isNull(direct) && !this.hasDirectWaiting() ? run.waiting.length : 0;
+  public waitingIn(run: WorkRun, workers: readonly Message[] = []): readonly WaitingEntry[] {
+    if (this.isAfterDirect(run) || Object.isNull(this.direct()) && this.hasDirectWaiting())
+      return [];
+    return [...run.waiting, ...this.waitingOn(workers)];
   }
 
-  public toggleWaiting(): void {
-    this.openWaiting.set(!this.isWaitingOpen());
+  public isWaitingOpen(waiting: readonly WaitingEntry[]): boolean {
+    return waiting.some(t => this.openWaiting().has(t.reply.id));
+  }
+
+  public toggleWaiting(waiting: readonly WaitingEntry[]): void {
+    const ids = waiting.map(t => t.reply.id);
+    const isOpen = this.isWaitingOpen(waiting);
+    this.openWaiting.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
   }
 
   public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
@@ -267,8 +277,13 @@ export class WorkLines {
     return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
   }
 
+  private isAfterDirect(run: WorkRun): boolean {
+    const direct = this.direct();
+    return !Object.isNull(direct) && run.first.sequence > direct.sequence;
+  }
+
   private isAway(run: WorkRun): boolean {
-    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run) === 0 && (run.waiting.length === 0 || !this.isWaitingOpen());
+    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingOpen(run.waiting);
   }
 
   private workedOf(messages: readonly Message[]): number | null {

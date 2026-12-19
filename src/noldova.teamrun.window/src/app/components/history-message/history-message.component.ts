@@ -129,6 +129,7 @@ import type { StepRoster } from "../../models/step-roster";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
+import type { WaitingEntry } from "../../models/waiting-entry";
 import { WaitingNote } from "../../models/waiting-note";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WorkRun } from "../../models/work-run";
@@ -597,8 +598,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly lineCarrier: Signal<Message> = computed(() => this.namedRunner() ?? this.lastShown());
 
   protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
-  protected readonly waitingCount: Signal<number> = computed(() =>
-    this.part().isUnderLine ? 0 : this.rows()?.work.waitingOn(this.shownWorkers()) ?? 0);
+  protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() =>
+    this.part().isUnderLine ? [] : this.rows()?.work.waitingOn(this.shownWorkers()) ?? []);
   private readonly nameMembers: Signal<readonly Message[]> = computed(() => {
     const members = this.partWork();
     const place = members.findIndex(t => t.id === this.message().id);
@@ -840,7 +841,7 @@ export class HistoryMessageComponent implements OnInit {
     return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter() && (!this.endsFolded() || this.noteLines().length > 0)
-    && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waitingCount() > 0)));
+    && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waiting().length > 0)));
   protected readonly endsWithoutFooter: Signal<boolean> = computed(() => !this.isPerson() && this.holdsFooter() && this.endsFolded() && this.noteLines().length === 0);
   protected readonly holdsToolsOnly: Signal<boolean> = computed(() => this.isSharing() && this.holdsTools() && !this.hasFooter());
   protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
