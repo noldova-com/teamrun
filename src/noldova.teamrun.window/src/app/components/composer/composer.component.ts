@@ -324,7 +324,6 @@ export class ComposerComponent {
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
   protected readonly sendHolds: Signal<readonly SendHold[]>;
-  private readonly readsModels: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
@@ -495,8 +494,7 @@ export class ComposerComponent {
         .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
-    this.readsModels = computed(() => this.sendHolds().includes(SendHold.ReadsModels));
-    this.canSend = computed(() => this.sendHolds().every(t => t === SendHold.ReadsModels));
+    this.canSend = computed(() => this.sendHolds().length === 0);
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -1600,12 +1598,6 @@ export class ComposerComponent {
     const conversationId = this.conversationId();
     if (!this.canSend() || Object.isNull(kind))
       return;
-    if (this.readsModels()) {
-      const isAccessUnread = this.recipientsLoading();
-      if (await this.waitForModelsAsync(conversationId) && !(isAccessUnread && this.warns()))
-        await this.send(delivery);
-      return;
-    }
 
     this.signOutNote.set(null);
     this.signOutFailure.set(null);
@@ -1670,24 +1662,6 @@ export class ComposerComponent {
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
-  }
-
-  private async waitForModelsAsync(conversationId: string): Promise<boolean> {
-    const draft = this.draft;
-    const waits = computed(() => this.conversationId() === conversationId && this.readsModels());
-    this.startSending(draft);
-    await new Promise<void>(resolve => {
-      const waiting = effect(onCleanup => {
-        if (waits())
-          onCleanup(resolve);
-        else {
-          resolve();
-          waiting.destroy();
-        }
-      }, { injector: this.injector });
-    });
-    this.endSending(draft, false);
-    return draft === this.draft;
   }
 
   private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],

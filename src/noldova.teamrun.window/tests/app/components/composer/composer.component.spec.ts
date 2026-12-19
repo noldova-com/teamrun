@@ -913,13 +913,13 @@ describe("ComposerComponent", () => {
       expect([first, ownMenu]).toEqual([[["@Bob", "@Alice", Resources.chatPlanFirstLabel], [Resources.planFirstLabel, "Plan"], "true"], [true, null]]);
     });
 
-  it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking and goes at the next Enter", async () => {
+  it("holds a message to several until each recipient's provider names their modes, then warns of one who works without asking", async () => {
     const data = new TeammateFixture(context);
     const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
     data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
     const later = new DeferredResponse();
     const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
-    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+    context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
       .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? later.promise : catalog);
     await prepare();
     remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
@@ -927,17 +927,11 @@ describe("ComposerComponent", () => {
     await ready();
     await type("@Alice and @Bob, have a look");
     await Wait.until(() => expect(buttonLabel()).toBe("@Alice, @Bob"));
-    await key("Enter");
     const held = [Required.of(sendButton()).disabled, risky()];
 
     later.resolve(catalog);
     await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
-    await Wait.until(() => expect(box().readOnly).toBe(false));
-    const warned = [Required.of(sendButton()).disabled, box().value, sent().length];
-    await key("Enter");
-    await Wait.until(() => expect(sent()).toHaveLength(1));
-
-    expect([held, warned, sent()[0]?.mentionedTeammateIds]).toEqual([[true, null], [false, "@Alice and @Bob, have a look", 0], ["alice", "bob"]]);
+    expect([held, Required.of(sendButton()).disabled]).toEqual([[true, null], false]);
   });
 
   it("warns of a recipient whose provider couldn't name their modes, as one who may work without asking", async () => {
@@ -3382,13 +3376,11 @@ describe("ComposerComponent", () => {
   });
 
   describe("with Send held back", () => {
-    const models = (takesImages: boolean = true): JsonValue => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, takesImages)]);
     const write = (text: string): void => {
       box().value = text;
       box().setSelectionRange(text.length, text.length);
       box().dispatchEvent(new Event("input", { bubbles: true }));
     };
-    const submitBy = async (way: string): Promise<void> => way === "Enter" ? key("Enter") : click(Required.of(sendButton()));
 
     it("clears the box when Enter comes before the window has redrawn it with what was typed", async () => {
       context.answer(MethodName.MessageSend, answered);
@@ -3443,81 +3435,23 @@ describe("ComposerComponent", () => {
       expect([other, back, sent()[0]?.text, box().value]).toEqual(["", "hello", "hello", ""]);
     });
 
-    it.each(["Enter", "a click on Send"])("sends once the chosen model list is read, for %s that came during the read, and keeps the text as it was", async way => {
+    it("names the model list it still reads, during which Enter sends nothing, and sends at the next Enter once it's read", async () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
       await prepare();
       remember(new ComposerSettings("codex", null, null, "a1"));
       await render();
       await type("hello");
-      const before = [holds(), sendButton()?.disabled];
+      await key("Enter");
+      const during = [holds(), sendButton()?.disabled, box().value, box().readOnly];
 
-      await submitBy(way);
-      const during = [box().value, box().readOnly, sendButton()?.disabled, sent().length];
-      reading.resolve(models());
-      await Wait.until(() => expect(sent()).toHaveLength(1));
-      await Wait.until(() => expect(box().value).toBe(""));
-
-      expect([before, during, sent()[0]?.text, box().readOnly]).toEqual([[SendHold.ReadsModels, false], ["hello", true, true, 0], "hello", false]);
-    });
-
-    it.each(["Enter", "a click on Send"])("sends once the models of every teammate the message names are read, for %s that came during the read", async way => {
-      const reading = new DeferredResponse();
-      const data = new TeammateFixture(context);
-      data.teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
-      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
-        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : models());
-      await prepare();
-      await render();
-      await ready();
-      await type("@Bob @Zoe hello");
-      await ready();
-      const before = holds();
-
-      await submitBy(way);
-      const during = [box().value, sent().length];
-      reading.resolve(models());
+      reading.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]));
+      await Wait.until(() => expect(holds()).toBe(""));
+      const read = [box().value, sent().length];
+      await key("Enter");
       await Wait.until(() => expect(sent()).toHaveLength(1));
 
-      expect([before, during, sent()[0]?.mentionedTeammateIds]).toEqual([SendHold.ReadsModels, ["@Bob @Zoe hello", 0], ["bob", "zoe"]]);
-    });
-
-    it("sends nothing and gives the box back when the read says the model takes no images", async () => {
-      const reading = new DeferredResponse();
-      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
-      await prepare();
-      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
-      await render();
-      await pick([imageFile("image.png")]);
-      await type("what is this?");
-
-      await key("Enter");
-      reading.resolve(models(false));
-      await Wait.until(() => expect(alert()).toBe(Resources.modelImagesUnsupported));
-      await Wait.until(() => expect(box().readOnly).toBe(false));
-
-      expect([sent().length, box().value, holds()]).toEqual([0, "what is this?", SendHold.ImagesUnsupported]);
-    });
-
-    it("leaves the message unsent in its chat when another chat is shown during the read, whose box takes text at once", async () => {
-      const stored = new StoredDrafts(context);
-      const reading = new DeferredResponse();
-      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
-      await prepare();
-      remember(new ComposerSettings("codex", null, null, "a1"));
-      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
-      await render();
-      await type("hello");
-      await key("Enter");
-
-      fixture.componentRef.setInput("conversationId", "c2");
-      await Wait.until(() => expect([box().value, box().readOnly]).toEqual(["", false]));
-      reading.resolve(models());
-      await ready();
-      fixture.componentRef.setInput("conversationId", "c1");
-      await Wait.until(() => expect(box().value).toBe("hello"));
-
-      expect([sent().length, box().readOnly, stored.textOf("c1")]).toEqual([0, false, "hello"]);
+      expect([during, read, sent()[0]?.text]).toEqual([[SendHold.ReadsModels, true, "hello", false], ["hello", 0], "hello"]);
     });
 
     it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
