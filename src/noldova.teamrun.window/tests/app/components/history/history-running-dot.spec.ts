@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { MessageStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, EventName, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { DotGap } from "../../../fixtures/dot-gap.fixture";
@@ -16,6 +16,7 @@ import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -68,6 +69,51 @@ describe("HistoryComponent with the dot of running work", () => {
 
       expect(left()).toBeCloseTo(started, 1);
     });
+
+  describe("on a line of another chat's message", () => {
+    const heading = (): readonly unknown[] => [feed.shownTexts("nol-teamrun-line-work .work-words"), feed.all(".work-dot").length];
+    const marked = (): readonly string[] => feed.shownTexts(".work-entry:has(.work-mark .running-dot) .work-text > span:first-child");
+    const written = [...steps.slice(0, 2), OrderedSteps.said(4, "They are right.", 4)];
+
+    beforeEach(() => {
+      feed = new OtherChatsFeed().from("Bob", "Are the links right?", 3);
+    });
+
+    it.each([["a step", steps, "Open the page", "Open the page…"], ["a text", written, "They are right.", "They are right."]] as const)(
+      "is in the heading with the words of %s while the line is closed, and only in its row while it's open", async (_, details, row, words) => {
+        await feed.put(1, "m0", details, MessageStatus.Running, 3).openAsync();
+        const shown = [[heading(), marked()]];
+        for (let click = 0; click < 2; click++) {
+          await feed.clickAsync(".work-open");
+          shown.push([heading(), marked()]);
+        }
+
+        expect(shown).toEqual([[[[words], 1], []], [[[], 0], [row]], [[[words], 1], []]]);
+      });
+
+    it("stays in the heading of an open line for what has no row: a thought, a retry and a permission", async () => {
+      await feed.put(1, "m0", steps.slice(0, 2), MessageStatus.Running, 3).openAsync();
+      await feed.clickAsync(".work-open");
+      const shown = [[heading(), marked()]];
+      await feed.putAsync(1, "m0", written, MessageStatus.Running, 3);
+      feed.context.emit(EventName.ReplyRetrying, { messageId: "m1", attempt: 2, maximum: 5, reason: "Overloaded" });
+      await feed.view.settleAsync();
+      shown.push([heading(), marked()]);
+      await feed.putAsync(1, "m0", written, MessageStatus.AwaitingApproval, 3);
+      shown.push([[feed.all(".work-dot.waiting").length], marked()]);
+
+      expect(shown).toEqual([[[[Resources.thinkingLabel], 1], []], [[[Resources.formatRetrying(2, 5, "Overloaded")], 1], []], [[1], []]]);
+    });
+
+    it("stays in the heading of an open line while the reply thinks beside a background command that has its own row", async () => {
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m1", "claude", "npm run build",
+        BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, "")]));
+      await feed.put(1, "m0", steps.slice(0, 2), MessageStatus.Running, 3).openAsync();
+      await feed.clickAsync(".work-open");
+
+      await Wait.until(() => expect([heading(), marked()]).toEqual([[[Resources.thinkingLabel], 1], ["npm run build"]]));
+    });
+  });
 
   it("is amber while the work waits for a permission, on a name row and on a line", async () => {
     feed = new OtherChatsFeed().own("Check the links.", 1).replyWith(steps, 1, MessageStatus.AwaitingApproval).from("Bob", "Are the links right?", 3)

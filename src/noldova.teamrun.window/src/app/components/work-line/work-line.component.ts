@@ -26,6 +26,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
+import { LiveState } from "../../models/live-state";
 import { MessageHeaders } from "../../models/message-headers";
 import { LineStats } from "../../models/line-stats";
 import type { ReplyPart } from "../../models/reply-part";
@@ -73,7 +74,9 @@ import { TextClickDirective } from "../text-click.directive";
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
-  private readonly headers: MessageHeaders = new MessageHeaders(this.store, inject(FormatterService), this.tasks);
+  private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
+  private readonly state: LiveState = new LiveState(this.store, this.formatter);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
@@ -126,7 +129,15 @@ export class WorkLineComponent {
     || this.runningKinds() > 0 && (!Object.isNull(this.part()) || this.waiting().length > 0));
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.map(t => t.entry) : []]);
-  protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && this.run().entries.some(t => t.isRunning));
+  private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
+    const live = this.state.liveIn(this.working());
+    if (Object.isNull(live) || !Object.isNull(this.state.of(live)))
+      return null;
+    const isWriting = !Object.isNull(this.state.writtenOf(live));
+    return this.run().entries.findLast(t => t.message.id === live.id
+      && (!Object.isNull(t.runningCall) || isWriting && t.kind === WorkEntryKind.Note)) ?? null;
+  });
+  protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && !Object.isNull(this.liveRow()));
   protected readonly count: Signal<string> = computed(() => {
     const { received, sent, commands, entries } = this.run();
     const worked = this.workedFor();
@@ -404,6 +415,10 @@ export class WorkLineComponent {
     const call = new ToolCall(entry.key, entry.lead, ToolCallKind.RunCommand, entry.isRunning ? ToolCallStatus.Running : ToolCallStatus.Succeeded, { output });
     this.outputs.set(entry.key, call);
     return call;
+  }
+
+  protected isRunning(entry: WorkEntry): boolean {
+    return entry.isRunning || entry === this.liveRow();
   }
 
   protected viewsOf(call: ToolCall): ToolCallViews {

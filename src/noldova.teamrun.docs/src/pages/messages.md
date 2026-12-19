@@ -185,7 +185,9 @@ A reply with none of these stays in the line too, and the line counts what it se
 Open the group to see that reply, with its steps, its texts and the messages it sent, in the order they happened.
 The steps between two texts, notes or sent messages share one row, with the time of the first of them and what they did, such as **Ran 2 commands**.
 A step alone shows its own title, and a thought alone its first sentence; its **›** is there only when there is more to open, such as a command's output or the rest of the thought.
-What the reply does now is always in its last row, with a green dot, and a background command keeps its own row at the time it started.
+What the reply does now, a step it runs or a text it writes, is in its last row with a green dot, and the line's heading doesn't repeat it.
+Only what has no row, such as **Thinking…** or a retry, stays in the heading.
+A background command keeps its own row at the time it started.
 
 ![An open line of a message from Bob with Lead's reply to it at work: a step, a text, a row for two commands, another text, and the step that runs now last with a green dot](/screenshots/messages-grouped-order.png)
 
