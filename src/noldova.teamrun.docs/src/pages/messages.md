@@ -170,7 +170,7 @@ While background tasks or sub-agents of its replies run, the line says how many 
 The count stays there once the reply ended, for as long as the work runs.
 Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
-![A line of five messages from Bob and Carol that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+![A line of five messages from Bob and Carol with a check, that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
 
 ![A line of two messages from Bob and Carol whose reply runs a command, with Stop and then 1 task running at its end](/screenshots/messages-grouped-task.png)
 
@@ -190,6 +190,7 @@ A reply that a finished background task starts stays in the line in the same way
 A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
 A step or a state, such as **Running a command…**, takes up to half of the chat's width, while text the reply writes fills the rest of the line up to **Stop**.
 In a narrow chat the names are cut first, then the time is left out and the rest of the line's label is cut, so you can always read what the reply does.
+When the line has no room left for a count of running work, what the reply does, **Stop** and the count move to a row of their own under it.
 The line counts, names and times only the messages the group hides, and says the same once you open it.
 A message with a note under it, such as why a chat wasn't woken, always keeps its own line.
 
@@ -205,7 +206,7 @@ A reply to another chat's message or to a background task that ran steps, change
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
+![Three messages from Bob, Carol and Alice folded into one line with a check that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
 
 ![An open line of three messages from Bob, Carol and Alice with one check beside its time, and a row for each of Lead's two empty replies among the messages](/screenshots/messages-grouped-check.png)
 

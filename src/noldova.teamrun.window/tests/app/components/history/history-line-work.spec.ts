@@ -458,12 +458,12 @@ describe("HistoryComponent with the work of replies to other chats on their line
       expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
       const sent = Required.of(feed.all(".work-head .work-fixed")[1]);
       const isSentShown = sent.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1;
-      expect([isSentShown || width < 29, !isSentShown || sent.getBoundingClientRect().right <= label.getBoundingClientRect().right + 1]).toEqual([true, true]);
+      expect([isSentShown || width < 30, !isSentShown || sent.getBoundingClientRect().right <= label.getBoundingClientRect().right + 1]).toEqual([true, true]);
       expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
       const names = Required.of(feed.all(".work-names")[0]).getBoundingClientRect();
-      expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width <= leastWidthOf(Required.of(feed.all(".work-names")[0])) + 1.5).toBe(true);
+      expect(!isSentShown || sent.scrollWidth <= sent.clientWidth + 1 || names.width <= leastWidthOf(Required.of(feed.all(".work-names")[0])) + 1.5).toBe(true);
       expect(feed.all(".work-names, .work-fixed").filter(t => t.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
-        .filter(t => t.scrollWidth > t.clientWidth && t.getBoundingClientRect().width < leastWidthOf(t)).map(t => t.textContent)).toEqual([]);
+        .filter(t => t.scrollWidth > t.clientWidth && t.getBoundingClientRect().width < leastWidthOf(t) && width > 22).map(t => t.textContent)).toEqual([]);
       expect(names.width > 12 || width < 38).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;

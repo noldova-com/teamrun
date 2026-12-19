@@ -17,6 +17,8 @@ import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with the running tasks of a line", () => {
@@ -64,11 +66,14 @@ describe("HistoryComponent with the running tasks of a line", () => {
     feed = new OtherChatsFeed();
   });
 
-  afterEach(() => feed.release());
+  afterEach(() => {
+    feed.release();
+    SizedChat.paint(TextSizeCase.default);
+  });
 
   describe.each([...kinds.keys()])("with %s", label => {
     describe.each([...extras.keys()])("and %s", extra => {
-      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "32rem", "26rem", "18rem"]
+      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "40rem", "32rem", "30rem", "26rem", "18rem"]
         .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
         "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
           await openAsync(label, status, width, extra);
@@ -76,7 +81,8 @@ describe("HistoryComponent with the running tasks of a line", () => {
             await feed.clickAsync(".work-open");
           const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
           const shown = Required.of(feed.all(chip)[0]);
-          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect().right <= shown.getBoundingClientRect().left);
+          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
+            .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
           const buttons = [".empty-reply button, button.empty-reply", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
           const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
@@ -102,6 +108,35 @@ describe("HistoryComponent with the running tasks of a line", () => {
         expect(BackgroundTaskStoreService.of(feed.context).asked()?.taskIds ?? []).toEqual(tasks.map(t => t.id));
       });
   });
+
+  it.each(["nothing more", "a waiting message"].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
+    .flatMap(width => [false, true].map(isOpen => [extra, width, isOpen] as const))))(
+    "keeps the check and Stop in reach of a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
+      feed.view.element().style.width = width;
+      feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
+        .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
+      if (extra === "a waiting message")
+        feed.from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
+      await feed.openAsync();
+      if (isOpen)
+        await feed.clickAsync(".work-open");
+      const buttons = ["button.empty-reply", ".work-stop", ...Required.of(extras.get(extra))].map(t => feed.all(t));
+      const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
+
+      expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
+      expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
+    });
+
+  it.each([...kinds.keys()].flatMap(label => [...extras.keys()].flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
+    "keeps %s with %s in reach %s wide with the largest message text", async (label, extra, width) => {
+      SizedChat.paint(TextSizeCase.default.withMessage(18));
+      await openAsync(label, MessageStatus.Running, width, extra);
+      const shown = Required.of(feed.all(chip)[0]);
+      const buttons = ["button.empty-reply", ".work-stop", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+
+      expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
+      expect(covered([...feed.all(".work-head .sent-chevron"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
+    });
 
   it.each([MessageStatus.Running, MessageStatus.Completed])(
     "keeps the chip under the heading of an opened line that the reader scrolls past in a narrow chat, in a %s reply", async status => {
