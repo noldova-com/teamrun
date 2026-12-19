@@ -33,9 +33,10 @@ describe("the messages page's docs shots of the working line of replies under on
       .own("Run the release checks in the background and tell me as each one ends.", 0);
     checks.forEach((text, index) => shown.put(index + 1, index === 0 ? "m0" : "m1",
       [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, text)], MessageStatus.Completed, index + 1));
-    const building = new MessageDetail(1, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "b5" }, SampleData.timestamp);
+    const started = new MessageDetail(0, DetailKind.Note, WorkingGroup.woke.text, { source: "wake" }, OtherChatsFeed.at(5));
+    const building = new MessageDetail(1, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "b5" }, OtherChatsFeed.at(5));
     const ended = SampleData.detail(2, DetailKind.Text, "The build passed. Every check is done.");
-    const details = last === MessageStatus.Completed ? [WorkingGroup.woke, building, ended] : [WorkingGroup.woke, building];
+    const details = last === MessageStatus.Completed ? [started, building, ended] : [started, building];
     shown.put(5, "m1", details, last, 5);
     shown.view.element().style.zoom = "2";
     return shown;

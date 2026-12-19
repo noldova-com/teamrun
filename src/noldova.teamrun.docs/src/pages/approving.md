@@ -11,21 +11,21 @@ This page covers what a reply shows and how you answer it.
 The header names the teammate who answered.
 Hover over its name or avatar to see the provider, model and effort.
 
-### Its activity line
+### Its name row
 
-One line says where the reply is, with a timer.
-By default it sits at the reply's end, under its newest text or step and just above its time and **Stop**, so new texts and steps appear above it:
+The reply's name row says where the reply is, with a timer.
+It follows the teammate's name and the reply's time, with **Stop** at its end while the reply works, so it stays in its place as new texts and steps come in below:
 
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
 - **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, if the provider reports it;
-- **Waiting for its turn**, behind another reply in the chat;
+- **Waiting**, in place of the time, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
-  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
+  A reply that ran no steps has no **Worked for**; its stats still show its time.
 
-A reply's header shows its time right after the teammate's name, then a status such as **Interrupted**, or a count such as `2 tasks running`.
-It leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
+After that comes a status such as **Interrupted**, or a count such as `2 tasks running`.
+The row leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
 
@@ -33,14 +33,15 @@ Each step a teammate takes, such as reading a file, running a command or editing
 Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
 Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works, the step running now shows just above its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+While the reply works, the step running now shows under its newest text or step, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, the line stays there as **Worked for**, with the rest folded under it and only the last text shown below it.
-The reply's footer then keeps only its actions.
+With it on, everything else folds under **Working for** on the name row while the reply works, and under **Worked for** once it ends; click it to open the rest.
+A reply right under a line, such as one for messages from another chat, has no name row, so its steps open with that line.
+When the reply sent messages to other chats, the row counts them too, such as **Worked for 9s · 1 message to Bob**, where there's room.
 
 A command step shows the command as its input and the result as its output.
 When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
@@ -92,7 +93,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 
 ### When a reply ends
 
-A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply.
 **Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
@@ -237,7 +238,7 @@ Choose the count to go to that work: the tasks part opens **Background tasks**, 
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
 When the last one ended just before you chose the count, the panel opens it under **Finished**.
 
-![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
+![A question, then a finished reply whose name row shows its time, how long it worked, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
 Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
@@ -472,7 +473,7 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 
 ## Stop
 
-A working reply has **Stop** at the end of its footer.
+A working reply has **Stop** at the end of its name row.
 Stop ends the reply and its running sub-agents, and closes its open cards.
 On a line that several replies share, it ends each of them that runs.
 When another reply joins that line after you chose Stop, choose Stop again to end that one too.

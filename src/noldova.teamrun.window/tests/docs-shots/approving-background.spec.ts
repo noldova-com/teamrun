@@ -118,15 +118,15 @@ describe("the approving page's docs shots of a reply that left agents working in
     AppearanceFixture.reset();
   });
 
-  it("shows a finished reply whose header says 1 agent running, with its footer under it, in light and dark", async () => {
+  it("shows a finished reply whose name row says 1 agent running after its time and buttons, under the question, in light and dark", async () => {
     create(running);
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed), true);
+    await DocsShot.takeAsync("approving-background-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 
   it("shows a finished reply with how long its background work went on after it in its stats, in light and dark", async () => {
-    await page.viewport(1900, 1700);
+    await page.viewport(2600, 1700);
     create(ended);
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".stats-button")).not.toBeNull(), MarkdownWait.coldImport);
@@ -136,6 +136,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     const pane = Required.of(stats.closest<HTMLElement>(".cdk-overlay-pane"));
     pane.style.zoom = "2";
     expect(pane.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(pane.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
     await DocsShot.takeAsync("approving-background-ended", pane, true);
   });
 });
