@@ -126,12 +126,18 @@ export class WakeLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 
   public constructor() {
-    effect(() => {
+    effect(onCleanup => {
       const message = this.message();
       const controls = this.controls();
       controls.hasChanges;
-      if (Object.isNull(this.state()))
-        untracked(() => this.store.rememberMessageControls(message.id, controls, message.chatId));
+      if (!Object.isNull(this.state()))
+        return;
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(message.id, controls, message.chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => controls.hasChanges))
+          remember();
+      });
     });
   }
 

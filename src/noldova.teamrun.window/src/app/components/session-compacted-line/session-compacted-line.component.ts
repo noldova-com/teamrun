@@ -44,15 +44,21 @@ export class SessionCompactedLineComponent {
   });
 
   public constructor() {
-    effect(() => {
+    effect(onCleanup => {
       const note = this.note();
       const controls = this.controls();
       controls.hasChanges;
-      untracked(() => this.store.rememberMessageControls(note.messageId, controls, note.chatId));
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(note.messageId, controls, note.chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => controls.hasChanges))
+          remember();
+      });
     });
   }
 
-  protected toggled(open: boolean): void {
-    this.controls().summaryOpen.set(open);
+  protected toggle(event: Event): void {
+    event.preventDefault();
+    this.controls().summaryOpen.update(t => !t);
   }
 }
