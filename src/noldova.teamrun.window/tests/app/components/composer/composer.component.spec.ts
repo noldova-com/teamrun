@@ -3520,6 +3520,156 @@ describe("ComposerComponent", () => {
       expect([sent().length, box().readOnly, stored.textOf("c1")]).toEqual([0, false, "hello"]);
     });
 
+    it.each(["goes", "fails"])("sends only its own text, teammates and files when the chat's other tab writes a message during the read, and the send %s", async end => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context);
+      new StoredDrafts(context);
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      const first = fixture;
+      document.body.append(root());
+      await type("@Bob one");
+      await pick([imageFile("one.png")]);
+      await key("Enter");
+      await render();
+      const other = fixture;
+      const before = box().value;
+      await type("@Alice two");
+      await pick([imageFile("two.png")]);
+      fixture = first;
+      await fixture.whenStable();
+      const apart = [box().value, fileNames()];
+      if (end === "fails")
+        context.fail(MethodName.MessageSend, "Busy.");
+
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      await other.whenStable();
+      const shown = [first, other].map(t => {
+        fixture = t;
+        return [box().value, fileNames()];
+      });
+      const left = end === "goes" ? ["@Alice two", ["two.png"]] : ["@Alice two\n\n@Bob one", ["two.png", "one.png"]];
+
+      expect([before, apart, sent().map(t => [t.text, t.mentionedTeammateIds, t.attachments.map(u => u.name)]), shown])
+        .toEqual(["", ["@Bob one", ["one.png"]], [["@Bob one", ["bob"], ["one.png"]]], [left, left]]);
+    });
+
+    it("gives the message to the chat's other tab when its own tab closes right after Enter, and sends nothing", async () => {
+      const reading = new DeferredResponse();
+      const stored = new StoredDrafts(context);
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      const first = fixture;
+      await type("hello");
+      await render();
+      const other = fixture;
+      fixture = first;
+      box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      first.destroy();
+      fixture = other;
+      await Wait.until(() => expect(box().value).toBe("hello"));
+      reading.resolve(models());
+      await ready();
+      await Wait.until(() => expect(stored.textOf("c1")).toBe("hello"));
+
+      expect([sent().length, box().value, box().readOnly]).toEqual([0, "hello", false]);
+    });
+
+    it("sends the message once and frees the box when the model list can't be read", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await key("Enter");
+
+      reading.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([sent().map(t => t.text), box().value]).toEqual([["hello"], ""]);
+    });
+
+    it("gives the message back when another provider is chosen during the read, and sends it to that one at the next Enter", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).kind === "codex" ? reading.promise : models());
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await key("Enter");
+
+      await click(picker());
+      await click(Required.of(document.querySelector<HTMLElement>(".nol-teamrun-other-provider")));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      reading.resolve(models());
+      await ready();
+      const back = [box().value, sent().length];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([back, sent()[0]?.requested?.kind]).toEqual([["hello", 0], "claude"]);
+    });
+
+    it("gives the message back when another teammate is chosen to answer during the read", async () => {
+      const reading = new DeferredResponse();
+      new TeammateFixture(context);
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+      await render();
+      await type("hello");
+      await key("Enter");
+      const during = box().readOnly;
+
+      await click(picker());
+      await click(item("@Bob"));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      reading.resolve(models());
+      await ready();
+      const back = [box().value, sent().length];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, back, sent()[0]?.responderTeammateId]).toEqual([true, ["hello", 0], "bob"]);
+    });
+
+    it.each(["the chosen provider", "the default teammate", "the one teammate it names"])("keeps the message until the next Enter when the read shows that %s may work without asking", async who => {
+      const reading = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+      const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false, modes, "auto");
+      data.teammates = [new Teammate("bob", "Bob", null, "a3", Harness.Provider, null, null, "t", "t", null, "full-access"), data.alice];
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => who === "the chosen provider" || ProviderListModelsParams.fromJson(t).providerId === "a3" ? reading.promise : catalog);
+      await prepare();
+      remember(who === "the chosen provider" ? new ComposerSettings("codex", "gpt-5", null, "a1", null, null, "full-access")
+        : new ComposerSettings("codex", "gpt-5", null, "a1", who === "the default teammate" ? "bob" : "alice"));
+      await render();
+      const text = who === "the one teammate it names" ? "@Bob hello" : "hello";
+      await type(text);
+      await Wait.until(() => expect(holds()).toBe(SendHold.ReadsModels));
+      await key("Enter");
+      const during = [risky(), box().readOnly];
+
+      reading.resolve(catalog);
+      await Wait.until(() => expect(risky()?.textContent?.trim()).toBe(Resources.unrestrictedModeGlyph));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, back, sent()[0]?.text]).toEqual([[null, true], [text, 0], text]);
+    });
+
     it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
       const acting = new DeferredResponse();
       const data = new TeammateFixture(context);
@@ -4411,6 +4561,61 @@ describe("ComposerComponent", () => {
       await send();
       await Wait.until(() => expect(deliver()).not.toBeNull());
     };
+
+    describe("and the models of a teammate the message names still being read", () => {
+      const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]);
+      let reading: DeferredResponse;
+      const stopButton = (): HTMLButtonElement => Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop"));
+
+      beforeEach(async () => {
+        reading = new DeferredResponse();
+        new TeammateFixture(context).teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
+        context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+          .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "claude-1" ? reading.promise : catalog)
+          .answer(MethodName.MessageCancel, () => SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+        await running();
+      });
+
+      const stops: readonly (readonly [string, () => Promise<unknown>])[] = [["Stop", () => click(stopButton())], ["Escape", escape],
+        ["the reply's own Stop", () => ChatStoreService.of(context).cancel(SampleData.reply.id)]];
+      const ways: readonly (readonly [string, KeyboardEventInit])[] = [["Steer", {}], ["Queue", { altKey: true }], ["Stop and send", { ctrlKey: true }]];
+
+      it.each(stops.flatMap(([name, stop]) => ways.map(([way, options]) => [name, way, stop, options] as const)))(
+        "gives the message back and never sends it after %s, when it was to go as %s", async (_name, _way, stop, options) => {
+          await write("@Zoe look again", options);
+          const during = box().readOnly;
+          await stop();
+          await Wait.until(() => expect(box().readOnly).toBe(false));
+          const back = [box().value, holds()];
+          reading.resolve(catalog);
+          await Wait.until(() => expect(holds()).toBe(""));
+
+          expect([during, back, box().value, added(), sent().length]).toEqual([true, ["@Zoe look again", SendHold.ReadsModels], "@Zoe look again", [], 1]);
+        });
+
+      it("still sends a message written after Stop was chosen, once the replies have stopped and the models are read", async () => {
+        const stopping = new DeferredResponse();
+        context.answer(MethodName.RunningRepliesStop, () => stopping.promise);
+        await click(stopButton());
+        await write("@Zoe look again");
+        stopping.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+        await Wait.until(() => expect(deliver()).toBeNull());
+        const during = [box().readOnly, sent().length];
+        reading.resolve(catalog);
+        await Wait.until(() => expect(sent()).toHaveLength(2));
+
+        expect([during, sent()[1]?.text, added()]).toEqual([[true, 1], "@Zoe look again", []]);
+      });
+
+      it("steers once the models are read while the reply runs on", async () => {
+        await write("@Zoe look again");
+        reading.resolve(catalog);
+        await Wait.until(() => expect(added()).toEqual(["Steer:c1:@Zoe look again"]));
+        await Wait.until(() => expect(box().value).toBe(""));
+
+        expect(sent().length).toBe(1);
+      });
+    });
 
     it("steers on Enter, queues on Alt+Enter, stops and sends on Ctrl+Enter or Cmd+Enter, keeps Shift+Enter for a new line, and follows the setting", async () => {
       await running();

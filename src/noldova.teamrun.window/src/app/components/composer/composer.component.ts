@@ -37,6 +37,7 @@ import {
   type Message,
   type MessageAttachment,
   MessageDelivery,
+  MessageStatus,
   MentionResolver,
   type MentionSpan,
   NameOrder,
@@ -225,6 +226,7 @@ export class ComposerComponent {
   private shownConversationId: string = String.empty;
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
+  private leaveWait: (() => void) | null = null;
   private isComposing: boolean = false;
   private isArriving: boolean = false;
 
@@ -749,6 +751,7 @@ export class ComposerComponent {
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
+      this.leaveWait?.();
       this.fitObserver.disconnect();
       this.catalogReads.release();
       this.chosenCatalogRead.release();
@@ -1600,13 +1603,6 @@ export class ComposerComponent {
     const conversationId = this.conversationId();
     if (!this.canSend() || Object.isNull(kind))
       return;
-    if (this.readsModels()) {
-      const isAccessUnread = this.recipientsLoading();
-      if (await this.waitForModelsAsync(conversationId) && !(isAccessUnread && this.warns()))
-        await this.send(delivery);
-      return;
-    }
-
     this.signOutNote.set(null);
     this.signOutFailure.set(null);
     const resets = this.resetTargetsOf();
@@ -1626,15 +1622,18 @@ export class ComposerComponent {
     this.box().nativeElement.focus();
     const text = this.text().trim();
     const drafted = this.attachments();
-    const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
-    const mentions = MentionResolver.resolve(text, this.teammateMentions());
     const prepared: MessageAttachment[] = [];
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
-    const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    let answered: readonly string[] = [];
     let isSent = false;
     this.startSending(draft);
     try {
+      if (this.readsModels() && !await this.waitForModelsAsync())
+        return;
+      const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
+      const mentions = MentionResolver.resolve(text, this.teammateMentions());
+      answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
       const attachments: AttachmentInput[] = [];
@@ -1672,22 +1671,36 @@ export class ComposerComponent {
     }
   }
 
-  private async waitForModelsAsync(conversationId: string): Promise<boolean> {
-    const draft = this.draft;
-    const waits = computed(() => this.conversationId() === conversationId && this.readsModels());
-    this.startSending(draft);
-    await new Promise<void>(resolve => {
-      const waiting = effect(onCleanup => {
-        if (waits())
-          onCleanup(resolve);
-        else {
-          resolve();
-          waiting.destroy();
-        }
+  private async waitForModelsAsync(): Promise<boolean> {
+    const destination = this.destination();
+    const isMarked = this.warns() && !this.recipientsLoading();
+    const isStopping = this.stopping();
+    const running = isStopping ? [] : this.store.runningRepliesOf(this.conversationId()).map(t => t.id);
+    let unwatch = (): void => undefined;
+    const isRead = await new Promise<boolean>(resolve => {
+      const unwatchEnd = this.store.onReplyEnded(t => {
+        if (running.includes(t.id) && t.status === MessageStatus.Cancelled)
+          resolve(false);
+      });
+      const watching = effect(() => {
+        if (this.destination() !== destination || (this.stopping() && !isStopping))
+          resolve(false);
+        else if (!this.readsModels())
+          resolve(true);
       }, { injector: this.injector });
+      this.leaveWait = (): void => resolve(false);
+      unwatch = (): void => {
+        unwatchEnd();
+        watching.destroy();
+        this.leaveWait = null;
+      };
     });
-    this.endSending(draft, false);
-    return draft === this.draft;
+    unwatch();
+    return isRead && this.destination() === destination && this.sendHolds().every(t => t === SendHold.Preparing) && (isMarked || !this.warns());
+  }
+
+  private destination(): string {
+    return JSON.stringify([this.conversationId(), this.kind(), this.ownProvider(), this.activeResponderId(), this.addressed().map(t => t.id)]);
   }
 
   private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],
