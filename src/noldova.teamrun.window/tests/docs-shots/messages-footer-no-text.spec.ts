@@ -27,6 +27,7 @@ import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -87,7 +88,7 @@ describe("the messages page's docs shot of a reply that failed before it wrote a
     AppearanceFixture.reset();
   });
 
-  it("shows the failed reply's command step and its footer with how long it worked and Show stats, and no Copy, in light and dark", async () => {
+  it("shows the failed reply's command step and its name row with how long it worked and Show stats, and no Copy, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -99,6 +100,6 @@ describe("the messages page's docs shot of a reply that failed before it wrote a
     }, MarkdownWait.coldImport);
     const framed = shownReply() ?? element();
     expect(framed.querySelector(".nol-message-copy")).toBeNull();
-    await DocsShot.takeAsync("messages-footer-no-text", DocsShot.rowOf(framed), true);
+    await DocsShot.takeAsync("messages-footer-no-text", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 });
