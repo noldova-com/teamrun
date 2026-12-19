@@ -71,7 +71,7 @@ describe("HistoryComponent with the time a line's work covers", () => {
     expect([stopped > 0, feed.all("nol-teamrun-work-line [aria-live], nol-teamrun-work-line [role=status]").length]).toEqual([true, 0]);
   });
 
-  it.each([MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted])(
+  it.each([MessageStatus.Completed, MessageStatus.Cancelled])(
     "ends when a reply that is %s ended, long after its last row started, and doesn't follow the clock", async status => {
       feed.reply("I'll build it when Alice is ready.", 20).from("Alice", "I'm ready.", 20)
         .put(3, "m2", [...OrderedSteps.ran(0, "Build the site", 21), OrderedSteps.said(2, ".", 21)], status, 20, "Lead", 43);
@@ -85,6 +85,15 @@ describe("HistoryComponent with the time a line's work covers", () => {
       expect([shown, last()]).toEqual(["· 12:20–12:43 PM", "· 12:20–12:43 PM"]);
     });
 
+  it.each([MessageStatus.Failed, MessageStatus.Interrupted])(
+    "keeps the messages' own range when the reply is %s, which stands under the line with a name row and time of its own", async status => {
+      feed.put(1, "m0", OrderedSteps.ran(0, "Build the site", 20), status, 20, "Lead", 43);
+      setClock(58);
+      await feed.openAsync();
+
+      expect([time(), feed.messageIds(), feed.all("[data-message-id=m1] .nol-message-header").length]).toEqual(["· 12:20 PM", ["m1"], 1]);
+    });
+
   it.each([[MessageStatus.Completed, "a command alone"], [MessageStatus.Running, "a reply and a command"]])(
     "ends at the current minute while a background command works, with the reply %s: %s", async status => {
       feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task(BackgroundTaskStatus.Running, 21, null)]));
@@ -95,8 +104,9 @@ describe("HistoryComponent with the time a line's work covers", () => {
       await Wait.until(() => expect(time()).toBe("· 12:20–12:43 PM"));
     });
 
-  it("ends when the reply's last background command ended", async () => {
-    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task(BackgroundTaskStatus.Completed, 21, 37)]));
+  it.each([BackgroundTaskStatus.Completed, BackgroundTaskStatus.Failed, BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Ended])(
+    "ends when the reply's last background command ended, as %s", async status => {
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task(status, 21, 37)]));
     feed.put(1, "m0", [...OrderedSteps.ran(0, "Build the site", 20), OrderedSteps.said(2, ".", 20)], MessageStatus.Completed, 20);
     setClock(58);
     await feed.openAsync();
