@@ -19164,7 +19164,7 @@ export declare class AntigravityLimitResets {
   public settle(providerId: string | null, windows: readonly PlanWindow[], now: number): readonly PlanWindow[];
 
   /**
-   * The latest reset of a pool's used-up windows, or `null` when one of them names none or none is used up.
+   * The latest reset of a pool's used-up windows, as `stop` returned them, or `null` when none names one.
    */
   public static latestOf(windows: readonly PlanWindow[], pool: string | null): string | null;
 }

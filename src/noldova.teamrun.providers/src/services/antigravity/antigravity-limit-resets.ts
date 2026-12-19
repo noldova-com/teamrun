@@ -32,9 +32,8 @@ export class AntigravityLimitResets {
   }
 
   public static latestOf(windows: readonly PlanWindow[], pool: string | null): string | null {
-    const resets = windows.filter(t => t.pool === pool && t.isUsedUp).map(t => t.resetsAt);
-    const known = resets.filter(t => !Object.isNull(t));
-    return known.length < resets.length || known.length === 0 ? null : new Date(Math.max(...known.map(t => Date.parse(t)))).toISOString();
+    const known = windows.filter(t => t.pool === pool && t.isUsedUp).flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
+    return known.length === 0 ? null : new Date(Math.max(...known)).toISOString();
   }
 
   private settled(providerId: string | null, windows: readonly PlanWindow[], window: PlanWindow, now: number): PlanWindow {
