@@ -5901,7 +5901,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("counts a reply's running background tasks in a chip after its state in its header, centred on the author, and drops it once none runs", async () => {
+    it("counts a reply's running background tasks in a chip at its header's end, after its state, centred on the author, and drops it once none runs", async () => {
       const task = (id: string, messageId: string, status: BackgroundTaskStatus): BackgroundTask =>
         new BackgroundTask(id, "c1", messageId, "codex", `run ${id}`, status, null, SampleData.timestamp, status === BackgroundTaskStatus.Running ? null : SampleData.timestamp, "");
       const tasks = [task("t1", "m2", BackgroundTaskStatus.Running), task("t2", "m2", BackgroundTaskStatus.Running), task("t3", "m2", BackgroundTaskStatus.Completed),
@@ -5917,8 +5917,8 @@ describe("HistoryMessageComponent", () => {
       const chipRects = [...element().querySelectorAll<HTMLElement>(".nol-message-header .nol-chip")].map(t => t.getBoundingClientRect());
       const state = Required.of(chipRects[0]);
       const running = Required.of(chipRects[1]);
-      const model = [...element().querySelectorAll<HTMLElement>(".nol-message-header > *")].map(t => t.getBoundingClientRect());
-      AppearanceFixture.expectPixels(running.left - state.right, Required.of(model[2]).left - Required.of(model[1]).right);
+      expect(state.right).toBeLessThan(running.left);
+      AppearanceFixture.expectPixels(running.right, box(".nol-message-header").right);
       AppearanceFixture.expectPixels(Math.abs(middleOf(running) - middleOf(box(".nol-message-author"))), 0);
       expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-running-tasks"))).height)
         .toBe(getComputedStyle(Required.of(element().querySelector(".nol-message-header .nol-chip"))).height);
@@ -6844,6 +6844,35 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(finished, MessageStatus.Completed, [...finished.details, agent(SubAgentStatus.Stopped)]));
       expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
     });
+
+    it.each([true, false].flatMap(isLastTextOnly => ["320px", "900px"].flatMap(width => [MessageStatus.Completed, MessageStatus.Interrupted, MessageStatus.Failed]
+      .flatMap(ended => ["one task", "three tasks", "a sub-agent", "a task and a sub-agent"].map(work => [isLastTextOnly, width, ended, work] as const)))))(
+      "keeps a reply's running chip at its name row's end as it works and once it ends, with only the last text shown: %s, %s wide, ended %s, with %s", async (isLastTextOnly, width, ended, work) => {
+        const finished = measured(MessageStatus.Completed, everyFigure);
+        const count = work === "three tasks" ? 3 : work === "a sub-agent" ? 0 : 1;
+        const tasks = Array.from({ length: count }, (_, index) =>
+          new BackgroundTask(`t${index}`, "c1", finished.id, "codex", `run ${index}`, BackgroundTaskStatus.Running, null, SampleData.timestamp, null, ""));
+        const agent = new SubAgent("s1", null, "Explore", null, work.endsWith("a sub-agent") ? SubAgentStatus.Running : SubAgentStatus.Stopped, true);
+        const details = [...finished.details, detail(1, DetailKind.SubAgent, "Explore", agent.toJson())];
+        context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
+        context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+        const store = BackgroundTaskStoreService.of(context);
+        store.watch("c1");
+        await Wait.until(() => expect(store.tasksOf("c1")).toHaveLength(count));
+        const edges = (): readonly number[] => [box(".nol-teamrun-running-tasks").left, box(".nol-teamrun-running-tasks").right, box(".nol-message-header").right];
+
+        render(SampleData.withStatus(finished, MessageStatus.Running, details));
+        element().style.width = width;
+        await fixture.whenStable();
+        const working = edges();
+        await show(SampleData.withStatus(finished, ended, details));
+        const done = edges();
+
+        for (const [left, right, end] of [working, done]) {
+          AppearanceFixture.expectPixels(Required.of(right), Required.of(end));
+          AppearanceFixture.expectPixels(Required.of(left), Required.of(working[0]));
+        }
+      });
 
     it("puts Copy and the stats button on its name row one space-1 after its time, centred on it, above the answer, and opens the panel under the button, across it, inside the window", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
