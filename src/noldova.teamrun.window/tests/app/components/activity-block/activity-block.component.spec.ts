@@ -453,6 +453,23 @@ describe("ActivityBlockComponent", () => {
     expect(childrenOf(row)[0]?.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("shows no status or depth beside a note among a sub-agent's steps, and both beside a step", () => {
+    const stopped = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser", new SubAgent("ta", "Explore", "Explore the parser", null, SubAgentStatus.Stopped, false).toJson(),
+        SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "tb" }, SampleData.timestamp, 0),
+      new MessageDetail(2, DetailKind.Note, "parser.ts", { toolUseId: "tb", isError: false }, SampleData.timestamp, 0),
+      new MessageDetail(3, DetailKind.Note, "TeamRun stopped the sub-agent.", null, SampleData.timestamp, 0)
+    ]);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([0]));
+    const row = PartReads.one(PartReads.elementOf(render(expansion, stopped).nativeElement), ".calls > li > nol-tool-call.call-body");
+    const shown = childrenOf(row).map(t => ShownText.of(t));
+
+    expect(shown.map(t => [t.includes("Done"), t.includes("Depth 1")])).toEqual([[true, true], [false, false]]);
+    expect(shown[1]).toContain("TeamRun stopped the sub-agent.");
+  });
+
   it("opens a sub-agent's row, its steps and how many of them show as the reply's expansion already holds them", () => {
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([0, 3]));
