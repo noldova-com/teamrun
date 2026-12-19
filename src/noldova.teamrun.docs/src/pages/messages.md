@@ -155,7 +155,7 @@ Messages to other chats count toward **Teammate hand-offs** too.
 
 ### Several messages from other chats
 
-Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from DEV4, DEV5, DEV9 · 12:02–12:03 ›**.
+Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
 Click it to see a row for each message, in order, and again to fold them into one.
 Each row shows a short message whole, and a long one's first words until you click it.
 One you open or fold yourself stays that way, also after you close the group and open it again.
@@ -173,7 +173,7 @@ That is a last text that doesn't count as empty, a question or a permission, an 
 Only the last text counts: a reply that said something before it ended on an empty text, such as a period, stays in the line.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
-A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from DEV4, DEV5 · 2 sent · 12:02–12:03 ›**.
+A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from Bob, Carol · 2 sent · 12:02–12:03 ›**.
 Open the group to see that reply, with its steps and the messages it sent, in its place.
 A reply that a finished background task starts stays in the line in the same way, when the reply that started the task is in it.
 A line with a single message works the same: it says what the reply to it does, and opens to the message and that reply's steps.
