@@ -24,6 +24,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
   beforeEach(() => feed = new OtherChatsFeed());
 
   afterEach(() => {
+    vi.restoreAllMocks();
     ImageViewerService.release(feed.context);
     feed.release();
   });
@@ -32,6 +33,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
     const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
     const released = new DeferredResponse();
+    onTestFinished(() => released.resolve(null));
     vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
       await released.promise;
       return decode(url);

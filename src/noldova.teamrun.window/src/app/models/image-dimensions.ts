@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+import { ImageHeaderReader } from "@noldova/teamrun.protocol";
+
 export class ImageDimensions {
   public readonly width: number;
   public readonly height: number;
@@ -13,6 +16,11 @@ export class ImageDimensions {
   public constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
+  }
+
+  public static ofData(data: string): ImageDimensions | null {
+    const header = ImageHeaderReader.readBase64(data);
+    return Object.isNull(header) ? null : new ImageDimensions(header.shownWidth, header.shownHeight);
   }
 
   public get ratio(): number {

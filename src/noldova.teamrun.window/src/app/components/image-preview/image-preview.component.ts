@@ -15,8 +15,7 @@ import { ContextMenuTriggerDirective, DialogService, MenuComponent, MenuItemComp
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import { ImageOpenMode } from "../../enums/image-open-mode";
-import type { ImageDimensions } from "../../models/image-dimensions";
-import { ImageHeader } from "../../models/image-header";
+import { ImageDimensions } from "../../models/image-dimensions";
 import { ImageViewerData } from "../../models/image-viewer-data";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -64,7 +63,7 @@ export class ImagePreviewComponent {
       untracked(() => {
         this.source.set(null);
         this.failed.set(false);
-        this.size.set(this.viewer.sizeOf(image.key) ?? (Object.isNull(image.data) ? null : ImageHeader.shownSizeOf(image.mediaType, image.data)));
+        this.size.set(this.viewer.sizeOf(image.key) ?? (Object.isNull(image.data) ? null : ImageDimensions.ofData(image.data)));
       });
       void this.load(image, () => cancelled);
     });

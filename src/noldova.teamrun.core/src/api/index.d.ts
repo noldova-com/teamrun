@@ -16,7 +16,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
-import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
+import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
   ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
@@ -14901,26 +14901,6 @@ export declare class RequestDispatcher {
 }
 
 /**
- * An image's size in pixels, as it displays.
- */
-export declare class ImageSize {
-  /**
-   * The width in pixels.
-   */
-  public readonly width: number;
-  /**
-   * The height in pixels.
-   */
-  public readonly height: number;
-  /**
-   * Initializes the size.
-   * @param width The width in pixels.
-   * @param height The height in pixels.
-   */
-  public constructor(width: number, height: number);
-}
-
-/**
  * Reads an image file inside a project folder, for a reply's written images.
  */
 export declare class ProjectImageReader {
@@ -14982,39 +14962,30 @@ export declare class SharedImages {
 }
 
 /**
- * Reads a PNG, JPEG, GIF or WebP image's pixel size from its header, without decoding the image.
- * A JPEG's EXIF orientation that turns it a quarter swaps its width and height, so the size is the one it displays at.
+ * Opens an image for Protocol's `ImageHeaderReader`, which reads its size and density from its header without decoding it.
  */
 export declare class ImageSizeReader {
   /**
-   * Reads the size from an image's bytes, whatever their media type says.
+   * Reads the header from an image's bytes, whatever their media type says.
    * @param data The image's bytes.
-   * @returns The size, or `null` when no header of the four formats can be read or it gives a zero size.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
    */
-  public static readBuffer(data: Buffer): ImageSize | null;
+  public static readBuffer(data: Buffer): ImageHeader | null;
   /**
    * Names an image's kind from its bytes, whatever its file name says.
    * @param data The image's bytes.
-   * @returns `image/png`, `image/gif`, `image/webp` or `image/jpeg` when that format's header reads with a nonzero size; `image/svg+xml` when
+   * @returns `image/png`, `image/gif`, `image/webp` or `image/jpeg` when that format's header reads; `image/svg+xml` when
    * the first 64 KiB, after any byte order mark, XML declaration, comments and doctype, open an `svg` root element; otherwise `null`.
    */
   public static mediaTypeOf(data: Buffer): string | null;
   /**
-   * Reads the size from an image file, reading only the header's segments, in 64 KiB chunks, not the pixels.
-   * The file is opened without blocking, and anything but a regular file, such as a named pipe, gives no size.
+   * Reads the header from an image file, reading only the header's segments, in 64 KiB chunks, not the pixels.
+   * The file is opened without blocking, and anything but a regular file, such as a named pipe, gives no header.
    * @param path The image file.
-   * @returns The size, or `null` when no header of the four formats can be read or it gives a zero size.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
    * @throws Error when the file can't be opened or read.
    */
-  public static readFile(path: string): ImageSize | null;
-  /**
-   * Reads the size a picture shows at from its file, in the same chunks and from the same kinds of file as `readFile`: its size in pixels,
-   * divided by its density when `ImageLengthReader` reads one.
-   * @param path The image file.
-   * @returns The size in CSS pixels, or `null` when `readFile` gives none.
-   * @throws Error when the file can't be opened or read.
-   */
-  public static readShownSize(path: string): ImageSize | null;
+  public static readFile(path: string): ImageHeader | null;
 }
 
 /**

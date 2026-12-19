@@ -308,6 +308,11 @@ describe("ImagePreviewComponent", () => {
     const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
     const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
     const released = new DeferredResponse();
+    const under = document.createElement("p");
+    onTestFinished(() => {
+      released.resolve(null);
+      under.remove();
+    });
     const held = vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
       await released.promise;
       return decode(url);
@@ -321,7 +326,6 @@ describe("ImagePreviewComponent", () => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     fixture = TestBed.createComponent(ImagePreviewComponent);
     fixture.componentRef.setInput("image", image);
-    const under = document.createElement("p");
     element().after(under);
     fixture.autoDetectChanges();
     const places = (): number[] => {
@@ -336,7 +340,6 @@ describe("ImagePreviewComponent", () => {
     await Wait.until(() => expect(part(".nol-teamrun-image")).not.toBeNull());
     await settle();
     const after = places();
-    under.remove();
 
     expect(before).toEqual([null, after]);
     expect(after.slice(1, 3)).toEqual([120, 60]);

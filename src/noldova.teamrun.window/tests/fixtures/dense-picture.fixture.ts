@@ -22,16 +22,24 @@ export class DensePicture {
     return DensePicture.base64(bytes);
   }
 
-  public static exifJpeg(drawn: HTMLCanvasElement, perInch: number): string {
+  public static exifJpeg(drawn: HTMLCanvasElement, perInch: number, orientation: number = 1): string {
     const bytes = DensePicture.bytesOf(drawn, "image/jpeg");
-    const exif = [...DensePicture.ascii("Exif"), 0, 0, ...DensePicture.exifOf(perInch, drawn.width * 72 / perInch, drawn.height * 72 / perInch)];
+    const exif = [...DensePicture.ascii("Exif"), 0, 0, ...DensePicture.exifOf(perInch, drawn.width * 72 / perInch, drawn.height * 72 / perInch, orientation)];
     bytes.splice(2, 0, 0xff, 0xe1, ...DensePicture.bigEndian(exif.length + 2, 2), ...exif);
     return DensePicture.base64(bytes);
   }
 
-  public static webp(drawn: HTMLCanvasElement, perInch: number): string {
+  public static turnedPng(drawn: HTMLCanvasElement, orientation: number): string {
+    const bytes = DensePicture.bytesOf(drawn, "image/png");
+    const exif = DensePicture.exifOf(72, drawn.width, drawn.height, orientation);
+    const chunk = [...DensePicture.ascii("eXIf"), ...exif];
+    return DensePicture.base64([...bytes.slice(0, 33), ...DensePicture.bigEndian(exif.length, 4), ...chunk, ...DensePicture.bigEndian(DensePicture.checksumOf(chunk), 4),
+      ...bytes.slice(33)]);
+  }
+
+  public static webp(drawn: HTMLCanvasElement, perInch: number, orientation: number = 1): string {
     const bytes = DensePicture.bytesOf(drawn, "image/webp");
-    const exif = DensePicture.exifOf(perInch, drawn.width * 72 / perInch, drawn.height * 72 / perInch);
+    const exif = DensePicture.exifOf(perInch, drawn.width * 72 / perInch, drawn.height * 72 / perInch, orientation);
     const isExtended = String.fromCharCode(...bytes.slice(12, 16)) === "VP8X";
     const flags = 0x08 | (isExtended ? bytes[20] ?? 0 : 0);
     const chunks = [...DensePicture.ascii("WEBPVP8X"), ...DensePicture.littleEndian(10, 4), flags, 0, 0, 0, ...DensePicture.littleEndian(drawn.width - 1, 3),
@@ -50,12 +58,12 @@ export class DensePicture {
     return canvas;
   }
 
-  private static exifOf(perInch: number, width: number, height: number): number[] {
+  private static exifOf(perInch: number, width: number, height: number, orientation: number): number[] {
     const entry = (tag: number, kind: number, value: number): number[] =>
       [...DensePicture.littleEndian(tag, 2), ...DensePicture.littleEndian(kind, 2), ...DensePicture.littleEndian(1, 4), ...DensePicture.littleEndian(value, 4)];
     const ratio = [...DensePicture.littleEndian(perInch, 4), ...DensePicture.littleEndian(1, 4)];
-    return [...DensePicture.ascii("II*"), 0, ...DensePicture.littleEndian(8, 4), 4, 0, ...entry(0x011a, 5, 62), ...entry(0x011b, 5, 70), ...entry(0x0128, 3, 2),
-      ...entry(0x8769, 4, 78), 0, 0, 0, 0, ...ratio, ...ratio, 2, 0, ...entry(0xa002, 4, width), ...entry(0xa003, 4, height), 0, 0, 0, 0];
+    return [...DensePicture.ascii("II*"), 0, ...DensePicture.littleEndian(8, 4), 5, 0, ...entry(0x0112, 3, orientation), ...entry(0x011a, 5, 74), ...entry(0x011b, 5, 82),
+      ...entry(0x0128, 3, 2), ...entry(0x8769, 4, 90), 0, 0, 0, 0, ...ratio, ...ratio, 2, 0, ...entry(0xa002, 4, width), ...entry(0xa003, 4, height), 0, 0, 0, 0];
   }
 
   private static bytesOf(drawn: HTMLCanvasElement, mediaType: string): number[] {

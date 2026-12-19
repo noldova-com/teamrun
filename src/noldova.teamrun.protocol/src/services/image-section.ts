@@ -22,12 +22,12 @@ export class ImageSection {
     this.little = little;
   }
 
-  public section(offset: number, length: number, little: boolean = this.little): ImageSection | null {
-    return length > 0 && this.at(offset + length - 1, 1).length === 1 ? new ImageSection(this.bytes, this.start + offset, length, little) : null;
+  public section(offset: number, length: number): ImageSection | null {
+    return length > 0 && this.at(offset + length - 1, 1).length === 1 ? new ImageSection(this.bytes, this.start + offset, length, this.little) : null;
   }
 
-  public ordered(little: boolean): ImageSection {
-    return new ImageSection(this.bytes, this.start, this.length, little);
+  public ordered(little: boolean, length: number = this.length): ImageSection {
+    return new ImageSection(this.bytes, this.start, length, little);
   }
 
   public number(offset: number, length: number): number {

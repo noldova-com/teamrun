@@ -20,7 +20,6 @@ import { ImageCopyException } from "../exceptions/image-copy.exception";
 import type { IImageClipboard } from "../interfaces/i-image-clipboard";
 import type { FileShare } from "../models/file-share";
 import { ImageDimensions } from "../models/image-dimensions";
-import { ImageHeader } from "../models/image-header";
 import { KeptImage } from "../models/kept-image";
 import { KeptRead } from "../models/kept-read";
 import { KeptSize } from "../models/kept-size";
@@ -229,7 +228,7 @@ export class ImageViewerService {
           this.reads.delete(image.key);
         return null;
       }
-      read.shownSize = ImageHeader.shownSizeOf(content.mediaType, content.data);
+      read.shownSize = ImageDimensions.ofData(content.data);
       if (isKept) {
         read.bytes = ImageViewerService.byteLengthOf(content.data);
         ImageViewerService.bound(this.reads, t => t.bytes, 0);
@@ -323,9 +322,7 @@ export class ImageViewerService {
   }
 
   private static dataSizeOf(url: string): ImageDimensions | null {
-    const separator = url.indexOf(Resources.dataUrlSeparator);
-    return url.startsWith(Resources.dataUrlStart)
-      ? ImageHeader.shownSizeOf(url.slice(Resources.dataUrlStart.length, url.indexOf(Resources.mediaTypeSeparator)), url.slice(separator + 1)) : null;
+    return url.startsWith(Resources.dataUrlStart) ? ImageDimensions.ofData(url.slice(url.indexOf(Resources.dataUrlSeparator) + 1)) : null;
   }
 
   private static viewBoxSizeOf(url: string): ImageDimensions | null {
