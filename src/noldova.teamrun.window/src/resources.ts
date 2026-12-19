@@ -59,7 +59,7 @@ export class Resources {
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
-  public static readonly messageSelector: string = "nol-message";
+  public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;

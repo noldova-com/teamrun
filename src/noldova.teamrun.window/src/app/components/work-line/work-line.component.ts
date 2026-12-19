@@ -26,6 +26,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
+import { MessageHeaders } from "../../models/message-headers";
 import { LineStats } from "../../models/line-stats";
 import type { ReplyPart } from "../../models/reply-part";
 import type { ReplyStats } from "../../models/reply-stats";
@@ -55,21 +56,23 @@ import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { StatsWidthDirective } from "../stats-width.directive";
 
 @Component({
   selector: "nol-teamrun-work-line",
-  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, ToolCallComponent, TooltipDirective],
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent, IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective, ReplyStatsComponent, StatsWidthDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./work-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css", "./work-line.component.css"],
-  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
 export class WorkLineComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, inject(FormatterService), this.tasks);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
-  private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
@@ -101,7 +104,6 @@ export class WorkLineComponent {
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
-  protected readonly emptyReplies: Signal<readonly Message[]> = computed(() => this.run().messages.flatMap(t => this.rows().workRepliesTo(t)));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -115,6 +117,8 @@ export class WorkLineComponent {
   private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
+  protected readonly isCrowded: Signal<boolean> = computed(() => (!Object.isNull(this.part()) || this.waiting().length > 0)
+    && this.headers.runningWorkOf(this.working()).length > 0);
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
     ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.map(t => t.entry) : []]);
   protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && this.run().entries.some(t => t.isRunning));

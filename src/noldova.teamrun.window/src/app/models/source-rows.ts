@@ -70,7 +70,7 @@ export class SourceRows {
     private readonly receivedOf: (message: Message) => WakeReceived | null,
     runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
-    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.workRepliesTo(t));
+    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.emptyRepliesOn(t));
   }
 
   public leavesLine(message: Message): boolean {
@@ -105,8 +105,9 @@ export class SourceRows {
     return this.arrangement().emptyRepliesTo(message.id);
   }
 
-  public workRepliesTo(message: Message): readonly Message[] {
-    return this.emptyRepliesTo(message).filter(t => t !== message || this.endsTask(t));
+  public emptyRepliesOn(messages: readonly Message[]): readonly Message[] {
+    const own = messages.filter(t => SourceRows.endsEmpty(t) && !this.isAnsweredOutside(t, messages));
+    return [...new Set([...messages.flatMap(t => this.emptyRepliesTo(t)), ...own])].filter(t => t.status === MessageStatus.Completed);
   }
 
   public areRepliesOpen(message: Message): boolean {
@@ -169,9 +170,14 @@ export class SourceRows {
     this.choices.replies.update(t => new Set([...t, reply.id]));
   }
 
-  private endsTask(reply: Message): boolean {
-    const wake = FormatterService.wakeReceivedOf(reply);
-    return !Object.isNull(wake) && !Object.isNull(wake.task);
+  private isAnsweredOutside(reply: Message, messages: readonly Message[]): boolean {
+    const source = this.arrangement().answeredBy(reply.id);
+    return !Object.isNull(source) && !messages.includes(source);
+  }
+
+  private static endsEmpty(reply: Message): boolean {
+    const last = reply.details.findLast(t => t.kind === DetailKind.Text && !t.isNested);
+    return reply.author === MessageAuthor.Provider && (Object.isUndefined(last) ? !reply.hasEarlierDetails : ChatDetails.isEmptyText(last.text.trim()));
   }
 
   private askedOutside(reply: Message): Message | null {

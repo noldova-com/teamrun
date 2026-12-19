@@ -23,7 +23,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   const chip = "nol-teamrun-work-line .nol-chip";
   const agent = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, "Search the code",
     new SubAgent(`a${String(sequence)}`, "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(2));
-  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m3", "codex", "npm test",
+  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m5", "codex", "npm test",
     BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
   const kinds: ReadonlyMap<string, readonly [readonly BackgroundTask[], readonly MessageDetail[], readonly string[]]> = new Map([
     ["1 task running", [[task("b1")], [], [Resources.backgroundTasksViewName]]],
@@ -31,15 +31,33 @@ describe("HistoryComponent with the running tasks of a line", () => {
     ["1 agent running", [[], [agent(4)], [Resources.subAgentsViewName]]],
     ["1 task, 1 agent running", [[task("b1")], [agent(4)], [Resources.backgroundTasksViewName, Resources.subAgentsViewName]]]
   ]);
+  const extras: ReadonlyMap<string, readonly string[]> = new Map([["nothing more", []], ["Copy and Show stats", [".work-copy", ".work-stats"]],
+    ["Copy and the token counts", [".work-copy", ".work-stats"]], ["a waiting message", [".work-waiting"]]]);
   let feed: OtherChatsFeed;
-  const openAsync = async (label: string, status: MessageStatus, width: string): Promise<void> => {
+  const openAsync = async (label: string, status: MessageStatus, width: string, extra: string = "nothing more"): Promise<void> => {
     const [tasks, agents] = Required.of(kinds.get(label));
     feed.view.element().style.width = width;
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
     feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
-      .from("Bob", "First.", 1).reply(".", 1).from("Alice", "Second.", 2).put(3, "m2", [...LineSteps.timed(LineSteps.ran, 2), ...agents], status, 2);
+      .set(Resources.showTokenCountsSetting, extra === "Copy and the token counts")
+      .own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
+      .from("Alice", "Second.", 2).put(5, "m4", [...LineSteps.timed(LineSteps.ran, 2), ...agents], status, 2);
+    if (extra === "a waiting message")
+      feed.from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
+    else if (extra !== "nothing more")
+      feed.from("Carol", "Third.", 3).reply("All done.", 3).measured(12_000, 3_400);
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual([label]));
+  };
+  const isReachable = (part: HTMLElement): boolean => {
+    const box = part.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].every(t => part.contains(document.elementFromPoint(box.left + box.width * t, box.top + box.height / 2)));
+  };
+  const covered = (parts: readonly HTMLElement[]): readonly string[] => {
+    const boxes = parts.map(t => t.getBoundingClientRect());
+    return boxes.flatMap((t, index) => boxes.slice(index + 1).flatMap((u, next) =>
+      t.right > u.left + 0.5 && u.right > t.left + 0.5 && t.bottom > u.top + 0.5 && u.bottom > t.top + 0.5
+        ? [`${Required.of(parts[index]).className} covers ${Required.of(parts[index + 1 + next]).className}`] : []));
   };
 
   beforeEach(() => {
@@ -49,41 +67,61 @@ describe("HistoryComponent with the running tasks of a line", () => {
   afterEach(() => feed.release());
 
   describe.each([...kinds.keys()])("with %s", label => {
-    it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "26rem", "18rem"]
-      .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
-      "keeps the chip at the row's end after Stop, beside a check and the buttons, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
-        await openAsync(label, status, width);
-        if (isOpen)
-          await feed.clickAsync(".work-open");
-        const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
-        const shown = Required.of(feed.all(chip)[0]).getBoundingClientRect();
-        const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect().right <= shown.left);
-        const others = feed.all(".work-sent, .work-words, .sent-chevron, .work-stop, .empty-reply").map(t => t.getBoundingClientRect())
-          .filter(t => t.top < shown.bottom && t.bottom > shown.top && t.width > 0);
+    describe.each([...extras.keys()])("and %s", extra => {
+      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "32rem", "26rem", "18rem"]
+        .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
+        "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
+          await openAsync(label, status, width, extra);
+          if (isOpen)
+            await feed.clickAsync(".work-open");
+          const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
+          const shown = Required.of(feed.all(chip)[0]);
+          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect().right <= shown.getBoundingClientRect().left);
+          const buttons = [".empty-reply button, button.empty-reply", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+          const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
-        AppearanceFixture.expectPixels(shown.right, line.right);
-        expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
-        expect(feed.all("nol-teamrun-line-work .work-words").filter(t => getComputedStyle(t).display === "none").length)
-          .toBe(status === MessageStatus.Running && width === "18rem" && !isOpen ? 1 : 0);
-        expect(others.filter(t => t.right > shown.left)).toEqual([]);
-        expect(feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent)).not.toContain(label);
-      });
-
-    it("opens the view of the work it counts", async () => {
-      await openAsync(label, MessageStatus.Completed, "900px");
-      for (let index = 0; index < feed.all(`${chip} button`).length; index++)
-        await feed.clickAsync(`${chip} button`, index);
-
-      const [tasks, , views] = Required.of(kinds.get(label));
-      expect(feed.context.shownViews).toEqual(views);
-      expect(BackgroundTaskStoreService.of(feed.context).asked()?.taskIds ?? []).toEqual(tasks.map(t => t.id));
+          AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
+          expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
+          expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
+          expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
+          expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
+          expect(feed.all("nol-teamrun-line-work .work-words").filter(t => getComputedStyle(t).display === "none").length)
+            .toBe(status === MessageStatus.Running && width === "18rem" && !isOpen ? 1 : 0);
+          expect(feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent)).not.toContain(label);
+        });
     });
+
+    it.each(["900px", "18rem"].flatMap(width => [MessageStatus.Running, MessageStatus.Completed].map(status => [width, status] as const)))(
+      "opens the view of the work it counts, %s wide, in a %s reply", async (width, status) => {
+        await openAsync(label, status, width, "a waiting message");
+        for (let index = 0; index < feed.all(`${chip} button`).length; index++)
+          await feed.clickAsync(`${chip} button`, index);
+
+        const [tasks, , views] = Required.of(kinds.get(label));
+        expect(feed.context.shownViews).toEqual(views);
+        expect(BackgroundTaskStoreService.of(feed.context).asked()?.taskIds ?? []).toEqual(tasks.map(t => t.id));
+      });
   });
+
+  it.each([MessageStatus.Running, MessageStatus.Completed])(
+    "keeps the chip under the heading of an opened line that the reader scrolls past in a narrow chat, in a %s reply", async status => {
+      feed.view.element().style.height = "160px";
+      await openAsync("1 task, 1 agent running", status, "18rem", "Copy and Show stats");
+      await feed.clickAsync(".work-open");
+      await feed.scrollByAsync(-10_000);
+      await feed.readAsync("nol-teamrun-work-line", 0, 60);
+      const head = Required.of(feed.all(".work-head")[0]).getBoundingClientRect();
+      const viewport = Required.of(feed.view.viewport()).getBoundingClientRect();
+
+      expect(head.top).toBeGreaterThanOrEqual(viewport.top - 0.5);
+      expect(Required.of(feed.all(chip)[0]).getBoundingClientRect().top).toBeGreaterThanOrEqual(head.bottom);
+      expect(feed.all(`${chip} button`).map(t => isReachable(t))).toEqual([true, true]);
+    });
 
   it("stands after N waiting, which opens its messages while the chip stays in place", async () => {
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1")]));
-    feed.from("Bob", "First.", 1).reply("Done.", 1).from("Alice", "Second.", 2).put(3, "m2", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Completed, 2)
-      .from("Carol", "Third.", 3).put(5, "m4", [], MessageStatus.Pending, 3);
+    feed.own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply("Done.", 1).from("Alice", "Second.", 2)
+      .put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Completed, 2).from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
     const places = (): readonly number[] => [".work-waiting", chip].flatMap(t => feed.all(t))

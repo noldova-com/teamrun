@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="emptyReplies().length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="run().emptyReplies.length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -21,8 +21,8 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-  @if (emptyReplies().length > 0) {
-    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="emptyReplies()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
+  @if (run().emptyReplies.length > 0) {
+    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="run().emptyReplies" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
   @if (part() !== null) {
     <span class="work-tools" [class.shown]="showsTools()">
@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
       }
       @if (stats(); as stats) {
         @if (statsLabel(); as label) {
-          <button type="button" nol-button class="work-stats" #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
+          <button type="button" nol-button class="work-stats" nolTeamrunStatsWidth #statsTrigger="nolPopoverTrigger" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below"
             [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ label }}</button>
         } @else {
           <button type="button" nol-icon-button class="work-stats" #statsTrigger="nolPopoverTrigger" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel" [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below"
