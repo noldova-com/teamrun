@@ -75,6 +75,7 @@ describe("the messages page's docs shot of a long message from another chat whos
     element().style.width = "426px";
     element().style.height = "640px";
     element().style.zoom = "2";
+    element().style.backgroundColor = "var(--nol-panel)";
     fixture.detectChanges();
   });
 
