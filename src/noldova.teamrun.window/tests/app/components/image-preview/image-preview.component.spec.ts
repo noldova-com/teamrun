@@ -19,11 +19,13 @@ import { userEvent } from "vitest/browser";
 import { ImagePreviewComponent } from "../../../../src/app/components/image-preview/image-preview.component";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import type { IImageClipboard } from "../../../../src/app/interfaces/i-image-clipboard";
+import { ImageDimensions } from "../../../../src/app/models/image-dimensions";
 import { ViewedImage } from "../../../../src/app/models/viewed-image";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { DensePicture } from "../../../fixtures/dense-picture.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -125,6 +127,58 @@ describe("ImagePreviewComponent", () => {
     fixture.componentRef.setInput("showCaption", false);
     await settle();
     expect(part(".nol-teamrun-image-caption")).toBeNull();
+  });
+
+  it("shows a PNG, a JPEG and a WebP at the real size their density gives, and one without a density that makes sense at its pixels", async () => {
+    const drawn = DensePicture.canvas(240, 120);
+    const cases = [
+      { mediaType: "image/png", data: pixels(240, 120), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 72), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 96), width: 240 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 108), width: 160 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 144), width: 120 },
+      { mediaType: "image/png", data: DensePicture.png(drawn, 0), width: 240 },
+      { mediaType: "image/jpeg", data: DensePicture.jpeg(drawn, 72), width: 240 },
+      { mediaType: "image/jpeg", data: DensePicture.jpeg(drawn, 144), width: 120 },
+      { mediaType: "image/jpeg", data: DensePicture.exifJpeg(drawn, 144), width: 120 },
+      { mediaType: "image/webp", data: DensePicture.webp(drawn, 72), width: 240 },
+      { mediaType: "image/webp", data: DensePicture.webp(drawn, 144), width: 120 }
+    ];
+    await create(ViewedImage.fromData("first", "c1", "shot", "image/png", pixels(30, 20)));
+
+    const shown: number[][] = [];
+    for (const [index, { mediaType, data }] of cases.entries()) {
+      fixture.componentRef.setInput("image", ViewedImage.fromData(`k${index}`, "c1", "shot", mediaType, data));
+      await Wait.until(() => expect(settles).toBe(index + 2));
+      await settle();
+      const { width, height } = box(part(".nol-teamrun-image-preview .nol-teamrun-image-frame"));
+      shown.push([Math.round(width), Math.round(height)]);
+    }
+
+    expect(shown).toEqual(cases.map(t => [t.width, t.width / 2]));
+  });
+
+  it("shows a shared picture at the length its share gives, no wider than its column and no higher than 24rem, and opens it with all its pixels", async () => {
+    await create(attached, null, () => context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(600, 400)}`, new ImageDimensions(300, 200))));
+    expect(box(part(".nol-teamrun-image-preview")).width).toBeCloseTo(300, 0);
+
+    element().style.width = "200px";
+    expect(box(part(".nol-teamrun-image-preview")).width).toBeCloseTo(200, 0);
+    element().style.width = "";
+    await userEvent.click(part<HTMLButtonElement>(".nol-teamrun-image-frame")!);
+    await settle();
+    const opened = viewerShown()?.querySelector<HTMLImageElement>("img");
+    expect([opened?.naturalWidth, opened?.naturalHeight]).toEqual([600, 400]);
+    await pressEscape();
+    await userEvent.unhover(part(".nol-teamrun-image-frame")!);
+
+    ImageViewerService.release(context);
+    const tall = ViewedImage.of("c1", new MessageAttachment("tall.png", "image/png", 12, "D:/data/attachments/c1/tall.png"));
+    context.answer(MethodName.AttachmentShare, () => context.share(`data:image/png;base64,${pixels(200, 2000)}`, new ImageDimensions(100, 1000)));
+    fixture.componentRef.setInput("image", tall);
+    await Wait.until(() => expect(settles).toBe(2));
+    await settle();
+    expect(box(part(".nol-teamrun-image-frame")).height).toBeCloseTo(24 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize), 0);
   });
 
   it("says which image couldn't be read, offers no menu, and still emits settled", async () => {
@@ -243,6 +297,52 @@ describe("ImagePreviewComponent", () => {
     AppearanceFixture.expectPixels(box(part(".nol-teamrun-image-frame")).height, height);
     pending.resolve(shared(600, 400));
     await Wait.until(() => expect(part(".nol-teamrun-image")).not.toBeNull());
+  });
+
+  it.each([
+    ["attached", ViewedImage.of("c1", new MessageAttachment("held.png", "image/png", 12, "D:/data/attachments/c1/held.png")), true],
+    ["linked by a reply or given back by a tool", ViewedImage.written("c1", "m1", "D:/repo/held.png"), true],
+    ["read as data, since it can't be shared", ViewedImage.written("c1", "m1", "D:/repo/read.png"), false],
+    ["inline", ViewedImage.fromData("held", "c1", "held.png", "image/png", DensePicture.png(DensePicture.canvas(240, 120), 144)), true]
+  ])("keeps the place of a picture before it is decoded, so what is under it doesn't move once it is drawn: %s", async (_, image, isShared) => {
+    const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
+    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
+    const released = new DeferredResponse();
+    const under = document.createElement("p");
+    onTestFinished(() => {
+      released.resolve(null);
+      under.remove();
+    });
+    const held = vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
+      await released.promise;
+      return decode(url);
+    });
+    const share = (): JsonValue => context.share(`data:image/png;base64,${data}`, new ImageDimensions(120, 60));
+    context.answer(MethodName.AttachmentShare, share);
+    if (isShared)
+      context.answer(MethodName.WrittenImageShare, share);
+    else
+      context.fail(MethodName.WrittenImageShare, "The copies are full.").answer(MethodName.WrittenImageRead, () => new AttachmentContent("read.png", "image/png", 4, data).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    fixture = TestBed.createComponent(ImagePreviewComponent);
+    fixture.componentRef.setInput("image", image);
+    element().after(under);
+    fixture.autoDetectChanges();
+    const places = (): number[] => {
+      const frame = box(part(".nol-teamrun-image-frame"));
+      return [frame.top, frame.width, frame.height, box(under).top].map(t => Math.round(t * 100) / 100);
+    };
+    await Wait.until(() => expect(held).toHaveBeenCalledOnce());
+    await Wait.until(() => expect(part(".nol-teamrun-image-frame")).not.toBeNull());
+    const before = [part(".nol-teamrun-image"), places()];
+
+    released.resolve(null);
+    await Wait.until(() => expect(part(".nol-teamrun-image")).not.toBeNull());
+    await settle();
+    const after = places();
+
+    expect(before).toEqual([null, after]);
+    expect(after.slice(1, 3)).toEqual([120, 60]);
   });
 
   it("draws only the image it shows now when that changes before the earlier one is drawn", async () => {

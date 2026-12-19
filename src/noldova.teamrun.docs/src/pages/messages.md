@@ -419,6 +419,17 @@ For a picture anywhere else, the reply names the file and says that it's outside
 
 ![A reply with a chart from the chat's scratch folder, and a line in place of a picture that is outside the chat's folders](/screenshots/messages-picture-outside.png)
 
+A picture whose file says how dense it is shows at its real size, so the text in a screenshot is as large as it was on the screen.
+72 dots per inch is a normal screen, and so is anything up to 100; 144 is a screen with twice the pixels, such as a Retina display.
+A picture without a density, or with one under 72 or over 288 dots per inch, shows one pixel for each pixel of the chat.
+Either way it is never wider than the messages, and opening it shows all its pixels.
+
+![A reply with a screenshot of twice the density, its text as large as the reply's own](/screenshots/messages-picture-density.png)
+
+TeamRun reads the density from a PNG's physical pixel size, a JPEG's EXIF or JFIF resolution, or a WebP's EXIF resolution.
+Some tools that take screenshots leave it out, and a picture pasted from the clipboard can lose it.
+You or a teammate can mark a screenshot of twice the density on macOS with `sips -s dpiWidth 144 -s dpiHeight 144 shot.png`, and on any system with [ImageMagick](https://imagemagick.org) with `magick shot.png -units PixelsPerInch -density 144 shot.png`.
+
 Click a picture to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 

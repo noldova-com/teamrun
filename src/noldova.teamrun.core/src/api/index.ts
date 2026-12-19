@@ -187,7 +187,6 @@ export { ForkRequest } from "../models/fork-request.js";
 export { SessionCompaction } from "../models/session-compaction.js";
 export { Guid } from "../models/guid.js";
 export { ReplyWork } from "../models/reply-work.js";
-export { ImageSize } from "../models/image-size.js";
 export { PlanReading } from "../models/plan-reading.js";
 export { SignInCheck } from "../models/sign-in-check.js";
 export { ProviderKindVersions } from "../models/provider-kind-versions.js";

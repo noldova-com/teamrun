@@ -9,7 +9,9 @@ LICENSE file in the root directory of this source tree.
 <ng-template #summary>
   <span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.editedFilesGlyph }}</span>
   <span>{{ title() }}</span>
-  <span><span class="added">+{{ additions() }}</span> <span class="removed">-{{ deletions() }}</span></span>
+  @if (additions() + deletions() > 0) {
+    <span><span class="added">+{{ additions() }}</span> <span class="removed">-{{ deletions() }}</span></span>
+  }
 </ng-template>
 @if (foldable()) {
   <button type="button" class="header" data-nol-resizes-row [attr.aria-expanded]="isListOpen()" (click)="toggleList()">
@@ -32,7 +34,9 @@ LICENSE file in the root directory of this source tree.
               <span class="path"><span class="directory">{{ directoryOf(edit.path) }}</span>{{ fileNameOf(edit.path) }}</span>
             </span>
             <span class="kind">{{ formatter.fileChangeLabel(edit.kind) }}</span>
-            <span><span class="added">+{{ edit.additions }}</span> <span class="removed">-{{ edit.deletions }}</span></span>
+            @if (edit.additions + edit.deletions > 0) {
+              <span><span class="added">+{{ edit.additions }}</span> <span class="removed">-{{ edit.deletions }}</span></span>
+            }
           </button>
           @if (edit.hasDiff) {
             <button nol-icon-button type="button" data-nol-resizes-row [icon]="resources.wordWrapIcon" [pressed]="isWrapped(edit.path)"

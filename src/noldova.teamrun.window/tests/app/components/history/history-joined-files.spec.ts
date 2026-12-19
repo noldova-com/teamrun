@@ -68,6 +68,22 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect(joined.files).toEqual(["a.ts Edited +3 -2", "b.ts Added +1 -0"]);
   });
 
+  it("shows no line counts in the joined card for files without lines, and the sums once another reply's file has some", async () => {
+    joined.reply("I drew the chart.", 1, JoinedFiles.edit("north.png", String.empty, "add")).reply("I drew it again.", 2, JoinedFiles.edit("north.png", String.empty));
+    await feed.openAsync();
+    const folded = joined.summaries;
+    await joined.openListAsync();
+    const pictures = [folded, joined.summaries, joined.files];
+
+    await feed.playAsync(JoinedFiles.momentOf("writes", 3, [added, JoinedFiles.said("I added a test.", 2)], MessageStatus.Completed));
+    const summaries = joined.summaries;
+    if (joined.files.length === 0)
+      await joined.openListAsync();
+
+    expect(pictures).toEqual([["Added 1 file"], ["Added 1 file"], ["north.png Added"]]);
+    expect([summaries, joined.files]).toEqual([["Added 2 files +1 -0"], ["north.png Added", "b.ts Added +1 -0"]]);
+  });
+
   it("shows the card under the last reply also when that one edited nothing, and with Show only a reply's last text on", async () => {
     joined.reply("I fixed the link.", 1, first).reply("Nothing is left.", 2);
     await feed.openAsync();
