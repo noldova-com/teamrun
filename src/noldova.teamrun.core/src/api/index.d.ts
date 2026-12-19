@@ -6539,6 +6539,11 @@ export declare class Resources {
    */
   public static readonly outsideChangesShown: number;
   /**
+   * The names, in lower case, of the files that Finder and File Explorer write by themselves, which a reply's note of changes not made
+   * by its tools leaves out.
+   */
+  public static readonly fileManagerFileNames: readonly string[];
+  /**
    * The name of the Git that the evidence asks which changed paths it ignores, looked for in the path's absolute folders with this
    * process's program extension after it.
    */

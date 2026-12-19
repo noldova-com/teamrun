@@ -79,6 +79,7 @@ Each row ends with the lines added and removed, then `Added`, `Edited`, `Deleted
 A picture, or another file without counted lines, shows no line numbers.
 Each file with a diff opens to it; **Enable word wrap**, at the end of an open file's path, wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
+The note leaves out the files that Finder and File Explorer write by themselves: `.DS_Store`, `Thumbs.db` and `desktop.ini`.
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### Links to files
