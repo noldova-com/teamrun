@@ -18336,7 +18336,8 @@ export declare class PlanUsage {
    */
   public readonly plan: string | null;
   /**
-   * Whether the provider is used up: a window of the report is used up and its reset hasn't passed.
+   * Whether the provider is used up: a window of the report is used up and its reset hasn't passed, or its limit pool is stopped, which the
+   * windows needn't show.
    * Core keeps it, so the picker, the teammates and the composer show it, and a provider stays usable: a turn on it runs as usual.
    */
   public readonly usedUp: boolean;
@@ -18345,6 +18346,10 @@ export declare class PlanUsage {
    * window reports no reset.
    */
   public readonly usedUpUntil: string | null;
+  /**
+   * The id of the limit pool the plan use is of, or `null` when it's of the whole account.
+   */
+  public readonly pool: string | null;
 
   /**
    * Initializes the plan use.
@@ -18355,21 +18360,17 @@ export declare class PlanUsage {
    * @param plan The plan's code, or `null`; defaults to `null`.
    * @param usedUp Whether the provider is used up; `false` by default.
    * @param usedUpUntil When it stops being used up, or `null`; `null` by default.
-   * @throws ArgumentException when a name, the plan or `usedUpUntil` is blank, a window repeats, the windows are of several pools, or `usedUpUntil` is named while `usedUp`
+   * @param pool The limit pool's id, or `null`; the windows' by default.
+   * @throws ArgumentException when a name, the plan, `usedUpUntil` or `pool` is blank, a window repeats or is of another pool, or `usedUpUntil` is named while `usedUp`
    * is `false`.
    */
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, usedUp?: boolean,
-    usedUpUntil?: string | null);
-
-  /**
-   * The id of the limit pool the windows belong to, or `null` when they limit the whole account or there are none.
-   */
-  public get pool(): string | null;
+    usedUpUntil?: string | null, pool?: string | null);
 
   /**
    * Reads the plan use from untrusted JSON.
    * @param value The untrusted value, with `kind`, the nullable `providerId`, the `windows` array, `readAt`, the optional nullable `plan`, the
-   * optional boolean `usedUp` and the optional nullable `usedUpUntil`; an older report without them is not used up.
+   * optional boolean `usedUp` and the optional nullable `usedUpUntil` and `pool`; an older report without them is not used up and is of its windows' pool.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The plan use.
    * @throws JsonException when a field is missing or invalid.

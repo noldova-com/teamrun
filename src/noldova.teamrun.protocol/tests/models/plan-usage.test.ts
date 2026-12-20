@@ -25,7 +25,8 @@ export class PlanUsageTests {
     readAt: "2026-10-22T01:00:00.000Z",
     plan: "pro",
     usedUp: true,
-    usedUpUntil: "2026-10-22T05:00:00.000Z"
+    usedUpUntil: "2026-10-22T05:00:00.000Z",
+    pool: null
   };
 
   @TestMethod
@@ -89,6 +90,17 @@ export class PlanUsageTests {
     Assert.isNull(PlanWindow.fromJson({ name: "Weekly", usedPercent: 1, resetsAt: null, used: null, allowance: null, unlimited: false, balance: null }).pool);
     Assert.throws(() => new PlanUsage("antigravity", "a1", [of(PlanWindowName.FiveHour, "gemini"), of(PlanWindowName.Weekly, "3p")], at), ArgumentException);
     Assert.throws(() => of(PlanWindowName.Weekly, " "), ArgumentException);
+    Assert.throws(() => new PlanUsage("antigravity", "a1", [], at, null, true, null, " "), ArgumentException);
+    Assert.throws(() => new PlanUsage("antigravity", "a1", [of(PlanWindowName.FiveHour, "gemini")], at, null, true, null, "3p"), ArgumentException);
+  }
+
+  @TestMethod
+  public keepsThePoolOfAReportWithoutWindowsAndReadsAnOlderReportsFromItsWindows(): void {
+    const at = "2026-10-22T01:00:00.000Z";
+    const stopped = new PlanUsage("antigravity", "a1", [], at, null, true, null, "gemini");
+    const { pool, ...older } = new PlanUsage("antigravity", "a1", [new PlanWindow(PlanWindowName.Weekly, 1, null, null, null, false, null, "3p")], at).toJson();
+
+    Assert.areEqual("gemini 3p 3p", `${PlanUsage.fromJson(stopped.toJson()).pool} ${String(pool)} ${PlanUsage.fromJson(older).pool}`);
   }
 
   @TestMethod

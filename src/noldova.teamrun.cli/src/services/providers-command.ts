@@ -31,14 +31,16 @@ export class ProvidersCommand extends TeamRunCommand {
     const rows: JsonObject[] = [];
     const lines: string[] = [];
     for (const provider of providers) {
-      const windows = plans.filter(t => t.providerId === provider.id && t.kind === provider.kind).flatMap(t => t.windows);
+      const own = plans.filter(t => t.providerId === provider.id && t.kind === provider.kind);
+      const windows = own.flatMap(t => t.windows);
       const catalog = catalogs.get(provider.id);
       const models = Object.isNullOrUndefined(catalog) ? null : catalog.models;
       rows.push({ ...provider.toJson(), [Resources.planWindowsField]: windows.map(t => ProvidersCommand.reported(t.toJson())),
+        [Resources.planStopsField]: Resources.planStopsOf(own),
         [Resources.modelsField]: Object.isNull(models) ? null : models.map(t => t.toJson()) });
       lines.push(Resources.formatProvider(provider));
-      if (windows.length > 0)
-        lines.push(Resources.formatPlanWindows(windows, kinds.find(t => t.id === provider.kind)?.limitPools ?? []));
+      if (own.some(t => t.usedUp || t.windows.length > 0))
+        lines.push(Resources.formatPlans(own, kinds.find(t => t.id === provider.kind)?.limitPools ?? []));
       if (catalogs.has(provider.id))
         lines.push(...Object.isNull(models) ? [Resources.modelsUnread]
           : models.length === 0 ? [Resources.modelsNotListed] : models.map(t => Resources.formatListedModel(t)));

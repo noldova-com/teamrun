@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PlanUsage, PlanWindow, PlanWindowName, type Provider } from "@noldova/teamrun.protocol";
+import { Event, EventName, PlanUsage, PlanWindow, type Provider } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -90,21 +90,21 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     const held = this.stops.get(key);
     const stop = Object.isUndefined(held) ? LimitStop.of(latest.windows, latest.readAt, this.timer.now())
       : held.afterRead(latest.windows, latest.readAt, this.timer.now());
-    return this.show(key, new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null), pool, stop);
+    return this.show(key, new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null, false, null, pool), stop);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
     const key = PlanUsageService.keyOf(kind, providerId, pool);
-    const kept = this.usages.get(key) ?? new PlanUsage(kind, providerId, [PlanUsageService.usedUpWindow(pool)], stop.seenAt);
-    this.show(key, kept, pool, stop);
+    const kept = this.usages.get(key) ?? new PlanUsage(kind, providerId, [], stop.seenAt, null, false, null, pool);
+    this.show(key, kept, stop);
   }
 
-  private show(key: string, read: PlanUsage, pool: string | null, stop: LimitStop | null): PlanUsage {
+  private show(key: string, read: PlanUsage, stop: LimitStop | null): PlanUsage {
     const resetsAt = stop?.resetsAt ?? null;
-    const usage = new PlanUsage(read.kind, read.providerId, PlanUsageService.withReset(read.windows, resetsAt), read.readAt, read.plan,
-      !Object.isNull(stop), resetsAt);
-    if (!Object.isNull(pool))
-      this.remember(key, read.providerId, pool, stop);
+    const windows = Object.isNull(read.pool) ? PlanUsageService.withReset(read.windows, resetsAt) : PlanUsageService.settled(read.windows, stop);
+    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool);
+    if (!Object.isNull(read.pool))
+      this.remember(key, read.providerId, read.pool, stop);
     this.keep(key, usage);
     this.watchReset(key, usage);
 
@@ -150,20 +150,32 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private release(key: string, usage: PlanUsage): void {
-    this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan), usage.pool, null);
+    this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan, false, null, usage.pool), null);
   }
 
   private static keyOf(kind: string, providerId: string | null, pool: string | null): string {
     return JSON.stringify([kind, providerId, pool]);
   }
 
-  private static usedUpWindow(pool: string | null): PlanWindow {
-    return new PlanWindow(PlanWindowName.Quota, Resources.percentScale, null, null, null, false, null, pool);
+  private static settled(windows: readonly PlanWindow[], stop: LimitStop | null): readonly PlanWindow[] {
+    if (Object.isNull(stop))
+      return windows.filter(t => !t.isUsedUp);
+    const until = Object.isNull(stop.resetsAt) ? Number.NEGATIVE_INFINITY : Date.parse(stop.resetsAt);
+    const keeps = windows.some(t => t.isUsedUp && PlanUsageService.resetOf(t) === until);
+    return windows.map(t => !t.isUsedUp || keeps && PlanUsageService.resetOf(t) <= until ? t : PlanUsageService.resetAt(t, stop.resetsAt));
   }
 
   private static withReset(windows: readonly PlanWindow[], resetsAt: string | null): readonly PlanWindow[] {
     if (Object.isNull(resetsAt) || windows.some(t => t.isUsedUp && !Object.isNull(t.resetsAt) && Date.parse(t.resetsAt) >= Date.parse(resetsAt)))
       return windows;
-    return windows.map(t => t.isUsedUp ? new PlanWindow(t.name, t.usedPercent, resetsAt, t.used, t.allowance, t.unlimited, t.balance, t.pool) : t);
+    return windows.map(t => t.isUsedUp ? PlanUsageService.resetAt(t, resetsAt) : t);
+  }
+
+  private static resetOf(window: PlanWindow): number {
+    return Object.isNull(window.resetsAt) ? Number.POSITIVE_INFINITY : Date.parse(window.resetsAt);
+  }
+
+  private static resetAt(t: PlanWindow, resetsAt: string | null): PlanWindow {
+    return new PlanWindow(t.name, t.usedPercent, resetsAt, t.used, t.allowance, t.unlimited, t.balance, t.pool);
   }
 }

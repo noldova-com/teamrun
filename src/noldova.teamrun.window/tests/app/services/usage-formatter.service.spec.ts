@@ -422,6 +422,56 @@ describe("UsageFormatterService", () => {
     expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up \u00B7 resets 3:00 PM");
   });
 
+  const pooled = (name: PlanWindowName, used: number, resetsAt: string | null): PlanWindow =>
+    new PlanWindow(name, used, resetsAt, null, null, false, null, "gemini");
+  const readings = new Map<string, readonly PlanWindow[]>([
+    ["none, as after a restart or a failed read", []],
+    ["only the five-hour one, with room", [pooled(PlanWindowName.FiveHour, 20, at(22, 11, 0))]],
+    ["only the weekly one, with room", [pooled(PlanWindowName.Weekly, 20, at(27, 14, 0))]]
+  ]);
+  const placesOf = (shown: PlanUsage): readonly string[] => {
+    const usage = formatter();
+    const meters = usage.limitsOf(shown, "Gemini");
+    const state = usage.planStatus(shown, "Antigravity");
+    return [meters.map(t => `${t.label} ${t.percent} ${t.text} ${t.description}`).join(), usage.otherLines(shown, "Gemini").join(),
+      usage.usedUpNote(shown, "Gemini"), usage.usedUpLabel(shown), usage.usedUpTimeOf(shown), usage.leftLabel(shown), state.text,
+      state.tooltip].map(t => t ?? "-");
+  };
+
+  it.each([...readings].flatMap(([name, windows]) => [[name, null, windows], [name, at(22, 15, 0), windows]] as const))(
+    "says a pool's stop in every place, over windows that don't show it: %s, until %s", (_name, until, windows) => {
+      const said = Object.isNull(until) ? "Used up" : "Used up, resets 3:00 PM";
+      const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, until, "gemini"));
+
+      expect([places[0], ...places.slice(2, 7)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`,
+        `Gemini: Used up${Object.isNull(until) ? "" : " \u00B7 resets 3:00 PM"}`, said, Object.isNull(until) ? "-" : "3:00 PM", said, said]);
+      expect(places[1]?.split(",").filter(t => t.includes("% used"))).toHaveLength(windows.length);
+      expect(places[7]?.startsWith(`Antigravity. ${said}.`)).toBe(true);
+      expect(places.join().includes("% left")).toBe(false);
+    });
+
+  it("leaves the reset of a pool's stop unknown where a used-up window says none, and counts the window used up", () => {
+    const windows = [pooled(PlanWindowName.FiveHour, 100, null), pooled(PlanWindowName.Weekly, 25, null)];
+    const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, null, "gemini"));
+
+    expect(places.slice(2, 7)).toEqual(["Gemini: 5-hour limit used up", "Used up", "-", "Used up", "Used up"]);
+    expect(places.join().includes("resets")).toBe(false);
+  });
+
+  it("takes a pool's reset from its stop alone, also where a used-up window names one", () => {
+    const usage = formatter();
+    const shown = new PlanUsage("antigravity", "a1", [pooled(PlanWindowName.FiveHour, 100, at(22, 11, 0))], at(22, 9, 0), "pro", true, null, "gemini");
+
+    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up");
+  });
+
+  it.each([...readings])("leaves nothing of a pool's stop in any place once it's over: %s", (_name, windows) => {
+    const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", false, null, "gemini"));
+
+    expect([places.slice(2, 5), /\b0% left|Used up/.test(places.join())]).toEqual([["-", "-", "-"], false]);
+    expect(places[5]).toBe(windows.length === 0 ? "-" : "80% left");
+  });
+
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {
     const usage = formatter();
 

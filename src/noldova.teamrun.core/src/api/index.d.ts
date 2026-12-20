@@ -12815,7 +12815,9 @@ export declare class SustainRouter {
 export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * Initializes the service.
-   * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again with the same windows, no longer used up, with no new report.
+   * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again, no longer used up, with no new report: with the same windows, or
+   * for a limit pool without its used-up ones.
+   * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
    */

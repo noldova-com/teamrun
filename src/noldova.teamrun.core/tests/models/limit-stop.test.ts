@@ -87,10 +87,11 @@ export class LimitStopTests {
 
     Assert.areEqual("undefined undefined", stopped(at(1)));
     Assert.areEqual("true null", stopped(null));
+    Assert.areEqual("true null", stopped(null));
     Assert.areEqual(`true ${at(4)}`, stopped(at(4)));
     Assert.areEqual(`true ${at(4)}`, stopped(at(2)));
     Assert.areEqual(`true ${at(4)}`, stopped(null));
-    Assert.areEqual("gemini Quota 100", service.list().map(t => `${t.pool} ${t.windows[0]?.name} ${t.windows[0]?.usedPercent}`).join());
+    Assert.areEqual("gemini 0", service.list().map(t => `${t.pool} ${t.windows.length}`).join());
     timer.jump(6 * hour);
     Assert.areEqual("true null", stopped(null));
   }
@@ -183,10 +184,12 @@ export class LimitStopTests {
       const status = `${!Object.isUndefined(expected)} ${until}`;
       Assert.areEqual(status, LimitStopTests.statusOf(service).replace("undefined undefined", "false null"), `${name}: status`);
       Assert.areEqual(status, `${await router.isEntryOutAsync(entry)} ${await router.resetOfAsync(entry)}`, `${name}: Sustain`);
+      LimitStopTests.checkWindows(service, expected, name);
       await service.whenKeptAsync();
       using again = new PlanUsageService({ publish: () => undefined }, timer);
       await again.restoreAsync(limits, [provider]);
       Assert.areEqual(status, LimitStopTests.statusOf(again).replace("undefined undefined", "false null"), `${name}: after a restart`);
+      LimitStopTests.checkWindows(again, expected, `${name}: after a restart`);
     };
     let expected: number | null | undefined = reset;
     let name = `reset ${reset}`;
@@ -224,6 +227,17 @@ export class LimitStopTests {
   private static windowsOf(windows: readonly Window[], now: number): readonly PlanWindow[] {
     return windows.map(([name, state, pool]) => new PlanWindow(name, state === "room" ? 20 : 100, Object.isNumber(state) ? new Date(now + state).toISOString() : null,
       null, null, false, null, pool ?? "gemini"));
+  }
+
+  private static checkWindows(service: PlanUsageService, expected: number | null | undefined, name: string): void {
+    const resets = service.list().filter(t => t.pool === "gemini").flatMap(t => t.windows).filter(t => t.isUsedUp)
+      .map(t => Object.isNull(t.resetsAt) ? null : Date.parse(t.resetsAt));
+    if (Object.isUndefined(expected))
+      Assert.areEqual("", resets.join(), `${name}: a used-up window without a stop`);
+    else if (Object.isNull(expected))
+      Assert.isTrue(resets.every(t => Object.isNull(t)), `${name}: a window's reset where the stop's is unknown`);
+    else if (resets.length > 0)
+      Assert.areEqual(expected, Math.max(...resets.map(t => t ?? Number.POSITIVE_INFINITY)), `${name}: the used-up windows' last reset`);
   }
 
   private static statusOf(service: PlanUsageService): string {

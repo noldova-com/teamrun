@@ -21,9 +21,10 @@ export class PlanUsage {
   public readonly plan: string | null;
   public readonly usedUp: boolean;
   public readonly usedUpUntil: string | null;
+  public readonly pool: string | null;
 
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan: string | null = null, usedUp: boolean = false,
-    usedUpUntil: string | null = null) {
+    usedUpUntil: string | null = null, pool: string | null = windows[0]?.pool ?? null) {
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
     if (!Object.isNull(providerId))
       ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
@@ -32,7 +33,9 @@ export class PlanUsage {
       ArgumentException.throwIfNullOrWhitespace(plan, Resources.planField);
     if (new Set(windows.map(t => t.name)).size !== windows.length)
       throw new ArgumentException(Resources.planWindowRepeated, Resources.windowsField);
-    if (new Set(windows.map(t => t.pool)).size > 1)
+    if (!Object.isNull(pool))
+      ArgumentException.throwIfNullOrWhitespace(pool, Resources.poolField);
+    if (windows.some(t => t.pool !== pool))
       throw new ArgumentException(Resources.planWindowPoolsMixed, Resources.windowsField);
     if (!Object.isNull(usedUpUntil)) {
       ArgumentException.throwIfNullOrWhitespace(usedUpUntil, Resources.usedUpUntilField);
@@ -47,10 +50,7 @@ export class PlanUsage {
     this.plan = plan;
     this.usedUp = usedUp;
     this.usedUpUntil = usedUpUntil;
-  }
-
-  public get pool(): string | null {
-    return this.windows[0]?.pool ?? null;
+    this.pool = pool;
   }
 
   public static fromJson(value: unknown, path?: string): PlanUsage {
@@ -59,7 +59,8 @@ export class PlanUsage {
       reader.readObjectArray(Resources.windowsField).map(t => PlanWindow.fromReader(t)), reader.readNonBlankString(Resources.readAtField),
       reader.hasField(Resources.planField) ? reader.readNullableString(Resources.planField) : null,
       reader.hasField(Resources.usedUpField) && reader.readBoolean(Resources.usedUpField),
-      reader.hasField(Resources.usedUpUntilField) ? reader.readNullableString(Resources.usedUpUntilField) : null);
+      reader.hasField(Resources.usedUpUntilField) ? reader.readNullableString(Resources.usedUpUntilField) : null,
+      reader.hasField(Resources.poolField) ? reader.readNullableString(Resources.poolField) : undefined);
   }
 
   public toJson(): JsonObject {
@@ -70,7 +71,8 @@ export class PlanUsage {
       [Resources.readAtField]: this.readAt,
       [Resources.planField]: this.plan,
       [Resources.usedUpField]: this.usedUp,
-      [Resources.usedUpUntilField]: this.usedUpUntil
+      [Resources.usedUpUntilField]: this.usedUpUntil,
+      [Resources.poolField]: this.pool
     };
   }
 }

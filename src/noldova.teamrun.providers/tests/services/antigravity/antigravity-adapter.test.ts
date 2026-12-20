@@ -794,7 +794,7 @@ export class AntigravityAdapterTests {
 
         const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, prompt, null, "claude-sonnet-5-5"), listener, new AbortController().signal);
 
-        const text = listener.texts.join("");
+        const text = String(listener.texts.at(-1));
         Assert.areEqual(`${TurnOutcome.Completed} null true`, `${turn.outcome} ${turn.limit} ${Object.isNull(turn.error)}`, prompt);
         Assert.areEqual(2, text.split(words).length, `${prompt}: ${text}`);
         Assert.areEqual(prompt === "limit-then-more", text.endsWith("Then it went on."), `${prompt}: ${text}`);

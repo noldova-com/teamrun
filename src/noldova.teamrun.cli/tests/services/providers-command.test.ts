@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList }
@@ -48,6 +48,21 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async saysAPoolsStopInsteadOfItsWindowsWhateverTheySay(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
+    const until = "2026-10-22T05:00:00.000Z";
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [room], SampleData.time, null, true, null),
+      new PlanUsage("codex", "a1", [], SampleData.time, null, true, until, "3p")].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listProviders");
+    const rows = result.value as readonly JsonObject[];
+
+    Assert.isTrue(result.text.includes(`  plan: Gemini used up, no reset time reported, Claude and GPT used up, resets ${until}\n`), result.text);
+    Assert.areEqual(JSON.stringify([{ pool: "gemini", resetsAt: null }, { pool: "3p", resetsAt: until }]), JSON.stringify(rows[0]?.["planStops"]));
+  }
+
+  @TestMethod
   public async namesAWindowAloneWhenItsProvidersKindIsNotListed(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     context.answer("teamrun.providerKindList", () => []);
@@ -66,9 +81,10 @@ export class ProvidersCommandTests {
     Assert.areEqual(JSON.stringify({
       ...SampleData.provider.toJson(),
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
+      planStops: [],
       models: ProvidersCommandTests.models.models.map(t => t.toJson())
     }), JSON.stringify(rows[0]));
-    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], models: null }), JSON.stringify(rows[1]));
+    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], planStops: [], models: null }), JSON.stringify(rows[1]));
     Assert.areEqual("null,[]", [rows[2]?.["models"], rows[3]?.["models"]].map(t => JSON.stringify(t)).join());
   }
 

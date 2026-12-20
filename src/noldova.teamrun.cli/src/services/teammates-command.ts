@@ -69,7 +69,7 @@ export class TeammatesCommand extends TeamRunCommand {
       const used = usage.filter(t => t.teammateId === teammate.id);
       const pool = kinds.find(t => t.id === provider?.kind)?.limitPoolOf(teammate.model) ?? null;
       const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind && t.pool === pool) ?? null;
-      const windows = read?.windows ?? [];
+      const own = Object.isNull(read) ? [] : [read];
       const placed = organizations.filter(t => t.placements.some(u => u.teammateId === teammate.id));
       const model = catalogs.get(teammate.providerId)?.models.find(t => Object.isNull(teammate.model) ? t.isDefault : t.id === teammate.model);
       const bounds = model?.contextWindows ?? null;
@@ -95,7 +95,8 @@ export class TeammatesCommand extends TeamRunCommand {
           [Resources.costUsdField]: t.usage.costUsd, [Resources.contextTokensField]: t.usage.context?.usedTokens,
           [Resources.contextWindowField]: t.usage.context?.windowTokens
         })),
-        [Resources.planWindowsField]: windows.map(t => TeammatesCommand.reported(t.toJson())),
+        [Resources.planWindowsField]: own.flatMap(t => t.windows).map(t => TeammatesCommand.reported(t.toJson())),
+        [Resources.planStopsField]: Resources.planStopsOf(own),
         [Resources.organizationsField]: placed.map(t => {
           const department = TeammatesCommand.departmentOf(t, teammate.id);
           const managerId = t.managerOf(teammate.id);
@@ -115,8 +116,8 @@ export class TeammatesCommand extends TeamRunCommand {
         if (!Object.isNull(line))
           lines.push(line);
       }
-      if (windows.length > 0)
-        lines.push(Resources.formatPlanWindows(windows));
+      if (own.some(t => t.usedUp || t.windows.length > 0))
+        lines.push(Resources.formatPlans(own));
       for (const organization of placed) {
         const managerId = organization.managerOf(teammate.id);
         lines.push(Resources.formatTeammatePlace(organization.name, TeammatesCommand.departmentOf(organization, teammate.id),

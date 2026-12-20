@@ -802,6 +802,7 @@ export class Resources {
   public static readonly planUsageLabel: string = "Plan usage";
   public static readonly nearPlanLimitLabel: string = "Near the plan limit";
   public static readonly usedUpLabel: string = "Used up";
+  public static readonly stoppedLimitLabel: string = "Limit";
   public static readonly noPlanUsageLabel: string = "Not reported";
   public static readonly noPlanUsageMark: string = "—";
   public static readonly noUsageReportedLabel: string = "No usage reported";
