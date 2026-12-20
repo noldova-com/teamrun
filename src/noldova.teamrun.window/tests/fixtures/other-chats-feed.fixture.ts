@@ -112,13 +112,13 @@ export class OtherChatsFeed {
         "Lead", null, status);
   }
 
-  public tasksEnded(tasks: readonly JsonObject[], minute: number, origin: string, details: readonly MessageDetail[]): this {
+  public tasksEnded(tasks: readonly JsonObject[], minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): this {
     const at = OtherChatsFeed.at(minute);
     const wake = { wakeTasks: [...tasks] };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
       .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, `Woken when ${tasks.length} sub-agents or background commands of this chat ended.`,
-        { source: "wakeReceived", ...wake }, at), ...details], minute, "Lead", null);
+        { source: "wakeReceived", ...wake }, at), ...details], minute, "Lead", null, status);
   }
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {

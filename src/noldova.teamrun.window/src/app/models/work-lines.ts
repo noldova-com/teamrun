@@ -78,7 +78,7 @@ export class WorkLines {
       const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
       const host = messages.find(t => this.heads.has(t.id)) ?? first;
       const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending))),
-        pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), null, host);
+        pending.map(t => this.waitingEntry(t)), null, host);
       for (const { id } of messages)
         runs.set(id, run);
       this.heads.add(host.id);
@@ -331,13 +331,18 @@ export class WorkLines {
     return this.formatter.activity(reply).some(t => t.detail.kind === DetailKind.Reasoning);
   }
 
-  private waitingEntry(reply: Message): WorkEntry {
+  private waitingEntry(reply: Message): WaitingEntry {
     const asked = this.source.held.find(t => t.id === reply.inReplyTo);
-    const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
-    const key = `${reply.id}:waiting`;
-    return Object.isUndefined(entry) ? new WorkEntry(key, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty)
-      : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
-        entry.files, entry.runningCall, entry.sourceKey, null, null, entry.isSubAgent);
+    const [entry, ...others] = (Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]))
+      .map((t, index) => WorkLines.waitingOf(t, index === 0 ? `${reply.id}:waiting` : `${reply.id}:waiting:${index}`));
+    return Object.isUndefined(entry)
+      ? new WaitingEntry(new WorkEntry(`${reply.id}:waiting`, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty), reply)
+      : new WaitingEntry(entry, reply, others);
+  }
+
+  private static waitingOf(entry: WorkEntry, key: string): WorkEntry {
+    return new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
+      entry.files, entry.runningCall, entry.sourceKey, null, null, entry.isSubAgent, entry.isFailedTask);
   }
 
   private unreadBefore(run: WorkRun): number | null {

@@ -76,7 +76,7 @@ LICENSE file in the root directory of this source tree.
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
-            [attr.aria-description]="describe(entry)" [attr.aria-disabled]="store.isCancelling(queued.id) ? 'true' : null" (click)="removeFromQueue(queued)"></button>
+            [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
         @if (opened) {
           <div class="work-body" role="region" [attr.aria-label]="entry.lead">

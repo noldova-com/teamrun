@@ -341,6 +341,23 @@ describe("HistoryComponent's line of a group of replies", () => {
       expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)", "Lead · Empty reply"]);
     });
 
+    it.each([
+      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 background tasks ended"],
+      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 background tasks ended"],
+      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "3 background tasks ended · 1 failed"],
+      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "3 background tasks ended · 1 failed"]
+    ])("lists every task of a waiting turn of %s in order with one remove action for the whole turn, then its line once it starts", async (_, kinds, rows, group) => {
+      const tasks = kinds.map((kind, index) => ({ kind: kind.split(" ")[0] ?? kind, name: `Step ${index}`,
+        ending: kind.startsWith("command") ? `exited with code ${kind.slice(-1)}` : "ended as completed", text: "It ended." }));
+      await feed.tasksEnded(tasks, 1, "m0", [], MessageStatus.Pending).openAsync();
+      await feed.clickAsync(":is(.work-waiting, .line-waiting)");
+      const waiting = [feed.shownTexts(".work-text"), feed.all(".work-remove").map(t => t.getAttribute("aria-description"))];
+      await feed.putAsync(1, "m0", feed.messageAt(1).details, MessageStatus.Running, 1);
+
+      expect(waiting).toEqual([rows, [`${group}, 12:01 PM`]]);
+      expect([feed.all(":is(.work-waiting, .line-waiting)").length, feed.all(".work-remove").length]).toEqual([0, 0]);
+    });
+
     it("shows the tasks that came in one turn as one line, with a row for each in their order once opened, each opening on its own", async () => {
       await feed.tasksEnded([{ kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" },
         { kind: "subAgent", name: "Search", ending: "ended as completed", text: "Nothing is old." },
