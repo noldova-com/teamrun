@@ -43,8 +43,7 @@
 }
 
 .running-dot-place {
-  display: flex;
-  justify-content: center;
+  text-align: center;
 }
 
 .running-dot,

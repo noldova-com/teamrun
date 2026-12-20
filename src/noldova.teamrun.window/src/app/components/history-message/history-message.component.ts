@@ -940,10 +940,14 @@ export class HistoryMessageComponent implements OnInit {
       if (!Object.isUndefined(release))
         onCleanup(release);
     });
-    effect(() => {
-      const choice = this.activityChoice()();
-      if (!this.continued())
-        this.state().activityChoice.set(choice);
+    effect(onCleanup => {
+      const activityChoice = this.activityChoice();
+      const choice = activityChoice();
+      if (!this.continued()) {
+        const state = this.state();
+        state.activityChoice.set(choice);
+        onCleanup(() => state.activityChoice.set(untracked(activityChoice)));
+      }
       if (Object.isNull(this.groupChoice()))
         this.groupActivity?.dissolve(this.message().id);
     });
@@ -952,11 +956,16 @@ export class HistoryMessageComponent implements OnInit {
       if (!Object.isUndefined(release))
         onCleanup(release);
     });
-    effect(() => {
-      const id = this.message().id;
+    effect(onCleanup => {
+      const { id, chatId } = this.message();
       const state = this.state();
       state.hasChanges;
-      untracked(() => this.store.rememberMessageControls(id, state, this.message().chatId));
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(id, state, chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => state.hasChanges))
+          remember();
+      });
     });
     effect(onCleanup => {
       const groupActivity = this.groupActivity;
