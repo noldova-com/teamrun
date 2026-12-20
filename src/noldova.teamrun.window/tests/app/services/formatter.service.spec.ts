@@ -1769,6 +1769,26 @@ describe("FormatterService", () => {
         .toEqual([true, false, false]);
     });
 
+    it("marks a note among its own steps, at any depth, as one that shows no state, and no step of a tool, no result, no wake and no note of the reply", () => {
+      const shown = reply([
+        detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Stopped)),
+        nested(1, DetailKind.Note, "TeamRun stopped it.", null),
+        nested(2, DetailKind.Note, "Read: a.ts", { tool: "Read", toolUseId: "tr" }),
+        nested(3, DetailKind.Note, "It said more.", { toolUseId: "other" }),
+        nested(4, DetailKind.Note, "Searched the web.", { itemType: "webSearch" }),
+        nested(5, DetailKind.Note, "Started when a background task ended.", { source: "wake" }),
+        nested(6, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "tb" }),
+        nested(7, DetailKind.SubAgent, "Read the tests", new SubAgent("tn", null, "Read the tests", null, SubAgentStatus.Stopped, false).toJson()),
+        nested(8, DetailKind.Note, "TeamRun stopped it too.", null, 7),
+        detail(9, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "tc" })
+      ], MessageStatus.Completed);
+      const call = callOf(shown);
+      const inner = Required.of(call.children.find(t => t.id === "7"));
+
+      expect([call, ...call.children, ...inner.children].filter(t => !t.showsState).map(t => t.title)).toEqual(["TeamRun stopped it.", "TeamRun stopped it too."]);
+      expect(call.children.map(t => t.id)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    });
+
     it("nests a sub-agent that one of its own steps starts", () => {
       const shown = reply([
         detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Running)),
