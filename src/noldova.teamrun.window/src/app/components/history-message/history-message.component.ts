@@ -582,7 +582,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly offLineSharers: Signal<readonly Message[]> = computed(() => this.sharers().filter(t => this.isOffLine(t)));
   private readonly partWork: Signal<readonly Message[]> = computed(() => {
     const head = this.offLineSharers().reduce(first => first);
-    return [head, ...this.workers().filter(t => t.id !== head.id && this.isOffLine(t))];
+    const inView = new Set(this.nameFolds()?.repliesInView(this.message()).map(t => t.id));
+    return [head, ...this.workers().filter(t => t.id !== head.id && !inView.has(t.id) && this.isOffLine(t))];
   });
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
   private readonly lastShown: Signal<Message> = computed(() =>
