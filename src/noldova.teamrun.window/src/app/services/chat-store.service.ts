@@ -3754,6 +3754,8 @@ export class ChatStoreService {
       for (const index of this.messageIndexes.values())
         index.find(approval.messageId)?.controls?.dropDraft(approval.id);
       this.waitingControls.dropDraft(approval.id);
+      for (const choices of this.sourceChoices.values())
+        choices.dropRequest(approval.id);
     }
   }
 

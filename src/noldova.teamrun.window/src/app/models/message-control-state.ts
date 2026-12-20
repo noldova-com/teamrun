@@ -16,6 +16,7 @@ import { ReplyExpansion } from "./reply-expansion";
 export class MessageControlState {
   private readonly wrapping: Map<number, Set<number>>;
   private readonly drafts: WritableSignal<ReadonlyMap<string, QuestionDraft>>;
+  private readonly details: WritableSignal<ReadonlySet<string>>;
 
   public readonly activityChoice: WritableSignal<boolean | null>;
   public readonly runs: WritableSignal<ReadonlyMap<number, RunChoice>>;
@@ -29,6 +30,7 @@ export class MessageControlState {
   public constructor() {
     this.wrapping = new Map();
     this.drafts = signal(new Map());
+    this.details = signal(new Set());
     this.activityChoice = signal(null);
     this.runs = signal(new Map());
     this.liveStep = signal(null);
@@ -47,6 +49,7 @@ export class MessageControlState {
       !Object.isNull(this.messageChoice()) ||
       this.summaryOpen() ||
       this.expansion.hasChanges ||
+      this.details().size > 0 ||
       [...this.wrapping.values()].some(t => t.size > 0) ||
       [...this.drafts().values()].some(t => t.hasChanges);
   }
@@ -68,6 +71,14 @@ export class MessageControlState {
   public chooseStep(step: number, isOpen: boolean): void {
     this.expansion.activity.update(t => MessageControlState.withChoice(t, step, isOpen));
     this.expansion.activityClosed.update(t => MessageControlState.withChoice(t, step, !isOpen));
+  }
+
+  public areDetailsShown(approvalId: string): boolean {
+    return this.details().has(approvalId);
+  }
+
+  public showDetails(approvalId: string, areShown: boolean): void {
+    this.details.update(t => new Set(areShown ? [...t, approvalId] : [...t].filter(u => u !== approvalId)));
   }
 
   public draftOf(approvalId: string): QuestionDraft | null {

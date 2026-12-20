@@ -81,6 +81,10 @@ That pull request also adds the release's notes for people who use the app to th
   Its answer now comes in its own reply, not in a second one.
 - **A jump to an older message** shows it sooner when the chat reads slowly (#1739).
   TeamRun now reads the page with that message first, before the pages around it.
+- **A long chat keeps its place** when older messages load while you scroll, when a message above or below changes its height, and after a jump to a message (#1747).
+  A jump could stop some messages away, and the messages you were reading could move.
+- **A request you open on a waiting line stays open:** it no longer closes by itself when its row leaves the history and comes back, or when you leave the chat and return.
+  The same holds for a request's **Show all**, for the lines and entries you open in the history, and for the files you open in them (#1748).
 
 ## 0.0.31
 

@@ -7,7 +7,7 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 ## 0.0.32
 
-*December 19, 2026*
+*December 20, 2026*
 
 A chat that's easier to read: one answer under each name, steps that say what they did, and lines that open the same way everywhere.
 
@@ -33,7 +33,9 @@ A chat that's easier to read: one answer under each name, steps that say what th
 - **Messages to a busy Claude Code teammate.**
   One sent while it handles a background command no longer shows as failed when Claude Code has it.
 - **Scrolling stays where you put it.**
-  A jump in a long chat is no longer undone, and a jump to an older message shows it sooner.
+  A jump in a long chat ends at its message and shows it sooner, and what you read stays in place while older messages load.
+- **A request you open stays open.**
+  A teammate's request that you open in its manager's chat no longer closes by itself when you scroll away or leave the chat.
 
 ## 0.0.31
 

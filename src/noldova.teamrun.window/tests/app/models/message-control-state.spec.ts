@@ -87,4 +87,19 @@ describe("MessageControlState", () => {
     expect([state.draftOf("q1"), state.draftOf("q2")]).toEqual([null, other]);
     expect(state.hasChanges).toBe(false);
   });
+
+  it("keeps which requests show all their lines, and has changes while one does", () => {
+    const state = new MessageControlState();
+    const read = (): readonly boolean[] => [state.areDetailsShown("q1"), state.areDetailsShown("q2"), state.hasChanges];
+    const seen = [read()];
+    state.showDetails("q1", true);
+    seen.push(read());
+    state.showDetails("q2", true);
+    state.showDetails("q1", false);
+    seen.push(read());
+    state.showDetails("q2", false);
+    seen.push(read());
+
+    expect(seen).toEqual([[false, false, false], [true, false, true], [false, true, true], [false, false, false]]);
+  });
 });
