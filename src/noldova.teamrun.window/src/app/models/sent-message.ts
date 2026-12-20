@@ -58,22 +58,25 @@ export class SentMessage {
   }
 
   public addressedIn(roster: StepRoster): readonly string[] {
-    const { teammates, senderId } = roster;
-    const addressed = MentionResolver.resolveAddressed(this.text, teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== senderId);
-    return addressed.length > 0 ? addressed.map(t => t.name) : teammates.filter(t => t.id === this.teammateId).map(t => t.name);
+    const addressed = this.addressedOf(roster);
+    return addressed.length > 0 ? addressed.map(t => t.name) : roster.teammates.filter(t => t.id === this.teammateId).map(t => t.name);
+  }
+
+  private addressedOf(roster: StepRoster): readonly TeammateMention[] {
+    return MentionResolver.resolveAddressed(this.text, roster.teammates.map(t => new TeammateMention(t.id, t.name))).filter(t => t.teammateId !== roster.senderId);
   }
 
   public isSameAs(other: SentMessage): boolean {
     return other.destination === this.destination && other.text === this.text;
   }
 
-  public redoes(failed: SentMessage, teammates: readonly Teammate[]): boolean {
+  public redoes(failed: SentMessage, roster: StepRoster): boolean {
     if (this.sequence <= failed.sequence || this.isReport !== failed.isReport
       || !Object.isNull(failed.organizationId) && failed.organizationId !== this.organizationId)
       return false;
     if (!Object.isNull(failed.target))
       return failed.target === this.target;
-    const addressed = MentionResolver.resolveAddressed(failed.text, teammates.map(t => new TeammateMention(t.id, t.name)));
+    const addressed = failed.addressedOf(roster);
     return addressed.length > 0 && addressed.every(t => this.reaches(t.teammateId));
   }
 

@@ -12,6 +12,7 @@ import { DetailKind, Harness, MessageDetail, MessageSender, MessageSendResult, M
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
+import { StepRoster } from "../../../src/app/models/step-roster";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
 
@@ -22,6 +23,7 @@ describe("SentMessage", () => {
 
   const team = [["bob", "Bob"], ["bob smith", "Bob Smith"], ["carol", "Carol"]]
     .map(([id = String.empty, name = String.empty]) => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t"));
+  const roster = new StepRoster(team, null);
   const sendInput = { chat_id: "c1", text: "@Bob and @Carol check this" };
   const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob", "Carol"], ["Bob", null, "Dana"]).toJson());
 
@@ -112,7 +114,7 @@ describe("SentMessage", () => {
     const result = JSON.stringify(SendSteps.result(done.chat_id, [], reached).toJson());
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(doneAt, "teamrun_send_message", done), SendSteps.answer(doneAt + 1, doneAt, result)));
 
-    expect(given !== null && sent !== null && sent.redoes(given, team)).toBe(redone);
+    expect(given !== null && sent !== null && sent.redoes(given, roster)).toBe(redone);
   });
 
   it("resolves a leading first name the way the error names it: Bob Smith when no one else is called Bob", () => {
@@ -121,7 +123,7 @@ describe("SentMessage", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "@Bob check this" }), SendSteps.answer(3, 2, result)));
     const others = team.filter(t => t.id !== "bob");
 
-    expect(failed !== null && [sent?.redoes(failed, others), sent?.redoes(failed, team)]).toEqual([true, false]);
+    expect(failed !== null && [sent?.redoes(failed, new StepRoster(others, null)), sent?.redoes(failed, roster)]).toEqual([true, false]);
   });
 
   it.each([
@@ -142,7 +144,23 @@ describe("SentMessage", () => {
     const result = JSON.stringify({ organizationId: opened, chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() });
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", { ...done, text: "Take the release" }), SendSteps.answer(3, 2, result)));
 
-    expect(given !== null && sent !== null && sent.redoes(given, team)).toBe(redone);
+    expect(given !== null && sent !== null && sent.redoes(given, roster)).toBe(redone);
+  });
+
+  it.each([
+    { tool: "teamrun_send_message", done: { chat_id: "c1", text: "@Bob take it" } },
+    { tool: "teamrun_message_report", done: { teammate_id: "bob", text: "Take it" } }
+  ])("leaves the sender out of a failed $tool's addressees, and never counts no addressee as reached", ({ tool, done }) => {
+    const answer = tool === "teamrun_message_report"
+      ? JSON.stringify({ organizationId: "o1", chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() })
+      : JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(4, tool, done), SendSteps.answer(5, 4, answer)));
+    const both = SentMessage.of(new ActivityEntry(SendSteps.call(0, tool, { text: "@Carol and @Bob\n@Bob, take it" }), SendSteps.answer(1, 0, "Bad input.")));
+    const self = SentMessage.of(new ActivityEntry(SendSteps.call(2, tool, { text: "@Carol take it" }), SendSteps.answer(3, 2, "Bad input.")));
+    const fromCarol = new StepRoster(team, "carol");
+
+    expect(both !== null && self !== null && [sent?.redoes(both, fromCarol), sent?.redoes(both, roster), sent?.redoes(self, fromCarol)])
+      .toEqual([true, false, false]);
   });
 
   it("keeps a send and a report apart, though neither knows its target and both lead with the same teammate and text", () => {
@@ -154,8 +172,8 @@ describe("SentMessage", () => {
       SendSteps.answer(7, 6, JSON.stringify(SendSteps.result("c1", ["Bob"], ["Bob"]).toJson()))));
 
     expect([send?.destination, report?.destination, reported?.destination]).toEqual(["chat:", "report::", "report:bob:o1"]);
-    expect(send !== null && report !== null && [send.isSameAs(report), reported?.redoes(send, team), sentAgain?.redoes(report, team),
-      reported?.redoes(report, team), sentAgain?.redoes(send, team)]).toEqual([false, false, false, true, true]);
+    expect(send !== null && report !== null && [send.isSameAs(report), reported?.redoes(send, roster), sentAgain?.redoes(report, roster),
+      reported?.redoes(report, roster), sentAgain?.redoes(send, roster)]).toEqual([false, false, false, true, true]);
   });
 
   it("reads no organization from a send's result, and passes on an error that isn't about parsing the result", () => {
