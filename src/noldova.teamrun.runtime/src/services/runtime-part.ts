@@ -230,8 +230,6 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
-    this.planUsage?.[Symbol.dispose]();
-    this.planUsage = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -254,6 +252,9 @@ export class RuntimePart implements IRuntimePart {
       }
       finally {
         this.tasks = null;
+        this.planUsage?.[Symbol.dispose]();
+        await this.planUsage?.whenKeptAsync();
+        this.planUsage = null;
         try {
           await this.database?.[Symbol.asyncDispose]();
         }

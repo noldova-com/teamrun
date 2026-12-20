@@ -47,6 +47,7 @@ import {
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import {
+  AccountLimits,
   AcpAgentOffer,
   AcpStoredAgent,
   ApiKeyStore,
@@ -63,7 +64,9 @@ import {
   type IProviderKindInstallation,
   type ISignInListener,
   type ITurnListener,
+  type LimitedAccount,
   MessagesService,
+  PlanUsageService,
   ProfileSearch,
   ProviderKindRegistry,
   ProviderKindVersions,
@@ -791,6 +794,68 @@ export class RuntimePartTests {
 
     Assert.areEqual(closeFails ? "The endpoint didn't close." : "null", failure instanceof Error ? failure.message : String(failure));
     Assert.areEqual(closeFails ? "sweep stopped,sweep ended,database closed" : "sweep stopped,engine shut down,sweep ended,database closed", steps.join(","));
+  }
+
+  @TestMethod
+  public async writesEveryLimitStopSeenBeforeAndWhileItQuitsBeforeClosingTheDatabase(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const steps: string[] = [];
+    const held = Promise.withResolvers<void>();
+    const writing = Promise.withResolvers<void>();
+    const shutDown = Promise.withResolvers<void>();
+    const restore = PlanUsageService.prototype.restoreAsync;
+    const record = AccountLimits.prototype.recordAsync;
+    const shutdown = ChatEngine.prototype.shutdown;
+    const dispose = DatabaseContext.prototype[Symbol.asyncDispose];
+    let stop = (_pool: string): void => undefined;
+    PlanUsageService.prototype.restoreAsync = function (this: PlanUsageService, ...values: Parameters<PlanUsageService["restoreAsync"]>): Promise<void> {
+      stop = pool => this.stop("antigravity", "a1", pool, null);
+      return restore.apply(this, values);
+    };
+    AccountLimits.prototype.recordAsync = async function (this: AccountLimits, account: LimitedAccount, ...values): Promise<void> {
+      writing.resolve();
+      await held.promise;
+      await record.call(this, account, ...values);
+      steps.push(String(account.pool));
+    };
+    ChatEngine.prototype.shutdown = async function (this: ChatEngine): Promise<void> {
+      stop("last");
+      await shutdown.call(this);
+      steps.push("engine shut down");
+      shutDown.resolve();
+    };
+    DatabaseContext.prototype[Symbol.asyncDispose] = function (this: DatabaseContext): Promise<void> {
+      steps.push("database closed");
+      return dispose.call(this);
+    };
+
+    try {
+      await part.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+      stop("first");
+      stop("second");
+      await writing.promise;
+      const quitting = part.deactivateAsync();
+      await shutDown.promise;
+      for (let turn = 0; turn < 20; turn++)
+        await new Promise<void>(resolve => setImmediate(resolve));
+      const whileHeld = steps.join();
+      held.resolve();
+      await quitting;
+
+      Assert.areEqual("engine shut down", whileHeld);
+      Assert.areEqual("engine shut down,first,second,last,database closed", steps.join());
+      Assert.areEqual("first,last,second", database.readAll("SELECT pool FROM accountLimits ORDER BY pool").map(t => t["pool"]).join());
+    }
+    finally {
+      held.resolve();
+      PlanUsageService.prototype.restoreAsync = restore;
+      AccountLimits.prototype.recordAsync = record;
+      ChatEngine.prototype.shutdown = shutdown;
+      DatabaseContext.prototype[Symbol.asyncDispose] = dispose;
+    }
   }
 
   @TestMethod
