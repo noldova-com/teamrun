@@ -89,7 +89,6 @@ describe("HistoryComponent with what its lines open", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".wake-toggle, .run-toggle")).toHaveLength(2), MarkdownWait.coldImport);
     await feed.clickAsync(".run-toggle");
-    await feed.clickAsync("button.call-row");
     await feed.clickAsync(".wake-toggle");
     await Wait.until(() => expect(feed.all(".raw-output .nol-tool-call-output")).toHaveLength(2));
 

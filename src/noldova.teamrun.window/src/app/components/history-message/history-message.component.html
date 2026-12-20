@@ -201,17 +201,26 @@ LICENSE file in the root directory of this source tree.
   @for (segment of activitySegments(); track segment.key) {
     <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true">
       @if (areSlotsShown()) {
-        @if (wholeNotes().has(segment.key)) {
-          <p class="run-note">{{ runSummaryOf(segment) }}</p>
+        @let single = singleStepIn(segment.key);
+        <ng-template #singleWords>
+          @if (single !== null) {
+            @if (single.isRunning) {<span class="running-dot run-mark" aria-hidden="true"></span>}
+            <span class="run-text" [class.run-written]="single.isWritten" [attr.data-run]="segment.key" [nolTooltip]="runSummaryOf(segment)" [nolTooltipTruncated]="true">{{ runSummaryOf(segment) }}</span>
+            @if (single.ending.length > 0) {<span class="run-ending">· {{ single.ending }}</span>}
+            @if (single.isRunning) {<span class="run-state">{{ resources.workRunning }}</span>}
+          }
+        </ng-template>
+        @if (single !== null && !opensRun(segment.key)) {
+          <p class="run-note" [attr.data-step]="single.sequence"><ng-container [ngTemplateOutlet]="singleWords" /></p>
         } @else {
           <button type="button" class="run-toggle" data-nol-resizes-row
             [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
-            <span class="run-text">{{ runSummaryOf(segment) }}</span>
+            @if (single === null) {<span class="run-text">{{ runSummaryOf(segment) }}</span>} @else {<ng-container [ngTemplateOutlet]="singleWords" />}
             <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
           </button>
         }
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
+          <nol-teamrun-activity-block [message]="message()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
@@ -408,10 +417,17 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step">
-      <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
-        <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-        <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
-      </button>
+      @if (liveOpens()) {
+        <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
+          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        </button>
+      } @else {
+        <span class="step-live-words">
+          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        </span>
+      }
       <span class="step-live-end">
         @let movable = liveMovable();
         @if (movable !== null) {

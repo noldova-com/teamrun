@@ -25,7 +25,7 @@ export class StepsTable {
     const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index).filter(t => t % parts === part - 1);
     let feed: OtherChatsFeed;
 
-    beforeAll(() => page.viewport(1_000, 10_000));
+    beforeAll(() => page.viewport(1_000, 14_000));
 
     afterAll(() => page.viewport(...size));
 

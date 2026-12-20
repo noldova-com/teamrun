@@ -44,8 +44,8 @@ LICENSE file in the root directory of this source tree.
     @for (row of rows(); track row.key) {
       <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)">
         @if (row.call; as call) {
-          @let opens = opensBody(call, row);
-          @let shown = opens && (bodyOnly() || row.views.isExpanded(call));
+          @let opens = bodyOnly() || opensBody(call, row);
+          @let shown = bodyOnly() || opens && row.views.isExpanded(call);
           @let ending = resources.formatStepEnding(call.status, call.error);
           <ng-template #words>
             @if (call.status === runningCall) {<span class="running-dot call-mark" aria-hidden="true"></span>}

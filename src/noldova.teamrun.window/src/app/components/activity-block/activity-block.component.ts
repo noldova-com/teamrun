@@ -7,7 +7,7 @@
  */
 
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, type OnInit, output,
+  afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, type OnInit, output,
   type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -30,6 +30,7 @@ import type { ActivityStep } from "../../models/activity-step";
 import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SentRow } from "../../models/sent-row";
 import type { StepRoster } from "../../models/step-roster";
@@ -44,6 +45,7 @@ import { Resources } from "../../../resources";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
 import { OutputStartDirective } from "../output-start.directive";
+import { RowWords } from "../row-words";
 
 @Component({
   selector: "nol-teamrun-activity-block",
@@ -170,10 +172,14 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
   protected readonly notes: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => this.formatter.isWrittenNote(t.detail)).map(t => String(t.detail.sequence))));
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf(), this.references()));
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
-      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, WorkLines.isWhole(t.text))] as const)));
-  private readonly cutSent: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
+  private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly wholeRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
+    : this.rows().filter(t => !Object.isNull(t.call) && this.saysWhole(t, t.call)));
+  private readonly hasWholeRows: Signal<boolean> = computed(() => this.wholeRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
 
@@ -201,13 +207,14 @@ export class ActivityBlockComponent implements OnInit {
         this.sizing?.disconnect();
       });
     });
+    afterRenderEffect(() => {
+      const rows = this.wholeRows();
+      untracked(() => this.measure(rows));
+    });
     effect(onCleanup => {
-      if (this.sentRows().size === 0)
+      if (!this.hasWholeRows())
         return;
-      const sizes = new ResizeObserver(() => {
-        const cut = [...this.host.querySelectorAll<HTMLElement>(Resources.sentRowSelector)].filter(t => t.scrollWidth > t.clientWidth);
-        this.cutSent.set(new Set([...this.sentRows().keys()].filter(key => cut.some(t => t.dataset["sent"] === key))));
-      });
+      const sizes = new ResizeObserver(() => this.measure(this.wholeRows()));
       sizes.observe(this.host);
       onCleanup(() => sizes.disconnect());
     });
@@ -287,12 +294,23 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected opensBody(call: ToolCall, row: ActivityRow): boolean {
-    const sent = this.sentRows().get(row.key);
-    if (!Object.isUndefined(sent))
-      return !sent.isWhole || this.cutSent().has(row.key) || row.views.isExpanded(call);
-    if (this.isThought(row))
-      return row.text.trim() !== (row.titles.get(call.id) ?? call.title).trim();
-    return FormatterService.hasBody(call);
+    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || row.views.isExpanded(call)
+      : this.sentRows().has(row.key) || this.isThought(row) || FormatterService.hasBody(call);
+  }
+
+  private saysWhole(row: ActivityRow, call: ToolCall): boolean {
+    return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
+  }
+
+  private measure(rows: readonly ActivityRow[]): void {
+    if (rows.length === 0)
+      return;
+    const titles = new Map([...this.host.querySelectorAll<HTMLElement>(Resources.callSelector)].map(t => [t.dataset["step"], t.querySelector<HTMLElement>(Resources.callTitleSelector)]));
+    this.cutRows.set(new Set(rows.filter(({ key, call, views }) => {
+      const title = titles.get(key);
+      return !Object.isNull(call) && views.isExpanded(call)
+        || !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
+    }).map(t => t.key)));
   }
 
   protected toggleCall(row: ActivityRow, call: ToolCall): void {
@@ -308,7 +326,7 @@ export class ActivityBlockComponent implements OnInit {
     const before = this.viewsOf(call);
     const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
     this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
-    this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), v.status === ToolCallStatus.Failed && !views.isExpanded(v)), t));
+    this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), !views.isExpanded(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
       this.expansion().activityChildren.update(t => new Map([...t, ...shown.map(u => [Number(u.id), views.shownChildrenOf(u, Resources.activityChildrenStep)] as const)]));

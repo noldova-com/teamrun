@@ -813,6 +813,10 @@ export class FormatterService {
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }
 
+  public static isWholeThought(text: string, shown: string): boolean {
+    return FormatterService.plainOf(text.trim()) === shown.trim();
+  }
+
   public latestThought(detail: MessageDetail): string {
     const paragraph = detail.text.split(Resources.paragraphBreak).filter(t => !String.isNullOrWhitespace(t)).at(-1) ?? String.empty;
     return FormatterService.plainOf(FormatterService.firstSentence(paragraph.trimStart()));

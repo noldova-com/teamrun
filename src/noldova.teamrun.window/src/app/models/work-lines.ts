@@ -14,6 +14,7 @@ import {
 import { type ToolCall, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { RunChoice } from "../enums/run-choice";
 import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
@@ -21,7 +22,9 @@ import { FormatterService } from "../services/formatter.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
+import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
+import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
 import { SentMessage } from "./sent-message";
 import { WaitingEntry } from "./waiting-entry";
@@ -255,8 +258,13 @@ export class WorkLines {
     return this.openEntries().has(entry.key);
   }
 
-  public toggleEntry(entry: WorkEntry): void {
+  public toggleEntry(entry: WorkEntry, entries: readonly WorkEntry[]): void {
     this.openEntries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
+    this.keepChoice(entry, entries);
+  }
+
+  public expansionOf(entry: WorkEntry): ReplyExpansion | null {
+    return Object.isNull(entry.step) ? null : this.store.messageControlsOf(entry.message.chatId, entry.message.id)?.expansion ?? null;
   }
 
   public show(message: Message): void {
@@ -264,8 +272,23 @@ export class WorkLines {
     if (Object.isNull(run))
       return;
     this.setOpen(run, true);
-    const keys = run.entries.filter(t => t.message.id === message.id).map(t => t.key);
-    this.openEntries.update(t => new Set([...t, ...keys]));
+    const entries = run.entries.filter(t => t.message.id === message.id);
+    this.openEntries.update(t => new Set([...t, ...entries.map(u => u.key)]));
+    entries.forEach(t => this.keepChoice(t, entries));
+  }
+
+  private keepChoice(entry: WorkEntry, entries: readonly WorkEntry[]): void {
+    const { message, step } = entry;
+    const segment = this.formatter.segments(message).find(t => t.entries.some(u => u.detail.sequence === step));
+    if (Object.isNull(step) || Object.isUndefined(segment))
+      return;
+    const steps = new Set(segment.entries.map(t => t.detail.sequence));
+    const isRunOpen = entries.some(t => t.message.id === message.id && !Object.isNull(t.step) && steps.has(t.step) && this.isEntryOpen(t));
+    const controls = this.store.messageControlsOf(message.chatId, message.id) ?? new MessageControlState();
+    controls.chooseRun(segment.key, isRunOpen ? RunChoice.Opened : RunChoice.Closed);
+    if (entry.steps.length < 2)
+      controls.chooseStep(step, this.isEntryOpen(entry));
+    this.store.rememberMessageControls(message.id, controls, message.chatId);
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {
@@ -469,7 +492,7 @@ export class WorkLines {
     const thought = steps.length === 1 && step.detail.kind === DetailKind.Reasoning ? this.formatter.title(step.detail) : String.empty;
     if (!String.isNullOrWhitespace(thought))
       return [new WorkEntry(key, WorkEntryKind.Command, reply, step.detail.createdAt, thought, String.empty, step.detail.text, null, steps, [], false,
-        Object.isNull(this.formatter.body(step.detail)), [], null, source)];
+        FormatterService.isWholeThought(step.detail.text, thought), [], null, source)];
     const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
     const isRunning = call?.status === ToolCallStatus.Running;
     const isLone = steps.length === 1 && !Object.isUndefined(call);
@@ -487,7 +510,7 @@ export class WorkLines {
     const names = sent.recipientsIn(this.store.teammates());
     const lead = this.hasTeam(reply.chatId) ? Resources.formatNamesTo(this.nameOf(reply), names) : Resources.formatSentNames(names);
     return new WorkEntry(`${reply.id}:to:${sent.sequence}`, WorkEntryKind.To, reply, time, lead, WorkLines.firstWords(sent.text), sent.text, null, [], names, false,
-      WorkLines.isWhole(sent.text));
+      WorkLines.isWhole(sent.text), [], null, undefined, null, sent.sequence);
   }
 
   private noteEntry(message: Message, text: string, time: string, key: string, kind: WorkEntryKind = WorkEntryKind.Notice): WorkEntry {

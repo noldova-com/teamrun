@@ -68,12 +68,14 @@ describe("HistoryComponent's steps that sent a message", () => {
     it("lists a reply that only sent a message as one step to the teammate", async () => {
       feed.put(1, "m0", [...sent, SampleData.detail(4, DetailKind.Text, "Sent.")], ended, 0);
       await feed.openAsync();
-      await Wait.until(() => expect(feed.all(toggles)).toHaveLength(1));
-      const summary = feed.shownTexts(summaries);
-      await openStepsAsync(isLastTextOnly);
+      await Wait.until(() => expect(feed.all(isLastTextOnly ? toggles : ".run-note")).toHaveLength(1));
+      const summary = feed.shownTexts(isLastTextOnly ? summaries : ".run-note");
+      if (isLastTextOnly)
+        await feed.clickAsync(".activity-toggle");
 
-      await Wait.until(() => expect(calls()).toEqual([toTeammate]));
-      expect(summary).toEqual([isLastTextOnly ? workedAndSent : "Sent 1 message to a teammate"]);
+      await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([toTeammate]));
+      expect(calls()).toEqual([]);
+      expect(summary).toEqual([isLastTextOnly ? workedAndSent : toTeammate]);
     });
 
     it.each([new SentStepsCase("refused", refused), new SentStepsCase("failed", failed)])("keeps a send that was $name as a step", async ({ details }) => {
@@ -135,8 +137,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       await feed.clickAsync(".activity-toggle");
 
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toEqual(["Send it on.", "Sending it on.", "Sent."]), MarkdownWait.coldImport);
-      await feed.clickAsync(".run-toggle");
-      await Wait.until(() => expect(calls()).toEqual([toTeammate]));
+      await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([toTeammate]));
     });
 
     it("says no last step under a reply that ended with a sent message, and shows the failed send that ended one as an error instead", async () => {

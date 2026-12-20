@@ -32,6 +32,7 @@ import { LineStats } from "../../models/line-stats";
 import type { ReplyPart } from "../../models/reply-part";
 import type { ReplyStats } from "../../models/reply-stats";
 import { ReplyTools } from "../../models/reply-tools";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import type { SourceRows } from "../../models/source-rows";
 import type { WaitingEntry } from "../../models/waiting-entry";
@@ -57,6 +58,7 @@ import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { RowWords } from "../row-words";
 import { StatsWidthDirective } from "../stats-width.directive";
 import { TextClickDirective } from "../text-click.directive";
 
@@ -110,6 +112,8 @@ export class WorkLineComponent {
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
+  private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
@@ -223,10 +227,6 @@ export class WorkLineComponent {
       for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
         untracked(() => this.clipped.loadShown(this, entry.message, false));
     });
-    effect(() => {
-      for (const entry of this.shown().filter(t => t.steps.length > 0 && this.isEntryOpen(t)))
-        this.expansionOf(entry);
-    });
     afterRenderEffect(() => {
       this.shown();
       const list = this.list()?.nativeElement;
@@ -295,7 +295,7 @@ export class WorkLineComponent {
   }
 
   protected toggleEntry(entry: WorkEntry): void {
-    this.lines().toggleEntry(entry);
+    this.lines().toggleEntry(entry, this.run().entries);
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {
@@ -331,7 +331,7 @@ export class WorkLineComponent {
   }
 
   protected needsOpening(entry: WorkEntry): boolean {
-    return entry.isOpenable && (!entry.isWhole || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
+    return entry.isOpenable && (!entry.isWhole || !Object.isNull(entry.text) && this.rowBody().hasLink(entry.text) || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
   }
 
   protected queuedOf(entry: WorkEntry): Message | null {
@@ -400,10 +400,10 @@ export class WorkLineComponent {
   }
 
   protected expansionOf(entry: WorkEntry): ReplyExpansion {
-    const known = this.expansions.get(entry.key);
+    const known = this.lines().expansionOf(entry) ?? this.expansions.get(entry.key);
     if (!Object.isUndefined(known))
       return known;
-    const expansion = new ReplyExpansion(entry.steps.length === 1 ? entry.steps.map(t => t.detail.sequence) : []);
+    const expansion = new ReplyExpansion();
     this.expansions.set(entry.key, expansion);
     return expansion;
   }
@@ -426,11 +426,13 @@ export class WorkLineComponent {
   }
 
   private measure(list: HTMLElement): void {
-    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["entry"])));
+    const open = new Set<string | undefined>(this.shown().filter(t => this.isEntryOpen(t)).map(t => t.key));
+    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => open.has(t.dataset["entry"])
+      || RowWords.areCut(t, Resources.workRoomSelector, Resources.workArrowSelector)).map(t => t.dataset["entry"])));
   }
 
   protected linked(text: string): string {
-    return ChatLinks.linkedWhole(text.replace(Resources.workAddressPattern, String.empty), t => this.store.conversation(t)?.title ?? null);
+    return ChatLinks.linkedWhole(text.replace(Resources.workAddressPattern, String.empty), this.chatTitleOf);
   }
 
   protected openLink(opened: LinkOpenEvent): void {

@@ -147,6 +147,54 @@
   padding: 0;
 }
 
+.run-toggle,
+.run-note {
+  max-width: 100%;
+}
+
+.run-note {
+  display: flex;
+  position: relative;
+  gap: var(--nol-space-1);
+}
+
+.run-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-text[data-run] {
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-text.run-written {
+  white-space: normal;
+}
+
+.run-ending {
+  flex: none;
+}
+
+.run-mark {
+  --nol-teamrun-row-gap: 0px;
+
+  position: absolute;
+  inset-block-start: calc(50% - var(--nol-teamrun-running-dot) / 2);
+  inset-inline-end: 100%;
+}
+
+.run-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part-run nol-markdown-view.nol-message-interim {
   padding-inline-start: 0;
   border-inline-start: 0;
@@ -673,11 +721,14 @@ span.sender-place {
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
-.step-live-toggle {
+:is(.step-live-toggle, .step-live-words) {
   display: flex;
   align-items: center;
   gap: var(--nol-space-2);
   min-width: 0;
+}
+
+.step-live-toggle {
   padding: 0;
   border: 0;
   background: none;

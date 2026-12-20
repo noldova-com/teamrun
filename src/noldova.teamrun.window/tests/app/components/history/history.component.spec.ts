@@ -1141,7 +1141,8 @@ describe("HistoryComponent", () => {
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
         expect(cutting.views()).toBe(2);
-        expect(feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN).toBeLessThan(height - 8);
+        const row = Required.of(feed.slotOf(11)?.querySelector("nol-teamrun-activity-block .call-row")).getBoundingClientRect().height;
+        expect(feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN).toBeLessThan(height + row - 8);
       });
 
       it("keeps a reader reading above the emptied text where they were", async () => {
@@ -2480,13 +2481,13 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       const row = (id: string): HTMLElement => Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="${id}"]`));
-      await Wait.until(() => expect([row("r1").querySelectorAll(".run-toggle").length, row("r1").querySelectorAll(".reply-note-line").length, row("q3")])
+      await Wait.until(() => expect([row("r1").querySelectorAll(".run-note").length, row("r1").querySelectorAll(".reply-note-line").length, row("q3")])
         .toEqual([1, 1, expect.anything()]), MarkdownWait.coldImport);
       await feed.settleAsync();
       const line = Required.of(row("r1").querySelector(".reply-note-line"));
       const footer = Required.of(row("r1").querySelector(".nol-message-footer"));
 
-      expect(SteeredMessage.isAbove(row("r1").querySelector(".run-toggle"), line)).toBe(true);
+      expect(SteeredMessage.isAbove(row("r1").querySelector(".run-note"), line)).toBe(true);
       expect(SteeredMessage.isAbove(line, footer)).toBe(true);
       expect(SteeredMessage.isAbove(footer, row("q3"))).toBe(true);
     });

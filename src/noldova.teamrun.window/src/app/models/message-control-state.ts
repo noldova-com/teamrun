@@ -9,6 +9,7 @@
 import { signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 
+import { RunChoice } from "../enums/run-choice";
 import { QuestionDraft } from "./question-draft";
 import { ReplyExpansion } from "./reply-expansion";
 
@@ -17,7 +18,8 @@ export class MessageControlState {
   private readonly drafts: WritableSignal<ReadonlyMap<string, QuestionDraft>>;
 
   public readonly activityChoice: WritableSignal<boolean | null>;
-  public readonly openRuns: WritableSignal<ReadonlySet<number>>;
+  public readonly runs: WritableSignal<ReadonlyMap<number, RunChoice>>;
+  public readonly liveStep: WritableSignal<number | null>;
   public readonly wakeChoice: WritableSignal<boolean | null>;
   public readonly sentChoices: WritableSignal<ReadonlyMap<number, boolean>>;
   public readonly messageChoice: WritableSignal<boolean | null>;
@@ -28,7 +30,8 @@ export class MessageControlState {
     this.wrapping = new Map();
     this.drafts = signal(new Map());
     this.activityChoice = signal(null);
-    this.openRuns = signal(new Set());
+    this.runs = signal(new Map());
+    this.liveStep = signal(null);
     this.wakeChoice = signal(null);
     this.sentChoices = signal(new Map());
     this.messageChoice = signal(null);
@@ -38,7 +41,7 @@ export class MessageControlState {
 
   public get hasChanges(): boolean {
     return !Object.isNull(this.activityChoice()) ||
-      this.openRuns().size > 0 ||
+      this.runs().size > 0 ||
       !Object.isNull(this.wakeChoice()) ||
       this.sentChoices().size > 0 ||
       !Object.isNull(this.messageChoice()) ||
@@ -49,8 +52,22 @@ export class MessageControlState {
   }
 
   public get isOpened(): boolean {
-    return this.activityChoice() === true || this.openRuns().size > 0 || this.expansion.hasChanges
+    return this.activityChoice() === true || [...this.runs().values()].includes(RunChoice.Opened) || this.expansion.hasChanges
       || [...this.sentChoices().values()].includes(true);
+  }
+
+  public isRunOpen(key: number, opensFailed: boolean): boolean {
+    const choice = this.runs().get(key);
+    return choice === RunChoice.Opened || choice === RunChoice.OpenedItself && opensFailed;
+  }
+
+  public chooseRun(key: number, choice: RunChoice): void {
+    this.runs.update(t => t.get(key) === choice ? t : new Map(t).set(key, choice));
+  }
+
+  public chooseStep(step: number, isOpen: boolean): void {
+    this.expansion.activity.update(t => MessageControlState.withChoice(t, step, isOpen));
+    this.expansion.activityClosed.update(t => MessageControlState.withChoice(t, step, !isOpen));
   }
 
   public draftOf(approvalId: string): QuestionDraft | null {
@@ -82,5 +99,11 @@ export class MessageControlState {
       this.wrapping.set(sequence, wrapped);
     }
     return wrapped;
+  }
+
+  private static withChoice(chosen: ReadonlySet<number>, step: number, isChosen: boolean): ReadonlySet<number> {
+    if (chosen.has(step) === isChosen)
+      return chosen;
+    return new Set(isChosen ? [...chosen, step] : [...chosen].filter(t => t !== step));
   }
 }
