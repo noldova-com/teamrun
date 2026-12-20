@@ -36,7 +36,7 @@ describe("HistoryComponent's model of the parts of a group of replies", () => {
     { kind: "three replies", mixes: threes.filter(t => !asks(t)), count: 4_320, batch: 50, isLastTextOnly },
     { kind: "three replies, the last waiting for permission", mixes: threes.filter(t => asks(t)), count: 864, batch: 864, isLastTextOnly }
   ]))(
-    "gives each part of every group of $kind one row that speaks for it, with its running replies, Copy, stats and time, last text only: $isLastTextOnly",
+    "gives each part of every group of $kind one row that speaks for it, with its running replies, Copy, stats, time, count, last text only: $isLastTextOnly",
     ({ mixes, count, batch, isLastTextOnly }) => {
       feed.set(Resources.showLastTextOnlySetting, isLastTextOnly);
       const model = new StepsModel(feed);
@@ -52,6 +52,9 @@ describe("HistoryComponent's model of the parts of a group of replies", () => {
           const [shown, expected] = [model.speakersIn(group.start, group.start + group.length), group.expectedSpeakers(isLastTextOnly)].map(t => t.join("\n"));
           if (shown !== expected)
             wrong.push(`${group.name}:\n${shown}\nnot\n${expected}`);
+          const [counted, folded] = [model.countsIn(group.start, group.start + group.length), group.expectedCounts(isLastTextOnly)].map(t => t.join("\n"));
+          if (isLastTextOnly && counted !== folded)
+            wrong.push(`${group.name}, the name rows' counts:\n${counted}\nnot\n${folded}`);
         }
       }
 

@@ -64,6 +64,17 @@ export class StepsModel {
     return [...speakers, ...[...parts].filter(t => !spoken.has(t)).map(t => `no row speaks for ${t.members.map(u => u.id).join(", ")}`)];
   }
 
+  public countsIn(start: number, end: number): readonly string[] {
+    const { work } = this.rows;
+    const messages = this.rows.source.held.slice(start, end);
+    const parts = [...new Set(messages.filter(t => t.author === MessageAuthor.Provider && Object.isNull(work.runOf(t))).map(t => this.groups.partOf(t)))];
+    return messages.flatMap(message => parts.some(t => t.isNamedBy(message)) ? [`${message.id}: ${this.receivedOf(message)}`] : []);
+  }
+
+  private receivedOf(message: Message): string {
+    return this.folds.countsOf(message).flatMap(t => t.split(Resources.workSeparator)).filter(t => t.includes(Resources.groupedFrom)).join(", ");
+  }
+
   private lineText(run: WorkRun, part: ReplyPart | null, messages: readonly Message[]): string {
     const { work } = this.rows;
     const workers = part?.workers ?? [];

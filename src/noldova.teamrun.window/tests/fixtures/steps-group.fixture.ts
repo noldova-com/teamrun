@@ -147,6 +147,11 @@ export class StepsGroup {
     });
   }
 
+  public expectedCounts(isLastTextOnly: boolean): readonly string[] {
+    return this.parts(isLastTextOnly).filter(t => !t.isLine)
+      .map(t => `${t.owner}: ${t.received === 0 ? String.empty : `${String(t.received)} message${t.received === 1 ? String.empty : "s"} from Bob`}`);
+  }
+
   public get approvals(): readonly Approval[] {
     return this.asked;
   }
