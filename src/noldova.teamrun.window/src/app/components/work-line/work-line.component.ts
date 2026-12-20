@@ -77,7 +77,7 @@ export class WorkLineComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
-  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });

@@ -193,7 +193,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
     "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
-    "(focusin)": "followApproval()"
+    "[class.yields-time]": "yieldsTime()", "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../gutter-inset.css", "../fold-line.css", "../jump-mark.css",
@@ -638,6 +638,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
     && Object.isNull(this.groupLive()));
 
+  protected readonly yieldsTime: Signal<boolean> = computed(() => {
+    const pointed = this.groupActivity?.pointedId() ?? null;
+    return !Object.isNull(pointed) && pointed !== this.message().id;
+  });
   protected readonly showsFooter: Signal<boolean> = computed(() => ChatDetails.footerAlways()
     || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers()) === true);
 

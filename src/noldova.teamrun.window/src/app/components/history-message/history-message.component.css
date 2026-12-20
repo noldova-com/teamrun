@@ -731,11 +731,7 @@ span.sender-place {
   cursor: pointer;
 }
 
-.step-live-words.opens {
-  cursor: pointer;
-}
-
-:is(.step-live-toggle, .step-live-words.opens):hover,
+.step-live-toggle:hover,
 .activity-dot.opens:hover + .activity-toggle {
   color: var(--nol-text);
 }
@@ -952,7 +948,7 @@ span.sender-place {
   white-space: normal;
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
+:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
   opacity: 1;
 }
 

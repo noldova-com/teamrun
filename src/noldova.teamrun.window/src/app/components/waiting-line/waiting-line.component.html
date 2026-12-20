@@ -19,7 +19,7 @@ LICENSE file in the root directory of this source tree.
 </p>
 @for (row of rows(); track row.approval.id) {
   <div class="nol-teamrun-answer-row" [class.nol-teamrun-answer-next]="isNext(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
-    <button type="button" class="nol-teamrun-answer-toggle" [id]="toggleId(row)" [attr.aria-expanded]="isOpen(row)"
+    <button type="button" class="nol-teamrun-answer-toggle" data-nol-resizes-row [id]="toggleId(row)" [attr.aria-expanded]="isOpen(row)"
       [attr.data-nol-teamrun-answerable]="row === first() ? '' : null"
       [attr.aria-controls]="isOpen(row) ? cardId(row) : null"
       (click)="toggle(row)">
@@ -58,7 +58,7 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-answer-buttons">
         @if (row.isQuestion) {
           <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
-            (click)="review(row)">{{ resources.answerLineAnswer }}</button>
+            data-nol-resizes-row (click)="review(row)">{{ resources.answerLineAnswer }}</button>
         } @else {
           @if (allowsOnLine(row) && row.allow; as allowed) {
             <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
@@ -66,7 +66,7 @@ LICENSE file in the root directory of this source tree.
               (click)="allow(row)">{{ labelOf(allowed.label) }}</button>
           } @else {
             <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"
-              (click)="review(row)">{{ resources.answerLineReview }}</button>
+              data-nol-resizes-row (click)="review(row)">{{ resources.answerLineReview }}</button>
           }
           @if (row.deny; as denied) {
             <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds(row)"

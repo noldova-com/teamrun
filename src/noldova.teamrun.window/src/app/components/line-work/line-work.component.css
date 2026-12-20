@@ -40,11 +40,11 @@
   max-width: min(50cqw, max(4ch, 100cqw - 26rem * var(--nol-type-scale)));
 }
 
-.work-words.opens {
+.work-words > .opens {
   cursor: pointer;
 }
 
-:is(.work-words.opens:hover, .work-dot.opens:hover + .work-words) {
+:is(.work-words > .opens:hover, .work-dot.opens:hover + .work-words) {
   color: var(--nol-text);
 }
 

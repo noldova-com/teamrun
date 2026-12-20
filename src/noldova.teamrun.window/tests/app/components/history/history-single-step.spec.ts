@@ -21,6 +21,11 @@ describe("HistoryComponent with a row for one step in an opened line", () => {
   const looked = (sequence: number, minute: number): readonly MessageDetail[] => [new MessageDetail(sequence, DetailKind.Note, "ToolSearch (query)",
     { tool: "ToolSearch", input: { query: "select:Read" }, toolUseId: "t1" }, OtherChatsFeed.at(minute)),
     new MessageDetail(sequence + 1, DetailKind.Note, "", { toolUseId: "t1", isError: false }, OtherChatsFeed.at(minute))];
+  const used = (tool: string, title: string): MessageDetail =>
+    new MessageDetail(0, DetailKind.Note, `${tool}: list`, { tool, title, toolUseId: "b0" }, OtherChatsFeed.at(3));
+  const edited = new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts", toolUseId: "b0",
+    input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, OtherChatsFeed.at(3));
+  const ended = (text: string = ""): MessageDetail => new MessageDetail(1, DetailKind.Note, text, { toolUseId: "b0", isError: false }, OtherChatsFeed.at(3));
   const short = "The merge waits for main.";
   const long = "The merge waits for main. Once main is green, I'll merge it and run the tests again.";
   let feed: OtherChatsFeed;
@@ -73,6 +78,15 @@ describe("HistoryComponent with a row for one step in an opened line", () => {
   it.each([
     ["a command with its output", [...OrderedSteps.ran(0, "Merge it once green", 3)], MessageStatus.Completed, "Merge it once green", 1],
     ["a running command", [...OrderedSteps.runs(0, "Merge it once green", 3)], MessageStatus.Running, "Merge it once green", 1],
+    ["a command without output", [...OrderedSteps.ran(0, "Merge it once green", 3).slice(0, 1), ended()], MessageStatus.Completed, "Merge it once green", 1],
+    ["a read with its text", [used("Read", "Read the list"), ended("- main")], MessageStatus.Completed, "Read the list", 1],
+    ["a read with no text", [used("Read", "Read the list"), ended()], MessageStatus.Completed, "Read the list", 0],
+    ["a running read", [used("Read", "Read the list")], MessageStatus.Running, "Read the list", 0],
+    ["an edit with its answer", [edited, ended("The file was updated.")], MessageStatus.Completed, "Edited a.ts", 1],
+    ["an edit with no answer", [edited, ended()], MessageStatus.Completed, "Edited a.ts", 0],
+    ["a running edit", [edited], MessageStatus.Running, "Edited a.ts", 0],
+    ["another tool with its answer", [used("WebSearch", "Search the web"), ended("One page.")], MessageStatus.Completed, "Search the web", 1],
+    ["a running tool with nothing to show", looked(0, 3).slice(0, 1), MessageStatus.Running, "Used ToolSearch", 0],
     ["a tool with nothing to show", looked(0, 3), MessageStatus.Completed, "Used ToolSearch", 0]
   ] as const)("shows %s by its own title, with an arrow only when it opens to something", async (_, steps, status, title, arrows) => {
     await openAsync(steps, status);
@@ -99,12 +113,12 @@ describe("HistoryComponent with a row for one step in an opened line", () => {
         SubAgentStatus.Completed, false, 1, 10, 1_000,
         "It's right.").toJson(), OtherChatsFeed.at(6))];
     await openAsync(steps, MessageStatus.Completed);
-    const seen = new Set<string>();
+    const seen = new Set<HTMLElement>();
     const closed = (): HTMLElement | undefined => feed.all(".work-entries :is(button.work-row, button.call-row, .nol-tool-call-toggle)[aria-expanded=false]")
-      .find(t => !seen.has(t.textContent));
+      .find(t => !seen.has(t));
     for (let row = closed(); !Object.isUndefined(row); row = closed()) {
       const title = row.textContent;
-      seen.add(title);
+      seen.add(row);
       const holder = Required.of(row.parentElement);
       const before = holder.textContent.length;
       row.click();
