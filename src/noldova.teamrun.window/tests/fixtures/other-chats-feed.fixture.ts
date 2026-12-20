@@ -112,6 +112,15 @@ export class OtherChatsFeed {
         "Lead", null, status);
   }
 
+  public tasksEnded(tasks: readonly JsonObject[], minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): this {
+    const at = OtherChatsFeed.at(minute);
+    const wake = { wakeTasks: [...tasks] };
+    return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
+      { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
+      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, `Woken when ${tasks.length} sub-agents or background commands of this chat ended.`,
+        { source: "wakeReceived", ...wake }, at), ...details], minute, "Lead", null, status);
+  }
+
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
     return this.add(MessageAuthor.Provider, details, minute, "Lead", null, status);
   }
@@ -572,10 +581,10 @@ export class OtherChatsFeed {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     const isReply = author === MessageAuthor.Provider;
-    const endedAt = [MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
+    const endedAt = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
     const origin = isReply ? Required.of(this.messages.findLast(t => t.author === MessageAuthor.User)).id : null;
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, origin, status, details,
-      isReply ? SampleData.provenance : null, at, isReply ? at : null, endedAt, [],
+      isReply ? SampleData.provenance : null, at, isReply && status !== MessageStatus.Pending ? at : null, endedAt, [],
       name?.toLowerCase() ?? null, name, [], sender, false, null, false, this.isChatStarted(origin)));
     return this;
   }

@@ -3162,7 +3162,7 @@ describe("HistoryComponent", () => {
         row.click();
       await feed.settleAsync();
 
-      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks"]]);
+      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks · 2 failed"]]);
       expect([ReplyRows.textOf(line, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")), arrows]).toEqual([["Search", "Run the tests · Failed (exit code 1)",
         "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background command · Stopped", "Sub-agent · Stopped"],
         ["false", "false", "false", "false", null, "false", "false"]]);

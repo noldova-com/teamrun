@@ -43,6 +43,17 @@ describe("MessageControlState", () => {
     expect([woken.hasChanges, sent.hasChanges, summary.hasChanges, received.hasChanges]).toEqual([true, true, true, true]);
   });
 
+  it("opens and closes each task of a wake on its own, and has changes while one is open", () => {
+    const state = new MessageControlState();
+    const read = (): readonly unknown[] => [[...state.wakeTasks()], state.hasChanges];
+    const seen = [0, 2, 0, 2].map(t => {
+      state.toggleWakeTask(t);
+      return read();
+    });
+
+    expect(seen).toEqual([[[0], true], [[0, 2], true], [[2], true], [[], false]]);
+  });
+
   it("is opened once its activity, a run, a sent line or all its files are open by hand, and not when they are folded", () => {
     const states = Array.from({ length: 9 }, () => new MessageControlState());
     states[1]?.activityChoice.set(true);

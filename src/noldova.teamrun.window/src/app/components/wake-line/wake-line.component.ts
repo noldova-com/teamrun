@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -27,6 +28,7 @@ import { MessageControlState } from "../../models/message-control-state";
 import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
+import { WakeTaskRow } from "../../models/wake-task-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -35,7 +37,7 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, MarkdownViewComponent, OutputStartDirective, ToolCallComponent],
+  imports: [FileMenuComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
@@ -69,13 +71,12 @@ export class WakeLineComponent {
     return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.replyChatId(), rootPath);
   });
   protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
-  protected readonly commandOutput: Signal<ToolCall | null> = computed(() => {
-    const task = this.received().task;
-    return Object.isNull(task) || task.kind !== ProtocolResources.wakeCommandTask || Object.isNull(task.text) ? null
-      : new ToolCall(this.message().id, this.label(), ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: task.text });
-  });
-  protected readonly hasFailed: Signal<boolean> = computed(() =>
-    Resources.formatWorkEnding(this.received().task?.ending ?? null).startsWith(Resources.workFailedWord));
+  protected readonly taskRows: Signal<readonly WakeTaskRow[]> = computed(() => this.received().tasks.map((t, index) => {
+    const label = Resources.formatTaskWakeLabel(t.kind, t.name, t.ending);
+    const call = t.kind !== ProtocolResources.wakeCommandTask || Object.isNull(t.text) ? null
+      : new ToolCall(`${this.message().id}:${index}`, label, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: t.text });
+    return new WakeTaskRow(t, label, call);
+  }));
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
@@ -97,9 +98,11 @@ export class WakeLineComponent {
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
   });
   protected readonly label: Signal<string> = computed(() => {
-    const { chatId, chats, end, task } = this.received();
-    if (!Object.isNull(task))
-      return Resources.formatTaskWakeLabel(task.kind, task.name, task.ending);
+    const { chatId, chats, end } = this.received();
+    const rows = this.taskRows();
+    const [first] = rows;
+    if (!Object.isUndefined(first))
+      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
     if (chats.length > 0)
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
@@ -116,7 +119,9 @@ export class WakeLineComponent {
     return Resources.formatSenderToggleLabel(this.chat()?.title ?? null);
   });
   protected readonly regionLabel: Signal<string> = computed(() => {
-    const { end, task } = this.received();
+    const { end, task, tasks } = this.received();
+    if (tasks.length > 1)
+      return Resources.wakeTasksLabel;
     if (Object.isNull(task))
       return Object.isNull(end) ? Resources.wakeRepliesLabel : Resources.wakeNoReplyLabel;
     if (end === ProtocolResources.wakeLostEnd)
@@ -124,8 +129,8 @@ export class WakeLineComponent {
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandOutputLabel : Resources.wakeSubAgentResultLabel;
   });
   protected readonly expandable: Signal<boolean> = computed(() => {
-    const { chats, replies, task } = this.received();
-    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || !String.isNullOrWhitespace(task?.text);
+    const { chats, replies, tasks } = this.received();
+    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || tasks.length > 1 || tasks.some(t => !String.isNullOrWhitespace(t.text));
   });
   protected readonly notes: Signal<readonly string[]> = computed(() => {
     const message = this.message();

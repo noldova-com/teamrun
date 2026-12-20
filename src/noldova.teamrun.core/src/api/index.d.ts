@@ -7048,6 +7048,7 @@ export declare class Resources {
    * @param status The sub-agent's status as it ended.
    * @param summary The sub-agent's summary, or `null` when it ended without one.
    */
+  public static formatTasksWakeReceived(count: number): string;
   public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null, edits?: ReadonlyMap<string, string>): string;
   /** The first line of a wake after work sent to another chat ended, from the person's edit of it or the default. */
   public static formatWakeHeader(title: string, chatId: string, edits?: ReadonlyMap<string, string>): string;
