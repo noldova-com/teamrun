@@ -101,7 +101,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   private show(key: string, read: PlanUsage, stop: LimitStop | null): PlanUsage {
     const resetsAt = stop?.resetsAt ?? null;
-    const windows = Object.isNull(read.pool) ? PlanUsageService.withReset(read.windows, resetsAt) : PlanUsageService.settled(read.windows, stop);
+    const windows = Object.isNull(read.pool) ? read.windows : PlanUsageService.settled(read.windows, stop);
     const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool);
     if (!Object.isNull(read.pool))
       this.remember(key, read.providerId, read.pool, stop);
@@ -163,12 +163,6 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     const until = Object.isNull(stop.resetsAt) ? Number.NEGATIVE_INFINITY : Date.parse(stop.resetsAt);
     const keeps = windows.some(t => t.isUsedUp && PlanUsageService.resetOf(t) === until);
     return windows.map(t => !t.isUsedUp || keeps && PlanUsageService.resetOf(t) <= until ? t : PlanUsageService.resetAt(t, stop.resetsAt));
-  }
-
-  private static withReset(windows: readonly PlanWindow[], resetsAt: string | null): readonly PlanWindow[] {
-    if (Object.isNull(resetsAt) || windows.some(t => t.isUsedUp && !Object.isNull(t.resetsAt) && Date.parse(t.resetsAt) >= Date.parse(resetsAt)))
-      return windows;
-    return windows.map(t => t.isUsedUp ? PlanUsageService.resetAt(t, resetsAt) : t);
   }
 
   private static resetOf(window: PlanWindow): number {
