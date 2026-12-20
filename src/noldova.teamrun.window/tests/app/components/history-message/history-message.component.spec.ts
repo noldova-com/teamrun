@@ -5901,7 +5901,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("counts a reply's running background tasks in a chip at its header's end, after its state, centred on the author, and drops it once none runs", async () => {
+    it("counts a reply's running background tasks in a chip at its header's end, after its state, centred on the time, and drops it once none runs", async () => {
       const task = (id: string, messageId: string, status: BackgroundTaskStatus): BackgroundTask =>
         new BackgroundTask(id, "c1", messageId, "codex", `run ${id}`, status, null, SampleData.timestamp, status === BackgroundTaskStatus.Running ? null : SampleData.timestamp, "");
       const tasks = [task("t1", "m2", BackgroundTaskStatus.Running), task("t2", "m2", BackgroundTaskStatus.Running), task("t3", "m2", BackgroundTaskStatus.Completed),
@@ -5919,7 +5919,7 @@ describe("HistoryMessageComponent", () => {
       const running = Required.of(chipRects[1]);
       expect(state.right).toBeLessThan(running.left);
       AppearanceFixture.expectPixels(running.right, box(".nol-message-header").right);
-      AppearanceFixture.expectPixels(Math.abs(middleOf(running) - middleOf(box(".nol-message-author"))), 0);
+      AppearanceFixture.expectPixels(Math.abs(middleOf(running) - middleOf(box(".nol-message-time"))), 0);
       expect(getComputedStyle(Required.of(element().querySelector(".nol-teamrun-running-tasks"))).height)
         .toBe(getComputedStyle(Required.of(element().querySelector(".nol-message-header .nol-chip"))).height);
 
