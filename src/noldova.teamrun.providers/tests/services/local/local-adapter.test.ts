@@ -430,6 +430,29 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData({ text: " " }, "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.", 0)
+  @TestData({ reasoning: "Weighing what matters.", text: "Summary of the work." },
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.", 1)
+  public async summarizesBeforeARequestThatWouldNotFitAndShowsTheSummaryAsThinkingAsync(summary: ILocalChatServerAnswer, note: string, answered: number):
+    Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." }, { text: "Third." });
+    turn.seeImages();
+    turn.server.countTokens = () => null;
+    turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 }, modalities: { vision: true } });
+    const attachments = LocalAdapterTests.attach(turn).filter(t => t.mediaType.startsWith("image/"));
+    const first = await turn.runAsync({ prompt: "First picture.", attachments });
+    await turn.runAsync({ prompt: "Second picture.", attachments, resume: first.nativeSessionId });
+    turn.server.summary = summary;
+    const thinking = turn.listener.thinking;
+
+    await turn.runAsync({ prompt: "Third picture.", attachments, resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([note]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+    Assert.areEqual(JSON.stringify([1, 2 + answered]), JSON.stringify([turn.server.summaries.length, turn.server.bodies.length]));
+    Assert.isTrue(turn.listener.thinking >= thinking + 2 * answered, `${String(thinking)} ${String(turn.listener.thinking)}`);
+  }
+
+  @TestMethod
   public async endsWithANoteWhenTheMessageAloneOrTheShortenedReplyStillDoesNotFitAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First." });
     const first = await turn.runAsync({ prompt: "First question." });
