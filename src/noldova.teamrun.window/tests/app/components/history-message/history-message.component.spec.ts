@@ -3036,10 +3036,9 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Sending it on."), call, failed, again, sent]));
     await Wait.until(() => expect(textOf(".run-toggle .run-text")).toContain("1 message to Bob"));
     await click(one(".run-toggle"));
-    await Wait.until(() => expect(element().querySelectorAll(".activity-step-title").length).toBeGreaterThan(1));
+    await Wait.until(() => expect([...element().querySelectorAll(".call-title")].map(t => t.textContent?.trim()).join(" | ")).toContain("Couldn't send a message"));
 
-    expect([[...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim()),
-      [...element().querySelectorAll(".activity-step-title")].map(t => t.textContent?.trim()).includes("Couldn't send a message")]).toEqual([errors, true]);
+    expect([...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim())).toEqual(errors);
   });
 
   it("shows a message it couldn't send to one chat although the same text went to another, and one error for each chat it couldn't reach", async () => {
