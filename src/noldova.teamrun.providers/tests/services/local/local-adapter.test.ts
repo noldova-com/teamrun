@@ -304,6 +304,19 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData({}, [])
+  @TestData({ a: 1 }, [["a", 1]])
+  public async goesOnWhenTheArgumentsSwitchBetweenAnObjectAndAListAsync(object: object, list: readonly unknown[]): Promise<void> {
+    const calls = Array.from({ length: 6 }, (_, index) => ({ calls: [{ name: "list_files", arguments: { path: "gone", more: index % 2 === 0 ? object : list } }] }));
+    await using turn = await LocalTurn.startAsync(...calls, { text: "Done." });
+
+    await turn.runAsync({});
+
+    Assert.areEqual(7, turn.server.bodies.length);
+    Assert.areEqual("Done.", turn.listener.details.at(-1)?.text);
+  }
+
+  @TestMethod
   public async goesOnWhileOnlyTheMiddleOfALongResultChangesAsync(): Promise<void> {
     const read = { calls: [{ name: "read_file", arguments: { path: "report" } }] };
     await using turn = await LocalTurn.startAsync(...Array.from({ length: 8 }, () => read), { text: "All read." });
