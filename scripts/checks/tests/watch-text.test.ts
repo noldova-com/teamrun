@@ -82,8 +82,19 @@ describe("WatchText", () => {
 
   it("says why no stack was read, without the debugger's own words", () => {
     assert.deepEqual([new ToolReading("Access is denied.", true), new ToolReading("Access is denied.", false), new ToolReading("", false, true), new ToolReading("", false, false, true)]
-      .map(t => WatchText.noStacksOf(t)), ["Its stacks couldn't be read.", "Its stacks couldn't be read: the debugger failed.",
-      "Its stacks couldn't be read: the debugger didn't finish within 60 s.", "Its stacks couldn't be read: the tests ended before the debugger finished."]);
+      .map(t => WatchText.stackLinesOf(t)), [["Its stacks couldn't be read."], ["Its stacks couldn't be read: the debugger failed."],
+      ["Its stacks couldn't be read: the debugger didn't finish within 60 s."], ["Its stacks couldn't be read: the tests ended before the debugger finished."]]);
+  });
+
+  it("keeps the stacks read before the debugger failed, ran out of time or was stopped, says they are incomplete, and lets none of its own words out", () => {
+    const partial = ".  0  Id: 41c.70c Suspend: 1\n00 00000059`1467d588 00007ffc`5dd9a34e     ntdll!NtWaitForSingleObject+0x14\nError: C:\\Users\\someone\\dump token abc123";
+    const read = [new ToolReading(partial, true), new ToolReading(partial, false), new ToolReading(partial, false, true), new ToolReading(partial, false, false, true)]
+      .map(t => WatchText.stackLinesOf(t));
+    const stack = ["Thread 0", "  ntdll!NtWaitForSingleObject+0x14"];
+
+    assert.deepEqual(read, [stack, [...stack, "These stacks are incomplete: the debugger failed."], [...stack, "These stacks are incomplete: the debugger didn't finish within 60 s."],
+      [...stack, "These stacks are incomplete: the tests ended before the debugger finished."]]);
+    assert.deepEqual(["someone", "abc123", "Error", "dump"].filter(t => read.flat().join("\n").includes(t)), []);
   });
 
   it("adds up the processes of one name, leaves out the total and the machine's name, and says what Defender uses", () => {

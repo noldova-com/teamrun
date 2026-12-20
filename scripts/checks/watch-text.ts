@@ -55,8 +55,11 @@ export class WatchText {
     return [...lines, ...modules.filter(t => used.has(t.split(" ")[1]))].slice(0, WatchText.LINES);
   }
 
-  public static noStacksOf(reading: ToolReading): string {
-    return reading.isRead ? "Its stacks couldn't be read." : `Its stacks couldn't be read: ${WatchText.failureOf(reading, "the debugger")}.`;
+  public static stackLinesOf(reading: ToolReading): readonly string[] {
+    const lines = WatchText.stacksOf(reading.text);
+    if (lines.length === 0)
+      return [reading.isRead ? "Its stacks couldn't be read." : `Its stacks couldn't be read: ${WatchText.failureOf(reading, "the debugger")}.`];
+    return reading.isRead ? lines : [...lines, `These stacks are incomplete: ${WatchText.failureOf(reading, "the debugger")}.`];
   }
 
   public static loadOf(reading: ToolReading): readonly string[] {

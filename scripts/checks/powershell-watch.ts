@@ -84,8 +84,7 @@ export class PowershellWatch {
     const answered = Promise.race([shell.readyAsync, ended]).then(ready => this.answerOf(ready, started, signal));
     const load = await this.readLoadAsync(signal);
     const stacks = await this.tools.readStacksAsync(shell.pid, signal);
-    const lines = WatchText.stacksOf(stacks.text);
-    this.write(output, title, [...load, ...lines.length === 0 ? [WatchText.noStacksOf(stacks)] : lines]);
+    this.write(output, title, [...load, ...WatchText.stackLinesOf(stacks)]);
     const answer = await answered;
     this.write(output, answer.title, await answer.linesAsync);
     return true;
