@@ -31,6 +31,7 @@ import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
 import { WaitingNote } from "./waiting-note";
 import type { WakeReceived } from "./wake-received";
+import type { WakeTask } from "./wake-task";
 import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
@@ -336,7 +337,7 @@ export class WorkLines {
     const key = `${reply.id}:waiting`;
     return Object.isUndefined(entry) ? new WorkEntry(key, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty)
       : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
-        entry.files, entry.runningCall, entry.sourceKey);
+        entry.files, entry.runningCall, entry.sourceKey, null, null, entry.isSubAgent);
   }
 
   private unreadBefore(run: WorkRun): number | null {
@@ -378,8 +379,7 @@ export class WorkLines {
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
-    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`]);
-    return this.replyEntries(reply).filter(t => listed.has(t.key));
+    return this.replyEntries(reply).filter(t => t.key === `${reply.id}:ended` || t.key.startsWith(`${reply.id}:wake`));
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {
@@ -397,7 +397,7 @@ export class WorkLines {
 
   private fromEntries(message: Message, answers: readonly Message[] = this.source.held.filter(t => t.inReplyTo === message.id && t.author === MessageAuthor.Provider)): readonly WorkEntry[] {
     const wake = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
-    const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && Object.isNull(wake.task);
+    const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && wake.tasks.length === 0;
     const received = Object.isNull(wake) || wake.isChatReply() ? this.receivedOf(message) : isReplies ? wake : null;
     if (Object.isNull(received))
       return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
@@ -410,14 +410,9 @@ export class WorkLines {
   }
 
   private wakeEntries(message: Message, wake: WakeReceived): readonly WorkEntry[] {
-    const { chatId, chats, end, task } = wake;
-    if (!Object.isNull(task)) {
-      const isCommand = task.kind === ProtocolResources.wakeCommandTask;
-      const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
-      return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Command, message, message.createdAt,
-        task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
-        isCommand ? Object.isNull(task.text) ? lost : null : task.text ?? lost, isCommand ? task.text : null)];
-    }
+    const { chatId, chats, end, tasks } = wake;
+    if (tasks.length > 0)
+      return tasks.map((t, index) => WorkLines.taskEntry(message, t, end, tasks.length === 1 ? "wake" : `wake:${index}`));
     if (message.author === MessageAuthor.Provider)
       return [];
     if (chats.length > 0)
@@ -427,6 +422,15 @@ export class WorkLines {
     const ended = end === ProtocolResources.wakeChatDeletedEnd ? Resources.wakeChatDeletedText : end === ProtocolResources.wakeLostEnd ? Resources.wakeLostText : String.empty;
     const name = message.sender?.name ?? Resources.wakeTeammateName;
     return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.From, message, message.createdAt, Resources.formatReplyFrom(name), ended, null, null, [], [name])];
+  }
+
+  private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
+    const isCommand = task.kind === ProtocolResources.wakeCommandTask;
+    const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
+    const id = `${message.id}:${key}`;
+    return new WorkEntry(id, WorkEntryKind.Command, message, message.createdAt,
+      task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
+      isCommand ? Object.isNull(task.text) ? lost : null : task.text ?? lost, isCommand ? task.text : null, [], [], false, false, [], null, id, null, null, !isCommand, task.hasFailed);
   }
 
   private replyEntries(reply: Message): readonly WorkEntry[] {

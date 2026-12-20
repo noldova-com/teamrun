@@ -8,9 +8,10 @@
 
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
+  ChatEngine,
   type ITurnListener,
   Resources,
   TurnDetail,
@@ -32,6 +33,7 @@ import {
   Harness,
   Message,
   MessageAuthor,
+  MessageDelivery,
   MessageDetail,
   MessageIdParams,
   MessageListParams,
@@ -53,7 +55,8 @@ import {
   type Teammate,
   TeammateCreateParams,
   TeammateIdParams,
-  TeammatePlaceParams
+  TeammatePlaceParams,
+  WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -1388,6 +1391,254 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async startsOneTurnForEachNoticeThatWaitedInTheOrderTheyEndedAndNoneAgainAfterAnotherRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asked = await ChatWakesTests.askDefault(host, chat.id);
+    const build = await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 3);
+    const search = await ChatWakesTests.insertEndedAsync(host, "w2", "SubAgent", asked, 2);
+    const lint = await ChatWakesTests.insertEndedAsync(host, "w3", "Command", asked, 4);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const messages = await ChatWakesTests.chatAsync(host, chat.id);
+    const [wake, reply] = [Listed.at(messages, 2), Listed.at(messages, 3)];
+    const text = ["w2 ended.", "w1 ended.", "w3 ended."].join(Resources.transcriptSeparator);
+    Assert.areEqual(4, messages.length);
+    Assert.areEqual(text, wake.details[0]?.text);
+    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w2", wakeSourceMessageId: asked.id, wakeTasks: [search, build, lint], wakeReplyId: reply.id }),
+      JSON.stringify(wake.details[0]?.payload));
+    Assert.areEqual(JSON.stringify(["Woken when 3 sub-agents or background commands of this chat ended.", { source: "wakeReceived", wakeTasks: [search, build, lint] }]),
+      JSON.stringify([reply.details[0]?.text, reply.details[0]?.payload]));
+    Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed]), JSON.stringify([reply.inReplyTo, reply.status]));
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(`From TeamRun: ${text}`), Listed.at(host.adapter.requests, 1).prompt);
+    Assert.areEqual("Delivered,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async givesTheNoticesThatEndedDuringAReplyOneTurnAfterThePersonsWaitingMessageAndALaterOneItsOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const paramsOf = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), provider.id);
+    const statesAre = (states: string): Promise<void> => host.until(states, async () => (await ChatWakesTests.statesAsync(host)).split(",").toSorted().join(",") === states);
+    host.adapter.holdTurn = async request => {
+      const turn = host.adapter.requests.length;
+      if (turn === 1)
+        for (const name of ["One", "Two", "Three"])
+          await host.engine.startCommandAsync(new CommandStartParams(ChatWakesTests.tokenOf(request), `npm run ${name}`, name));
+      if (turn === 2) {
+        Listed.at(host.commands.started, 0).end(0);
+        await statesAre("Ready,Waiting,Waiting");
+        await host.engine.addWaitingAsync(new WaitingMessageAddParams(paramsOf("Between"), MessageDelivery.Queue));
+        Listed.at(host.commands.started, 1).end(1);
+        await statesAre("Ready,Ready,Waiting");
+      }
+      if (turn === 4) {
+        Listed.at(host.commands.started, 2).end(0);
+        await statesAre("Delivered,Delivered,Ready");
+      }
+    };
+
+    await host.engine.sendAsync(paramsOf("Start them"));
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(paramsOf("Go on"));
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    const asked = (await ChatWakesTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.User).map(t => t.details[0]?.text ?? String.empty);
+    Assert.areEqual(5, asked.length, asked.join("|"));
+    Assert.areEqual(JSON.stringify(["Start them", "Go on", "Between"]), JSON.stringify(asked.slice(0, 3)));
+    Assert.areEqual(JSON.stringify([[true, true, false], [false, false, true]]),
+      JSON.stringify(asked.slice(3).map(t => ["One", "Two", "Three"].map(u => t.includes(`background command "${u}"`)))));
+    Assert.isTrue((asked[3] ?? String.empty).indexOf('"One"') < (asked[3] ?? String.empty).indexOf('"Two"'), asked[3]);
+    Assert.isFalse(Listed.at(host.adapter.requests, 2).prompt.includes("background command"), Listed.at(host.adapter.requests, 2).prompt);
+    Assert.areEqual(5, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheNoticesOfTwoTeammatesAndOfAnOutsideMessagesWorkInTurnsOfTheirOwn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    const asked = await ChatWakesTests.ask(host, chat.id, alice);
+    const bobs = await ChatWakesTests.ask(host, chat.id, bob);
+    await host.engine.sendOutsideAsync(alice.id, "Look at this, please", "Codex", chat.id);
+    await host.engine.waitForIdle();
+    const outside = Listed.at(await ChatWakesTests.repliesAsync(host, chat.id), -1);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", bobs, 2);
+    await ChatWakesTests.insertEndedAsync(host, "w3", "Command", outside, 3);
+    await ChatWakesTests.insertEndedAsync(host, "w4", "Command", asked, 4);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["w1 ended.\n\nw4 ended.", "w2 ended.", "w3 ended."]), JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
+    Assert.areEqual("Alice,Bob,Alice", (await ChatWakesTests.repliesAsync(host, chat.id)).slice(-3).map(t => t.teammateName).join(","));
+    Assert.areEqual("Delivered,Delivered,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheNoticesOfRepliesWithOtherSettingsAndOfAReplyThatIsGoneApart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asked = await ChatWakesTests.askDefault(host, chat.id);
+    const other = Listed.at((await host.engine.sendAsync(new MessageSendParams(chat.id, "Ask", new RequestedSettings("fake", null, "high"),
+      (await host.providerOfAsync()).id))).replies, 0);
+    await host.engine.waitForIdle();
+    const again = await ChatWakesTests.askDefault(host, chat.id);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", other, 2);
+    await ChatWakesTests.insertEndedAsync(host, "w3", "Command", asked, 3, 1, "gone");
+    await ChatWakesTests.insertEndedAsync(host, "w4", "Command", again, 4);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["w1 ended.\n\nw4 ended.", "w2 ended.", "w3 ended."]), JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
+    Assert.areEqual(5, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Delivered,Undeliverable,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async leavesANoticePastTheTurnLimitAndAnOldOneWithoutAViewOutOfTheSharedTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, null, true, undefined, undefined, () => 4);
+    const chat = await host.createChatAsync();
+    const asked = await ChatWakesTests.askDefault(host, chat.id);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1, 2);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2, 5);
+    await ChatWakesTests.insertEndedAsync(host, "w3", "SubAgent", asked, 3, 4);
+    await ChatWakesTests.insertAsync(host, "w4", "SubAgent", chat.id, asked.id, chat.id, ["agent-4"], "Ready", "w4 ended.", 1);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const wakes = (await ChatWakesTests.chatAsync(host, chat.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(JSON.stringify(["w4 ended.", "w1 ended.\n\nw3 ended.", "w2 ended."]), JSON.stringify(wakes.map(t => t.details[0]?.text)));
+    Assert.areEqual(Resources.formatChainTurnsStopped(4), wakes[2]?.details[1]?.text);
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Undeliverable,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async keepsEveryNoticeReadyWhenTheirMessageCannotBeStoredAndGivesThemTogetherTheNextTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asked = await ChatWakesTests.askDefault(host, chat.id);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2);
+    const connection = host.context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TRIGGER failReply BEFORE INSERT ON messages WHEN json_extract(NEW.json, '$.author') = 'Provider' BEGIN SELECT RAISE(ABORT, 'boom'); END"));
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+    const failed = [await ChatWakesTests.statesAsync(host), (await ChatWakesTests.chatAsync(host, chat.id)).length, host.adapter.requests.length];
+    await connection.executeAsync(new SqlQuery("DROP TRIGGER failReply"));
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["Ready,Ready", 2, 1]), JSON.stringify(failed));
+    Assert.areEqual(JSON.stringify(["w1 ended.\n\nw2 ended."]), JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesTheNoticesOfATurnThatNeverReachedTheProviderToTheNextTurnOnce(quits: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asked = await ChatWakesTests.askDefault(host, chat.id);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2);
+    const ends: Promise<unknown>[] = [];
+    host.events.subscribe({ onEvent: event => {
+      const created = event.name === EventName.MessageCreated ? Message.fromJson(event.payload) : null;
+      if (!quits && created?.author === MessageAuthor.Provider && ends.length === 0)
+        ends.push(host.engine.cancelAsync(new MessageIdParams(created.id)));
+    } });
+    const insert = host.messages.insertAsync.bind(host.messages);
+    host.messages.insertAsync = (message: Message, transaction?: SqlTransaction): Promise<void> => {
+      if (quits && message.author === MessageAuthor.Provider && ends.length === 0)
+        ends.push(host.engine.shutdown());
+      return insert(message, transaction);
+    };
+
+    await host.engine.reconcileAsync();
+    await Promise.all(ends);
+    await host.engine.waitForIdle();
+    const unreached = [host.adapter.requests.length, (await ChatWakesTests.repliesAsync(host, chat.id)).at(-1)?.status, await ChatWakesTests.statesAsync(host)];
+    const engine = quits ? new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+      host.events) : host.engine;
+    await engine.reconcileAsync();
+    await engine.waitForIdle();
+    for (const text of ["Go on", "And then"]) {
+      await engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+      await engine.waitForIdle();
+    }
+
+    Assert.areEqual(JSON.stringify([1, quits ? MessageStatus.Interrupted : MessageStatus.Cancelled, "Delivered,Delivered"]), JSON.stringify(unreached));
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([1, 2].map(t => Listed.at(host.adapter.requests, t).prompt.includes("w1 ended.\n\nw2 ended."))),
+      host.adapter.requests.map(t => t.prompt).join("\n---\n"));
+  }
+
+  @TestMethod
+  public async wakesTheLeadOnceAfterTheSharedTurnOfNoticesThatTwoRepliesOfItsChainStarted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Server");
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["Asked."], ["Started two."], ["Started a third."], ["Busy."], ["All done."], ["Thanks."]];
+    host.adapter.holdTurn = async request => {
+      const turn = host.adapter.requests.length;
+      if (turn === 1)
+        await host.engine.sendAsync(ChatWakesTests.from(request, second.id, "@Bob run the checks", [bob]));
+      for (const name of turn === 2 ? ["One", "Two"] : turn === 3 ? ["Three"] : [])
+        await host.engine.startCommandAsync(new CommandStartParams(ChatWakesTests.tokenOf(request), `npm run ${name}`, name));
+      if (turn === 4) {
+        Listed.at(host.commands.started, 1).end(0);
+        Listed.at(host.commands.started, 2).end(0);
+        await host.until("both ended", async () => (await ChatWakesTests.statesAsync(host)).split(",").toSorted().join(",") === "Delivered,Ready,Ready,Waiting");
+      }
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob how is it going", null, null, [], [bob.id]));
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+
+    const wakes = (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(JSON.stringify(["Started two.", "Started a third.", "Busy.", "All done."]),
+      JSON.stringify((await ChatWakesTests.repliesAsync(host, second.id)).map(t => ChatWakesTests.lastTextOf(t))));
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes("All done.") ?? false, wakes[0]?.details[0]?.text);
+    Assert.areEqual(6, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Delivered,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async keepsWaitingAWakeWhoseOtherWatchedReplyStillRunsAndWakesTheNextOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -2276,6 +2527,26 @@ export class ChatWakesTests {
     const json = { id, kind, chatId, sourceMessageId, watchedChatId, watchedIds, state, text, hop, createdAt: "t", turns };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
       [id, chatId, state, JSON.stringify(json)]));
+  }
+
+  private static async insertEndedAsync(host: CoreHost, id: string, kind: "Command" | "SubAgent", source: Message, place: number, turns: number = 1,
+    sourceId: string = source.id): Promise<JsonObject> {
+    const view = { kind: kind === "Command" ? "command" : "subAgent", name: id, ending: "exited with code 0", text: `${id} passed` };
+    const json = { id, kind, chatId: source.chatId, sourceMessageId: sourceId, watchedChatId: source.chatId, watchedIds: [`run-${id}`], state: "Ready",
+      text: `${id} ended.`, hop: 1, createdAt: "t", turns, place, view };
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
+      [id, source.chatId, JSON.stringify(json)]));
+    return view;
+  }
+
+  private static async wakeTextsAsync(host: CoreHost, chatId: string): Promise<readonly string[]> {
+    return (await ChatWakesTests.chatAsync(host, chatId)).filter(t => ChatWakesTests.isWake(t)).map(t => t.details[0]?.text ?? String.empty);
+  }
+
+  private static tokenOf(request: TurnRequest): string {
+    const token = SenderEnvironment.read(request.environment);
+    Assert.isNotNull(token);
+    return token;
   }
 
   private static async statesAsync(host: CoreHost): Promise<string> {

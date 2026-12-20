@@ -321,6 +321,40 @@ describe("HistoryComponent's line of a group of replies", () => {
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
     });
 
+    it.each([["how many failed", [0, 1, 2], " · 2 failed"], ["nothing of failures when none failed", [0, 0], ""]])(
+      "says before the time of a line that starts with the messages it holds, of the background tasks in it, %s", async (_, codes, failed) => {
+        const tasks = codes.map((code, index) => ({ kind: "command", name: `Step ${index}`, ending: `exited with code ${code}`, text: "It ended." }));
+        await feed.from("Bob", "The notes are in.", 1).tasksEnded(tasks, 1, "m0", []).openAsync();
+
+        expect(feed.lines()[0]).toMatch(/^1 message from Bob.* · 12:01 PM$/u);
+        expect(/(?: · \d+ failed)?(?= · 12:01 PM$)/u.exec(feed.lines()[0] ?? "")?.[0]).toBe(failed);
+      });
+
+    it.each([["has no check when one of its tasks failed", 1, 0], ["has its check when none failed", 0, 1]])("%s, closed and opened", async (_, code, checks) => {
+      const tasks = [0, code].map((exit, index) => ({ kind: "command", name: `Step ${index}`, ending: `exited with code ${exit}`, text: "It ended." }));
+      await feed.tasksEnded(tasks, 1, "m0", []).openAsync();
+      const shown = (): readonly number[] => [feed.all("nol-teamrun-work-line .empty-reply").length, feed.all(".work-head.has-check").length];
+      const closed = shown();
+      await feed.clickAsync(".work-open");
+
+      expect([closed, shown()]).toEqual([[checks, checks], [checks, checks]]);
+      expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)", "Lead · Empty reply"]);
+    });
+
+    it("shows the tasks that came in one turn as one line, with a row for each in their order once opened, each opening on its own", async () => {
+      await feed.tasksEnded([{ kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" },
+        { kind: "subAgent", name: "Search", ending: "ended as completed", text: "Nothing is old." },
+        { kind: "command", name: "Build", ending: "exited with code 1", text: "No entry." }], 1, "m0", []).openAsync();
+      const closed = [feed.lines()[0], feed.all(".work-entry").length];
+      await feed.clickAsync(".work-open");
+      const rows = feed.shownTexts(".work-text");
+      await feed.clickAsync(".work-entry:nth-child(2) .work-row");
+
+      expect(closed).toEqual(["3 tasks · 1 failed · 12:01 PM", 0]);
+      expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)", "Lead · Empty reply"]);
+      await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual(["Nothing is old."]), MarkdownWait.coldImport);
+    });
+
     it.each([
       ["while its first reply with the toggle has scrolled out of the list", true], ["when the person leaves before the click is drawn", false]
     ])("keeps a run's steps open, and closed again, across leaving and showing the chat, %s", async (_, scrollsOn) => {

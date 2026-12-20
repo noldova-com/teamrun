@@ -152,12 +152,13 @@ export class WorkLineComponent {
       return Resources.formatWorkSent(sent);
     if (commands === 0)
       return entries.reduce(first => first).lead;
-    const agents = new Set(entries.filter(t => t.kind === WorkEntryKind.Command
-      && FormatterService.wakeReceivedOf(t.message)?.task?.kind === ProtocolResources.wakeSubAgentTask).map(t => t.sourceKey)).size;
+    const agents = new Set(entries.filter(t => t.isSubAgent).map(t => t.sourceKey)).size;
     if (agents === 0)
       return Resources.formatWorkCommands(commands);
     return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
   });
+  protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.run().failedTasks));
+  protected readonly checked: Signal<readonly Message[]> = computed(() => this.run().failedTasks > 0 ? [] : this.run().emptyReplies);
   protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.workedFor()) ? this.run().sent : 0));
   protected readonly worked: Signal<string> = computed(() => {
     const worked = this.workedFor();
@@ -191,8 +192,8 @@ export class WorkLineComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
-  protected readonly besideNames: Signal<string> = computed(() => [this.count(), this.sent(), this.worked(), this.time(), this.working().length,
-    this.waiting().length, this.run().emptyReplies.length, Object.isNull(this.part())].join());
+  protected readonly besideNames: Signal<string> = computed(() => [this.count(), this.sent(), this.worked(), this.failures(), this.time(), this.working().length,
+    this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 

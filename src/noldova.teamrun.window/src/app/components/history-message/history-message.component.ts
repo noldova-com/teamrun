@@ -1525,7 +1525,7 @@ export class HistoryMessageComponent implements OnInit {
 
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
-    const isInLine = this.isInLine() && !Object.isNull(received?.task ?? null);
+    const isInLine = this.isInLine() && (received?.tasks.length ?? 0) > 0;
     const isWakeHidden = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine || this.isFolded();
     const wake = isWakeHidden ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
