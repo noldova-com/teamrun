@@ -261,9 +261,10 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  @TestData(["none", "low", "high"], null, "none")
-  @TestData(["low", "high"], null, "low")
-  @TestData(["low", "high"], "high", "high")
+  @TestData(["none", "low", "high"], null, '[["none"]]')
+  @TestData(["low", "high"], null, '[["low"]]')
+  @TestData(["low", "high"], "high", '[["high"]]')
+  @TestData([], null, '[[{"enable_thinking":false}]]')
   public async asksAnIsolatedQuestionAtTheModelsLowestThinkingUnlessALevelIsChosenAsync(levels: readonly string[], effort: string | null, sent: string):
     Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "A title." });
@@ -271,7 +272,7 @@ export class LocalAdapterTests {
 
     await turn.askIsolatedAsync({ isolated: true, effort });
 
-    Assert.areEqual(sent, turn.server.bodies[0]?.["reasoning_effort"]);
+    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.askedOf(turn)));
   }
 
   @TestMethod
