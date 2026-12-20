@@ -277,7 +277,7 @@ export class LocalAdapterTests {
 
     await turn.askIsolatedAsync({ isolated: true, effort, prompt });
 
-    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.levelsOf([...turn.server.bodies, ...turn.server.summaryBodies])));
   }
 
   @TestMethod
@@ -1877,7 +1877,11 @@ export class LocalAdapterTests {
   }
 
   private static askedOf(turn: LocalTurn): readonly (readonly unknown[])[] {
-    return turn.server.bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
+    return LocalAdapterTests.levelsOf(turn.server.bodies);
+  }
+
+  private static levelsOf(bodies: readonly Record<string, unknown>[]): readonly (readonly unknown[])[] {
+    return bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
