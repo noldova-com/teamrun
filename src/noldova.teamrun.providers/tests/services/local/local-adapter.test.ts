@@ -12,7 +12,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
@@ -261,16 +261,18 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  @TestData(["none", "low", "high"], null, '[["none"]]')
-  @TestData(["low", "high"], null, '[["low"]]')
-  @TestData(["low", "high"], "high", '[["high"]]')
-  @TestData([], null, '[[{"enable_thinking":false}]]')
-  public async asksAnIsolatedQuestionAtTheModelsLowestThinkingUnlessALevelIsChosenAsync(levels: readonly string[], effort: string | null, sent: string):
-    Promise<void> {
-    await using turn = await LocalTurn.startAsync({ text: "A title." });
+  @TestData(["none", "low", "high"], null, '[["none"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData([], null, '[[{"enable_thinking":false}]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  public async asksATitleOrASummaryAtTheModelsLowestThinkingUnlessTheTeammateChoseALevelAsync(levels: readonly string[], effort: string | null, sent: string,
+    prompt: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "An answer." });
     turn.server.tellLevels(...levels);
 
-    await turn.askIsolatedAsync({ isolated: true, effort });
+    await turn.askIsolatedAsync({ isolated: true, effort, prompt });
 
     Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.askedOf(turn)));
   }
