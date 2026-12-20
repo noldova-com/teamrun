@@ -22,6 +22,14 @@ export class LocalChatServer implements AsyncDisposable {
   public readonly facts: Map<string, string> = new Map();
   public models: readonly string[] = [LocalChatServer.MODEL];
   public movedTo: string | null = null;
+  public readonly summaries: string[] = [];
+  public readonly summaryBodies: Record<string, unknown>[] = [];
+  public summary: ILocalChatServerAnswer = { text: "Summary of the work." };
+  public beforeSummary: () => void = () => undefined;
+  public refusedSummaries: number = 0;
+  public contextSize: number | null = null;
+  public countTokens: (request: string) => number | null = () => 10;
+  public rendered: Readonly<Record<string, unknown>> | null = null;
 
   private constructor() {
     this.server = createServer((request, response) => {
@@ -65,6 +73,10 @@ export class LocalChatServer implements AsyncDisposable {
     return this;
   }
 
+  public tellLevels(...levels: readonly unknown[]): this {
+    return this.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, chat_template_caps: { reasoning_effort_levels: levels } });
+  }
+
   public messages(index: number): readonly Record<string, unknown>[] {
     const messages = this.bodies[index]?.["messages"];
     return Array.isArray(messages) ? messages as Record<string, unknown>[] : [];
@@ -83,13 +95,28 @@ export class LocalChatServer implements AsyncDisposable {
     const fact = this.facts.get(`${String(request.method)} ${String(request.url)}`);
     if (!Object.isUndefined(fact))
       return [200, "application/json", fact];
-    if (request.url !== "/v1/chat/completions")
-      return [404, "text/plain", "missing"];
     const chunks: Buffer[] = [];
     for await (const chunk of request)
       chunks.push(chunk as Buffer);
-    this.bodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
-    const answer = this.answers.shift() ?? { text: "Done." };
+    const text = Buffer.concat(chunks).toString("utf8");
+    if (request.url === "/apply-template" && !Object.isNull(this.rendered))
+      return [200, "application/json", JSON.stringify({ prompt: this.rendered[String(text.includes("\"enable_thinking\":true"))] })];
+    if (request.url !== "/v1/chat/completions")
+      return [404, "text/plain", "missing"];
+    const isSummary = text.includes("Summarize the chat below");
+    if (isSummary) {
+      this.summaries.push(text);
+      this.summaryBodies.push(JSON.parse(text) as Record<string, unknown>);
+      this.beforeSummary();
+    }
+    else
+      this.bodies.push(JSON.parse(text) as Record<string, unknown>);
+    const isTooLong = isSummary ? this.refusedSummaries-- > 0
+      : !Object.isNull(this.contextSize) && (this.countTokens(text) ?? text.length / 2) > this.contextSize;
+    if (isTooLong)
+      return [400, "application/json", JSON.stringify({ error: { code: 400, message: "the request exceeds the available context size, try increasing it",
+        type: "exceed_context_size_error", n_ctx: this.contextSize } })];
+    const answer = isSummary ? this.summary : this.answers.shift() ?? { text: "Done." };
     if (!Object.isUndefined(answer.error))
       return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
     if (!Object.isUndefined(answer.raw))
@@ -105,7 +132,9 @@ export class LocalChatServer implements AsyncDisposable {
       choices: [{ delta: { tool_calls: [{ index, id: `call-${String(this.bodies.length)}-${String(index)}`,
         function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] } }]
     }));
-    events.push({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    const counted = this.countTokens(text);
+    if (!Object.isNull(counted))
+      events.push({ choices: [], usage: { prompt_tokens: counted, completion_tokens: 5 } });
     return [200, "text/event-stream", LocalChatServer.stream(events)];
   }
 

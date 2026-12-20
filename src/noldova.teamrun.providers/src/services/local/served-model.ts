@@ -12,10 +12,12 @@ export class ServedModel {
   public readonly address: string;
   public readonly model: string;
   public readonly window: number | null;
+  public readonly effort: string | null;
 
-  public constructor(address: string, model: string, window: number | null) {
+  public constructor(address: string, model: string, window: number | null, effort: string | null) {
     this.address = address;
     this.model = model;
     this.window = window;
+    this.effort = effort;
   }
 }

@@ -41,7 +41,8 @@
     "test:angular": "node scripts/test.ts angular",
     "test:docs": "npm run docs:test --workspace src/noldova.teamrun.docs",
     "test:e2e": "node scripts/end-to-end-test.ts",
-    "test:e2e:docs-shots": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots-test.config.ts"
+    "test:e2e:docs-shots": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots-test.config.ts",
+    "update-data": "node scripts/update-data.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.263",

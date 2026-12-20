@@ -529,7 +529,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.Files]: AbilityCell.cannot(Resources.localFilesAbility),
     [ProviderAbility.ExtraFolders]: AbilityCell.works(AbilitySource.Outside, Resources.localExtraFoldersAbility),
     [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.localSteerTurnAbility),
-    [ProviderAbility.ChatTitle]: AbilityCell.cannot(Resources.localChatTitleAbility),
+    [ProviderAbility.ChatTitle]: AbilityCell.works(AbilitySource.Outside, Resources.localChatTitleAbility),
     [ProviderAbility.ChooseModel]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ChooseEffort]: AbilityCell.works(AbilitySource.Outside, Resources.localChooseEffortAbility),
     [ProviderAbility.ChooseSpeed]: AbilityCell.cannot(Resources.localChooseSpeedAbility),

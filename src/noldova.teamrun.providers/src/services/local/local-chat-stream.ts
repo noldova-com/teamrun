@@ -33,14 +33,14 @@ export class LocalChatStream {
   }
 
   public static async sendAsync(endpoint: LocalEndpoint, model: string, messages: readonly LocalChatMessage[], tools: readonly LocalChatTool[],
-    listener: ILocalChatListener, signal: AbortSignal, thinking: boolean): Promise<LocalChatAnswer> {
+    listener: ILocalChatListener, signal: AbortSignal, thinking: JsonObject): Promise<LocalChatAnswer> {
     const body: JsonObject = {
       [LocalResources.modelField]: model,
       [LocalResources.messagesField]: messages.map(t => t.toJson()),
       [LocalResources.streamField]: true,
       [LocalResources.streamOptionsField]: { [LocalResources.includeUsageField]: true },
       ...tools.length === 0 ? {} : { [LocalResources.toolsField]: tools.map(t => t.toJson()) },
-      ...LocalChatStream.thinkingOf(model, thinking)
+      ...thinking
     };
     const response = await fetch(`${endpoint.address}${LocalResources.chatPath}`,
       { method: LocalResources.postMethod, headers: endpoint.headers, redirect: LocalResources.noRedirects, body: JSON.stringify(body), signal });
@@ -142,11 +142,5 @@ export class LocalChatStream {
       return before;
     const value = reader.readValue(field);
     return typeof value === "number" ? value : before;
-  }
-
-  private static thinkingOf(model: string, thinking: boolean): JsonObject {
-    if (LocalResources.effortModels.test(model))
-      return { [LocalResources.reasoningEffortField]: thinking ? LocalResources.mediumEffort : LocalResources.lowEffort };
-    return { [LocalResources.templateArgumentsField]: { [LocalResources.enableThinkingField]: thinking } };
   }
 }

@@ -86,6 +86,16 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toHaveLength(2);
   });
 
+  it("counts each task that came in one turn on the name row, and the failed ones after them", async () => {
+    asked();
+    const tasks = [{ kind: "command", name: "Run the tests" }, { kind: "command", name: "Build", ending: "exited with code 1" }, { kind: "subAgent", name: "Search" }]
+      .map(t => ({ ending: "ended as completed", ...t, text: "It ended." }));
+    await feed.put(2, "m1", [new MessageDetail(0, DetailKind.Note, "Woken when 3 ended.", { source: "wakeReceived", wakeTasks: tasks }, at),
+      text(1, "The build needs a fix.")], MessageStatus.Completed, 2).openAsync();
+
+    expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
+  });
+
   it("starts a new name row at the person's next message, whose answer stays too", async () => {
     asked();
     checked(2, "The links work.");

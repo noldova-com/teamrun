@@ -109,15 +109,17 @@ export class NameFolds {
   private countsIn(part: ReplyPart): readonly string[] {
     const lines = part.lines.filter(t => !this.staysInView(t));
     const messages = [...part.members, ...lines.flatMap(t => t.messages)];
-    const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.task ?? []);
+    const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? []);
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
+    const failed = tasks.filter(t => t.hasFailed).length;
     const ended = messages.filter(t => !Object.isNull(this.formatter.endedTaskOf(t))).length;
     const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
     const names = [...new Set(received.flatMap(t => t.names))];
     const work = [
       ...tasks.length === agents ? [] : [Resources.formatBackgroundCommands(tasks.length - agents)],
       ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
-      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)]
+      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)],
+      ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
     ];
     if (received.length === 0)
       return work.length === 0 ? [] : [work.join(Resources.workSeparator)];

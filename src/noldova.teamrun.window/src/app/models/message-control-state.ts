@@ -22,6 +22,7 @@ export class MessageControlState {
   public readonly runs: WritableSignal<ReadonlyMap<number, RunChoice>>;
   public readonly liveStep: WritableSignal<number | null>;
   public readonly wakeChoice: WritableSignal<boolean | null>;
+  public readonly wakeTasks: WritableSignal<ReadonlySet<number>>;
   public readonly sentChoices: WritableSignal<ReadonlyMap<number, boolean>>;
   public readonly messageChoice: WritableSignal<boolean | null>;
   public readonly summaryOpen: WritableSignal<boolean>;
@@ -35,6 +36,7 @@ export class MessageControlState {
     this.runs = signal(new Map());
     this.liveStep = signal(null);
     this.wakeChoice = signal(null);
+    this.wakeTasks = signal(new Set());
     this.sentChoices = signal(new Map());
     this.messageChoice = signal(null);
     this.summaryOpen = signal(false);
@@ -45,6 +47,7 @@ export class MessageControlState {
     return !Object.isNull(this.activityChoice()) ||
       this.runs().size > 0 ||
       !Object.isNull(this.wakeChoice()) ||
+      this.wakeTasks().size > 0 ||
       this.sentChoices().size > 0 ||
       !Object.isNull(this.messageChoice()) ||
       this.summaryOpen() ||
@@ -71,6 +74,10 @@ export class MessageControlState {
   public chooseStep(step: number, isOpen: boolean): void {
     this.expansion.activity.update(t => MessageControlState.withChoice(t, step, isOpen));
     this.expansion.activityClosed.update(t => MessageControlState.withChoice(t, step, !isOpen));
+  }
+
+  public toggleWakeTask(index: number): void {
+    this.wakeTasks.update(t => MessageControlState.withChoice(t, index, !t.has(index)));
   }
 
   public areDetailsShown(approvalId: string): boolean {
