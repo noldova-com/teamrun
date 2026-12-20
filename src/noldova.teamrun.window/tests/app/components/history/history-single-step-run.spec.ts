@@ -339,9 +339,9 @@ describe("HistoryComponent with a reply's single step", () => {
     const closed = shown().includes(title);
     await feed.clickAsync(".activity-toggle");
     await Wait.until(() => expect(shown()).toContain(title));
-    const arrows = feed.all(".call-row[aria-expanded]").length;
+    const arrows = feed.all(".run-toggle").length;
     if (arrows > 0)
-      await feed.clickAsync(".call-row[aria-expanded]");
+      await feed.clickAsync(".run-toggle");
     await Wait.until(() => expect(shown()).toContain(body), MarkdownWait.coldImport);
 
     expect([closed, arrows]).toEqual([false, body === "" ? 0 : 1]);

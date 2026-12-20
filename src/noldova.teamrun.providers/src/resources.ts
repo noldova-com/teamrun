@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -425,6 +425,7 @@ export class Resources {
   public static readonly acpAgentInfoField: string = "agentInfo";
   public static readonly acpVersionField: string = "version";
   public static readonly acpModelCategory: string = "model";
+  public static readonly acpMessageIdField: string = "messageId";
   public static readonly acpThoughtLevelCategory: string = "thought_level";
   public static readonly acpResourceLinkType: string = "resource_link";
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
@@ -896,8 +897,22 @@ export class Resources {
   public static readonly antigravityMcpServerField: string = "ServerName";
   public static readonly antigravityMcpToolField: string = "ToolName";
   public static readonly antigravityMcpArgumentsField: string = "Arguments";
-  public static readonly antigravityModelsFile: string = ".teamrun-models.json";
-  public static readonly antigravityModelsField: string = "models";
+  public static readonly antigravityUsageArgument: string = "usage";
+  public static readonly antigravityTierField: string = "tier";
+  public static readonly antigravityGroupsField: string = "groups";
+  public static readonly antigravityBucketsField: string = "buckets";
+  public static readonly antigravityBucketSeparator: string = "-";
+  public static readonly antigravityWindowField: string = "window";
+  public static readonly antigravityRemainingField: string = "remaining_fraction";
+  public static readonly antigravityResetField: string = "reset_time";
+  public static readonly antigravityWindowNames: ReadonlyMap<string, PlanWindowName> = new Map([["5h", PlanWindowName.FiveHour], ["weekly", PlanWindowName.Weekly]]);
+  public static readonly antigravityLimitPools: readonly LimitPool[] = [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")];
+  public static readonly antigravityLimitMark: string = "\u26A0 ";
+  public static readonly antigravityLimitPattern: RegExp =
+    /^\n\u26A0 Individual quota reached\. Please upgrade your subscription to increase your limits\.(?: Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.)?\n$/u;
+  public static readonly antigravityLevels: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly antigravityLevelNames: Readonly<Record<string, string>> = { xhigh: "Extra" };
+  public static readonly antigravityResetUnits: readonly number[] = [86_400_000, 3_600_000, 60_000, 1_000];
   public static readonly antigravityTempKeyLength: number = 12;
   public static readonly antigravityHomeVariable: string = "GEMINI_HOME";
   public static readonly antigravityDirectoryName: string = ".gemini";
@@ -2849,6 +2864,7 @@ export class Resources {
   public static readonly idleSessionState: string = "idle";
   public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
   public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
@@ -3119,14 +3135,14 @@ export class Resources {
   public static readonly grokChooseSpeedAbility: string = "as its own model, grok-4.7-build-fast, in the model list";
   public static readonly opencodeChooseSpeedAbility: string = "TeamRun doesn't support this for it yet; OpenCode keeps the speed inside each model, which hasn't been checked";
   public static readonly cursorChooseSpeedAbility: string = "its models each have one fixed speed, fast or normal";
-  public static readonly antigravityChooseSpeedAbility: string = "it offers one model with thinking levels and no speed choice";
+  public static readonly antigravityChooseSpeedAbility: string = "it offers models with thinking levels and no speed choice";
   public static readonly piChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly acpAgentChooseSpeedAbility: string = "the standard way TeamRun talks to added agents has no place for this, so TeamRun can't offer it";
   public static readonly copilotChooseContextAbility: string = "TeamRun doesn't support this for it yet; its long-context setting gives about 1M tokens where the model and account offer it";
   public static readonly grokChooseContextAbility: string = "its model fixes the context size";
   public static readonly opencodeChooseContextAbility: string = "TeamRun doesn't support this for it yet; OpenCode keeps the context size inside each model, which hasn't been checked";
   public static readonly cursorChooseContextAbility: string = "each of its models comes with one context size, and it refuses any other";
-  public static readonly antigravityChooseContextAbility: string = "its context size is fixed at 1,048,576";
+  public static readonly antigravityChooseContextAbility: string = "each model's context size is fixed";
   public static readonly piChooseContextAbility: string = "its model fixes the context size";
   public static readonly grokPlanModeAbility: string = "approval through x.ai/exit_plan_mode";
   public static readonly opencodePlanModeAbility: string = "permission set at launch";
@@ -3176,7 +3192,7 @@ export class Resources {
   public static readonly copilotReplyUsageAbility: string = "the prompt answer's usage";
   public static readonly opencodeReplyUsageAbility: string = "usage_update";
   public static readonly cursorReplyUsageAbility: string = "it reports no usage and no tokens for a reply";
-  public static readonly antigravityReplyUsageAbility: string = "it sends only its context meter, with no tokens for a reply";
+  public static readonly antigravityReplyUsageAbility: string = "TeamRun doesn't support this for it yet; newer versions of the Antigravity CLI send a reply's tokens, but TeamRun shows only its context meter";
   public static readonly fxReplyUsageAbility: string = "the prompt answer's usage";
   public static readonly acpAgentReplyUsageAbility: string = "the prompt answer's usage, where the agent sends it";
   public static readonly museReplyUsageAbility: string = "version 1.4.14 reports its context and its cost when known, but no tokens for a reply";
@@ -3184,7 +3200,8 @@ export class Resources {
   public static readonly grokPlanLimitsAbility: string = "x.ai/billing";
   public static readonly opencodePlanLimitsAbility: string = "it has no plan of its own, only model limits and token prices";
   public static readonly cursorPlanLimitsAbility: string = "it offers no plan-limit meters";
-  public static readonly antigravityPlanLimitsAbility: string = "it offers no plan-limit meters";
+  public static readonly antigravityPlanLimitsAbility: string =
+    "agy usage: the five-hour and weekly limits of its Gemini models, and of its Claude and GPT models";
   public static readonly piPlanLimitsAbility: string = "it offers no plan-limit meters";
   public static readonly opencodeSubAgentRowsAbility: string = "it sends nothing to make rows from, since a sub-agent's task is a plain tool call";
   public static readonly cursorSubAgentRowsAbility: string = "TeamRun doesn't support this for it yet; TeamRun doesn't read the sub-agent details Cursor sends";
@@ -3328,7 +3345,7 @@ export class Resources {
   public static readonly cursorAccountAbility: string = "cursor-agent about";
   public static readonly piAccountAbility: string = "it doesn't report the account; its sign-in check names only the provider and the kind of sign-in";
   public static readonly museAccountAbility: string = "it names the signed-in account only on a status card in its own window";
-  public static readonly antigravityAccountAbility: string = "it doesn't report the account; the CLI keeps its sign-in in the computer's keychain, which TeamRun never reads";
+  public static readonly antigravityAccountAbility: string = "it reports only the plan, not the account; the CLI keeps its sign-in in the computer's keychain, which TeamRun never reads";
   public static readonly opencodeInstallAbility: string = "moves it to a terminal";
   public static readonly piInstallAbility: string = "moves it to a terminal; you update it with pi update";
   public static readonly fxInstallAbility: string = "moves it to a terminal on macOS and Linux, since fx has no Windows build; you update it with fx upgrade";

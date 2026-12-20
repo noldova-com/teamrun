@@ -6927,14 +6927,14 @@ describe("ChatStoreService", () => {
       await store.initialize();
 
       await Wait.until(() => expect(store.contextOf("c1", "alice")?.context).toEqual(used(90_000)));
-      expect(store.planUsageOf("claude", "a1")).toEqual(plan(30, "2026-10-22T09:00:00.000Z"));
-      expect([store.planUsageOf("claude", null), store.planUsageOf("codex", "a1"), store.contextOf("c1", "bob"), store.contextOf("c2", "alice"),
+      expect(store.planUsageOf("claude", "a1", null)).toEqual(plan(30, "2026-10-22T09:00:00.000Z"));
+      expect([store.planUsageOf("claude", null, null), store.planUsageOf("codex", "a1", null), store.contextOf("c1", "bob"), store.contextOf("c2", "alice"),
         store.contextOf("c1", "gone")]).toEqual([null, null, null, null, null]);
       context.emit(EventName.PlanUsageUpdated, plan(10, "2026-10-22T08:00:00.000Z").toJson());
-      expect(store.planUsageOf("claude", "a1")?.windows[0]?.usedPercent).toBe(30);
+      expect(store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent).toBe(30);
       context.emit(EventName.PlanUsageUpdated, plan(85, "2026-10-22T10:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T10:00:00.000Z", null).toJson());
-      expect([store.planUsageOf("claude", "a1")?.windows[0]?.usedPercent, store.planUsageOf("claude", null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
+      expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
     });
 
     it("keeps the window working when Core can't list usage", async () => {
@@ -6991,8 +6991,8 @@ describe("ChatStoreService", () => {
       await store.readPlanUsage("claude", null);
       expect(reads).toEqual([new PlanUsageParams("codex", "a1"), new PlanUsageParams("codex", "a1"), new PlanUsageParams("grok", null),
         new PlanUsageParams("grok", null), new PlanUsageParams("claude", null)]);
-      expect([store.planUsageOf("codex", "a1"), store.planUsageOf("grok", null)]).toEqual([null, null]);
-      expect(store.planUsageOf("claude", null)).toEqual(plan(12, "2026-10-22T09:00:00.000Z", null));
+      expect([store.planUsageOf("codex", "a1", null), store.planUsageOf("grok", null, null)]).toEqual([null, null]);
+      expect(store.planUsageOf("claude", null, null)).toEqual(plan(12, "2026-10-22T09:00:00.000Z", null));
       expect(context.noticeText()).toBeNull();
     });
 

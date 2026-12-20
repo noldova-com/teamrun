@@ -10,5 +10,6 @@ import type { PlanUsage, PlanWindow } from "@noldova/teamrun.protocol";
 
 export interface IPlanUsageService {
   record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage;
+  stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
   list(): readonly PlanUsage[];
 }

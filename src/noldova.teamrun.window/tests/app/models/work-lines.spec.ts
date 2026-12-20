@@ -34,8 +34,8 @@ import { SendSteps } from "../../fixtures/send-steps.fixture";
 describe("WorkLines", () => {
   const at = SampleData.timestamp;
   const plain = new Message("m1", "c3", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at);
-  const answer = (details: readonly MessageDetail[]): Message => new Message("m1", "c3", 1, MessageAuthor.Provider, "m0", MessageStatus.Completed, details,
-    SampleData.provenance, at, at, at, [], "lead", "Lead", [], null);
+  const answer = (details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): Message => new Message("m1", "c3", 1, MessageAuthor.Provider, "m0", status, details,
+    SampleData.provenance, at, at, status === MessageStatus.Completed ? at : null, [], "lead", "Lead", [], null);
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -79,7 +79,7 @@ describe("WorkLines", () => {
   it("keeps a step's open state with its reply once the reader opens or closes it, and has none before", () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const wake = HistorySamples.chatWake("m0", 0, null);
-    const { work } = rowsOf([wake, answer([...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Text, "Both know.")])]);
+    const { work } = rowsOf([wake, answer(SendSteps.sent(0, "Dan"), MessageStatus.Running)]);
     const entries = work.lineOf(wake)?.entries ?? [];
     const entry = Required.of(entries.find(t => t.kind === WorkEntryKind.To));
     const kept = new Map<string, MessageControlState>();
@@ -121,9 +121,8 @@ describe("WorkLines", () => {
   });
 
   it("names who sent a message in a chat with a team, and only who it went to in a chat without one", () => {
-    context.changeSetting(Resources.showLastTextOnlySetting, true);
     const wake = HistorySamples.chatWake("m0", 0, null);
-    const reply = answer([...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Text, "Both know.")]);
+    const reply = answer(SendSteps.sent(0, "Dan"));
     const name = TestBed.inject(FormatterService).authorLabel(reply, store.kinds(), store.providers());
     const leads = (): readonly string[] => rowsOf([wake, reply]).work.lineOf(wake)?.entries.filter(t => t.kind === WorkEntryKind.To).map(t => t.lead) ?? [];
     const alone = leads();
@@ -147,13 +146,13 @@ describe("WorkLines", () => {
     expect(rowsOf([wake, waiting]).work.runOf(wake)?.waiting.map(t => t.entry.lead)).toEqual([Resources.waitingForTurnLabel]);
   });
 
-  it("lists the steps and the texts before the last one of a reply that joins a line when only a reply's last text shows", () => {
-    context.changeSetting(Resources.showLastTextOnlySetting, true);
+  it.each([true, false])("leaves the steps and the texts of a reply with something to read to its own row, with only the last text shown %s", isLastTextOnly => {
+    context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
     const wake = HistorySamples.chatWake("m0", 0, null);
     const reply = answer([SampleData.detail(0, DetailKind.Text, "Looking."), new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash" }, at),
       SampleData.detail(2, DetailKind.Text, "Both know.")]);
 
-    expect(rowsOf([wake, reply]).work.lineOf(wake)?.entries.map(t => t.key)).toEqual(["m0:from:0", "m1:text:0", "m1:steps"]);
+    expect(rowsOf([wake, reply]).work.lineOf(wake)?.entries.map(t => t.key)).toEqual(["m0:from:0"]);
   });
 
   it("puts a reply that starts quietly after a teammate's reply on a line, and shows one that already carries a picture", () => {

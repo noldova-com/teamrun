@@ -35,8 +35,11 @@ describe("HistoryComponent with what its lines open", () => {
     for (const [index, wake] of wakes.entries())
       feed.own("And then?", 3 + index).replyWith([wake, new MessageDetail(1, DetailKind.Text, "Done.", null, OtherChatsFeed.at(4))], 4 + index);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".wake-toggle")).toHaveLength(wakes.length), MarkdownWait.coldImport);
-    await feed.clickAsync(".activity-toggle");
+    await Wait.until(() => expect(feed.all(".name-work .activity-toggle")).toHaveLength(wakes.length + 1), MarkdownWait.coldImport);
+    for (const toggle of feed.all(".name-work .activity-toggle"))
+      toggle.click();
+    await Wait.until(() => expect(feed.all(".wake-toggle")).toHaveLength(wakes.length));
+    await feed.clickAsync(".run-toggle");
     await feed.clickAsync("button.call-row", 0);
     await feed.clickAsync("button.call-row", 1);
     for (const toggle of feed.all(".wake-toggle"))

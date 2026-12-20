@@ -30,10 +30,19 @@ export class ReplyReasons {
   }
 
   public leaves(reply: Message): boolean {
-    if (!ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => ReplyReasons.isPersons(t)))
+    if (this.needsPerson(reply))
       return true;
     const facts = this.factsOf(reply);
-    return facts.showsSomething || !facts.answersChat && !ChatDetails.isEmptyText(facts.texts.at(-1) ?? String.empty);
+    return !facts.answersChat && !ChatDetails.isEmptyText(facts.texts.at(-1) ?? String.empty);
+  }
+
+  public needsPerson(reply: Message): boolean {
+    return !ReplyReasons.quietStatuses.has(reply.status) || this.store.hasAsked(reply) || this.store.steersOf(reply.id).some(t => ReplyReasons.isPersons(t))
+      || this.factsOf(reply).showsSomething;
+  }
+
+  public hasResult(reply: Message): boolean {
+    return this.factsOf(reply).texts.some(t => !ChatDetails.isEmptyText(t));
   }
 
   private factsOf(reply: Message): ReplyFacts {

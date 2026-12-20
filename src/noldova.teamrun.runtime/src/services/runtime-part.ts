@@ -26,6 +26,7 @@ import {
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
+  AccountLimits,
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
@@ -229,8 +230,6 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
-    this.planUsage?.[Symbol.dispose]();
-    this.planUsage = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -253,6 +252,9 @@ export class RuntimePart implements IRuntimePart {
       }
       finally {
         this.tasks = null;
+        this.planUsage?.[Symbol.dispose]();
+        await this.planUsage?.whenKeptAsync();
+        this.planUsage = null;
         try {
           await this.database?.[Symbol.asyncDispose]();
         }
@@ -323,6 +325,7 @@ export class RuntimePart implements IRuntimePart {
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
+    await planUsage.restoreAsync(new AccountLimits(database), await providers.listAsync());
     await engine.reconcileAsync();
     await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);

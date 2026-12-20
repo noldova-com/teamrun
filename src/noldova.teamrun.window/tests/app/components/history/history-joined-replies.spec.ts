@@ -322,16 +322,16 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(seen).toEqual([rested, rested, rested]);
   });
 
-  it.each([true, false])("gives a reply to the person that starts with a step under another chat's line no row of its own: its time joins the line's range, its buttons stand at the end of the line's row, and nothing moves on hover, with only the last text shown: %s",
-    async isLastTextOnly => {
+  it("gives a reply to the person that starts with a step under another chat's line no row of its own: its time joins the line's range, its buttons stand at the end of the line's row, and nothing moves on hover",
+    async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)), SampleData.detail(1, DetailKind.Text, texts[1])];
-    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).reply(texts[0], 1).from("Bob", "More?", 2).put(3, "m0", steps, MessageStatus.Completed, 3).openAsync();
+    await feed.reply(texts[0], 1).from("Bob", "More?", 2).put(3, "m0", steps, MessageStatus.Completed, 3).openAsync();
     const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
     const boxes = (): DOMRect[] => [".work-time", ".work-copy", ".work-stats"].map(t => Required.of(line.querySelector(t)).getBoundingClientRect());
     const spots = (): number[][] => [places(), boxes().flatMap(t => [t.top, t.left])];
     await userEvent.hover(Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph")));
     const rested = spots();
-    const stepsShown = (): number => feed.all("[data-message-id=m3] .run-toggle, .work-entry:nth-child(2) .work-text").length;
+    const stepsShown = (): number => feed.all("[data-message-id=m3] .run-toggle").length;
     const closed = stepsShown();
     await userEvent.hover(Required.of(rowOf("m3").querySelector(".nol-markdown-paragraph")));
     await Wait.until(() => expect(getComputedStyle(Required.of(line.querySelector(".work-tools"))).opacity).toBe("1"));
@@ -344,11 +344,11 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(hovered).toEqual(rested);
     expect(Required.of(time).right <= Required.of(copy).left && Required.of(copy).right <= Required.of(stats).left).toBe(true);
     expect(rowOf("m3").querySelectorAll(".nol-message-copy, .stats-button")).toHaveLength(0);
-    expect([closed, stepsShown()]).toEqual(isLastTextOnly ? [0, 1] : [1, 1]);
+    expect([closed, stepsShown()]).toEqual([1, 1]);
   });
 
-  it.each([true, false])("shows the work and the one Stop of a running reply to the person under another chat's line on the line's row, with only the last text shown: %s", async isLastTextOnly => {
-    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).reply(texts[0], 1).from("Bob", "More?", 2)
+  it("shows the work and the one Stop of a running reply to the person under another chat's line on the line's row", async () => {
+    await feed.reply(texts[0], 1).from("Bob", "More?", 2)
       .put(3, "m0", [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(3))], MessageStatus.Running, 3).openAsync();
     const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
 
@@ -495,12 +495,12 @@ describe("HistoryComponent with replies joined under one header", () => {
     feed.set(Resources.showLastTextOnlySetting, true);
     await (hasSteps ? feed.replyWithStep(texts[0], 1) : feed.reply(texts[0], 1)).replyWithStep(texts[1], 2).openAsync();
     const toggles = feed.all(".activity-toggle");
-    const blocks = (): string[] => feed.all("nol-teamrun-activity-block").map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"] ?? "none");
+    const runs = (): string[] => feed.all(".run-toggle").map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"] ?? "none");
 
     expect(toggles.map(t => Required.of(t.closest<HTMLElement>("[data-message-id]")).dataset["messageId"])).toEqual(["m1"]);
-    expect(blocks()).toEqual([]);
+    expect(runs()).toEqual([]);
     Required.of(toggles[0]).click();
-    await Wait.until(() => expect(blocks()).toEqual(hasSteps ? ["m1", "m2"] : ["m2"]));
+    await Wait.until(() => expect(runs()).toEqual(hasSteps ? ["m1", "m2"] : ["m2"]));
   });
 
   it("opens, closes and finds by search the steps of two replies and of the command's reply the second one started, all from the one Worked for on the name row they share, with only the last text shown", async () => {
@@ -508,7 +508,7 @@ describe("HistoryComponent with replies joined under one header", () => {
       .put(3, "m2", [woke, SampleData.detail(1, DetailKind.Text, "The linker needs a flag."), new MessageDetail(2, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
         SampleData.detail(3, DetailKind.Text, texts[2])], MessageStatus.Completed, 3);
     await feed.openAsync();
-    const shown = (): string => `${ownersOf(".activity-toggle")}: ${[...new Set(ownersOf("nol-teamrun-activity-block").split(" "))].join(" ")}`;
+    const shown = (): string => `${ownersOf(".activity-toggle")}: ${[...new Set(ownersOf(".run-toggle").split(" "))].join(" ")}`;
     const seen = [shown()];
     for (const expected of ["m1: m1 m2 m3", "m1: none"]) {
       await feed.clickAsync(".activity-toggle");
@@ -521,22 +521,22 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(seen).toEqual(["m1: none", "m1: m1 m2 m3", "m1: none"]);
   });
 
-  it("opens the steps of a reply joined below a line of this chat's own work with the line, and with a search for its folded text, with only the last text shown", async () => {
+  it("opens the steps of a reply joined below a line of this chat's own work from the name row above the line, and with a search for its folded text, with only the last text shown", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).reply("One.", 1).claudeWake(String.empty, 2).reply("Two.", 3)
       .replyWith([SampleData.detail(0, DetailKind.Text, "The linker needs a flag."), new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp),
         SampleData.detail(2, DetailKind.Text, "It builds.")], 4);
     await feed.openAsync();
-    const open = (): number => rowOf("m4").querySelectorAll("nol-teamrun-activity-block").length;
+    const open = (): number => rowOf("m4").querySelectorAll(".run-toggle").length;
     const seen = [open()];
     for (const count of [1, 0]) {
-      await feed.clickAsync(".work-open");
+      await feed.clickAsync(".activity-toggle");
       await Wait.until(() => expect(open()).toBe(count));
       seen.push(open());
     }
     await feed.showAsync(4, "linker");
     await Wait.until(() => expect(open()).toBe(1));
 
-    expect([rowOf("m3").classList.contains("in-work-line"), feed.all("[data-message-id=m4] .activity-toggle").length]).toEqual([true, 0]);
+    expect(feed.all(".activity-toggle").map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])).toEqual(["m1"]);
     expect(seen).toEqual([0, 1, 0]);
   });
 

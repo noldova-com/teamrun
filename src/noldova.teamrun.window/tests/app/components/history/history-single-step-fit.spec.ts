@@ -62,7 +62,7 @@ describe("HistoryComponent offering to open a step only when there's more to rea
       await feed.putAsync(1, "m0", [thought(text), done], ended, 0);
       if (isFolded)
         await feed.clickAsync(".activity-toggle");
-      const row = isFolded ? ".call-row" : ":is(.run-toggle, .run-note)";
+      const row = ":is(.run-toggle, .run-note)";
       await Wait.until(() => expect(feed.all(row)).toHaveLength(1));
       await feed.view.settleAsync();
 
@@ -219,7 +219,7 @@ describe("HistoryComponent offering to open a step only when there's more to rea
       await feed.putAsync(1, "m0", [thought(text), done], ended, 0);
       if (isFolded)
         await feed.clickAsync(".activity-toggle");
-      await opensAsync(isFolded ? ".call-row" : ":is(.run-toggle, .run-note)");
+      await opensAsync(":is(.run-toggle, .run-note)");
     });
 
     it("offers its body in its own row while the reply runs, with Live step off", async () => {

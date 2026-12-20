@@ -105,12 +105,12 @@ export class StepsGroup {
   }
 
   public differencesIn(feed: OtherChatsFeed, groups: readonly StepsGroup[], isLastTextOnly: boolean): readonly string[] {
-    return [[this.controlsIn(feed, groups), this.expectedControls(isLastTextOnly)], [this.linesIn(feed, groups), this.expectedLines()]]
+    return [[this.controlsIn(feed, groups), this.expectedControls(isLastTextOnly)], [this.linesIn(feed, groups), this.expectedLines(isLastTextOnly)]]
       .filter(([shown, expected]) => shown !== expected).map(([shown, expected]) => `${this.name}: shows ${shown}, not ${expected}`);
   }
 
   private expectedControls(isLastTextOnly: boolean): string {
-    return this.parts().map(part => {
+    return this.parts(isLastTextOnly).map(part => {
       const shown = [...part.isLine ? [] : ["name"], "time", ...part.isCopyable ? ["Copy"] : [],
         ...part.isLive || part.members.some(t => t.hasCheck) ? [part.members.some(t => t.isAsking) ? "waiting status" : "status", "Stop"] : [],
         ...part.isLine || isLastTextOnly && part.members.some(t => t.hasSteps) ? ["steps"] : []];
@@ -118,8 +118,8 @@ export class StepsGroup {
     }).join("; ");
   }
 
-  private expectedLines(): string {
-    return this.parts().filter(t => t.isLine).map(({ start, end, members, isCommand }) => {
+  private expectedLines(isLastTextOnly: boolean): string {
+    return this.parts(isLastTextOnly).filter(t => t.isLine).map(({ start, end, members, isCommand }) => {
       const ended = members.filter(t => !t.isLive);
       const seconds = ended.length + (isCommand ? 1 : 0);
       const worked = isCommand || ended.some(t => t.hasSteps) ? `, worked for ${Resources.formatDuration(seconds * 1_000)}` : String.empty;
@@ -135,8 +135,8 @@ export class StepsGroup {
     }).join("; ");
   }
 
-  public expectedCopies(): readonly string[] {
-    return this.parts().filter(t => t.isCopyable).map(t => t.textWith(Resources.paragraphSeparator));
+  public expectedCopies(isLastTextOnly: boolean): readonly string[] {
+    return this.parts(isLastTextOnly).filter(t => t.isCopyable).map(t => t.textWith(Resources.paragraphSeparator));
   }
 
   public static async copiesAsync(feed: OtherChatsFeed, clipboard: ClipboardWriterFixture): Promise<readonly string[]> {
@@ -181,14 +181,17 @@ export class StepsGroup {
     return [...this.steps].filter(([word]) => !shown.includes(word)).map(([, place]) => place);
   }
 
-  private parts(): readonly StepsPart[] {
+  private parts(isLastTextOnly: boolean): readonly StepsPart[] {
     const parts: StepsPart[] = [];
     for (const [index, member] of this.members.entries()) {
       const id = Required.of(this.ids[index]);
       const minute = Required.of(this.minutes[index]);
-      if (member.isUnderChat || member.isUnderCommand || member.staysInLine)
+      const before = this.members[index - 1];
+      const isFolded = isLastTextOnly && !Object.isUndefined(before) && !member.staysInLine
+        && (!member.keepsName(before) || member.isUnderCommand && !member.isLate && !before.isOther);
+      if ((member.isUnderChat || member.isUnderCommand || member.staysInLine) && !isFolded)
         parts.push(new StepsPart(`line above ${member.staysInLine ? "the end" : id}`, minute, true, member.isUnderCommand));
-      if (!member.staysInLine && member.keepsName(this.members[index - 1]))
+      if (!member.staysInLine && member.keepsName(before))
         parts.push(new StepsPart(id, minute, false));
       Required.of(parts.at(-1)).add(member, minute, Required.of(this.texts[index]));
     }

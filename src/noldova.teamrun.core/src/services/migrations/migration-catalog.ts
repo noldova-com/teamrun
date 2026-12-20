@@ -52,6 +52,7 @@ import { ApiKeysMigration } from "../../models/migrations/api-keys-migration.js"
 import { RemovedApiKeyDigestsMigration } from "../../models/migrations/removed-api-key-digests-migration.js";
 import { InstructionEditsMigration } from "../../models/migrations/instruction-edits-migration.js";
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
+import { LimitPoolsMigration } from "../../models/migrations/limit-pools-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
 import { OwedReclaimsMigration } from "../../models/migrations/owed-reclaims-migration.js";
 import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
@@ -79,5 +80,6 @@ export class MigrationCatalog {
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
     new ListedApprovalsIndexMigration(), new RemovedApiKeyDigestsMigration(), new NodeTypeColorsMigration(), new InstructionEditsMigration(),
     new OwedReclaimsMigration(), new CoalescedChangesMigration(), new HistoryIndexesMigration(), new OpenReplyStepsMigration(),
-    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration()];
+    new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration(),
+    new LimitPoolsMigration()];
 }

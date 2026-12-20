@@ -134,8 +134,10 @@ export class FormatterService {
 
   public textStepOf(message: Message, phrase: string | null): number | null {
     const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-
-    return wanted.length === 0 ? null : message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted))?.sequence ?? null;
+    if (wanted.length === 0)
+      return null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {
@@ -1254,6 +1256,6 @@ export class FormatterService {
     const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
       : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
 
-    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
+    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
   }
 }

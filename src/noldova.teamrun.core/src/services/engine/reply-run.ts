@@ -152,6 +152,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
+  private readonly pool: string | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -200,7 +201,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
-    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null) {
+    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
+    pool: string | null = null) {
+    this.pool = pool;
     this.message = message.withProvenance(provenance);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
@@ -1219,6 +1222,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
+      if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
+        this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
       return;
@@ -1234,7 +1239,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private usedUp(): PlanUsage | undefined {
-    return this.planUsage?.list().find(t => t.kind === this.provenance.requested.kind && t.providerId === this.provenance.providerId && t.usedUp);
+    return this.planUsage?.list().find(t => t.kind === this.provenance.requested.kind && t.providerId === this.provenance.providerId && t.pool === this.pool
+      && t.usedUp);
   }
 
   private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
@@ -1254,7 +1260,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return Resources.formatTurnFailedAgain(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
-    const resetsAt = result.limit.resetsAt ?? this.usedUp()?.usedUpUntil ?? null;
+    const held = this.usedUp()?.usedUpUntil ?? null;
+    const resetsAt = Object.isNull(this.pool) ? result.limit.resetsAt ?? held : held;
     const reset = Object.isNull(resetsAt) ? null : Resources.formatUsageLimitResets(Resources.formatSustainResetTime(resetsAt, new Date()));
     return Resources.formatUsageLimitStoppedSaying(Resources.formatUsageLimitStopped(account, this.allOut ?? reset), String(result.error));
   }

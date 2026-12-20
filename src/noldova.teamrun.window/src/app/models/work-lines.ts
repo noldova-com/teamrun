@@ -41,11 +41,6 @@ export class WorkLines {
   private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
   private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly followerEntries: Signal<WeakMap<Message, readonly WorkEntry[]>> = computed(() => {
-    ChatDetails.lastTextOnly();
-    ChatDetails.emptyReplies();
-    return new WeakMap();
-  });
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -381,18 +376,8 @@ export class WorkLines {
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
-    const isLastTextOnly = ChatDetails.lastTextOnly();
-    const held = this.followerEntries();
-    const known = held.get(reply);
-    if (!Object.isUndefined(known))
-      return known;
-    const notes = this.formatter.activity(reply).filter(t => this.formatter.isLineNote(t.detail)).map(t => `${reply.id}:note:${t.detail.sequence}`);
-    const texts = [...this.formatter.foldedTextsIn(reply, this.formatter.segments(reply))].map(t => `${reply.id}:text:${t}`);
-    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`, ...isLastTextOnly ? [`${reply.id}:steps`, ...notes, ...texts] : []]);
-    const entries = this.replyEntries(reply).filter(t => isLastTextOnly && t.kind === WorkEntryKind.To || listed.has(t.sourceKey));
-    if (!this.formatter.isActive(reply))
-      held.set(reply, entries);
-    return entries;
+    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`]);
+    return this.replyEntries(reply).filter(t => listed.has(t.key));
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {

@@ -81,6 +81,7 @@ import {
   ErrorCode,
   EventName,
   FirstLaunch,
+  type LimitPool,
   LinkedFolderListParams,
   LinkedFile,
   LinkedFileReadParams,
@@ -1118,12 +1119,28 @@ export class ChatStoreService {
     return this.teammates().find(t => t.id === id) ?? null;
   }
 
-  public planUsageOf(kind: string, providerId: string | null): PlanUsage | null {
-    return this.planUsagesSignal().find(t => t.kind === kind && t.providerId === providerId) ?? null;
+  public planUsagesOf(kind: string, providerId: string | null): readonly PlanUsage[] {
+    const pools = this.limitPoolsOf(kind).map(t => t.id);
+    return this.planUsagesSignal().filter(t => t.kind === kind && t.providerId === providerId)
+      .toSorted((a, b) => pools.indexOf(String(a.pool)) - pools.indexOf(String(b.pool)));
   }
 
-  public planUsageOfProvider(providerId: string): PlanUsage | null {
-    return this.planUsagesSignal().find(t => t.providerId === providerId) ?? null;
+  public planUsageOf(kind: string, providerId: string | null, model: string | null): PlanUsage | null {
+    const pool = this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+    return this.planUsagesSignal().find(t => t.kind === kind && t.providerId === providerId && t.pool === pool) ?? null;
+  }
+
+  public planUsageOfProvider(providerId: string, model: string | null): PlanUsage | null {
+    const any = this.planUsagesSignal().find(t => t.providerId === providerId);
+    return Object.isUndefined(any) ? null : this.planUsageOf(any.kind, providerId, model);
+  }
+
+  public limitPoolNameOf(kind: string, pool: string | null): string | null {
+    return this.limitPoolsOf(kind).find(t => t.id === pool)?.displayName ?? null;
+  }
+
+  private limitPoolsOf(kind: string): readonly LimitPool[] {
+    return this.kinds().find(t => t.id === kind)?.limitPools ?? [];
   }
 
   public contextOf(conversationId: string, teammateId: string | null): ChatContext | null {
@@ -2726,7 +2743,7 @@ export class ChatStoreService {
 
   private upsertPlanUsage(usage: PlanUsage): void {
     this.planUsagesSignal.update(t => {
-      const same = t.find(u => u.kind === usage.kind && u.providerId === usage.providerId);
+      const same = t.find(u => u.kind === usage.kind && u.providerId === usage.providerId && u.pool === usage.pool);
       return !Object.isUndefined(same) && same.readAt > usage.readAt ? t : [...t.filter(u => u !== same), usage];
     });
   }

@@ -302,6 +302,21 @@ export class OtherChatsFeed {
     return this.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 9);
   }
 
+  public async passAsync(milliseconds: number): Promise<void> {
+    const clock = TestBed.inject(ClockService);
+    if (!(clock instanceof FakeClock))
+      throw new TypeError("The chat doesn't run on the test's clock.");
+    clock.advance(milliseconds);
+    await this.view.settleAsync();
+  }
+
+  public attach(index: number, attachments: readonly MessageAttachment[]): this {
+    const t = this.messageAt(index);
+    this.messages[index] = new Message(t.id, t.chatId, t.sequence, t.author, t.inReplyTo, t.status, t.details, t.provenance, t.createdAt, t.startedAt,
+      t.endedAt, attachments, t.teammateId, t.teammateName, t.mentions, t.sender, t.hasEarlierDetails, t.files, t.isAwaited, t.isChatStarted);
+    return this;
+  }
+
   public askedBefore(messageId: string): this {
     this.asked.add(messageId);
     return this;

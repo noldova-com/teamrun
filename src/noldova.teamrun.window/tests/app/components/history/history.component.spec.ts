@@ -1092,15 +1092,15 @@ describe("HistoryComponent", () => {
     describe("a working reply whose middle text a background sub-agent's reply leaves", () => {
       const cutting = new CutText(feed, leaving, () => context);
 
-      it("keeps a reader at its end at the end, with no block left for the emptied text among its open steps, with only a reply's last text shown", async () => {
+      it("keeps a reader at its end at the end, with no block left for the emptied text of its opened name, with only a reply's last text shown", async () => {
         await cutting.workAsync("left-cut-end");
         context.changeSetting(Resources.showLastTextOnlySetting, true);
         await feed.settleAsync();
         feed.slotOf(11)?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
         await fixture.whenStable();
         fixture.detectChanges();
-        await Wait.until(() => expect(cutting.openSteps()).toBe(4));
-        await Wait.until(() => expect(feed.slotOf(11)?.querySelector("nol-teamrun-activity-block")?.textContent).toContain("The todo's first line."));
+        await Wait.until(() => expect(cutting.views()).toBe(3));
+        await Wait.until(() => expect(feed.slotOf(11)?.textContent).toContain("The todo's first line."));
         await feed.settleAsync();
         const view = feed.viewport();
         view?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
@@ -1110,12 +1110,12 @@ describe("HistoryComponent", () => {
         await feed.settleAsync();
         const height = feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN;
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
-        expect(cutting.openSteps()).toBe(4);
+        expect(cutting.views()).toBe(3);
 
         await cutting.cutAsync("left-cut-end");
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
-        expect(cutting.openSteps()).toBe(3);
+        expect(cutting.views()).toBe(2);
         expect(feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN).toBeLessThan(height - 8);
       });
 
@@ -2543,7 +2543,7 @@ describe("HistoryComponent", () => {
       await feed.store().showMessage(new ChatSearchHit("c3", "p1", "Build", "r1", "Looked at the build cache.", WakeChat.at(0), 1), "build cache");
 
       await Wait.until(() => expect(reply.querySelector(".activity-toggle")?.getAttribute("aria-expanded")).toBe("true"));
-      await Wait.until(() => expect(reply.querySelector("nol-teamrun-activity-block .step-text")?.textContent?.trim()).toBe("Looked at the build cache."), MarkdownWait.coldImport);
+      await Wait.until(() => expect(reply.querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Looked at the build cache."), MarkdownWait.coldImport);
     });
 
     it("groups a person's messages under one avatar and name line, starts a new one at another sender, on a new day or after a gap of 10 minutes or more, and joins a reply to the one before it under that reply's name row", async () => {
@@ -2789,7 +2789,7 @@ describe("HistoryComponent", () => {
       expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("in-work-line")))
         .toEqual([false, false, false]);
       expect(["Started the build.", "The build passed."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim()))
-        .toEqual([Resources.formatWorkedFor(Resources.formatDuration(90_000)), undefined]);
+        .toEqual([`${Resources.formatWorkedFor(Resources.formatDuration(90_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
       expect([ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""), line.querySelectorAll(".work-dot").length,
         line.querySelectorAll(".work-stop").length,
         feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["2 commands"], 1, 1, 0]);
@@ -2836,7 +2836,7 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect([feed.element().querySelectorAll("nol-teamrun-line-work").length,
         ...["Started the build.", "The tests are running."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim())])
-        .toEqual([0, Resources.formatWorkedFor(Resources.formatDuration(100_000)), undefined]);
+        .toEqual([0, `${Resources.formatWorkedFor(Resources.formatDuration(100_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
     });
 
     it.each([
@@ -2960,7 +2960,7 @@ describe("HistoryComponent", () => {
         stopping.resolve(ended.toJson());
 
         await Wait.until(() => expect([rows.workLines().at(-1), live()]).toEqual([
-            ReplyRows.workLineAt(0, 1, Resources.formatWorkedFor("1m 0s"), false)[0], []]));
+            ReplyRows.workLineAt(0, 1, Resources.formatWorkedFor(group.isLastTextOnly ? "1m 30s" : "1m 0s"), false)[0], []]));
       });
 
     it.each([{ name: "the default fold", isLastTextOnly: false }, { name: "only a reply's last text shown", isLastTextOnly: true }])(

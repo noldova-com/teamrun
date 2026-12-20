@@ -25,7 +25,7 @@ export class StepsTable {
     const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index).filter(t => t % parts === part - 1);
     let feed: OtherChatsFeed;
 
-    beforeAll(() => page.viewport(1_000, 10_000));
+    beforeAll(() => page.viewport(1_000, 14_000));
 
     afterAll(() => page.viewport(...size));
 
@@ -53,7 +53,7 @@ export class StepsTable {
 
         expect(wrong).toEqual([]);
         expect(unreached).toEqual([]);
-        expect(copies.toSorted()).toEqual(groups.flatMap(t => t.expectedCopies()).toSorted());
+        expect(copies.toSorted()).toEqual(groups.flatMap(t => t.expectedCopies(isLastTextOnly)).toSorted());
         expect(stopped).toEqual(groups.flatMap(t => t.liveIds));
       }, 60_000);
   }

@@ -11,6 +11,7 @@ import { signal, type WritableSignal } from "@angular/core";
 export class SourceChoices {
   public readonly lines: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   public readonly replies: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  public readonly names: WritableSignal<ReadonlySet<string>> = signal(new Set());
 
   public static lineKeyOf(messageId: string, index: number): string {
     return `${messageId}:${index}`;

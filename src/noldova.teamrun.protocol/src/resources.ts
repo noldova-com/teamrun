@@ -533,6 +533,8 @@ export class Resources {
   public static readonly takesServerAddressField: string = "takesServerAddress";
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
+  public static readonly limitPoolsField: string = "limitPools";
+  public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";
   public static readonly ownMcpServersUnavailableField: string = "ownMcpServersUnavailable";
@@ -641,6 +643,7 @@ export class Resources {
   public static readonly allowanceField: string = "allowance";
   public static readonly unlimitedField: string = "unlimited";
   public static readonly balanceField: string = "balance";
+  public static readonly poolField: string = "pool";
   public static readonly readAtField: string = "readAt";
   public static readonly usedUpField: string = "usedUp";
   public static readonly usedUpUntilField: string = "usedUpUntil";
@@ -831,6 +834,7 @@ export class Resources {
   public static readonly balanceInvalid: string = "A plan window's balance is a non-negative number, or unknown.";
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
   public static readonly planWindowRepeated: string = "A plan usage names each window once.";
+  public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly usedUpUntilWithoutUsedUp: string = "A plan usage names when it stops being used up only while it is used up.";
   public static readonly backgroundTaskEndMismatch: string = "A running background task has no end time; an ended one has it.";
   public static readonly backgroundTaskExitMismatch: string = "A running background task has no exit code.";

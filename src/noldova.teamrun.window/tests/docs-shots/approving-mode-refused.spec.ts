@@ -96,7 +96,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
-    await Wait.until(() => expect([shownIn(".activity-toggle")?.getAttribute("aria-expanded"), shownIn(".call-title")?.tagName]).toEqual(["true", "SPAN"]),
+    await Wait.until(() => expect([shownIn(".activity-toggle")?.getAttribute("aria-expanded"), shownIn(".run-note, .run-toggle")?.tagName]).toEqual(["true", "P"]),
       MarkdownWait.coldImport);
   };
 
@@ -114,7 +114,7 @@ describe("the approving page's docs shots of a reply Claude Code couldn't switch
     await DocsShot.takeAsync("approving-wake-mode-stopped", DocsShot.rowOf(framed), true);
   });
 
-  it("shows a reply whose open step says TeamRun ended Claude Code and its background tasks, then restarted it, in light and dark", async () => {
+  it("shows a reply whose only step says TeamRun ended Claude Code and its background tasks, then restarted it, in light and dark", async () => {
     await showAsync(restarted);
     await Wait.until(() => expect(reply()?.textContent ?? "").toContain("resumed the conversation for this reply"), MarkdownWait.coldImport);
     await Wait.until(() => expect(reply()?.textContent ?? "").toContain("started it again on port 4200"), MarkdownWait.coldImport);

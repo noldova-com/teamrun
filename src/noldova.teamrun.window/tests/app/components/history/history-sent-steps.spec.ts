@@ -38,6 +38,12 @@ describe("HistoryComponent's steps that sent a message", () => {
 
   const calls = (): string[] => feed.all(".calls > li").map(t => t.querySelector(".call-title")?.getAttribute("title") ?? t.textContent.trim());
 
+  const openStepsAsync = async (isLastTextOnly: boolean): Promise<void> => {
+    if (isLastTextOnly)
+      await feed.clickAsync(".activity-toggle");
+    await feed.clickAsync(".run-toggle");
+  };
+
   beforeEach(() => {
     feed = new OtherChatsFeed().own("Send it on.", 0);
   });
@@ -52,7 +58,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(toggles)).toHaveLength(1));
       const summary = feed.shownTexts(summaries);
-      await feed.clickAsync(toggles);
+      await openStepsAsync(isLastTextOnly);
       await Wait.until(() => expect(calls()).toEqual(["Ran a command", toTeammate]));
 
       expect(summary).toEqual([isLastTextOnly ? workedAndSent : "Ran 1 command, sent 1 message to a teammate"]);
@@ -65,9 +71,10 @@ describe("HistoryComponent's steps that sent a message", () => {
       await Wait.until(() => expect(feed.all(isLastTextOnly ? toggles : ".run-note")).toHaveLength(1));
       const summary = feed.shownTexts(isLastTextOnly ? summaries : ".run-note");
       if (isLastTextOnly)
-        await feed.clickAsync(toggles);
+        await feed.clickAsync(".activity-toggle");
 
-      await Wait.until(() => expect(calls()).toEqual(isLastTextOnly ? [toTeammate] : []));
+      await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([toTeammate]));
+      expect(calls()).toEqual([]);
       expect(summary).toEqual([isLastTextOnly ? workedAndSent : toTeammate]);
     });
 
@@ -75,7 +82,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       feed.put(1, "m0", [...details, SampleData.detail(4, DetailKind.Text, "It didn't go.")], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(toggles)).toHaveLength(1));
-      await feed.clickAsync(toggles);
+      await openStepsAsync(isLastTextOnly);
 
       await Wait.until(() => expect(feed.all(".calls > li")).toHaveLength(1));
       expect(calls()).not.toEqual([toTeammate]);
@@ -129,8 +136,8 @@ describe("HistoryComponent's steps that sent a message", () => {
       await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toEqual(["Send it on.", "Sent."]), MarkdownWait.coldImport);
       await feed.clickAsync(".activity-toggle");
 
-      await Wait.until(() => expect(feed.all("nol-teamrun-activity-block")[0]?.textContent).toContain("Sending it on."), MarkdownWait.coldImport);
-      expect(feed.all(".calls > li").map(t => t.textContent.trim())).toEqual(["Sending it on.", toTeammate]);
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view")).toEqual(["Send it on.", "Sending it on.", "Sent."]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([toTeammate]));
     });
 
     it("says no last step under a reply that ended with a sent message, and shows the failed send that ended one as an error instead", async () => {
@@ -159,7 +166,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Sending it on."]),
       new SentStepsCase("an answer sent back to its chat", [new MessageDetail(4, DetailKind.Text, "Sending it on.",
         { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], [])
-    ])("joins a group's first reply that ended with $name while the reader was scrolled up with the next under one name row, whose steps hold its folded text", async ({ details, work: folded }) => {
+    ])("joins a group's first reply that ended with $name while the reader was scrolled up with the next under one name row, which shows its folded text once it opens", async ({ details, work: folded }) => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       feed.put(17, "m16", sent, running, 0).put(18, "m17", [WorkingGroup.woke, ...sent], running, 0);
@@ -176,7 +183,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       const work = feed.shownTexts(summaries).slice(-2);
       await feed.clickAsync(".activity-toggle", feed.all(".activity-toggle").length - 1);
 
-      await Wait.until(() => expect(feed.shownTexts("nol-teamrun-activity-block .nol-markdown-view")).toEqual(folded),
+      await Wait.until(() => expect(feed.shownTexts("[data-message-id=m17] .nol-markdown-view")).toEqual(folded),
         MarkdownWait.coldImport);
       expect([row, work]).toEqual([["no name | no time | Go.", "Lead | 12:00 PM", "no name | no time | Second."],
         [`${Resources.formatWorkedFor("2s")} · 2 messages to a teammate`]]);

@@ -86,7 +86,9 @@ export class SizedChat {
     await this.feed.openAsync();
     for (const part of SizedChat.shown)
       await Wait.until(() => expect(this.all(part).length, part).toBeGreaterThan(0), MarkdownWait.coldImport);
-    await this.openClosedAsync(this.isLastTextOnly ? ".activity-toggle" : ".run-toggle");
+    if (this.isLastTextOnly)
+      await this.openClosedAsync(".activity-toggle");
+    await this.openClosedAsync(".run-toggle");
     await this.openClosedAsync("button.call-row");
     await this.openClosedAsync("nol-teamrun-edited-files .header");
     await this.openClosedAsync("nol-teamrun-edited-files .name");

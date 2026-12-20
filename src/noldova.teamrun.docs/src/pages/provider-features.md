@@ -57,8 +57,8 @@ The tables below have every ability: read down your provider's column.
 | TeamRun's approved tools run without asking | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Works |
 | The provider asks the person questions | Works | Works | Works | Can't | Can't | Can't | Can't | Works | Works | Not checked yet | Works |
 | Plan checklist in the reply | Works | Works | Works | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Works |
-| Tokens and cost of a reply | Works | Works | Works | Works | Works | Can't | Works | Can't | Works | Can't | Works |
-| Plan-limit meters | Works | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Tokens and cost of a reply | Works | Works | Works | Works | Works | Can't | Works | Not built yet | Works | Can't | Works |
+| Plan-limit meters | Works | Works | Works | Works | Can't | Can't | Can't | Works | Can't | Can't | Can't |
 | Rows for the provider's own sub-agents | Works | Works | Works | Works | Can't | Not built yet | Can't | Works | Can't | Can't | Can't |
 | A background sub-agent outlives its turn | Works | Works | Works | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
@@ -142,7 +142,8 @@ Commands you type in the composer starting with `/`.
 - It compacts on its own near the model's context limit, and `/compact` compacts at once.
 - No plan checklist: it writes its plan's steps as plain text.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
-- No account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
+- The plan, but no account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
+- Two sets of plan limits, one for its Gemini models and one for its Claude and GPT models.
 - No extra folders yet: the CLI takes them, but TeamRun doesn't pass them yet.
 - One account per computer: the CLI keeps one sign-in in your computer's keychain, shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer.
 

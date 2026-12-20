@@ -1161,7 +1161,10 @@ export class ChatsServiceTests {
     const save = (messageId: string | undefined, characters: number): Promise<void> =>
       host.chats.saveRunOutputAsync(new RunOutput(chat.id, messageId ?? "", "body", 0, { lines: [{ text: "x".repeat(characters) }], cutLines: 0 }));
     const kept = async (): Promise<string> => (await host.chats.listRunOutputsAsync(new ChatIdParams(chat.id))).map(t => names.get(t.messageId)).sort().join();
-    const large = Resources.runOutputsKeptCharacters * 0.4;
+    const budget = 80_000;
+    const large = budget * 0.4;
+    using _ = new StatementTrap(host.context.database.connection, t =>
+      new SqlQuery(t.text, t.parameters.map(u => u === Resources.runOutputsKeptCharacters ? budget : u)));
 
     await save(first, large);
     await save(second, large);

@@ -33,6 +33,7 @@ describe("HistoryComponent with the edited files of replies joined under one hea
   const secondDiff = "@@ -2 +2 @@\n-three\n+four\n";
   const grownDiff = "@@ -1 +1,3 @@\n-one\n-zero\n+two\n+three\n+four\n";
   const firstLines = ["@@ -1 +1,2 @@", "-one", "+two", "+three"];
+  const secondLines = ["next reply: @@ -2 +2 @@", "-three", "+four"];
   const edited = new FileChangeSummary("a.ts", "update", 2, 1, true);
   const editedTwice = new FileChangeSummary("a.ts", "update", 3, 2, true);
   let newer: DeferredResponse;
@@ -215,11 +216,12 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     const lines = joined.lines;
     await feed.reopenAsync();
     const reopened = [joined.owners, joined.summaries];
+    await feed.clickAsync(".activity-toggle");
     await feed.clickAsync("nol-teamrun-work-line .work-open");
 
-    expect([looked, running, kept, reopened]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]],
-      [["m1"], ["Edited 1 file +2 -1"]]]);
-    expect(lines).toEqual(firstLines);
+    expect([looked, running, kept, reopened]).toEqual([[["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +2 -1"]], [["m1"], ["Edited 1 file +3 -2"]],
+      [["m1"], ["Edited 1 file +3 -2"]]]);
+    expect(lines).toEqual([...firstLines, ...secondLines]);
     expect(feed.all("nol-teamrun-work-line .work-text[data-entry='m2:files']").map(t => t.textContent.trim())).toEqual(["Edited 1 file"]);
     await feed.clickAsync("nol-teamrun-work-line .work-row:has([data-entry='m2:files'])");
     for (const folded of feed.all("nol-teamrun-work-line .work-files button.header[aria-expanded=false]"))

@@ -236,17 +236,72 @@ describe("HistoryComponent keeping a single step as the reader left it", () => {
     expect(seen).toEqual([true, false, false, false]);
   });
 
-  it("keeps a step opened on the live line open in its list in a folded reply", async () => {
-    feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0).put(1, "m0", [command, answered], running, 0);
-    await feed.openAsync();
-    await feed.clickAsync(".activity-toggle");
-    await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
-    await feed.clickAsync(".step-live-toggle");
-    await Wait.until(() => expect(shows("All passed.")).toBe(true));
-    await feed.putAsync(1, "m0", [command, answered, second], running, 0);
+  describe("with only the last text shown", () => {
+    const openNameAsync = async (): Promise<void> => {
+      await feed.clickAsync(".activity-toggle");
+      await feed.view.settleAsync();
+    };
 
-    expect(shows("All passed.")).toBe(true);
+    beforeEach(() => feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0));
+
+    it.each([true, false])("keeps a step opened on the live line open under an opened name, with the name opened first: %s", async isNameFirst => {
+      feed.put(1, "m0", [command, answered], running, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
+      if (isNameFirst)
+        await openNameAsync();
+      await feed.clickAsync(".step-live-toggle");
+      await Wait.until(() => expect(shows("All passed.")).toBe(true));
+      if (!isNameFirst)
+        await openNameAsync();
+      const seen = [shows("All passed.")];
+      for (const [details, status] of [[[second], running], [[second, linted, done], ended]] as const) {
+        await feed.putAsync(1, "m0", [command, answered, ...details], status, 0);
+        seen.push(shows("All passed."));
+      }
+
+      expect(seen).toEqual([true, true, true]);
+    });
+
+    it("opens a failed step by itself once its name is open, unless the reader closed it on the live line", async () => {
+      feed.set(Resources.openFailedStepsSetting, true).put(1, "m0", [command, broken, done], ended, 0).own("Again.", 2).put(3, "m2", [command], running, 2);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
+      await feed.clickAsync(".step-live-toggle");
+      await feed.clickAsync(".step-live-toggle");
+      await feed.putAsync(3, "m2", [command, broken, done], ended, 2);
+      const closed = feed.all(".run-toggle").length;
+      for (const toggle of feed.all(".activity-toggle"))
+        toggle.click();
+      await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(2));
+      await feed.view.settleAsync();
+
+      expect([closed, feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))]).toEqual([0, ["true", "false"]]);
+    });
   });
+
+  const joined = [true, false].flatMap(isLastTextOnly => [2, 3].flatMap(count => [true, false].map(areOthersRunning => ({ isLastTextOnly, count, areOthersRunning }))));
+
+  describe.each(joined)(
+    "in the last of $count replies under one name, the others running: $areOthersRunning, with only the last text shown: $isLastTextOnly", ({ isLastTextOnly, count, areOthersRunning }) => {
+      it("keeps a step opened on the live line with its own reply, and leaves the same step of the others closed", async () => {
+        const others = Array.from({ length: count - 1 }, (_, index) => index + 1);
+        feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Go.", 0);
+        others.forEach(t => feed.put(t, `m${t - 1}`, [command, answered], areOthersRunning ? running : ended, 0));
+        feed.put(count, `m${count - 1}`, [command, answered], running, 0);
+        await feed.openAsync();
+        await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
+        await feed.clickAsync(".step-live-toggle");
+        await Wait.until(() => expect(shows("All passed.")).toBe(true));
+        for (const sequence of others)
+          await feed.putAsync(sequence, `m${sequence - 1}`, [command, answered], ended, 0);
+        await feed.putAsync(count, `m${count - 1}`, [command, answered, done], ended, 0);
+        if (isLastTextOnly)
+          await feed.clickAsync(".activity-toggle");
+
+        await Wait.until(() => expect(feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual([...others.map(() => "false"), "true"]));
+      });
+    });
 
   it("closes a step that opened by itself when Open failed steps is turned off, and opens it again with it", async () => {
     feed.set(Resources.openFailedStepsSetting, true).own("Go.", 0).put(1, "m0", [command, broken, done], ended, 0);

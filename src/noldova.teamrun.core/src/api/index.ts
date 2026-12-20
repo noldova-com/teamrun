@@ -105,6 +105,7 @@ export { OwedReclaimsMigration } from "../models/migrations/owed-reclaims-migrat
 export { CoalescedChangesMigration } from "../models/migrations/coalesced-changes-migration.js";
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
 export { MessageChangeIdsMigration } from "../models/migrations/message-change-ids-migration.js";
+export { LimitPoolsMigration } from "../models/migrations/limit-pools-migration.js";
 export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
 export { OpenReplyStepsMigration } from "../models/migrations/open-reply-steps-migration.js";
 export { PersonFlagsMigration } from "../models/migrations/person-flags-migration.js";
@@ -206,6 +207,8 @@ export { TurnRequest } from "../models/turn-request.js";
 export { TurnTools } from "../models/turn-tools.js";
 export { McpEndpoint } from "../models/mcp-endpoint.js";
 export { TurnResult } from "../models/turn-result.js";
+export { LimitStop } from "../models/limit-stop.js";
+export { LimitedAccount } from "../models/limited-account.js";
 export { UsageLimit } from "../models/usage-limit.js";
 export { TurnStart } from "../models/turn-start.js";
 export { SecretMask } from "../models/secret-mask.js";

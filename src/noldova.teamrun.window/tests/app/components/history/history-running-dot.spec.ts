@@ -135,8 +135,8 @@ describe("HistoryComponent with the dot of running work", () => {
     });
   });
 
-  it("stays in the heading of an open line while one of its replies waits for a permission and a later one thinks", async () => {
-    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).own("Check the list first.", 1).reply("It's checked.", 1)
+  it("stays on an open line, or on its closed name, while one of its replies waits for a permission and a later one thinks", async () => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Check the list first.", 1).reply("It's checked.", 1)
       .from("Bob", "Are the links right?", 3);
     feed.context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m3", ApprovalKind.Command, "exec", "npm publish", null,
       SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
@@ -145,6 +145,8 @@ describe("HistoryComponent with the dot of running work", () => {
 
     expect([heading(), marked(), feed.all(".work-dot.waiting").length])
       .toEqual([[[Resources.workStepEndings[ToolCallStatus.AwaitingPermission]], 1], [], 1]);
+    await feed.changeAsync(Resources.showLastTextOnlySetting, true);
+    expect([feed.all(".work-open").length, feed.all(".running-dot").length, feed.all(".name-work .running-dot.waiting").length]).toEqual([0, 1, 1]);
   });
 
   it("is amber while the work waits for a permission, on a name row and on a line", async () => {
