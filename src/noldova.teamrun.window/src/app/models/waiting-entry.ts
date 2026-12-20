@@ -9,6 +9,7 @@
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { WorkEntryKind } from "../enums/work-entry-kind";
 import type { WorkEntry } from "./work-entry";
 
 export class WaitingEntry {
@@ -21,6 +22,10 @@ export class WaitingEntry {
 
   public get lead(): string {
     const entries = this.entries;
-    return entries.length === 1 ? this.entry.lead : Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length);
+    if (entries.length === 1)
+      return this.entry.lead;
+    if (entries.every(t => t.kind === WorkEntryKind.Command))
+      return Resources.formatTasksWakeLabel(entries.length, entries.filter(t => t.isFailedTask).length);
+    return `${Resources.formatGroupedCount(entries.length)}${Resources.groupedFrom}${Resources.formatNames([...new Set(entries.flatMap(t => t.names))])}`;
   }
 }
