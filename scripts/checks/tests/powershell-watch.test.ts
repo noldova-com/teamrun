@@ -77,6 +77,10 @@ class Bench implements IWatchTools, IDelays {
     return waiting.promise;
   }
 
+  public static at(seconds: number): string {
+    return new Date(seconds * 1000).toISOString();
+  }
+
   public create(): PowershellWatch {
     return new PowershellWatch(this, this, () => this.time);
   }
@@ -102,7 +106,6 @@ class Bench implements IWatchTools, IDelays {
 
 const load = "The processes' load couldn't be read.\nDefender's log names no scan.";
 const stack = "Thread 0\n  ntdll!NtWaitForSingleObject+0x14";
-const at = (seconds: number): string => new Date(seconds * 1000).toISOString();
 
 describe("PowershellWatch", () => {
   it("writes nothing while each PowerShell gets ready, starts the next one 15 s after it, and stops them all", async () => {
@@ -129,7 +132,7 @@ describe("PowershellWatch", () => {
       await bench.settleAsync();
     }, bench.output);
 
-    assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
+    assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
       + `::group::The PowerShell came back after 45.0 s (#1385)\n${load}\n::endgroup::\n`);
     assert.deepEqual([bench.shells.length, bench.stops], [1, 1]);
   });
@@ -143,7 +146,7 @@ describe("PowershellWatch", () => {
       await bench.standAsync();
     }, bench.output);
 
-    assert.match(bench.text, new RegExp(`^::group::A new PowerShell isn't ready after 10\\.0 s, 25\\.0 s after these tests started, at ${at(125).replaceAll(".", "\\.")} \\(#1385\\)\n`, "u"));
+    assert.match(bench.text, new RegExp(`^::group::A new PowerShell isn't ready after 10\\.0 s, 25\\.0 s after these tests started, at ${Bench.at(125).replaceAll(".", "\\.")} \\(#1385\\)\n`, "u"));
   });
 
   it("says when the PowerShell ended without an answer, and why its stacks couldn't be read", async () => {
@@ -159,7 +162,7 @@ describe("PowershellWatch", () => {
       reasons.push(bench.text);
     }
 
-    assert.equal(reasons[0], `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${at(110)} (#1385)\n${load}\nIts stacks couldn't be read.\n::endgroup::\n`
+    assert.equal(reasons[0], `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\nIts stacks couldn't be read.\n::endgroup::\n`
       + `::group::The PowerShell ended without an answer after 10.0 s (#1385)\n${load}\n::endgroup::\n`);
     assert.deepEqual(reasons.slice(1).map(t => /Its stacks.*/u.exec(t)?.[0]), ["Its stacks couldn't be read: the debugger failed.", "Its stacks couldn't be read: the debugger didn't finish within 60 s."]);
   });
@@ -179,7 +182,7 @@ describe("PowershellWatch", () => {
       assert.deepEqual(before, [110_000, 112_000]);
     }, bench.output);
 
-    assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
+    assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
       + `::group::The PowerShell came back after 12.0 s (#1385)\n${load}\n::endgroup::\n`);
   });
 

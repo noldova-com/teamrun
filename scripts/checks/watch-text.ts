@@ -80,16 +80,10 @@ export class WatchText {
       const sums = counter === WatchText.PROCESSOR ? processor : disk;
       sums.set(process, (sums.get(process) ?? 0) + value);
     }
-    const percent = (value: number): string => `${value.toFixed(0)}%`;
-    const rate = (value: number): string => `${(value / WatchText.MEGABYTE).toFixed(1)} MB/s`;
-    const defender = (sums: ReadonlyMap<string, number>, format: (value: number) => string): string => {
-      const value = sums.get(WatchText.DEFENDER);
-      return Object.isUndefined(value) ? WatchText.UNREAD : format(value);
-    };
     return [
-      `Most processor, 100% is one core: ${measured.has(WatchText.PROCESSOR) ? WatchText.topOf(processor, percent) : WatchText.UNREAD}`,
-      `Most read and written: ${measured.has(WatchText.DISK) ? WatchText.topOf(disk, rate) : WatchText.UNREAD}`,
-      `Defender's own process: processor ${defender(processor, percent)}, disk ${defender(disk, rate)}`
+      `Most processor, 100% is one core: ${measured.has(WatchText.PROCESSOR) ? WatchText.topOf(processor, WatchText.percentOf) : WatchText.UNREAD}`,
+      `Most read and written: ${measured.has(WatchText.DISK) ? WatchText.topOf(disk, WatchText.rateOf) : WatchText.UNREAD}`,
+      `Defender's own process: processor ${WatchText.defenderOf(processor, WatchText.percentOf)}, disk ${WatchText.defenderOf(disk, WatchText.rateOf)}`
     ];
   }
 
@@ -101,6 +95,19 @@ export class WatchText {
     if (Object.isUndefined(id) || Object.isUndefined(date))
       return "Defender's log names no scan.";
     return id === WatchText.SCAN_STARTED ? `Defender is scanning since ${date}.` : `Defender isn't scanning; its last scan ended at ${date}.`;
+  }
+
+  private static percentOf(value: number): string {
+    return `${value.toFixed(0)}%`;
+  }
+
+  private static rateOf(value: number): string {
+    return `${(value / WatchText.MEGABYTE).toFixed(1)} MB/s`;
+  }
+
+  private static defenderOf(sums: ReadonlyMap<string, number>, format: (value: number) => string): string {
+    const value = sums.get(WatchText.DEFENDER);
+    return Object.isUndefined(value) ? WatchText.UNREAD : format(value);
   }
 
   private static failureOf(reading: ToolReading, tool: string): string {
