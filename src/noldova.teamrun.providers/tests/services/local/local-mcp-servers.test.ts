@@ -40,6 +40,35 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
+  public async givesEachServerItsOwnValueAndNoneItDidntAskForAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__one__tell_name", { name: "Ada" }), SharedChat.call("mcp__two__tell_name", { name: "Ada" }));
+
+    await chat.runAsync([StdioMcpServer.definitionOf("one", chat.record), StdioMcpServer.definitionOf("two", chat.record)],
+      { mode: "allow-all", keys: { one: "first-value", two: "second-value" } });
+
+    Assert.areEqual(JSON.stringify([[true, false], [false, true]]),
+      JSON.stringify([1, 2].map(t => ["first-value", "second-value"].map(value => chat.toldAt(t).includes(value)))));
+    Assert.isTrue(chat.toldAt(1).includes("SHARED_KEY"), chat.toldAt(1));
+    Assert.isFalse([1, 2].some(t => chat.toldAt(t).includes("SHARED_TOKEN")), chat.toldAt(1));
+  }
+
+  @TestMethod
+  public async showsNoSavedValueToTheModelTheChatOrTheSessionFileAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using refusing = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__count"), SharedChat.call("mcp__web__count"), SharedChat.call("mcp__notes__die"));
+    refusing.refusal = 401;
+    chat.listener.decisions.push("allow", "allow", "allow");
+
+    await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record), web.definitionOf("web"), refusing.definitionOf("locked")]);
+
+    const shown = JSON.stringify([chat.server.bodies, chat.listener.details, chat.listener.asks, chat.listener.sharedFailures, chat.sessions()]);
+    Assert.areEqual(JSON.stringify([1, 3]), JSON.stringify([chat.listener.sharedFailures.length, chat.listener.asks.length]));
+    Assert.areEqual(JSON.stringify(["Bearer saved-token blue"]), JSON.stringify([...new Set(web.callers)]));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(["saved-value", "saved-token"].filter(t => shown.includes(t))));
+  }
+
+  @TestMethod
   public async callsAnHttpServerWithItsHeadersAndBearerValueAndEndsItsSessionAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"));
