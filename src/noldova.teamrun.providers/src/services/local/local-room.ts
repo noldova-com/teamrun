@@ -68,10 +68,14 @@ export class LocalRoom {
   }
 
   public fit(output: string, history: readonly LocalChatMessage[], turnId: string): string {
+    return Object.isNull(this.window) ? output : LocalResources.shorten(output, this.charactersFor(history, turnId));
+  }
+
+  public charactersFor(history: readonly LocalChatMessage[], turnId: string): number {
     if (Object.isNull(this.window))
-      return output;
+      return LocalResources.unknownWindowCharacters;
     const share = Math.min(this.window / LocalResources.windowShare, this.freeOf(history, turnId, this.window) / LocalResources.resultShare);
-    return LocalResources.shorten(output, Math.floor(Math.max(LocalResources.leastSummary, share)) * LocalResources.charactersPerToken);
+    return Math.floor(Math.max(LocalResources.leastSummary, share)) * LocalResources.charactersPerToken;
   }
 
   private freeOf(history: readonly LocalChatMessage[], turnId: string, window: number): number {

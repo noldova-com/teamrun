@@ -34,6 +34,7 @@ import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
 import { LocalChatStream } from "./local-chat-stream.js";
+import { LocalFiles } from "./local-files.js";
 import type { LocalHistoryCut } from "./local-history-cut.js";
 import type { LocalModel } from "./local-model.js";
 import { LocalRepeats } from "./local-repeats.js";
@@ -125,11 +126,14 @@ export class LocalTurn {
       this.history.push(LocalChatMessage.system(split.fixed));
     const prompt = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
-    const dropped = request.attachments.length - images.length;
-    if (dropped > 0)
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(dropped), null, null));
+    const files = request.attachments.filter(t => !t.isImage);
+    const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
+    if (unseen.length > 0)
+      await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
-    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id));
+    const asks = [text, ...LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id))].join("\n\n");
+    this.history.push(LocalChatMessage.user(asks, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id,
+      request.attachments.map(t => t.path)));
   }
 
   private async listToolsAsync(): Promise<void> {
@@ -314,7 +318,7 @@ export class LocalTurn {
 
   private get otherFolders(): readonly string[] {
     const request = this.request;
-    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories, ...this.history.flatMap(t => t.files)];
   }
 
   private save(): void {
