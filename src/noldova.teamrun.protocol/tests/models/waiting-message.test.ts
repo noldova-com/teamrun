@@ -116,7 +116,7 @@ export class WaitingMessageTests {
 
     Assert.areEqual("wake-1 Command Run the tests,wake-2 Chat null", payload.after(null).notices.map(t => `${t.id} ${t.kind} ${t.name}`).join(","));
     Assert.isFalse(Object.hasOwn(new WaitingMessagesPayload("chat-1", []).toJson(), "notices"));
-    Assert.areEqual("$.notices[0].kind", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [],
+    Assert.areEqual("$.notices.0.kind", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [],
       notices: [{ id: "wake-1", kind: "Other", name: null }] }), JsonException).path);
     Assert.throws(() => new WaitingNotice(" ", WaitingNoticeKind.SubAgent, null), ArgumentException);
   }
