@@ -3534,7 +3534,8 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   After that, only a read that began later and holds the pool's five-hour and weekly windows changes it: room in both ends it, and used-up windows that all name their resets move a known one later, never earlier.
   A read that is incomplete, failed or about another pool changes nothing, and the stop ends by itself at its reset.
   Every place says the stop first and goes by a pool's windows only without one: Providers' note and meters, the status bar, the composer's line and menus, the teammates' states, dialog and list, the chat's people, the organization's cards and details, the CLI's `teamrun.listTeammates` and `teamrun.listProviders`, and Sustain.
-  To keep them in step, `PlanUsageService` settles the windows it passes on: a used-up window never names a reset other than the stop's, or any reset when the stop has none, and once the stop is over its used-up windows go, since no read has said what is left.
+  To keep them in step, `PlanUsageService` settles the windows it passes on: the last reset its used-up windows name is the stop's, while another used-up window keeps its own earlier one; where none names the stop's, they all take it.
+  A stop with an unknown reset takes the resets off them all, and once the stop is over its used-up windows go, since no read has said what is left.
   A stop that no reading shows, as after a restart, passes on no windows, so the plan use names its `pool` itself; its meter says Limit, used up.
   On quit, the service outlives the providers and every reply, then stops its timers, and the database closes only once its last write has ended.
   An account without pools goes by its row: it ends at its reset time; a row with no reset time ends at the first plan usage read that began after the limit was seen and shows room, judged by the read's `readAt`, so a read that began before the limit never ends it.

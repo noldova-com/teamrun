@@ -253,7 +253,7 @@ export class LimitStopTests {
     const resets = service.list().filter(t => t.pool === "gemini").flatMap(t => t.windows).filter(t => t.isUsedUp)
       .map(t => Object.isNull(t.resetsAt) ? null : Date.parse(t.resetsAt));
     if (Object.isUndefined(expected))
-      Assert.areEqual("", resets.join(), `${name}: a used-up window without a stop`);
+      Assert.areEqual(0, resets.length, `${name}: the used-up windows without a stop`);
     else if (Object.isNull(expected))
       Assert.isTrue(resets.every(t => Object.isNull(t)), `${name}: a window's reset where the stop's is unknown`);
     else if (resets.length > 0)
