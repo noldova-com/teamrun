@@ -8,7 +8,10 @@
 
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import {
+  Approval, ApprovalKind, ApprovalQuestion, ApprovalStatus, BackgroundTask, BackgroundTaskStatus, DetailKind, EventName, MessageDetail, MessageStatus,
+  MethodName, QuestionOption
+} from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { ClockService } from "../../../../src/app/services/clock.service";
@@ -21,6 +24,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { WordPoint } from "../../../fixtures/word-point.fixture";
 
 describe("HistoryComponent with words that open and close their line", () => {
   const running = [...OrderedSteps.ran(0, "Check the list", 3), ...OrderedSteps.runs(2, "Open the page", 3)];
@@ -28,6 +32,10 @@ describe("HistoryComponent with words that open and close their line", () => {
   const one = (selector: string): HTMLElement => Required.of(feed.all(selector)[0]);
   const state = (): string | null => one(".work-open").getAttribute("aria-expanded");
   const selectWords = (words: HTMLElement): void => getSelection()?.selectAllChildren(words);
+  const press = (element: HTMLElement): void => {
+    const { clientX, clientY } = WordPoint.on(element);
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+  };
   const waitOut = (): void => {
     const clock = TestBed.inject(ClockService);
     if (clock instanceof FakeClock)
@@ -150,6 +158,28 @@ describe("HistoryComponent with words that open and close their line", () => {
       expect(Math.abs(feed.placeOf(heading) - before)).toBeLessThan(1);
     });
 
+    it.each([["arrow", ".nol-teamrun-answer-toggle"], ["Answer button", ".nol-teamrun-answer-buttons button"]])(
+      "keeps a waiting teammate's question in place as its %s opens it", async (_, clicked) => {
+        const heading = ".nol-teamrun-answer-toggle";
+        const options = ["Web", "Desktop", "Phone", "Watch"].map(t => new QuestionOption(t, `It runs on a ${t}.`));
+        const questions = ["Which platform?", "Which one comes next?", "Which one comes last?"]
+          .map((t, index) => new ApprovalQuestion(`q${index}`, `Part ${index}`, t, options, false, false, false));
+        feed.noted("wentAhead", "Bob waits.", 9, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
+        await feed.openAsync();
+        feed.context.emit(EventName.ApprovalCreated, new Approval("q1", "r9", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null,
+          SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, questions).toJson());
+        await Wait.until(() => expect(feed.all(clicked)).toHaveLength(1), MarkdownWait.coldImport);
+        await feed.scrollToEndAsync();
+        const viewport = Required.of(feed.view.viewport());
+        const [before, height] = [feed.placeOf(heading), viewport.scrollHeight];
+        await userEvent.click(one(clicked));
+        await feed.view.settleAsync();
+
+        expect(one(heading).getAttribute("aria-expanded")).toBe("true");
+        expect(viewport.scrollHeight - height).toBeGreaterThan(100);
+        expect(Math.abs(feed.placeOf(heading) - before)).toBeLessThan(1);
+      });
+
     it("closes a long text by its words as its own button does, with its row in the same place", async () => {
       const long = "It took a while to find out why. ".repeat(200);
       const details = [OrderedSteps.said(0, long, 9), ...OrderedSteps.ran(1, "Run it", 9)];
@@ -163,8 +193,7 @@ describe("HistoryComponent with words that open and close their line", () => {
         await Wait.until(() => expect(row().querySelector(".work-message .nol-markdown-paragraph")).not.toBeNull(), MarkdownWait.coldImport);
         await feed.view.settleAsync();
         await feed.scrollToEndAsync();
-        PartReads.one(row(), isWords ? ".work-message .nol-markdown-paragraph" : "button.work-row")
-          .dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        press(PartReads.one(row(), isWords ? ".work-message .nol-markdown-paragraph" : "button.work-row"));
         waitOut();
         await feed.view.settleAsync();
         expect(row().querySelector(".work-body")).toBeNull();
@@ -177,7 +206,7 @@ describe("HistoryComponent with words that open and close their line", () => {
 
   it.each(["text", "notice"].flatMap(kind => [["one line", ""], ["several lines", "\n\nNext I run it again."]]
     .map(([size, more]) => [kind, size, more] as const)))(
-    "closes an opened %s of %s by its words once no second click comes, however far apart the two are", async (kind, _, more) => {
+    "closes an opened %s of %s by its words once no second click comes in the short wait, and not for a double click", async (kind, _, more) => {
       const text = `The check itself now ends. ${"It took a while to find out why. ".repeat(4)}${more}`;
       const said = kind === "text" ? OrderedSteps.said(2, text, 4) : new MessageDetail(2, DetailKind.Note, text, null, OtherChatsFeed.at(4));
       feed = new OtherChatsFeed("24rem").from("Bob", "Does it end?", 3).awaits("m1")
@@ -203,6 +232,30 @@ describe("HistoryComponent with words that open and close their line", () => {
       expect([selected, before, isOpen()]).toEqual([[true, false], true, false]);
     });
 
+  it.each(["text", "notice"])("leaves an opened %s open for a click on the empty space after its last word", async kind => {
+    const text = `The check itself now ends. ${"It took a while to find out why. ".repeat(4)}\n\nNext.`;
+    const said = kind === "text" ? OrderedSteps.said(2, text, 4) : new MessageDetail(2, DetailKind.Note, text, null, OtherChatsFeed.at(4));
+    feed = new OtherChatsFeed().from("Bob", "Does it end?", 3).awaits("m1")
+      .put(1, "m0", [...running.slice(0, 2), said, ...OrderedSteps.ran(3, "Run it", 5)], MessageStatus.Completed, 3);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    const row = (): HTMLElement => kind === "text" ? Required.of(feed.all(".work-entry")[2]) : one(".work-entry.work-notice");
+    PartReads.one(row(), "button.work-row").click();
+    await Wait.until(() => expect(row().querySelectorAll(".work-message .nol-markdown-paragraph")).toHaveLength(2), MarkdownWait.coldImport);
+    const last = Required.of([...row().querySelectorAll<HTMLElement>(".work-message .nol-markdown-paragraph")].at(-1));
+    const { width, height } = last.getBoundingClientRect();
+    const seen: unknown[] = [];
+    for (const x of [width - 4, 4]) {
+      await userEvent.click(last, { position: { x, y: height / 2 } });
+      const cursor = getComputedStyle(last).cursor;
+      waitOut();
+      await feed.view.settleAsync();
+      seen.push([cursor === "pointer", row().querySelector(".work-body") !== null]);
+    }
+
+    expect(seen).toEqual([[false, true], [true, false]]);
+  });
+
   it.each(["text", "notice"])("closes an opened %s by its words, but not by its link, its file or its code", async kind => {
     const text = "The session was reset.\n\nSee [the page](https://example.com/a) and [the notes](notes.txt).\n\n```ts\nconst a = 1;\n```";
     const said = kind === "text" ? OrderedSteps.said(2, text, 4) : new MessageDetail(2, DetailKind.Note, text, null, OtherChatsFeed.at(4));
@@ -218,13 +271,13 @@ describe("HistoryComponent with words that open and close their line", () => {
     const seen: boolean[] = [];
     const opened: number[] = [];
     for (const part of [`a:not(${file.slice(1)})`, file, "pre", "nol-code-block button"]) {
-      PartReads.one(row(), `.work-message ${part}`).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      press(PartReads.one(row(), `.work-message ${part}`));
       waitOut();
       await feed.view.settleAsync();
       seen.push(!Object.isNull(row().querySelector(".work-body")));
       opened.push(feed.context.openedFiles.length);
     }
-    PartReads.one(row(), ".nol-markdown-paragraph").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    press(PartReads.one(row(), ".nol-markdown-paragraph"));
     waitOut();
     await feed.view.settleAsync();
 

@@ -106,6 +106,26 @@ describe("HistoryComponent with a later reply's time", () => {
     expect(seen).toEqual([0, 0, 1, 1]);
   });
 
+  it("shows for one reply at a time: the one pointed at, or without a pointer over a reply the one with the focus", async () => {
+    feed = new OtherChatsFeed().set(Resources.timeFormatSetting, "HH:mm").own("Check the links.", 1).reply("They are right.", 1)
+      .reply("See [the page](https://example.com/a).", 3).reply("And the third one.", 4);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m2] a")).toHaveLength(1), MarkdownWait.coldImport);
+    await rest();
+    PartReads.one(rowOf("m2"), "a").focus();
+    const focused = timeOf("m2").textContent.trim();
+    const pointed = timeOf("m3").textContent.trim();
+    const seen = [shown()];
+    for (const id of ["m3", "m2", "m1"]) {
+      await userEvent.hover(PartReads.one(rowOf(id), ".nol-markdown-paragraph"));
+      await feed.view.settleAsync();
+      seen.push(shown());
+    }
+    await rest();
+
+    expect([...seen, shown()]).toEqual([[focused], [pointed], [focused], [], [focused]]);
+  });
+
   it("stays away while the chat scrolls under a still pointer, and shows on focus even then", async () => {
     feed = new OtherChatsFeed().own("Check the links.", 1).reply("They are right.", 1).reply("See [the page](https://example.com/a).", 3);
     await feed.openAsync();

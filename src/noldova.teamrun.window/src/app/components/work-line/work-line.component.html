@@ -47,7 +47,7 @@ LICENSE file in the root directory of this source tree.
 }
 @if (working().length > 0 || waiting().length > 0) {
   <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting().length" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
-    [opens]="run().entries.length > 0" (wordsClicked)="toggle()" (waitingToggled)="lines().toggleWaiting(waiting())" />
+    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
 }
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
@@ -83,7 +83,7 @@ LICENSE file in the root directory of this source tree.
             @if (entry.text; as text) {
               <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
-                [nolTeamrunTextClick]="isNote(entry)" [selectable]="true" (textClick)="pressRow(row)" />
+                [nolTeamrunTextClick]="isNote(entry) ? row : null" [selectable]="true" />
             }
             @if (clipOf(entry); as clip) {
               <p class="clipped-note nol-teamrun-note-line" role="status">

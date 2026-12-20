@@ -38,8 +38,7 @@ export class LineWorkComponent {
   public readonly waiting: InputSignal<number> = input(0);
   public readonly isWaitingOpen: InputSignal<boolean> = input(false);
   public readonly isListed: InputSignal<boolean> = input(false);
-  public readonly opens: InputSignal<boolean> = input(false);
-  public readonly wordsClicked: OutputEmitterRef<void> = output();
+  public readonly line: InputSignal<HTMLElement | null> = input<HTMLElement | null>(null);
   public readonly waitingToggled: OutputEmitterRef<void> = output();
 
   protected readonly resources: typeof Resources = Resources;

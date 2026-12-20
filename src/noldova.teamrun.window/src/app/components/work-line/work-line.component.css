@@ -503,7 +503,7 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   color: var(--nol-text-muted);
 }
 
-.work-message.opens {
+.work-message.on-words {
   cursor: pointer;
 }
 

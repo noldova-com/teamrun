@@ -77,7 +77,7 @@ export class WorkLineComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
-  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
@@ -296,11 +296,6 @@ export class WorkLineComponent {
 
   protected toggleEntry(entry: WorkEntry): void {
     this.lines().toggleEntry(entry);
-  }
-
-  protected pressRow(row: HTMLElement): void {
-    for (const button of row.querySelectorAll<HTMLElement>(Resources.workRowSelector))
-      button.click();
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {
