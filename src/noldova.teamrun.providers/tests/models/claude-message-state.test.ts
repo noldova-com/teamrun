@@ -14,16 +14,17 @@ import { SdkMessages } from "../fixtures/sdk-messages.fixture.js";
 @TestClass
 export class ClaudeMessageStateTests {
   @TestMethod
-  @TestData("queued", false, false)
-  @TestData("started", true, false)
-  @TestData("completed", false, false)
-  @TestData("cancelled", false, true)
-  @TestData("discarded", false, true)
-  @TestData("refused", false, true)
-  public readsWhatClaudeCodeSaysOfAMessage(state: string, isStarted: boolean, isDropped: boolean): void {
+  @TestData("queued", false, false, false)
+  @TestData("started", true, false, false)
+  @TestData("completed", false, true, false)
+  @TestData("cancelled", false, false, true)
+  @TestData("discarded", false, false, true)
+  @TestData("refused", false, false, true)
+  public readsWhatClaudeCodeSaysOfAMessage(state: string, isStarted: boolean, isCompleted: boolean, isDropped: boolean): void {
     const read = ClaudeMessageState.of(SdkMessages.messageState("u-1", state));
 
-    Assert.areEqual(JSON.stringify(["u-1", state, isStarted, isDropped]), JSON.stringify([read?.uuid, read?.state, read?.isStarted, read?.isDropped]));
+    Assert.areEqual(JSON.stringify(["u-1", state, isStarted, isCompleted, isDropped]),
+      JSON.stringify([read?.uuid, read?.state, read?.isStarted, read?.isCompleted, read?.isDropped]));
   }
 
   @TestMethod

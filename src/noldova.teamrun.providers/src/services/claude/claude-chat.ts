@@ -515,7 +515,7 @@ export class ClaudeChat {
     await this.compacting;
     this.silence.extend();
     if (message.type === Resources.claudeMessageStateType) {
-      await this.followMessageAsync(ClaudeMessageState.of(message));
+      await this.followMessageAsync(ClaudeMessageState.of(message), query);
       return;
     }
     if (message.type === Resources.systemMessageType) {
@@ -707,13 +707,19 @@ export class ClaudeChat {
     }
   }
 
-  private async followMessageAsync(state: ClaudeMessageState | null): Promise<void> {
+  private async followMessageAsync(state: ClaudeMessageState | null, query: IClaudeQuery): Promise<void> {
     this.tellsStates = true;
     const pending = this.pending;
     if (Object.isNull(pending) || pending.uuid !== state?.uuid)
       return;
+    const awaitedRun = pending.awaitsRun;
     pending.isReceived = !state.isDropped;
     pending.awaitsRun = state.isStarted && this.hasRunEnded;
+    if (state.isCompleted && awaitedRun && this.idleReported) {
+      await this.followAsync(Resources.idleSessionState, query);
+      this.closeWhenIdle();
+      return;
+    }
     if (state.isStarted) {
       pending.isTaken = true;
       pending.isOwnTurn = !this.waking && Object.isNull(this.replying);
@@ -722,7 +728,7 @@ export class ClaudeChat {
     if (!state.isDropped)
       return;
     pending.isDropped = true;
-    if (pending.isTaken)
+    if (pending.isTaken && !awaitedRun)
       return;
     await this.settleAsync(Resources.claudeMessageDropped);
     this.closeWhenIdle();

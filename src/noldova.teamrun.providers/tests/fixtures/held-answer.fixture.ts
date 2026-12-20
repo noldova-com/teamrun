@@ -17,13 +17,15 @@ export class HeldAnswer {
   public readonly second: RecordingTurnListener;
   public readonly query: FakeClaudeQuery;
   public readonly interrupts: number;
+  public readonly wasPending: boolean;
 
   public constructor(result: TurnResult, first: RecordingTurnListener, second: RecordingTurnListener, query: FakeClaudeQuery,
-    interrupts: number) {
+    interrupts: number, wasPending: boolean) {
     this.result = result;
     this.first = first;
     this.second = second;
     this.query = query;
     this.interrupts = interrupts;
+    this.wasPending = wasPending;
   }
 }

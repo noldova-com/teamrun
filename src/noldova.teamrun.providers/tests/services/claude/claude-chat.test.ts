@@ -1281,6 +1281,9 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData("idle write queued check running started")
+  @TestData("idle write queued check started running")
+  @TestData("idle queued write check running started")
   @TestData("idle queued check running started")
   @TestData("idle queued check started running")
   @TestData("queued idle check running started")
@@ -1289,7 +1292,7 @@ export class ClaudeChatTests {
   @TestData("started idle check running")
   public async answersAMessageHeldForATurnOfClaudeCodesOwnWithItsOwnReplyWhateverTheOrderOfTheStates(order: string): Promise<void> {
     const check = new GateStep();
-    const { result, first, second, query } = await ClaudeChatTests.answerAfterOwnTurn(order, check, [
+    const { result, first, second, query, wasPending } = await ClaudeChatTests.answerAfterOwnTurn(order, check, [
       SdkMessages.init("s-1724", "none", "high", [], "2.1.352"),
       new StampedStep(SdkMessages.messageStart("s-1724", "33333333-3333-3333-3333-333333333333")),
       new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The answer")], "claude-opus-5")),
@@ -1299,11 +1302,12 @@ export class ClaudeChatTests {
       new WaitForCloseStep()
     ]);
 
-    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null, ["The answer"], 1, 0, 2]),
-      JSON.stringify([result.outcome, result.error, second.texts, first.wakes.length, second.wakes.length, query.inputs.length]));
+    Assert.areEqual(JSON.stringify([true, TurnOutcome.Completed, null, ["The answer"], 1, 0, 2]),
+      JSON.stringify([wasPending, result.outcome, result.error, second.texts, first.wakes.length, second.wakes.length, query.inputs.length]));
   }
 
   @TestMethod
+  @TestData("idle write queued check running started", 0)
   @TestData("idle queued check running started", 0)
   @TestData("idle queued check started running", 0)
   @TestData("queued idle check running started", 0)
@@ -1326,10 +1330,47 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async endsAMessageClaudeCodeDropsBeforeItRunsItWheneverItGoesIdle(): Promise<void> {
+    const orders = ["idle drop", "drop idle", "queued idle drop", "queued drop idle", "idle queued drop", "idle write queued drop",
+      "started idle drop", "started drop idle", "queued started idle drop", "queued started drop idle", "idle queued started drop"];
+    for (const drop of Resources.claudeMessageDroppedStates)
+      for (const order of orders) {
+        const { result, second } = await ClaudeChatTests.answerAfterOwnTurn(order.replace("drop", drop), new GateStep(), [new WaitForCloseStep()]);
+
+        Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeMessageDropped, [], 0]),
+          JSON.stringify([result.outcome, result.error, second.texts, second.wakes.length]), `${order}, ${drop}`);
+      }
+  }
+
+  @TestMethod
+  public async endsAMessageClaudeCodeDropsWhileItRunsItOnlyOnceThatRunEnds(): Promise<void> {
+    for (const drop of Resources.claudeMessageDroppedStates) {
+      const { result, second, wasPending } = await ClaudeChatTests.answerAfterOwnTurn(`queued started running ${drop} check idle`, new GateStep(),
+        [new WaitForCloseStep()]);
+
+      Assert.areEqual(JSON.stringify([true, TurnOutcome.Failed, Resources.claudeMessageDropped, []]),
+        JSON.stringify([wasPending, result.outcome, result.error, second.texts]), drop);
+    }
+  }
+
+  @TestMethod
+  public async interruptsAMessageStoppedBeforeClaudeCodeRunsItAlsoWhenClaudeCodeDropsIt(): Promise<void> {
+    for (const order of ["idle queued check cancelled", "queued started idle check cancelled", "queued started check cancelled idle"]) {
+      const stop = new AbortController();
+
+      const { result, second } = await ClaudeChatTests.answerAfterOwnTurn(order, new GateStep(), [new WaitForCloseStep()], () => stop.abort(), stop.signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, null, []]), JSON.stringify([result.outcome, result.error, second.texts]), order);
+    }
+  }
+
+  @TestMethod
   @TestData("idle queued check cancelled", true, Resources.claudeMessageDropped)
   @TestData("idle queued check", false, Resources.claudeNoResult)
   @TestData("queued started running idle", true, Resources.claudeNoResult)
   @TestData("queued running started idle", true, Resources.claudeNoResult)
+  @TestData("queued started idle completed", true, Resources.claudeNoResult)
+  @TestData("queued started completed idle", true, Resources.claudeNoResult)
   @TestData("idle check", true, Resources.claudeMessageNotTaken)
   public async failsAMessageHeldForATurnOfClaudeCodesOwnThatClaudeCodeNeverAnswers(order: string, staysOpen: boolean, error: string): Promise<void> {
     const { result, first, second } = await ClaudeChatTests.answerAfterOwnTurn(order, new GateStep(), staysOpen ? [new WaitForCloseStep()] : []);
@@ -3779,7 +3820,8 @@ export class ClaudeChatTests {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const ending = new GateStep();
-    const states = order.split(" ").map(t => t === "check" ? check
+    const write = new GateStep();
+    const states = order.split(" ").map(t => t === "check" ? check : t === "write" ? write
       : t === "idle" || t === "running" ? SdkMessages.sessionState("s-1724", t) : new MessageStateStep(t));
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
@@ -3804,23 +3846,45 @@ export class ClaudeChatTests {
     const woken = first.wakeTurn.follow(own, new AbortController().signal);
     second.wakeTurn = new WakeTurn({});
     void second.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    const checks: Promise<void>[] = [];
+    const checkTaken: (this: ClaudeChat, ...values: unknown[]) => Promise<void> = Reflect.get(ClaudeChat.prototype, "checkTakenAsync");
+    Reflect.set(ClaudeChat.prototype, "checkTakenAsync", function (this: ClaudeChat, ...values: unknown[]): Promise<void> {
+      const taken = checkTaken.apply(this, values);
+      checks.push(taken);
+      return taken;
+    });
 
     try {
       await adapter.runTurn(host.createRequest("Start"), first, new AbortController().signal);
       await Wait.until(() => own.texts.includes("The tests pass"), "Claude Code's own turn did not get a wake reply.");
-      const running = adapter.runTurn(host.createRequest("Go on", null, "s-1724"), second, signal);
+      let isPending = true;
+      const running = adapter.runTurn(host.createRequest("Go on", null, "s-1724"), second, signal).finally(() => isPending = false);
+      const asked = query.settingsCount;
+      if (order.includes("write"))
+        query.writeGate = new GateStep();
       ending.open();
       await woken;
+      if (order.includes("write")) {
+        await write.reached;
+        Assert.areEqual("1,0", [checks.length, query.settingsCount - asked].join(), `${order}: the check before the message is written`);
+        query.writeGate?.open();
+        write.open();
+      }
       if (order.includes("check")) {
         await check.reached;
-        for (let turn = 0; turn < 10; turn++)
-          await new Promise<void>(resolve => setImmediate(resolve));
+        await Promise.all(checks);
+        Assert.areEqual(checks.length, query.settingsCount - asked, `${order}: the check's question to Claude Code`);
       }
+      const wasPending = isPending;
       meanwhile(query);
       check.open();
-      return new HeldAnswer(await running, first, second, query, query.interruptCount);
+      const result = await Wait.within(running, 10_000, () => `${order}: the reply stayed open.`);
+      return new HeldAnswer(result, first, second, query, query.interruptCount, wasPending);
     }
     finally {
+      Reflect.set(ClaudeChat.prototype, "checkTakenAsync", checkTaken);
+      query.writeGate?.open();
+      write.open();
       check.open();
       await adapter.shutdown();
     }
