@@ -54,7 +54,7 @@ export class LocalResources {
   public static readonly mcpConnectTimeout: number = 30000;
   public static readonly mcpCallTimeout: number = 1800000;
   public static readonly mcpCloseGrace: number = 2000;
-  public static readonly mcpMessageLimit: number = 67108864;
+  public static readonly mcpMessageLimit: number = 16_000_000;
   public static readonly mcpListMethod: "tools/list" = "tools/list";
   public static readonly mcpCallMethod: "tools/call" = "tools/call";
   public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;

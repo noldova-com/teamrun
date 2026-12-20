@@ -70,6 +70,8 @@ export class LocalMcpProcessTransport implements Transport {
   }
 
   private read(chunk: Buffer): void {
+    if (!Object.isNull(this.closing))
+      return;
     try {
       this.buffer.append(chunk);
     }

@@ -20,7 +20,7 @@ export class StdioMcpServer {
   public static readonly SILENT: string = "--silent";
   public static readonly DEAF: string = "--deaf";
   public static readonly FLOODS: string = "--floods";
-  private static readonly FLOOD: number = 70_000_000;
+  private static readonly FLOOD: number = 20_000_000;
   private readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   private readonly record: string = String(process.argv[2]);
   private readonly habit: string | undefined = process.argv[3];
