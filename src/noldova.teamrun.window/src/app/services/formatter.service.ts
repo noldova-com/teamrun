@@ -308,7 +308,11 @@ export class FormatterService {
   }
 
   public isWrittenNote(detail: MessageDetail): boolean {
-    return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
+    return !detail.isNested && this.isNoteAlone(detail);
+  }
+
+  private isNoteAlone(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
       && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
 
@@ -527,7 +531,7 @@ export class FormatterService {
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
         ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
-        ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
+        ...(isAsked ? { note: Resources.stepWaitingNote } : {}), ...(detail.isNested && this.isNoteAlone(detail) ? { showsState: false } : {}) });
   }
 
   public subAgentCallOf(message: Message, entry: ActivityEntry, agent: SubAgent, rootPath: string | null, isAsking: boolean = false,
