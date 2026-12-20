@@ -34,6 +34,7 @@ import { FlakyTest } from "./flaky-test.ts";
 import type { ISelectableCheck } from "./interfaces/i-selectable-check.ts";
 import { PackageCoverage } from "./package-coverage.ts";
 import { PackageTestEntry } from "./package-test-entry.ts";
+import { PowershellWatch } from "./powershell-watch.ts";
 import { ShardProgress } from "./shard-progress.ts";
 import { ShardResults } from "./shard-results.ts";
 
@@ -282,7 +283,10 @@ export class PackageTestCheck implements ISelectableCheck {
     this.started = 0;
     const alone = [...isolated];
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
-    const ends = await Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
+    const runLanesAsync = (): Promise<PromiseSettledResult<boolean>[]> =>
+      Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
+    const watch = PowershellWatch.createHosted(process.platform, this.environment, output);
+    const ends = await (Object.isNull(watch) ? runLanesAsync() : watch.watchAsync(runLanesAsync));
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;
