@@ -170,6 +170,10 @@
   white-space: nowrap;
 }
 
+.run-text.run-written {
+  white-space: normal;
+}
+
 .run-ending {
   flex: none;
 }

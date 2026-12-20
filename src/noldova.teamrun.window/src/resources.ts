@@ -59,7 +59,15 @@ export class Resources {
   public static readonly workWordsRead: number = 600;
   public static readonly workWordsShown: number = 220;
   public static readonly workDurationPattern: RegExp = / for (.+)$/u;
-  public static readonly sentRowSelector: string = "[data-sent]";
+  public static readonly callTitleSelector: string = ".call-title";
+  public static readonly callArrowSelector: string = ".call-arrow";
+  public static readonly callSelector: string = ".call";
+  public static readonly callRoomSelector: string = ".call-said";
+  public static readonly runRoomSelector: string = ".nol-message-part";
+  public static readonly workRoomSelector: string = ".work-said";
+  public static readonly runArrowSelector: string = ".run-chevron";
+  public static readonly workArrowSelector: string = ".work-arrow";
+  public static readonly liveStepTitleSelector: string = ".activity-step-title";
   public static readonly singleRunSelector: string = "[data-run]";
   public static readonly secondClickMilliseconds: number = 250;
   public static readonly resizesRowSelector: string = "[data-nol-resizes-row]";

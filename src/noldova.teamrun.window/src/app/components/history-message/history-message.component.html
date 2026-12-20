@@ -216,12 +216,12 @@ LICENSE file in the root directory of this source tree.
         <ng-template #singleWords>
           @if (single !== null) {
             @if (single.isRunning) {<span class="running-dot run-mark" aria-hidden="true"></span>}
-            <span class="run-text" [attr.data-run]="segment.key" [nolTooltip]="runSummaryOf(segment)" [nolTooltipTruncated]="true">{{ runSummaryOf(segment) }}</span>
+            <span class="run-text" [class.run-written]="single.isWritten" [attr.data-run]="segment.key" [nolTooltip]="runSummaryOf(segment)" [nolTooltipTruncated]="true">{{ runSummaryOf(segment) }}</span>
             @if (single.ending.length > 0) {<span class="run-ending">· {{ single.ending }}</span>}
             @if (single.isRunning) {<span class="run-state">{{ resources.workRunning }}</span>}
           }
         </ng-template>
-        @if (single !== null && !opensStep(segment.key, single)) {
+        @if (single !== null && !opensRun(segment.key)) {
           <p class="run-note" [attr.data-step]="single.sequence"><ng-container [ngTemplateOutlet]="singleWords" /></p>
         } @else {
           <button type="button" class="run-toggle" data-nol-resizes-row

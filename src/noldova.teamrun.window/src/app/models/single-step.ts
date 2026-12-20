@@ -17,8 +17,9 @@ export class SingleStep {
   public readonly ending: string;
   public readonly opens: boolean;
   public readonly opensWhenCut: boolean;
+  public readonly isWritten: boolean;
 
-  public constructor(sequence: number, title: string, words: string, status: ToolCallStatus, ending: string, opens: boolean, opensWhenCut: boolean) {
+  public constructor(sequence: number, title: string, words: string, status: ToolCallStatus, ending: string, opens: boolean, opensWhenCut: boolean, isWritten: boolean) {
     this.sequence = sequence;
     this.title = title;
     this.words = words;
@@ -26,6 +27,7 @@ export class SingleStep {
     this.ending = ending;
     this.opens = opens;
     this.opensWhenCut = opensWhenCut;
+    this.isWritten = isWritten;
   }
 
   public get isRunning(): boolean {

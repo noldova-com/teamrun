@@ -154,6 +154,7 @@ import { HistoryMessageComponent } from "../../../../src/app/components/history-
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
+import { RunChoice } from "../../../../src/app/enums/run-choice";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
@@ -1543,6 +1544,18 @@ describe("HistoryMessageComponent", () => {
     fixture.componentRef.setInput("flashStart", new Date());
     await Wait.until(() => expect(element().querySelectorAll(".live-step-card")).toHaveLength(1));
     expect([element().querySelector(".run-toggle"), one(".step-live-toggle").getAttribute("aria-expanded")]).toEqual([null, "true"]);
+  });
+
+  it("opens the list that holds a short thought asked for, and leaves the thought as it is, since its row says it whole", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Reasoning, "One idea."),
+      detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Done.")]));
+    await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(1));
+    fixture.componentRef.setInput("revealsStep", 0);
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(one(".run-toggle").getAttribute("aria-expanded")).toBe("true"));
+    await fixture.whenStable();
+
+    expect([one('[data-step="0"] .call-row').getAttribute("aria-expanded"), textOf('[data-step="0"] .call-title')]).toEqual([null, "One idea."]);
   });
 
   it("leaves every run folded and every text in its place when a search hit's words are in one of a reply's texts", async () => {
@@ -5301,7 +5314,7 @@ describe("HistoryMessageComponent", () => {
 
     render(reply);
     await click(element().querySelector(".run-toggle"));
-    expect([...store().messageIndex().find(t => t.id === reply.id)?.controls?.openRuns() ?? []]).toEqual([0]);
+    expect([...store().messageIndex().find(t => t.id === reply.id)?.controls?.runs() ?? []]).toEqual([[0, RunChoice.Opened]]);
     expect(textOf(".run-toggle .run-text")).toBe("Read .\\a.ts");
 
     fixture.destroy();

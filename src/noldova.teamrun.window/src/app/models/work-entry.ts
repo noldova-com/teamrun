@@ -17,7 +17,12 @@ export class WorkEntry {
     public readonly steps: readonly ActivityEntry[] = [], public readonly names: readonly string[] = [], public readonly isRunning: boolean = false,
     public readonly isWhole: boolean = false,
     public readonly files: readonly (FileEdit | FileChangeSummary)[] = [], public readonly runningCall: number | null = null,
-    public readonly sourceKey: string = key, public readonly loneStep: number | null = null) {
+    public readonly sourceKey: string = key, public readonly loneStep: number | null = null,
+    public readonly sentStep: number | null = null) {
+  }
+
+  public get step(): number | null {
+    return this.sentStep ?? this.steps[0]?.detail.sequence ?? null;
   }
 
   public get isThought(): boolean {

@@ -14,6 +14,8 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { userEvent } from "vitest/browser";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import type { OpenedRow } from "../../../fixtures/opened-row.fixture";
+import { OpenedRows } from "../../../fixtures/opened-rows.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -283,36 +285,47 @@ describe("HistoryComponent with a reply's single step", () => {
     expect([opened, shown, rowsOf().map(t => t[1]), feed.all("nol-teamrun-activity-block").length]).toEqual([["true"], 1, ["false"], 0]);
   });
 
-  it("opens every row with an arrow under a name row to something to read, in its list and in a sub-agent's steps", async () => {
-    const agent = new SubAgent("t1", "Explore", "Find the plans", null, SubAgentStatus.Completed, false, 2, 1200, 900, "Found them.", false, null, "Default", "Full Access");
-    const said = (sequence: number): MessageDetail => SampleData.detail(sequence, DetailKind.Text, `Next ${sequence}.`);
-    const child = (sequence: number, kind: DetailKind, text: string, payload: JsonObject): MessageDetail =>
-      new MessageDetail(sequence, kind, text, payload, SampleData.timestamp, 10);
-    const looked = (sequence: number): readonly MessageDetail[] => [step(sequence, DetailKind.Note, "ToolSearch (query)",
-      { tool: "ToolSearch", input: { query: "select:Read" }, toolUseId: `s${sequence}` }), step(sequence + 1, DetailKind.Note, "", { toolUseId: `s${sequence}`, isError: false })];
-    feed.own("Go.", 0).put(1, "m0", [command, answered, said(2), SampleData.detail(3, DetailKind.Reasoning, "First idea.\n\nSecond idea."), said(4),
-      ...looked(5), said(7), SampleData.detail(8, DetailKind.Reasoning, "One idea."), said(9),
-      step(10, DetailKind.SubAgent, agent.description, agent.toJson()),
-      child(11, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "c1", title: "List the plans" }), child(12, DetailKind.Note, "plan.md", { toolUseId: "c1" }), said(13),
-      step(14, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b2", title: "Run the linter" }), step(15, DetailKind.Note, "No problem.", { toolUseId: "b2" }),
-      SampleData.detail(16, DetailKind.Reasoning, "Third idea.\n\nFourth idea."), ...looked(17), said(19)], ended, 0);
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".run-toggle").length).toBeGreaterThan(0));
-    const seen = new Set<string>();
-    const closed = (): HTMLElement | undefined => feed.all(":is(button.run-toggle, button.call-row, .nol-tool-call-toggle)[aria-expanded=false]")
-      .find(t => !seen.has(t.textContent));
-    for (let row = closed(); !Object.isUndefined(row); row = closed()) {
-      seen.add(row.textContent);
-      const opened = row;
-      const before = Required.of(feed.all("nol-teamrun-history-message").at(-1)).innerText.length;
-      opened.click();
-      await feed.view.settleAsync();
-      await Wait.until(() => expect(Required.of(feed.all("nol-teamrun-history-message").at(-1)).innerText.length, opened.textContent).toBeGreaterThan(before), MarkdownWait.coldImport);
-    }
+  describe("with many kinds of steps under a name row", () => {
+    const openedAsync = async (hidden: string | null): Promise<readonly OpenedRow[]> => {
+      const agent = new SubAgent("t1", "Explore", "Find the plans", null, SubAgentStatus.Completed, false, 2, 1200, 900, "Found them.", false, null, "Default", "Full Access");
+      const said = (sequence: number): MessageDetail => SampleData.detail(sequence, DetailKind.Text, `Next ${sequence}.`);
+      const child = (sequence: number, kind: DetailKind, text: string, payload: JsonObject): MessageDetail =>
+        new MessageDetail(sequence, kind, text, payload, SampleData.timestamp, 10);
+      const looked = (sequence: number): readonly MessageDetail[] => [step(sequence, DetailKind.Note, "ToolSearch (query)",
+        { tool: "ToolSearch", input: { query: "select:Read" }, toolUseId: `s${sequence}` }), step(sequence + 1, DetailKind.Note, "", { toolUseId: `s${sequence}`, isError: false })];
+      feed.own("Go.", 0).put(1, "m0", [command, answered, said(2), SampleData.detail(3, DetailKind.Reasoning, "First idea.\n\nSecond idea."), said(4),
+        ...looked(5), said(7), SampleData.detail(8, DetailKind.Reasoning, "One idea."), said(9),
+        step(10, DetailKind.SubAgent, agent.description, agent.toJson()),
+        child(11, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "c1", title: "List the plans" }), child(12, DetailKind.Note, "plan.md", { toolUseId: "c1" }), said(13),
+        step(14, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b2", title: "Run the linter" }), step(15, DetailKind.Note, "No problem.", { toolUseId: "b2" }),
+        SampleData.detail(16, DetailKind.Reasoning, "Third idea.\n\nFourth idea."), ...looked(17), said(19)], ended, 0);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".run-toggle").length).toBeGreaterThan(0));
+      if (!Object.isNull(hidden))
+        feed.view.element().append(Object.assign(document.createElement("style"), { textContent: `${hidden} { display: none !important; }` }));
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view").join(" ")).toContain("Next 19."), MarkdownWait.coldImport);
+      return new OpenedRows(feed).openAllAsync();
+    };
 
-    expect([...seen].map(t => t.trim().split("  ")[0])).toEqual(expect.arrayContaining([expect.stringContaining("Run the tests"), expect.stringContaining("First idea."),
-      expect.stringContaining("Find the plans"), expect.stringContaining("Run the linter")]));
-    expect(feed.shownTexts(".run-note")).toEqual(["Used ToolSearch", "One idea."]);
+    it("opens every row with an arrow to something of its own to read, in its list and in a sub-agent's steps", async () => {
+      const rows = await openedAsync(null);
+
+      expect(rows.filter(t => !t.isExpanded || t.body === "")).toEqual([]);
+      expect(rows.map(t => t.title)).toEqual(["Run the tests", "First idea.", expect.stringContaining("Find the plans"), expect.stringContaining("List the plans"),
+        expect.any(String), "Run the linter", "Third idea."]);
+      expect(feed.shownTexts(".run-note")).toEqual(["Used ToolSearch", "One idea."]);
+    });
+
+    it.each([
+      { name: "a single step's", hidden: "[data-step='0'] > .call-body", titles: ["Run the tests"] },
+      { name: "a single thought's", hidden: "[data-step='3'] > .call-body", titles: ["First idea."] },
+      { name: "a listed step's", hidden: "[data-step='14'] > .call-body", titles: ["Run the linter"] }
+    ])("finds a row whose arrow works but whose body is gone: $name", async ({ hidden, titles }) => {
+      const rows = await openedAsync(hidden);
+
+      expect(rows.every(t => t.isExpanded)).toBe(true);
+      expect(rows.filter(t => t.body === "").map(t => t.title)).toEqual(titles);
+    });
   });
 
   it.each([...cases,
@@ -379,6 +392,21 @@ describe("HistoryComponent with a reply's single step", () => {
     await feed.openAsync();
 
     await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([unread]));
+  });
+
+  it.each([
+    { name: "a note TeamRun wrote", words: "Plan first is on, and Codex didn't confirm it switched this reply to planning, so TeamRun stopped it. Its next reply starts in a new session.", payload: {} },
+    { name: "a step TeamRun can't read", words: "TeamRun can't read this step. It kept the step's saved data.", payload: { storedJson: "{}" } }
+  ])("shows the whole of $name in a narrow window, over several lines", async ({ words, payload }) => {
+    feed.own("Go.", 0).put(1, "m0", [step(0, DetailKind.Note, words, payload), done], ended, 0);
+    feed.view.element().style.width = "320px";
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([words]));
+    const text = Required.of(feed.all(".run-text")[0]);
+
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+    expect(text.clientHeight).toBeGreaterThan(2 * Number.parseFloat(getComputedStyle(text).lineHeight) - 1);
+    expect(getComputedStyle(text).whiteSpace).toBe("normal");
   });
 
   it("says a sub-agent's mode beside its title, closed and open", async () => {

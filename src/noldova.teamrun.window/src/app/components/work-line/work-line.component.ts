@@ -57,6 +57,7 @@ import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check
 import { LineWorkComponent } from "../line-work/line-work.component";
 import { OutputStartDirective } from "../output-start.directive";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { RowWords } from "../row-words";
 import { StatsWidthDirective } from "../stats-width.directive";
 import { TextClickDirective } from "../text-click.directive";
 
@@ -223,10 +224,6 @@ export class WorkLineComponent {
       for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
         untracked(() => this.clipped.loadShown(this, entry.message, false));
     });
-    effect(() => {
-      for (const entry of this.shown().filter(t => t.steps.length > 0 && this.isEntryOpen(t)))
-        this.expansionOf(entry);
-    });
     afterRenderEffect(() => {
       this.shown();
       const list = this.list()?.nativeElement;
@@ -295,7 +292,7 @@ export class WorkLineComponent {
   }
 
   protected toggleEntry(entry: WorkEntry): void {
-    this.lines().toggleEntry(entry);
+    this.lines().toggleEntry(entry, this.run().entries);
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {
@@ -400,10 +397,10 @@ export class WorkLineComponent {
   }
 
   protected expansionOf(entry: WorkEntry): ReplyExpansion {
-    const known = this.expansions.get(entry.key);
+    const known = this.lines().expansionOf(entry) ?? this.expansions.get(entry.key);
     if (!Object.isUndefined(known))
       return known;
-    const expansion = new ReplyExpansion(entry.steps.length === 1 ? entry.steps.map(t => t.detail.sequence) : []);
+    const expansion = new ReplyExpansion();
     this.expansions.set(entry.key, expansion);
     return expansion;
   }
@@ -426,7 +423,9 @@ export class WorkLineComponent {
   }
 
   private measure(list: HTMLElement): void {
-    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => t.scrollWidth > t.clientWidth).map(t => t.dataset["entry"])));
+    const open = new Set<string | undefined>(this.shown().filter(t => this.isEntryOpen(t)).map(t => t.key));
+    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => open.has(t.dataset["entry"])
+      || RowWords.areCut(t, Resources.workRoomSelector, Resources.workArrowSelector)).map(t => t.dataset["entry"])));
   }
 
   protected linked(text: string): string {

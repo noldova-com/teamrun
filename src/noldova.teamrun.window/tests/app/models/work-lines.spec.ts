@@ -16,6 +16,7 @@ import {
 
 import { WorkEntryKind } from "../../../src/app/enums/work-entry-kind";
 import { ConversationHistorySource } from "../../../src/app/models/conversation-history-source";
+import type { MessageControlState } from "../../../src/app/models/message-control-state";
 import { SourceChoices } from "../../../src/app/models/source-choices";
 import { SourceLabels } from "../../../src/app/models/source-labels";
 import { SourceRows } from "../../../src/app/models/source-rows";
@@ -26,6 +27,7 @@ import { OrganizationCatalog } from "../../../src/app/services/organization-cata
 import { Resources } from "../../../src/resources";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HistorySamples } from "../../fixtures/history-samples.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
 
@@ -65,13 +67,33 @@ describe("WorkLines", () => {
       throw new Error("The wake has no line.");
     work.show(plain);
     read.push(work.isEntryOpen(entry));
-    work.toggleEntry(entry);
+    work.toggleEntry(entry, [entry]);
     read.push(work.isEntryOpen(entry));
-    work.toggleEntry(entry);
+    work.toggleEntry(entry, [entry]);
     read.push(work.isEntryOpen(entry));
     work.show(wake);
 
     expect([work.runOf(plain), ...read, work.isEntryOpen(entry), work.isOpen(run)]).toEqual([null, false, true, false, true, true]);
+  });
+
+  it("keeps a step's open state with its reply once the reader opens or closes it, and has none before", () => {
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const { work } = rowsOf([wake, answer([...SendSteps.sent(0, "Dan"), SampleData.detail(2, DetailKind.Text, "Both know.")])]);
+    const entries = work.lineOf(wake)?.entries ?? [];
+    const entry = Required.of(entries.find(t => t.kind === WorkEntryKind.To));
+    const kept = new Map<string, MessageControlState>();
+    vi.spyOn(store, "messageControlsOf").mockImplementation((_, id) => kept.get(id) ?? null);
+    vi.spyOn(store, "rememberMessageControls").mockImplementation((id, controls) => {
+      kept.set(id, controls);
+    });
+    const before = work.expansionOf(entry);
+    const seen = [true, false].map(() => {
+      work.toggleEntry(entry, entries);
+      return [...Required.of(work.expansionOf(entry)).activity()];
+    });
+
+    expect([before, ...seen]).toEqual([null, [0], []]);
   });
 
   it("lists the messages steered into a line's message after its own entries", () => {
