@@ -78,7 +78,11 @@ export class PermissionAsks {
   }
 
   public hasAnswers(chatId: string): boolean {
-    return this.answers.has(chatId);
+    return !Object.isUndefined(this.nextAnswerOf(chatId));
+  }
+
+  public get answerChatIds(): readonly string[] {
+    return [...this.answers.keys()];
   }
 
   public async decideAsync(asked: ApprovalDecideParams): Promise<Approval> {
@@ -116,6 +120,7 @@ export class PermissionAsks {
     if (!Object.isUndefined(reply) && !Object.isNull(stop) && verdict?.stops === true)
       reply.stopRefused(stop);
     if (!Object.isNull(queued)) {
+      this.state.agentStops.ask(queued.approval.id);
       this.queueAnswer(queued);
       await this.sendAnswersAsync(queued.params.chatId);
     }
@@ -235,8 +240,7 @@ export class PermissionAsks {
   }
 
   public async sendAnswersAsync(chatId: string): Promise<void> {
-    const waiting = this.answers.get(chatId);
-    if (this.state.closing || Object.isUndefined(waiting) || !this.beginSending(chatId))
+    if (this.state.closing || !this.hasAnswers(chatId) || !this.beginSending(chatId))
       return;
     let open: Message | null;
     try {
@@ -246,12 +250,13 @@ export class PermissionAsks {
       this.endSending(chatId);
       throw error;
     }
-    const [next] = waiting;
+    const waiting = this.answers.get(chatId) ?? [];
+    const next = this.nextAnswerOf(chatId);
     if (!Object.isNull(open) || this.state.closing || Object.isUndefined(next) || !Object.isNull(this.findGroup(chatId))) {
       this.endSending(chatId);
       return;
     }
-    waiting.shift();
+    waiting.splice(waiting.indexOf(next), 1);
     if (waiting.length === 0)
       this.answers.delete(chatId);
     this.track(chatId, this.sendMessageAsync(next.params, next.prompt, null, undefined).finally(() => this.endSending(chatId)).then(async () => {
@@ -265,6 +270,10 @@ export class PermissionAsks {
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }));
+  }
+
+  private nextAnswerOf(chatId: string): QueuedAnswer | undefined {
+    return this.answers.get(chatId)?.find(t => this.state.agentStops.lets(t.approval.id));
   }
 
   private async startedRunOf(origin: ReplyWork, signal: AbortSignal): Promise<ReplyRun | undefined> {

@@ -14725,6 +14725,21 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public stopSessionAsync(session: string, reason: string): Promise<void>;
 
   /**
+   * Ends every running reply in every chat, as the person's own stop of each does, with the sub-agents and the provider's own
+   * tasks that outlive a reply, and holds every reply that would start by itself until {@link resumeAgentsAsync}: wakes and
+   * messages that wait stay where they are, and a message that another chat, the command line or an app outside TeamRun sends
+   * is stored with its reply pending. A message the person sends starts its reply. Shell commands run on. A stop that fails is
+   * written to the log and stops no other.
+   */
+  public stopAgentsAsync(): Promise<void>;
+
+  /**
+   * Lets everything that waited since {@link stopAgentsAsync} go, in each chat's usual order. The replies the stop ended don't
+   * start again.
+   */
+  public resumeAgentsAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;

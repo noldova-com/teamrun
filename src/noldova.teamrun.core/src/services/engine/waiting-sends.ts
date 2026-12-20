@@ -94,6 +94,8 @@ export class WaitingSends {
     this.lastWaitingTime = Math.max(Date.now(), this.lastWaitingTime + 1);
     const checked = new WaitingMessage(Guid.createVersion7().toString(), params.delivery, fit, new Date(this.lastWaitingTime).toISOString(), null, fromOutside);
     const added = checked.withMessage(this.keepWaitingFiles(checked.id, fit).message);
+    if (!fromOutside)
+      this.state.agentStops.ask(added.id);
     await this.waiting.addAsync(added);
     this.untaken.delete(chat.id);
     await this.publishWaitingAsync(chat.id);
@@ -147,10 +149,15 @@ export class WaitingSends {
       await this.waiting.updateAsync(changed, transaction);
       return changed;
     });
+    this.state.agentStops.ask(now.id);
     this.untaken.delete(now.chatId);
     await this.publishWaitingAsync(now.chatId);
     await this.deliverStoredAsync(now);
     return now;
+  }
+
+  public chatIdsAsync(): Promise<readonly string[]> {
+    return this.waiting.chatIdsAsync();
   }
 
   public async resumeAsync(): Promise<void> {
@@ -213,7 +220,7 @@ export class WaitingSends {
     const next = await this.takeAsync(async transaction => {
       const waiting = await this.listShownAsync(chat.id, transaction);
       const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
-      return ReplyOrder.nextMessage(waiting, chat, busy, answered);
+      return ReplyOrder.nextMessage(waiting.filter(t => this.state.agentStops.lets(t.id)), chat, busy, answered);
     });
     if (Object.isNull(next))
       return false;
@@ -270,7 +277,7 @@ export class WaitingSends {
   }
 
   private async findNextAsync(chatId: string, transaction: SqlTransaction): Promise<WaitingMessage | null> {
-    return (await this.listShownAsync(chatId, transaction)).find(t => Object.isNull(t.failure)) ?? null;
+    return (await this.listShownAsync(chatId, transaction)).find(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id)) ?? null;
   }
 
   private async takeAsync(findAsync: (transaction: SqlTransaction) => Promise<WaitingMessage | null>): Promise<WaitingMessage | null> {
@@ -375,7 +382,8 @@ export class WaitingSends {
     const group = this.findGroup(chatId);
     if (this.steering.has(chatId) || Object.isNull(group) || this.untaken.get(chatId) === group)
       return;
-    for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside))
+    for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside
+      && this.state.agentStops.lets(t.id)))
       for (const [item, run] of this.state.replyRuns)
         if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message, answered)) {
           const handed = Promise.withResolvers<void>();

@@ -1064,6 +1064,30 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.permissions.decideAsync(params);
   }
 
+  public async stopAgentsAsync(): Promise<void> {
+    this.state.agentStops.stop();
+    const working = [...this.state.groups.values()].flat().filter(t => !t.isEnded);
+    const ids = new Set(working.map(t => t.message.id));
+    const lasting = [...this.state.runs.values()].filter(t => t.isOpen && !ids.has(t.messageId));
+    const ended = await Promise.allSettled([
+      ...working.map(t => this.replyStops.stopAsync(t)),
+      ...lasting.map(t => t.cancelAfterTurn()),
+      this.childRuns.stopSubAgentsAsync(),
+      this.ownCompactions.stopAllAsync()
+    ]);
+    for (const stop of ended)
+      if (stop.status === "rejected")
+        this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(stop.reason)));
+  }
+
+  public async resumeAgentsAsync(): Promise<void> {
+    this.state.agentStops.resume();
+    const ready = (await this.wakes.listAsync(ChatWakeState.Ready)).map(t => t.chatId);
+    for (const chatId of new Set([...this.permissions.answerChatIds, ...await this.waitingSends.chatIdsAsync(), ...ready]))
+      if (!this.resumingChats.has(chatId))
+        this.track(chatId, this.resumeSendingAsync(chatId));
+  }
+
   public stopSessionAsync(session: string, reason: string): Promise<void> {
     return this.toolCalls.stopSessionAsync(session, reason);
   }
@@ -1122,6 +1146,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.context.projectActivity.releaseWaiting();
     for (const run of this.state.runs.values())
       run.cancel();
+    this.state.agentStops.resume();
     await this.titles.shutdown();
     await this.childRuns.stopAllAsync();
     await this.ownCompactions.stopAllAsync();
@@ -1421,6 +1446,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await Promise.race([...asks, joined.promise]);
           continue;
         }
+        if (this.state.agentStops.holds(item)) {
+          await Promise.race([this.state.agentStops.waitAsync(), item.run.released, joined.promise, ...asks]);
+          continue;
+        }
         for (const waiting of [...asking.keys()].filter(t => !told.has(t))) {
           told.add(waiting);
           await this.noteWentAheadAsync(waiting);
@@ -1453,6 +1482,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
     }
+    if (this.state.agentStops.isStopped)
+      return false;
     let joined = false;
     await this.settleSafelyAsync(chatId, async () => {
       const wake = await this.findReadyWakeAsync(chatId, busy);
@@ -1830,7 +1861,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async sendWakesAsync(chatId: string): Promise<void> {
-    while (!this.state.closing && await this.isIdleAsync(chatId, undefined, true)) {
+    while (!this.state.closing && !this.state.agentStops.isStopped && await this.isIdleAsync(chatId, undefined, true)) {
       if (this.sendingChats.has(chatId)) {
         this.refusedSends.add(chatId);
         return;

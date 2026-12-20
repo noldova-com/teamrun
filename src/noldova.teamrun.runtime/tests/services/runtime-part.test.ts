@@ -2211,6 +2211,44 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async endsTheRunningReplyWhenThePersonStopsAgentsHoldsTheNextOneUntilTheyResumeAndStopsListeningOnceDeactivated(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.holds = true;
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.tools.stopAll("The person stopped agents.");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const sessions = context.tools.sessions.length;
+    const ended = context.whenRepliesEnd();
+    context.tools.resumeAll();
+    await context.tools.whenSessionOpens();
+    context.tools.stopAll("The person stopped agents.");
+    await ended;
+    const stopped = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const listening = context.tools.stopListeners;
+    await part.deactivateAsync();
+
+    Assert.isTrue(held.includes(`"status":"${MessageStatus.Pending}"`), held);
+    Assert.areEqual(0, sessions);
+    Assert.isTrue(stopped.includes(`"status":"${MessageStatus.Cancelled}"`), stopped);
+    Assert.areEqual(2, listening);
+    Assert.areEqual(0, context.tools.stopListeners);
+  }
+
+  @TestMethod
   public async logsAStopOfASessionWhoseTurnItCannotEndRatherThanLeavingItUnhandled(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

@@ -121,6 +121,9 @@ export class WakeTurns {
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake): Promise<WakeTurn | null> {
+    const agentStops = this.state.agentStops;
+    if (!agentStops.hasStarted(source.id) || (wake.compaction && agentStops.isStopped))
+      return null;
     const chat = await this.chats.findAsync(source.chatId);
     if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
@@ -198,13 +201,14 @@ export class WakeTurns {
       await this.interruptUnstartedAsync(reply);
       throw error;
     });
-    if (Object.isNull(reply) || this.state.closing || !Object.isNull(refused)) {
+    if (Object.isNull(reply) || this.state.closing || !agentStops.hasStarted(source.id) || !Object.isNull(refused)) {
       activity.leave(lease);
       if (!Object.isNull(reply))
         await this.interruptUnstartedAsync(reply);
       return null;
     }
     const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
+    agentStops.start([item]);
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));

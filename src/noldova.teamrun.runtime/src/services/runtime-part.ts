@@ -182,6 +182,7 @@ export class RuntimePart implements IRuntimePart {
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
+  private agentStops: Registration[] = [];
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
@@ -217,6 +218,9 @@ export class RuntimePart implements IRuntimePart {
     this.answerer = null;
     this.sessionStops?.[Symbol.dispose]();
     this.sessionStops = null;
+    for (const registration of this.agentStops)
+      registration[Symbol.dispose]();
+    this.agentStops = [];
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -321,6 +325,13 @@ export class RuntimePart implements IRuntimePart {
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
+    this.agentStops = [
+      context.tools.onStopped(() => void engine.stopAgentsAsync()),
+      context.tools.onResumed(() => void engine.resumeAgentsAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
+    ];
+    if (context.tools.isStopped)
+      await engine.stopAgentsAsync();
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));

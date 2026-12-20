@@ -3137,6 +3137,10 @@ export class Resources {
       + `so it may still change files: ${reason}. Stop it in the chat's background tasks; turning Plan first off and on again tries once more.`;
   }
 
+  public static formatAgentNotStopped(reason: string): string {
+    return `Stop agents couldn't end one of the replies cleanly: ${reason}`;
+  }
+
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string {
     return `The sub-agent ${subAgentId} couldn't be stopped cleanly, so a restart shows it as it was at its last save: ${reason}`;
   }
