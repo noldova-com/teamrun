@@ -51,6 +51,11 @@ export class UpdateData {
     return JsonReader.parse(readFileSync(file, "utf8"), file).toJson();
   }
 
+  public run(sql: string): number {
+    using database = new DatabaseSync(UpdateData.databaseOf(this.root));
+    return Number(database.prepare(sql).run().changes);
+  }
+
   public readRows(): readonly string[] {
     using database = new DatabaseSync(UpdateData.databaseOf(this.root), { readOnly: true });
     return UpdateData.tablesOf(database).flatMap(t => database.prepare(`SELECT * FROM "${t}"`).all().map(u => `${t} ${JSON.stringify(u)}`)).sort();

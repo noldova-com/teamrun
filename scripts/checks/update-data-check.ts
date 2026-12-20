@@ -18,6 +18,8 @@ import type { ICheck } from "./interfaces/i-check.ts";
 export class UpdateDataCheck implements ICheck {
   public static readonly FOLDER: string = "src/noldova.teamrun.runtime/tests/data/updates";
   public static readonly CONTENTS_FILE: string = "contents.json";
+  public static readonly DATABASE_FILE: string = "modules/teamrun/teamrun.sqlite.gz";
+  public static readonly FIXED_RELEASES: readonly string[] = ["0.0.1", "0.0.10", "0.0.20"];
   private static readonly RELEASE_PATTERN: RegExp = /^## (\d+\.\d+\.\d+)$/gmu;
 
   private readonly root: string;
@@ -31,21 +33,26 @@ export class UpdateDataCheck implements ICheck {
   public async runAsync(output: Writable): Promise<boolean> {
     const changelog = await readFile(path.join(this.root, VersionSetter.CHANGELOG_FILE), "utf8");
     const [newest, previous] = [...changelog.matchAll(UpdateDataCheck.RELEASE_PATTERN)].map(t => t[1]);
-    if (Object.isUndefined(previous)) {
-      output.write(`${VersionSetter.CHANGELOG_FILE} names no release before the newest one, so none needs its update data.\n`);
-      return true;
+    const required = [...new Set([...UpdateDataCheck.FIXED_RELEASES, ...(Object.isUndefined(previous) ? [] : [previous])])];
+    let isComplete = true;
+    for (const release of required) {
+      const reason = release === previous ? `as the release before ${newest}` : "as one of its fixed releases";
+      for (const name of [UpdateDataCheck.CONTENTS_FILE, UpdateDataCheck.DATABASE_FILE]) {
+        const file = `${UpdateDataCheck.FOLDER}/${release}/${name}`;
+        try {
+          await access(path.join(this.root, file));
+        }
+        catch (error) {
+          isComplete = false;
+          output.write(`${file} can't be read: ${error instanceof Error ? error.message : String(error)}\n`);
+          output.write(`The update test needs the data ${release} saved, ${reason}: `
+            + `run "npm run update-data -- ${release}" on a Linux machine, as README.md says, and commit the folder it writes.\n`);
+        }
+      }
     }
-    const file = `${UpdateDataCheck.FOLDER}/${previous}/${UpdateDataCheck.CONTENTS_FILE}`;
-    try {
-      await access(path.join(this.root, file));
-    }
-    catch (error) {
-      output.write(`${file} can't be read: ${error instanceof Error ? error.message : String(error)}\n`);
-      output.write(`${VersionSetter.CHANGELOG_FILE} names ${newest}, so the data ${previous} saved must be there for the update test: `
-        + `run "npm run update-data -- <released commit of ${previous}>" on a Linux machine, as README.md says, and commit the folder it writes.\n`);
+    if (!isComplete)
       return false;
-    }
-    output.write(`The data of ${previous}, the release before ${newest}, is there for the update test.\n`);
+    output.write(`The data of ${required.join(", ")} is there for the update test.\n`);
     return true;
   }
 }

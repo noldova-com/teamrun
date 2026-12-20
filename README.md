@@ -406,13 +406,16 @@ The build stamps the root `package.json`'s version on every package, and the rel
 Once a release is out, a pull request adds the data that release saves, which `UpdatesTests` opens with the version being built to show that an update keeps it.
 That data can't exist before the release's commit does, so the Update data check asks for it only from the next release's version pull request on.
 
-1. On a Linux machine, run `npm run update-data -- <released commit>`, with the full commit, in a checkout where `npm ci` ran.
-   The command takes that commit from GitHub into a temporary folder, puts this checkout's `UpdateDataMaker` into its tests, builds it and lets it fill a sample with a fake provider, so every release makes its own data with its own code.
-2. Commit the folder it writes, `src/noldova.teamrun.runtime/tests/data/updates/<version>/`, with the database packed as `teamrun.sqlite.gz` and, in `contents.json`, everything that release itself read back from it.
-   Keep the folders of 0.0.1, 0.0.10, 0.0.20 and the last two releases, since the check asks for the second of those until the next version pull request, and delete the folder of the release before them.
+1. On a Linux machine, run `npm run update-data -- <released version>` in a checkout where `npm ci` ran.
+   The command takes the one commit that the version's release in noldova-com/downloads names in its "Built from" line, as "Deploy" does, so a commit that only names the same version is never used.
+   It fetches that commit into a temporary folder, puts this checkout's `UpdateDataMaker` into its tests, builds it and lets it fill a sample with a fake provider, so every release makes its own data with its own code.
+   Only once the whole sample is packed does it replace the version's folder.
+2. Commit the folder it writes, `src/noldova.teamrun.runtime/tests/data/updates/<version>/`, with the database packed as `teamrun.sqlite.gz`, the version and its commit in `release.json` and, in `contents.json`, everything that release itself read back from it.
+   Keep the folders of 0.0.1, 0.0.10, 0.0.20 and the last two releases, since the check asks for the first three always and for the second of the last two until the next version pull request, and delete the folder of the release before them.
 3. Run `npm run build`, since the new files make the build stale, then `npm test -- --filter UpdatesTests`: what the newest version reads from the data must be what `contents.json` says, and a second start must change nothing more.
 
 The sample holds made-up names alone.
+0.0.1 was built before this repository was public, from a commit it doesn't hold, so its data comes from the repository's first commit with TeamRun's source, which names version 0.0.1 and which the command holds.
 Two things differ from the folder the release wrote: the paths it saved start with the temporary folder it ran in, which the test replaces with its own, and the `.git` folder of a chat without a project is left out, since Git can't commit one inside another repository.
 A release whose data the newest version doesn't keep is a bug of the update and gets an issue; its folder is never changed to make the test pass.
 
@@ -490,7 +493,7 @@ A module declaration under `src/`, `module.json`, must name `noldovaDesktop` in 
 The OnPush strategies check, among the checks that read, fails on any `changeDetection` key whose value isn't `ChangeDetectionStrategy.Eager` in a `.ts` or `.mts` file the repository holds, naming its file and line, as ui-components' own check does: OnPush is every component's default since Angular 22, so a component leaves the strategy out, and writes one only to choose Eager, with the reason.
 It fails, too, when it finds no such file.
 The Pre-install imports check, among the checks that read, follows the imports of `scripts/set-version.ts` and `scripts/installs/root-install.ts`, which run before `npm ci`, through every file of their own they import, statically, by re-export or dynamically, and fails on any import that isn't a `node:` module or one of their own files, naming the file, the module and the entry point, and on a file it can't read.
-The Update data check, among the checks that read, fails when `src/noldova.teamrun.runtime/tests/data/updates/` has no data of the release before the newest one in `CHANGELOG.md`, naming the release and the command that makes it, as [Releases](#releases) says.
+The Update data check, among the checks that read, fails when `src/noldova.teamrun.runtime/tests/data/updates/` misses the contents or the database of 0.0.1, 0.0.10, 0.0.20 or the release before the newest one in `CHANGELOG.md`, naming the release and the command that makes it, as [Releases](#releases) says.
 The Version file check, among the checks that read, fails when a file that `set-version` writes, `src/noldova.teamrun/module.json` or a `package.json`, the root's, `src/`'s, `app/`'s or the window app's, holds another version than the root `version.json`, naming the file, and fails, naming the file, when any of them is missing, isn't JSON or holds no version string.
 It holds the TeamRun packages a package under `src/` names at `__VERSION__`, which the build stamps, and those `app/package.json` names at the root `package.json`'s version, which `npm run install:app` installs from the build.
 It also fails when a shipped package lists one of the packages Noldova Desktop shares with every module, its own, context's and the kit's, among its dependencies rather than its peer dependencies, since Noldova Desktop's build refuses an app whose module brings a second copy of one.

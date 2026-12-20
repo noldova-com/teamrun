@@ -12,6 +12,8 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import type { SampleMethods } from "./sample-methods.fixture.js";
 
 export class SampleContents {
+  private static readonly REQUESTED: readonly string[] = ["kind", "model", "effort", "speed", "mode"];
+
   private readonly methods: SampleMethods;
   private readonly decided: readonly JsonReader[];
   private readonly names: Map<string, string> = new Map();
@@ -38,7 +40,8 @@ export class SampleContents {
       projects: SampleContents.sort(projects.map(t => this.pick(t, ["name", "rootPath"]))),
       projectsLayout: this.nameIn(await this.methods.callAsync("projectsLayoutRead")),
       chats: SampleContents.sort(await Promise.all(chats.map(t => this.readChatAsync(t)))),
-      readingPositions: SampleContents.sort((await this.methods.listAsync("readingPositionList")).map(t => this.pick(t, ["chatId", "sequence", "distance"]))),
+      readingPositions: SampleContents.sort((await this.methods.listAsync("readingPositionList"))
+        .map(t => this.pick(t, ["chatId", "messageId", "sequence", "distance"]))),
       composerDefault: this.nameIn(await this.methods.callAsync("composerDefaultRead")),
       defaultTeammate: this.nameIn(await this.methods.callAsync("defaultTeammateRead")),
       mcpServers: SampleContents.sort((await this.methods.listAsync("sharedMcpServerList"))
@@ -51,7 +54,7 @@ export class SampleContents {
     const chatId = chat.readString("id");
     const messages = await this.methods.messagesAsync(chatId);
     for (const message of messages)
-      this.names.set(message.readString("id"), `message ${message.readInteger("sequence")}`);
+      this.names.set(message.readString("id"), `${chat.readString("title")} message ${message.readInteger("sequence")}`);
     const waiting = await this.methods.readAsync("waitingMessageList", { chatId });
     return {
       ...this.pick(chat, ["title", "projectId", "planFirst"]),
@@ -60,7 +63,7 @@ export class SampleContents {
       approvals: (await this.readApprovalsAsync(chatId, messages))
         .map(t => this.pick(t, ["messageId", "kind", "summary", "payload", "options", "status", "decision"])),
       draft: await this.readDraftAsync(chatId),
-      waiting: waiting.readObjectArray("messages").map(t => ({ ...this.pick(t, ["delivery"]), ...this.pick(t.readObject("message"), ["text", "providerId"]) }))
+      waiting: waiting.readObjectArray("messages").map(t => ({ ...this.pick(t, ["delivery"]), ...this.readWaiting(t.readObject("message")) }))
     };
   }
 
@@ -73,8 +76,28 @@ export class SampleContents {
 
   private async readMessageAsync(chatId: string, message: JsonReader): Promise<JsonObject> {
     const steps = message.readObjectArray("details").map(t => this.pick(t, ["kind", "text", "payload"]));
-    const fields = this.pick(message, ["sequence", "author", "status", "inReplyTo", "teammateName"]);
-    return { ...fields, details: steps, attachments: await this.readAttachmentsAsync(chatId, message) };
+    const fields = this.pick(message, ["sequence", "author", "status", "inReplyTo", "teammateId", "teammateName", "sender"]);
+    const mentions = message.hasField("mentions") ? message.readObjectArray("mentions") : [];
+    const provenance = message.readNullableObject("provenance");
+    return {
+      ...fields,
+      mentions: mentions.map(t => this.pick(t, ["teammateId", "name"])),
+      provenance: Object.isNull(provenance) ? null : {
+        ...this.pick(provenance, ["providerId", "nativeSessionId", "resumedNativeSession"]),
+        requested: this.pick(provenance.readObject("requested"), SampleContents.REQUESTED),
+        observed: this.pick(provenance.readObject("observed"), ["kind", "model", "effort"])
+      },
+      details: steps,
+      attachments: await this.readAttachmentsAsync(chatId, message)
+    };
+  }
+
+  private readWaiting(message: JsonReader): JsonObject {
+    const requested = message.readNullableObject("requested");
+    return {
+      ...this.pick(message, ["text", "providerId", "mentionedTeammateIds", "responderTeammateId"]),
+      requested: Object.isNull(requested) ? null : this.pick(requested, SampleContents.REQUESTED)
+    };
   }
 
   private async readDraftAsync(chatId: string): Promise<JsonObject | null> {

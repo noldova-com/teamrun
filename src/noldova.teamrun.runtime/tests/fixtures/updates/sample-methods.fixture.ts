@@ -21,9 +21,11 @@ export class SampleMethods {
   ]);
 
   private readonly context: RecordingPartContext;
+  private readonly deadline: number;
 
-  public constructor(context: RecordingPartContext) {
+  public constructor(context: RecordingPartContext, deadline: number = 60_000) {
     this.context = context;
+    this.deadline = deadline;
   }
 
   public has(method: string): boolean {
@@ -55,9 +57,25 @@ export class SampleMethods {
     for (;;) {
       const ended = this.context.whenWorkEnds();
       const last = (await this.messagesAsync(chatId)).at(-1);
-      if (this.context.openWork.size === 0 && !Object.isNull(last?.readNullableString("endedAt") ?? null))
+      const isEnded = Object.isUndefined(last) || !Object.isNull(last.readNullableString("endedAt"));
+      if (this.context.openWork.size === 0 && isEnded)
         return;
-      await ended;
+      if (!await this.isInTimeAsync(ended))
+        throw new Error(`Chat ${chatId} didn't settle within ${this.deadline} ms: its last message is ${last?.readString("status") ?? "missing"}, `
+          + `and the open work is ${[...this.context.openWork].join(", ") || "none"}.`);
+    }
+  }
+
+  private async isInTimeAsync(ended: Promise<void>): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>(resolve => {
+      timer = setTimeout(() => resolve(false), this.deadline);
+    });
+    try {
+      return await Promise.race([ended.then(() => true), late]);
+    }
+    finally {
+      clearTimeout(timer);
     }
   }
 

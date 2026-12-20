@@ -25,10 +25,7 @@ import { SampleTurn } from "./sample-turn.fixture.js";
 
 export class UpdateDataMaker {
   public static readonly contentsFile: string = "contents.json";
-
-  private static readonly IMAGE: string =
-    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQaDgARAwQCgAkDgWBfAdHdAAAAABJRU5ErkJggg==";
-  private static readonly SETTINGS: JsonObject = {
+  public static readonly settings: JsonObject = {
     "teamrun.chainHopLimit": 7,
     "teamrun.chainTurnLimit": 80,
     "teamrun.claudeMemory": "Usual",
@@ -41,6 +38,8 @@ export class UpdateDataMaker {
     "teamrun.openFailedSteps": true,
     "teamrun.organizationMessageFlow": false,
     "teamrun.otherChatMessages": "Open",
+    "teamrun.outsidePort": 47392,
+    "teamrun.outsideSessions": false,
     "teamrun.preventSleep": false,
     "teamrun.runOpensIn": "Panel",
     "teamrun.sendKey": "ModEnter",
@@ -48,8 +47,12 @@ export class UpdateDataMaker {
     "teamrun.showLiveStep": false,
     "teamrun.showTokenCounts": true,
     "teamrun.showWakeReason": true,
+    "teamrun.titleModel": "claude/sample-large",
     "teamrun.whileReplying": "Queue"
   };
+
+  private static readonly IMAGE: string =
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQaDgARAwQCgAkDgWBfAdHdAAAAABJRU5ErkJggg==";
 
   private readonly root: string;
   private readonly claude: SampleAdapter;
@@ -78,7 +81,7 @@ export class UpdateDataMaker {
   private static settingsOfVersion(): JsonObject {
     const file = join(dirname(fileURLToPath(import.meta.resolve("@noldova/teamrun/package.json"))), "settings.json");
     const declared = new Set(JsonReader.parse(readFileSync(file, "utf8"), file).readObjectArray("settings").map(t => t.readString("name")));
-    return Object.fromEntries(Object.entries(UpdateDataMaker.SETTINGS).filter(([name]) => declared.has(name)));
+    return Object.fromEntries(Object.entries(UpdateDataMaker.settings).filter(([name]) => declared.has(name)));
   }
 
   private async fillAsync(): Promise<void> {
