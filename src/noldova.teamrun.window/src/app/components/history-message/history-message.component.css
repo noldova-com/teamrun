@@ -181,8 +181,17 @@
   content: attr(data-shortest);
 }
 
-.name-work.activity-line > :is(.activity-toggle, .name-fit) {
-  align-self: baseline;
+.name-work.activity-line > .activity-toggle {
+  align-self: center;
+}
+
+.name-work.activity-line > .running-dot::before {
+  display: block;
+  margin-block-start: calc(var(--nol-line-panel) / -2);
+  visibility: hidden;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-panel);
+  content: "·";
 }
 
 .name-work.activity-line :is(.name-dot, .name-fit, .name-text, .activity-toggle, .line-waiting) {
