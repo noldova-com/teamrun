@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { ProductInfo } from "@noldova/desktop.runtime";
@@ -31,13 +31,39 @@ export class ProductFile implements Disposable {
 
   public readonly version: string = ProductFile.VERSION;
   public readonly slug: string = ProductFile.SLUG;
+  private readonly created: boolean;
 
   public constructor() {
     mkdirSync(dirname(ProductInfo.file), { recursive: true });
-    writeFileSync(ProductInfo.file, JSON.stringify(ProductFile.PRODUCT), { flag: "wx" });
+    let created = false;
+    while (!ProductFile.isRead())
+      created = ProductFile.write() || created;
+    this.created = created;
   }
 
   public [Symbol.dispose](): void {
-    rmSync(ProductInfo.file, { force: true });
+    if (this.created)
+      rmSync(ProductInfo.file, { force: true });
+  }
+
+  private static write(): boolean {
+    try {
+      writeFileSync(ProductInfo.file, JSON.stringify(ProductFile.PRODUCT), { flag: "wx" });
+      return true;
+    }
+    catch (error) {
+      if (existsSync(ProductInfo.file))
+        return false;
+      throw error;
+    }
+  }
+
+  private static isRead(): boolean {
+    try {
+      return ProductInfo.current.slug.length > 0;
+    }
+    catch {
+      return false;
+    }
   }
 }
