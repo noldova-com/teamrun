@@ -185,6 +185,10 @@
   align-self: center;
 }
 
+.name-work.activity-line :is(.name-dot, .name-fit, .name-text, .activity-toggle, .line-waiting) {
+  line-height: var(--nol-line-panel);
+}
+
 .name-room {
   display: grid;
   grid-template-columns: minmax(0, max-content);

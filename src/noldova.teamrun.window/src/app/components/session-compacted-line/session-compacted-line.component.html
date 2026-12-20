@@ -10,8 +10,8 @@ LICENSE file in the root directory of this source tree.
   <span class="nol-teamrun-session-compacted-text" [id]="labelId()">{{ text() }}</span>
 </p>
 @if (note().summary; as summary) {
-  <details #disclosure class="nol-teamrun-session-compacted-summary" [open]="isOpen()" (toggle)="toggled(disclosure.open)">
-    <summary class="nol-teamrun-session-compacted-toggle" data-nol-resizes-row>
+  <details class="nol-teamrun-session-compacted-summary" [open]="isOpen()">
+    <summary class="nol-teamrun-session-compacted-toggle" data-nol-resizes-row (click)="toggle($event)">
       <span class="nol-teamrun-session-compacted-toggle-text">{{ resources.sessionCompactedSummaryLabel }}</span>
       <span class="nol-teamrun-session-compacted-chevron material-symbols-rounded" aria-hidden="true">
         {{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}

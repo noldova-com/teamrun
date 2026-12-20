@@ -95,6 +95,7 @@ describe("HistoryComponent with replies joined under one header", () => {
   const showAsync = async (messageId: string): Promise<void> => {
     for (let step = 0; step < 400 && feed.all(`[data-message-id=${messageId}]`).length === 0; step++)
       await feed.scrollByAsync(-Required.of(feed.view.viewport()).clientHeight);
+    await feed.scrollToAsync(messageId, -100);
   };
   const openStatsAsync = async (messageId: string): Promise<void> => {
     Required.of(footerOf(messageId).querySelector<HTMLElement>(".stats-button")).click();
