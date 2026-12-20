@@ -39,7 +39,6 @@ import { PreInstallImportCheck } from "./checks/pre-install-import-check.ts";
 import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
-import { TestWaitCheck } from "./checks/test-wait-check.ts";
 import { TypeCheck } from "./checks/type-check.ts";
 import { UpdateDataCheck } from "./checks/update-data-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
@@ -277,6 +276,7 @@ export class Test {
     const { EnumValueCheck } = await import("./checks/enum-value-check.ts");
     const { InterfaceNameCheck } = await import("./checks/interface-name-check.ts");
     const { PagesBoundaryCheck } = await import("./checks/pages-boundary-check.ts");
+    const { TestWaitCheck } = await import("./checks/test-wait-check.ts");
     const { SyntaxTreeReader } = await import("./structure/syntax-tree.reader.ts");
     const syntax = new SyntaxTreeReader(this.root);
     return [

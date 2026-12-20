@@ -22,6 +22,17 @@ const CLOSE = "});\n";
 const TIMER = `${OPEN}  const timer = setTimeout(resolve, milliseconds);\n${CLOSE}`;
 const SECOND = "export const pause = (done: () => void): void => {\n  setTimeout(done, 10);\n};\n";
 const CHECKED = "Checked 3 test files for fixed pauses, and the Window specs for vi.waitFor";
+const GLOB = "  // Match src/*.ts\n  setTimeout(done, 10);\n";
+const ADDRESS = "  /* https://example.com */ setTimeout(done, 10);\n";
+const KINDS = [
+  "import { setTimeout as sleep } from \"node:timers/promises\";",
+  "export const a = (delay: number): Promise<void> => new Promise(resolve => { setTimeout(() => resolve(), delay); });",
+  "export const b = async (page: { waitForTimeout(ms: number): Promise<void> }): Promise<void> => await page.waitForTimeout(5);",
+  "export const c = (): string => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);",
+  "export const d = async (): Promise<void> => await scheduler.wait(5);",
+  "export const e = (done: () => void): void => { clearTimeout(globalThis.setTimeout(done, 5)); clearTimeout(setTimeout(done)); };"
+].join("\n");
+const OTHER = "| `src/other.test.ts` | It pauses. |";
 const GONE = `README.md:5: lists ${FILE}, which no longer pauses for a fixed time with \`${CALL}\``;
 
 const repositories: CheckRepository[] = [];
@@ -84,6 +95,30 @@ describe("TestWaitCheck", () => {
     assert.deepEqual([commented.passed, quoted.passed], [false, false]);
   });
 
+  it("finds a pause after a line comment that holds a glob or a closed block comment that holds an address", async () => {
+    const glob = await PauseRepository.runAsync([OTHER], `${OPEN}${GLOB}${CLOSE}`);
+    const address = await PauseRepository.runAsync([OTHER], `${OPEN}${ADDRESS}${CLOSE}`);
+
+    assert.deepEqual([glob.lines[0], address.lines[0]], [`${FILE}:3:3: pauses for a fixed time`, `${FILE}:2:29: pauses for a fixed time`]);
+    assert.deepEqual([glob.passed, address.passed], [false, false]);
+  });
+
+  it("refuses a pause after those comments below the listed call", async () => {
+    const { passed, lines } = await PauseRepository.runAsync([NAMED], `${OPEN}  const timer = setTimeout(resolve, milliseconds);\n${GLOB}${ADDRESS}${CLOSE}`);
+
+    assert.deepEqual(lines, [PauseRepository.outside(4, 3), PauseRepository.outside(5, 29), CHECKED]);
+    assert.equal(passed, false);
+  });
+
+  it("finds each kind of fixed pause, and not a timer without a delay or one on another object", async () => {
+    const { passed, lines } = await PauseRepository.runAsync([OTHER], KINDS);
+    const places = ["1:1", "2:77", "3:102", "4:32", "5:51"];
+
+    assert.deepEqual(lines.slice(0, 5), places.map(t => `${FILE}:${t}: pauses for a fixed time`));
+    assert.equal(lines[5], "README.md:5: lists src/other.test.ts, which no longer pauses for a fixed time");
+    assert.equal(passed, false);
+  });
+
   it("refuses a row whose call is left only in a comment", async () => {
     const { passed, lines } = await PauseRepository.runAsync([NAMED], `${OPEN}  // const timer = setTimeout(resolve, milliseconds);\n${CLOSE}`);
 
@@ -117,7 +152,7 @@ describe("TestWaitCheck", () => {
   });
 
   it("refuses every pause in a file the table doesn't list", async () => {
-    const { passed, lines } = await PauseRepository.runAsync(["| `src/other.test.ts` | It pauses. |"], TIMER + SECOND);
+    const { passed, lines } = await PauseRepository.runAsync([OTHER], TIMER + SECOND);
 
     assert.deepEqual(lines.slice(0, 2), [`${FILE}:2:17: pauses for a fixed time`, `${FILE}:5:3: pauses for a fixed time`]);
     assert.equal(passed, false);
