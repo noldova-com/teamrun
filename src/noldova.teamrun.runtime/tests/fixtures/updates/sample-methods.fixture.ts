@@ -13,9 +13,10 @@ import { RequestContext } from "@noldova/desktop.runtime";
 import { MessageListParams } from "@noldova/teamrun.protocol";
 
 import type { RecordingPartContext } from "../recording-part-context.fixture.js";
+import { SampleClock } from "./sample-clock.fixture.js";
 
 export class SampleMethods {
-  private static readonly BUDGET: number = 20_000;
+  public static readonly BUDGET: number = 20_000;
   private static readonly RENAMED: ReadonlyMap<string, string> = new Map([
     ["chatAddMember", "conversationAddMember"], ["chatCreate", "conversationCreate"], ["chatList", "conversationList"],
     ["chatListMembers", "conversationListMembers"], ["chatRename", "conversationRename"]
@@ -23,9 +24,11 @@ export class SampleMethods {
 
   private readonly context: RecordingPartContext;
   private readonly deadline: number;
+  private readonly clock: SampleClock;
 
-  public constructor(context: RecordingPartContext, testStarted: number = Date.now()) {
+  public constructor(context: RecordingPartContext, testStarted: number = Date.now(), clock: SampleClock = new SampleClock()) {
     this.context = context;
+    this.clock = clock;
     this.deadline = testStarted + SampleMethods.BUDGET;
   }
 
@@ -68,18 +71,15 @@ export class SampleMethods {
   }
 
   private async isInTimeAsync(ended: Promise<void>): Promise<boolean> {
-    const left = this.deadline - Date.now();
+    const left = this.deadline - this.clock.now();
     if (left <= 0)
       return false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<boolean>(resolve => {
-      timer = setTimeout(() => resolve(false), left);
-    });
+    const waiting = new AbortController();
     try {
-      return await Promise.race([ended.then(() => true), late]);
+      return await Promise.race([ended.then(() => true), this.clock.waitAsync(left, waiting.signal).then(() => false)]);
     }
     finally {
-      clearTimeout(timer);
+      waiting.abort();
     }
   }
 

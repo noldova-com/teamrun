@@ -14,6 +14,7 @@ import { SettingType } from "@noldova/desktop.protocol";
 import { ResumedContents } from "../fixtures/resumed-contents.fixture.js";
 import { SavedSettings } from "../fixtures/saved-settings.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { SampleClock } from "../fixtures/updates/sample-clock.fixture.js";
 import { SampleContents } from "../fixtures/updates/sample-contents.fixture.js";
 import { SampleMethods } from "../fixtures/updates/sample-methods.fixture.js";
 import { SampleRun } from "../fixtures/updates/sample-run.fixture.js";
@@ -23,7 +24,7 @@ import { UpdateDataMaker } from "../fixtures/updates/update-data-maker.fixture.j
 @TestClass
 export class UpdatesTests {
   private static readonly USED_TIME: number = 19_800;
-  private static readonly RUNNER_LIMIT: number = 30_000;
+  private static readonly STEPS: readonly number[] = [50, 50, 50];
   private static readonly LOSSES: ReadonlyMap<string, string> = new Map([
     ["a chat's project", "UPDATE chats SET projectId = NULL, json = json_set(json, '$.projectId', NULL) WHERE json_extract(json, '$.title') = 'Release notes'"],
     ["a reply's link", "UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE status = 'Cancelled'"],
@@ -88,21 +89,36 @@ export class UpdatesTests {
   }
 
   @TestMethod
-  public async endsTheWaitForAnEmptyChatAndNamesTheReleaseAndChatOfAnUnfinishedMessageInTheTestsTimeThoughOtherWorkKeepsEnding(): Promise<void> {
+  public async endsTheWaitForAnEmptyChatAndNamesTheReleaseAndChatOfAnUnfinishedMessageAtTheTestsDeadlineThoughOtherWorkKeepsEnding(): Promise<void> {
     using directory = new TemporaryDirectory();
     await using run = await SampleRun.startAsync(directory.path.replaceAll("\\", "/"));
     const chatId = (await run.methods.readAsync("chatCreate", { projectId: null, title: "Empty" })).readString("id");
     await run.methods.settleAsync(chatId);
 
     run.context.methods.set("teamrun.messageList", { handleAsync: () => Promise.resolve([{ status: "Running", endedAt: null }]) });
-    const testStarted = Date.now() - UpdatesTests.USED_TIME;
-    const endings = setInterval(() => run.context.beginWork("other work")[Symbol.dispose](), 5);
-    const failure = await Assert.throwsAsync(() => UpdatesTests.settleAsync("0.0.1", new SampleMethods(run.context, testStarted)), Error)
-      .finally(() => clearInterval(endings));
+    const clock = new SteppedClock(UpdatesTests.USED_TIME);
+
+    const settling = Assert.throwsAsync(() => UpdatesTests.settleAsync("0.0.1", new SampleMethods(run.context, 0, clock)), Error);
+    for (const step of UpdatesTests.STEPS) {
+      await clock.nextWaitAsync();
+      clock.time += step;
+      run.context.beginWork("other work")[Symbol.dispose]();
+    }
+    await clock.nextWaitAsync();
+    clock.expire();
+    const failure = await settling;
 
     Assert.areEqual(`Empty of 0.0.1: Error: Chat ${chatId} didn't settle within 20000 ms of the test: its last message is Running, and the open work is none.`,
       failure.message);
-    Assert.isTrue(Date.now() - testStarted < UpdatesTests.RUNNER_LIMIT);
+    Assert.areEqual("200,150,100,50", clock.waits.join());
+    Assert.areEqual(20_000, clock.time);
+  }
+
+  @TestMethod
+  public waitsForTheSamplesWithinTheRunnersTimeLimit(): void {
+    const budget = process.env["NOLDOVA_TEST_BUDGET"];
+
+    Assert.isTrue(SampleMethods.BUDGET < Number(budget), String(budget));
   }
 
   private static async readAsync(version: string, data: UpdateData, testStarted: number): Promise<JsonObject> {
@@ -130,5 +146,40 @@ export class UpdatesTests {
     const newest = versions.toSorted((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
     Assert.isDefined(newest);
     return newest;
+  }
+}
+
+class SteppedClock extends SampleClock {
+  public time: number;
+  public readonly waits: number[] = [];
+  private last: number = 0;
+  private waiting: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private expiring: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+
+  public constructor(time: number) {
+    super();
+    this.time = time;
+  }
+
+  public override now(): number {
+    return this.time;
+  }
+
+  public override waitAsync(milliseconds: number): Promise<void> {
+    this.waits.push(milliseconds);
+    this.last = milliseconds;
+    this.expiring = Promise.withResolvers<void>();
+    this.waiting.resolve();
+    return this.expiring.promise;
+  }
+
+  public async nextWaitAsync(): Promise<void> {
+    await this.waiting.promise;
+    this.waiting = Promise.withResolvers<void>();
+  }
+
+  public expire(): void {
+    this.time += this.last;
+    this.expiring.resolve();
   }
 }
