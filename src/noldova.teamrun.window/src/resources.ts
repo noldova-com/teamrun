@@ -273,7 +273,7 @@ export class Resources {
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
   public static readonly defaultShowTokenCounts: boolean = false;
-  public static readonly defaultShowLastTextOnly: boolean = false;
+  public static readonly defaultShowLastTextOnly: boolean = true;
   public static readonly defaultOpenFailedSteps: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
