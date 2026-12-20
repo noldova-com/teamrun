@@ -787,6 +787,7 @@ These Window tests take over 1 second:
 
 Tests wait for an event or a promise that the code under test gives.
 The Test waits check refuses a fixed pause in any test file this table doesn't list, and a listed file that no longer pauses.
+A row that names a call after the file, as "`file`, only `call`", lets that file pause on that call's line alone; the check refuses any other pause in the file.
 
 | Test file | Why it pauses |
 |---|---|
@@ -796,7 +797,7 @@ The Test waits check refuses a fixed pause in any test file this table doesn't l
 | `src/noldova.teamrun.providers/tests/services/claude/agent-sdk-query-factory.test.ts` | Aborts the real query after 10 seconds if it hasn't failed by then. |
 | `src/noldova.teamrun.providers/tests/services/process/abort-timer.test.ts` | Past the timers' 10 ms, to show that disposed timers never fire. |
 | `src/noldova.teamrun.providers/tests/services/process/process-terminator.test.ts` | Gives a terminated process at most 5 seconds to exit. |
-| `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
+| `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts`, only `setTimeout(resolve, milliseconds)` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
 | `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background command's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 

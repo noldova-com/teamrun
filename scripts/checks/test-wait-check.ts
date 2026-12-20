@@ -16,11 +16,12 @@ import type { RepositoryFiles } from "../repository/repository-files.ts";
 import { SourceFile } from "../structure/source-file.ts";
 import { SourceTree } from "../structure/source-tree.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
+import { ListedPause } from "./listed-pause.ts";
 
 export class TestWaitCheck implements ICheck {
   private static readonly CONTRACT_FILE: string = "README.md";
   private static readonly LIST_HEADER: string = "| Test file | Why it pauses |";
-  private static readonly LIST_ROW: RegExp = /^\| `([^`]+)` \| .+ \|$/;
+  private static readonly LIST_ROW: RegExp = /^\| `([^`]+)`(?:, only `([^`]+)`)? \| .+ \|$/;
   private static readonly TABLE_ROW_PREFIX: string = "|";
   private static readonly SOURCE_FOLDER: string = "src/";
   private static readonly SOURCE_PATH: string = "scripts/checks/test-wait-check.ts";
@@ -62,17 +63,24 @@ export class TestWaitCheck implements ICheck {
 
   public async runAsync(output: Writable): Promise<boolean> {
     const files = await this.files.listAsync();
-    const listed = files.includes(TestWaitCheck.CONTRACT_FILE) ? await this.readListAsync() : new Map<string, number>();
+    const listed = files.includes(TestWaitCheck.CONTRACT_FILE) ? await this.readListAsync() : new Map<string, ListedPause>();
     const testFiles = files.filter(t => TestWaitCheck.isTestFile(t));
     const pausing = new Set<string>();
     const findings: string[] = [];
     for (const file of testFiles) {
       const text = await readFile(path.join(this.root, file), "utf8");
       const lines = TestWaitCheck.findLines(text, TestWaitCheck.PAUSES);
-      if (lines.length > 0)
+      const listing = listed.get(file);
+      const call = Object.isUndefined(listing) ? null : listing.call;
+      const kept = TestWaitCheck.findKept(text, lines, call);
+      if (Object.isNull(call) ? lines.length > 0 : !Object.isUndefined(kept))
         pausing.add(file);
-      if (!listed.has(file))
+      if (Object.isUndefined(listing))
         findings.push(...lines.map(t => `${file}:${t}: pauses for a fixed time; wait for the event or the condition instead, with the wait that README.md, Fixed pauses, names for this kind of test, or list the file there with its reason.`));
+      else if (!Object.isNull(call))
+        findings.push(...lines.filter(t => t !== kept).map(t =>
+          `${file}:${t}: pauses for a fixed time outside \`${call}\`, the one pause README.md, Fixed pauses, lists for this file; ` +
+          "wait for the event or the condition instead."));
       findings.push(...TestWaitCheck.findVitestWaits(file, text).map(t =>
         `${file}:${t}: uses vi.waitFor, which checks every 50 ms; wait with Wait.until from ${TestWaitCheck.WAIT_FIXTURE}, which checks every millisecond, as README.md, Fixed pauses, says.`));
     }
@@ -83,9 +91,10 @@ export class TestWaitCheck implements ICheck {
     for (const sample of TestWaitCheck.SAMPLES)
       if (TestWaitCheck.findVitestWaits(sample.file, sample.text).join() !== sample.lines.join())
         findings.push(`${TestWaitCheck.SOURCE_PATH}: the rule on vi.waitFor no longer holds on its own sample: ${sample.expectation}.`);
-    for (const [file, line] of listed)
+    for (const [file, listing] of listed)
       if (!pausing.has(file))
-        findings.push(`${TestWaitCheck.CONTRACT_FILE}:${line}: lists ${file}, which no longer pauses for a fixed time; remove its row.`);
+        findings.push(`${TestWaitCheck.CONTRACT_FILE}:${listing.line}: lists ${file}, which no longer pauses for a fixed time` +
+          `${Object.isNull(listing.call) ? "" : ` with \`${listing.call}\``}; remove its row.`);
 
     for (const finding of findings)
       output.write(`${finding}\n`);
@@ -97,6 +106,13 @@ export class TestWaitCheck implements ICheck {
     if (!SourceFile.SCRIPT_EXTENSIONS.has(path.posix.extname(file)))
       return false;
     return file.startsWith(TestWaitCheck.SOURCE_FOLDER) && file.split("/").some(t => SourceTree.TEST_FOLDERS.has(t));
+  }
+
+  private static findKept(text: string, lines: readonly number[], call: string | null): number | undefined {
+    if (Object.isNull(call))
+      return undefined;
+    const index = text.split(TestWaitCheck.LINE_SEPARATOR).findIndex((t, i) => lines.includes(i + 1) && t.includes(call));
+    return index === -1 ? undefined : index + 1;
   }
 
   private static findVitestWaits(file: string, text: string): readonly number[] {
@@ -121,19 +137,22 @@ export class TestWaitCheck implements ICheck {
     return blockStart >= 0 && !SourceFile.isInString(text, blockStart) && !text.slice(blockStart, index).includes(TestWaitCheck.BLOCK_COMMENT_END);
   }
 
-  private async readListAsync(): Promise<ReadonlyMap<string, number>> {
+  private async readListAsync(): Promise<ReadonlyMap<string, ListedPause>> {
     const lines = (await readFile(path.join(this.root, TestWaitCheck.CONTRACT_FILE), "utf8")).split(TestWaitCheck.LINE_SEPARATOR);
     const start = lines.indexOf(TestWaitCheck.LIST_HEADER);
-    const files = new Map<string, number>();
+    const files = new Map<string, ListedPause>();
     if (start === -1)
       return files;
     const first = start + 2;
     for (const [offset, line] of lines.slice(first).entries()) {
       if (!line.startsWith(TestWaitCheck.TABLE_ROW_PREFIX))
         break;
-      const file = TestWaitCheck.LIST_ROW.exec(line)?.[1];
+      const row = TestWaitCheck.LIST_ROW.exec(line);
+      if (Object.isNull(row))
+        continue;
+      const [, file, call] = row;
       if (!Object.isUndefined(file))
-        files.set(file, first + offset + 1);
+        files.set(file, new ListedPause(first + offset + 1, Object.isUndefined(call) ? null : call));
     }
     return files;
   }
