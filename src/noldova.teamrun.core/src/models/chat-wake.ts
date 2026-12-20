@@ -109,6 +109,11 @@ export class ChatWake {
       this.place, this.rank);
   }
 
+  public compactedAfter(replyId: string, compactionId: string): ChatWake {
+    return new ChatWake(this.id, this.kind, this.chatId, this.sourceMessageId, this.watchedChatId, this.watchedIds, this.state, this.text, this.hop, this.createdAt,
+      this.view, this.turns, [...this.continued, new WakeLink(compactionId, this.currentOf(replyId))], this.place, this.rank);
+  }
+
   public toJson(): JsonObject {
     return {
       [Resources.idColumn]: this.id,
