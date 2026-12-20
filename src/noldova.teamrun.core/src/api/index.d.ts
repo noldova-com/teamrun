@@ -1304,7 +1304,19 @@ export interface IPlanUsageService {
   record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage;
 
   /**
+   * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
+   * that began after it shows room in every window of the pool; a later read can move the reset only later.
+   * @param kind The kind's id.
+   * @param providerId The `Provider` id, or `null` for the provider's default sign-in.
+   * @param pool The limit pool's id.
+   * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say. An earlier time than the one held is left out,
+   * and one that has passed stops nothing.
+   */
+  stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+
+  /**
    * Lists every provider's last plan use, each with whether it is used up, the one state continuity reads too.
+   * A limit pool's stop whose reset has passed is let go first, also while the wait for it is late, such as after a sleep.
    * @returns The plan uses, in the order their providers first reported.
    */
   list(): readonly PlanUsage[];
@@ -12332,6 +12344,72 @@ export declare class ProviderKindsService implements IProviderKindsService {
 }
 
 /**
+ * A limit pool with no usage left: when that was seen, and when it resets. `PlanUsageService` holds the one of each pool.
+ */
+export declare class LimitStop {
+  /** When the limit was seen, as an ISO 8601 time: when the provider refused a reply, or when the read that showed it began. */
+  public readonly seenAt: string;
+  /** When the limit resets, as an ISO 8601 time, or `null` when it isn't known. */
+  public readonly resetsAt: string | null;
+
+  /**
+   * Initializes the stop.
+   * @param seenAt When the limit was seen.
+   * @param resetsAt When it resets, or `null`.
+   */
+  public constructor(seenAt: string, resetsAt: string | null);
+
+  /**
+   * The stop a read shows: the latest reset of its used-up windows, not known when one of them names none.
+   * @param windows The windows of one pool.
+   * @param readAt When the read began, as ISO 8601.
+   * @param now The current time, in milliseconds since the epoch.
+   * @returns The stop, or `null` when no window is used up or that reset has passed.
+   */
+  public static of(windows: readonly PlanWindow[], readAt: string, now: number): LimitStop | null;
+
+  /**
+   * The stop of a reset.
+   * @param seenAt When the limit was seen, as ISO 8601.
+   * @param reset The reset, in milliseconds since the epoch, or `null`.
+   * @param now The current time, in milliseconds since the epoch.
+   * @returns The stop, or `null` when the reset has passed.
+   */
+  public static at(seenAt: string, reset: number | null, now: number): LimitStop | null;
+
+  /**
+   * Tells whether a read shows room in a pool: its five-hour and its weekly window are both there, and none is used up.
+   * @param windows The windows of one pool.
+   */
+  public static hasRoom(windows: readonly PlanWindow[]): boolean;
+
+  /**
+   * Tells whether the reset has passed; never for one that isn't known.
+   * @param now The current time, in milliseconds since the epoch.
+   */
+  public isOver(now: number): boolean;
+
+  /**
+   * The stop once the provider refused another reply, with the later of both resets.
+   * @param seenAt When it refused, as ISO 8601.
+   * @param reset The reset it named, in milliseconds since the epoch, or `null`.
+   * @param now The current time, in milliseconds since the epoch.
+   * @returns The stop, or `null` when the reset has passed.
+   */
+  public afterNotice(seenAt: string, reset: number | null, now: number): LimitStop | null;
+
+  /**
+   * The stop after a read. Only one that began after the limit was seen and holds both windows counts: it ends the stop when both have room, and
+   * moves a known reset later when its used-up windows all name theirs. Once the stop is over, the read alone tells.
+   * @param windows The windows of one pool.
+   * @param readAt When the read began, as ISO 8601.
+   * @param now The current time, in milliseconds since the epoch.
+   * @returns This stop when nothing changed, the one with the later reset, or `null` when it ended.
+   */
+  public afterRead(windows: readonly PlanWindow[], readAt: string, now: number): LimitStop | null;
+}
+
+/**
  * What a usage limit holds for: a provider's whole account, or one of its kind's limit pools, such as Antigravity's Gemini models.
  */
 export declare class LimitedAccount {
@@ -12376,6 +12454,18 @@ export declare class AccountLimits {
    * @param transaction The transaction to write in; the connection when left out.
    */
   public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Deletes the limit kept for an account or its limit pool; nothing when there is none.
+   * @param account The account, or its limit pool.
+   */
+  public forgetAsync(account: LimitedAccount): Promise<void>;
+
+  /**
+   * Lists the stops kept for limit pools, without the limits of whole accounts.
+   * @returns Each pool with its stop.
+   */
+  public listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>>;
 
   /**
    * Tells whether an account has no usage left: a plan read that began after the account's last limit shows a used-up window, or the
@@ -12740,6 +12830,23 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * @inheritdoc
    */
   public list(): readonly PlanUsage[];
+
+  /**
+   * @inheritdoc
+   */
+  public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+
+  /**
+   * Takes up the stops of limit pools kept before a restart, drops those that have passed or whose provider is gone, and from then on keeps each change.
+   * @param limits Where the stops are kept.
+   * @param providers The providers.
+   */
+  public restoreAsync(limits: AccountLimits, providers: readonly Provider[]): Promise<void>;
+
+  /**
+   * Waits until the changes made so far are kept; one that can't be written is left out.
+   */
+  public whenKeptAsync(): Promise<void>;
 
   /**
    * Stops waiting for the resets; the plan uses kept stay as they are.

@@ -3525,10 +3525,15 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
     `AcpTurn` holds such a piece back only when it opens its message, by the update's `messageId`, and until something follows it, when it is ordinary text.
     At the turn's end, `AntigravityAdapter.readLimitStop` starts a read of the limits of its own, not one that already runs, and takes the notice for the CLI's own unless the answer counts the turn's tokens and that read shows every window of the model's pool, each with room; a failed read or one without the pool shows no room.
     A model that writes the same words sends them in several pieces without those line breaks, so they stay its answer.
-    The reset is the latest of the notice's and those still to come of the pool's used-up windows, and `AntigravityLimitResets` gives it to the reply and to the windows it reports, so the kept limit and the status of the provider and the teammate end at one time; a later read of the pool keeps the notice's time too.
+    The reset is the latest of the notice's and those still to come of the pool's used-up windows, or `null` when none is known.
+    The notice counts only as the recorded words, whole, with a reset in that form or with none.
   - GitHub Copilot, Cursor, Grok and OpenCode: until a provider's limit is seen in a capture of its own, its `reportsLimits` is off; the checks below didn't reach one.
 - A limit is kept in the database, in an `accountLimits` table, a row per account, or per limit pool of one (`LimitedAccount`), with the time TeamRun saw it and its reset time or `null`, so it outlives a restart.
-  A row ends at its reset time; a row with no reset time ends at the first plan usage read that began after the limit was seen and shows room, judged by the read's `readAt`, so a read that began before the limit never ends it.
+  A limit pool's stop lives in one place, `PlanUsageService`, and its row is only the copy that outlives a restart: the reply, Sustain and every status read the stop from the pool's plan use.
+  A notice or a read with a used-up window starts it, with its reset or `null` when that isn't known.
+  After that, only a read that began later and holds the pool's five-hour and weekly windows changes it: room in both ends it, and used-up windows that all name their resets move a known one later, never earlier.
+  A read that is incomplete, failed or about another pool changes nothing, and the stop ends by itself at its reset.
+  An account without pools goes by its row: it ends at its reset time; a row with no reset time ends at the first plan usage read that began after the limit was seen and shows room, judged by the read's `readAt`, so a read that began before the limit never ends it.
 
 ### Which entry a turn uses
 

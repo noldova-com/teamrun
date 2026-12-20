@@ -146,7 +146,11 @@ export class AntigravityAgentTests {
     const notice = AntigravityAgentTests.notice("3h20m50s");
 
     for (const text of [notice.trim(), notice.trimStart(), notice.trimEnd(), `The CLI said:${notice}`, `${notice}I stopped there.`, AntigravityAgentTests.notice(""),
-      AntigravityAgentTests.notice("a while"), notice.replace("\u26A0 ", ""), notice.replace("Resets", "\nResets")])
+      AntigravityAgentTests.notice("a while"), notice.replace("\u26A0 ", ""), notice.replace("Resets", "\nResets"),
+      "\n\u26A0 Individual quota reached. This is an example from the manual.\n", "\n\u26A0 Individual quota reached.\n",
+      notice.replace(" Resets", " Try later. Resets"), notice.replace("3h20m50s.", "3h20m50s"), notice.replace("3h20m50s.", "3h20m50s!"),
+      notice.replace("3h20m50s.", "3h20m50s. Then go on."), notice.replace("Resets in", "It resets in"), notice.replace("3h20m50s", "20m3h"),
+      notice.replace(" Resets in 3h20m50s.", " Resets soon."), notice.replace(" Resets in 3h20m50s.", " ")])
       Assert.isFalse(agent.isLimitNotice(text), text);
     Assert.isNull(AntigravityAgent.resetDelayOf("Done"));
   }

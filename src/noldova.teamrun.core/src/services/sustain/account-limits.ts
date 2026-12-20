@@ -11,7 +11,8 @@ import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { PlanUsage } from "@noldova/teamrun.protocol";
 
-import type { LimitedAccount } from "../../models/limited-account.js";
+import { LimitStop } from "../../models/limit-stop.js";
+import { LimitedAccount } from "../../models/limited-account.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -24,6 +25,18 @@ export class AccountLimits {
 
   public async recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void> {
     await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAccountLimit, [account.providerId, account.pool ?? String.empty, seenAt, resetsAt]));
+  }
+
+  public async forgetAsync(account: LimitedAccount): Promise<void> {
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.deletePoolLimit, [account.providerId, account.pool ?? String.empty]));
+  }
+
+  public async listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>> {
+    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPoolLimits, []));
+    return new Map(rows.map((t): [LimitedAccount, LimitStop] => [
+      new LimitedAccount(t.readString(Resources.providerIdColumn), t.readString(Resources.poolColumn)),
+      new LimitStop(t.readString(Resources.seenAtColumn), t.readNullableString(Resources.resetsAtColumn))
+    ]));
   }
 
   public async resetOfAsync(account: LimitedAccount, transaction?: SqlTransaction): Promise<string | null> {

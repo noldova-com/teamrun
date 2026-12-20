@@ -909,7 +909,7 @@ export class Resources {
   public static readonly antigravityLimitPools: readonly LimitPool[] = [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")];
   public static readonly antigravityLimitMark: string = "\u26A0 ";
   public static readonly antigravityLimitPattern: RegExp =
-    /^\n\u26A0 Individual quota reached\.(?:(?! Resets in )[^\n])*(?: Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.)?\n$/u;
+    /^\n\u26A0 Individual quota reached\. Please upgrade your subscription to increase your limits\.(?: Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.)?\n$/u;
   public static readonly antigravityLevels: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
   public static readonly antigravityLevelNames: Readonly<Record<string, string>> = { xhigh: "Extra" };
   public static readonly antigravityResetUnits: readonly number[] = [86_400_000, 3_600_000, 60_000, 1_000];

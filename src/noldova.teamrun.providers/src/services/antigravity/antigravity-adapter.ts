@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { type ILog, type IProviderKindInstallation, type ITimer, type ITurnListener, NodeTimer, PlanReading, UsageLimit } from "@noldova/teamrun.core";
+import { type ILog, type IProviderKindInstallation, type ITimer, type ITurnListener, LimitStop, NodeTimer, PlanReading, UsageLimit } from "@noldova/teamrun.core";
 import type { PlanWindow, Provider } from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -23,7 +23,6 @@ import type { AcpClient } from "../acp/acp-client.js";
 import { CommandRunner } from "../process/command-runner.js";
 import { AntigravityAgent } from "./antigravity-agent.js";
 import { AntigravityInstallation } from "./antigravity-installation.js";
-import { AntigravityLimitResets } from "./antigravity-limit-resets.js";
 import { AntigravityServerChoice } from "./antigravity-server-choice.js";
 import { AntigravityUsageReader } from "./antigravity-usage.reader.js";
 
@@ -32,7 +31,6 @@ export class AntigravityAdapter extends AcpAdapter {
   private readonly runner: CommandRunner;
   private readonly clock: ITimer;
   private readonly usageTimeout: number;
-  private readonly resets: AntigravityLimitResets = new AntigravityLimitResets();
   private readonly usageReads: Map<string | null, Promise<readonly PlanWindow[] | null>> = new Map();
   private readonly running: Set<Promise<readonly PlanWindow[] | null>> = new Set();
   private readonly planReads: Set<Promise<void>> = new Set();
@@ -59,7 +57,7 @@ export class AntigravityAdapter extends AcpAdapter {
     if (Object.isNull(listed) || listed.signedIn !== true)
       return null;
     const plan = this.antigravity.planName;
-    const windows = await this.readSettled(provider);
+    const windows = await this.readUsage(provider);
     return Object.isNull(windows) ? null : new PlanReading(windows, plan);
   }
 
@@ -72,7 +70,7 @@ export class AntigravityAdapter extends AcpAdapter {
 
   protected override reportPlanUsage(_client: AcpClient, provider: Provider | null, listener: ITurnListener, _reply: string): Promise<void> {
     const readAt = new Date().toISOString();
-    const read: Promise<void> = this.readSettled(provider).then(t => AcpAdapter.reportPlanAsync(listener, t, readAt)).catch(() => undefined)
+    const read: Promise<void> = this.readUsage(provider).then(t => AcpAdapter.reportPlanAsync(listener, t, readAt)).catch(() => undefined)
       .finally(() => this.planReads.delete(read));
     this.planReads.add(read);
     return Promise.resolve();
@@ -83,19 +81,19 @@ export class AntigravityAdapter extends AcpAdapter {
     const now = this.clock.now();
     const readAt = new Date().toISOString();
     const pool = this.descriptor.limitPoolOf(model);
-    const windows = await this.startUsage(provider) ?? [];
-    if (this.resets.hasRoom(windows, pool) && answer.hasField(Resources.usageField))
+    const windows = await this.startUsage(provider);
+    const own = windows?.filter(t => t.pool === pool) ?? [];
+    if (LimitStop.hasRoom(own) && answer.hasField(Resources.usageField))
       return null;
+    await AcpAdapter.reportPlanAsync(listener, windows, readAt);
     const delay = AntigravityAgent.resetDelayOf(notice);
-    const shown = this.resets.stop(AntigravityAdapter.idOf(provider), pool, windows, Object.isNull(delay) ? null : now + delay, now);
-    await AcpAdapter.reportPlanAsync(listener, shown, readAt);
-    const limit = new UsageLimit(AntigravityLimitResets.latestOf(shown, pool));
+    const resets = [...Object.isNull(delay) ? [] : [now + delay], ...own.filter(t => t.isUsedUp).map(t => Date.parse(String(t.resetsAt))).filter(t => t > now)];
+    const limit = new UsageLimit(resets.length === 0 ? null : new Date(Math.max(...resets)).toISOString());
     return new AcpLimitStop(notice.replace(Resources.antigravityLimitMark, String.empty).trim(), limit);
   }
 
-  private async readSettled(provider: Provider | null): Promise<readonly PlanWindow[] | null> {
-    const windows = await (this.usageReads.get(AntigravityAdapter.idOf(provider)) ?? this.startUsage(provider));
-    return Object.isNull(windows) ? null : this.resets.settle(AntigravityAdapter.idOf(provider), windows, this.clock.now());
+  private readUsage(provider: Provider | null): Promise<readonly PlanWindow[] | null> {
+    return this.usageReads.get(AntigravityAdapter.idOf(provider)) ?? this.startUsage(provider);
   }
 
   private startUsage(provider: Provider | null): Promise<readonly PlanWindow[] | null> {

@@ -19139,37 +19139,6 @@ export declare class AntigravityProfile {
 }
 
 /**
- * Gives each used-up window the time it resets, so the reply, the kept limit and the status of a provider and a teammate follow one time: the latest of
- * the CLI's notice and the windows' own resets.
- */
-export declare class AntigravityLimitResets {
-  /**
-   * Tells whether a read shows room in a pool: every window the CLI has is there, and none is used up.
-   */
-  public hasRoom(windows: readonly PlanWindow[], pool: string | null): boolean;
-
-  /**
-   * Gives the windows to show once the CLI stopped a reply at a pool's limit, and keeps the notice's time for later reads of that pool.
-   * @param windows The read made after the notice, empty when it failed. Where it shows no used-up window of the pool, one is added.
-   * @param noticedAt The time the notice names, in milliseconds, or `null`.
-   * @param now The current time, in milliseconds.
-   * @returns The windows; a used-up one of the pool has no reset when neither the notice nor a window names one to come.
-   */
-  public stop(providerId: string | null, pool: string | null, windows: readonly PlanWindow[], noticedAt: number | null, now: number): readonly PlanWindow[];
-
-  /**
-   * Moves the reset of each used-up window that is missing, has passed or is earlier than the last notice of its pool to that notice's time, or to the
-   * pool's latest known reset when there is no notice to come. A window of another pool, or one with room, stays as it is.
-   */
-  public settle(providerId: string | null, windows: readonly PlanWindow[], now: number): readonly PlanWindow[];
-
-  /**
-   * The latest reset of a pool's used-up windows, as `stop` returned them, or `null` when none names one.
-   */
-  public static latestOf(windows: readonly PlanWindow[], pool: string | null): string | null;
-}
-
-/**
  * Reads what `agy usage --json` prints.
  */
 export declare class AntigravityUsageReader {

@@ -509,9 +509,9 @@ export class AntigravityAdapterTests {
       const listed = await adapter.listModels(provider);
 
       Assert.areEqual([
-        "gemini-4-neon:low/medium/high/xhigh:high", "gemini-4-carbon:low/medium/high:high", "gemini-helium:low/medium/high/xhigh:high",
-        "gemini-4-hydrogen:low/medium/high/xhigh:high", "gemini-pro-orchestrator-neon::null", "gemini-pro-orchestrator::null",
-        "claude-opus-5-5:low/medium/high:high", "claude-sonnet-5-5:low/medium/high:high"
+        "gemini-4-neon:low/medium/high/xhigh:high", "gemini-4-carbon:low/medium/high:null", "gemini-helium:low/medium/high/xhigh:null",
+        "gemini-4-hydrogen:low/medium/high/xhigh:null", "gemini-pro-orchestrator-neon::null", "gemini-pro-orchestrator::null",
+        "claude-opus-5-5:low/medium/high:null", "claude-sonnet-5-5:low/medium/high:null"
       ].join(","), listed.models.map(t => `${t.id}:${t.effortLevels?.join("/")}:${t.defaultEffort}`).join(","));
     });
   }
@@ -534,8 +534,9 @@ export class AntigravityAdapterTests {
           "gemini-4-hydrogen:low/medium/high/xhigh",
           "gemini-pro-orchestrator-neon:", "gemini-pro-orchestrator:", "claude-opus-5-5:low/medium/high", "claude-sonnet-5-5:low/medium/high"
         ].join(","), listed.models.map(t => `${t.id}:${t.effortLevels?.join("/")}`).join(","), current);
-        Assert.areEqual(`${usual} Extra`, `${neon?.defaultEffort} ${neon?.effortNames["xhigh"]}`, current);
-        Assert.areEqual(current, listed.models.filter(t => t.isDefault).map(t => t.id).join());
+        Assert.areEqual("Extra", neon?.effortNames["xhigh"], current);
+        const recommended = listed.models.filter(t => t.isDefault || !Object.isNull(t.defaultEffort));
+        Assert.areEqual(`${current}:${usual}`, recommended.map(t => `${t.id}:${t.defaultEffort}`).join(), current);
       }, { TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(shown),
         TEAMRUN_FAKE_ACP_SESSION: JSON.stringify({ ...AntigravityLimitsRecording.sessionNew, configOptions: shown }) });
   }
@@ -692,12 +693,15 @@ export class AntigravityAdapterTests {
         using service = new PlanUsageService({ publish: () => undefined });
         const before = Date.now();
         const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
-        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], "2026-12-19T10:00:00.000Z");
+        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], new Date(before).toISOString());
+        service.stop("antigravity", provider.id, "gemini", turn.limit?.resetsAt ?? null);
+        const stopped = AntigravityAdapterTests.statusText(service);
         const read = await adapter.readPlanUsage(provider);
+        service.record("antigravity", provider.id, read?.windows ?? [], new Date(Date.now() + 1_000).toISOString());
 
         AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + 3 * 3_600_000 - 60_000, Date.now() + 3 * 3_600_000);
-        Assert.areEqual(`true ${turn.limit?.resetsAt}`, service.list().map(t => `${t.usedUp} ${t.usedUpUntil}`).join(), name);
-        Assert.areEqual(turn.limit?.resetsAt, read?.windows.find(t => t.isUsedUp)?.resetsAt, name);
+        Assert.areEqual(`gemini true ${turn.limit?.resetsAt}`, stopped, name);
+        Assert.areEqual(stopped, AntigravityAdapterTests.statusText(service), name);
       }, { TEAMRUN_FAKE_AGY_RESETS: Object.isNull(resets) ? "" : ` Resets in ${resets}.`,
         TEAMRUN_FAKE_AGY_USAGE: JSON.stringify({ command: { data: { groups: [{ buckets }] } } }) });
     }
@@ -710,7 +714,7 @@ export class AntigravityAdapterTests {
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-reached"), listener, new AbortController().signal);
 
       Assert.areEqual(`${TurnOutcome.Failed} null`, `${turn.outcome} ${turn.limit?.resetsAt}`);
-      Assert.areEqual("gemini Quota 100", AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+      Assert.areEqual(0, listener.planUsages.length);
     }, { TEAMRUN_FAKE_AGY_RESETS: "", TEAMRUN_FAKE_AGY_USAGE: "fail" });
   }
 
@@ -733,8 +737,8 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public async takesAReadWithoutAllOfTheModelsOwnWindowsForNoSignOfRoom(): Promise<void> {
+    let checked = 0;
     const groups = [["3p-5h", "3p-weekly"], ["gemini-weekly", "3p-5h", "3p-weekly"], ["gemini-5h"]];
-    const shown: string[] = [];
     for (const usage of [...groups.map(t => JSON.stringify({ command: { data: { groups: [{ buckets: t.map(u => (
       { id: u, window: u.slice(u.indexOf("-") + 1), remaining_fraction: 1 })) }] } } })), "fail"])
       await AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
@@ -742,10 +746,10 @@ export class AntigravityAdapterTests {
         const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
 
         Assert.areEqual(`${TurnOutcome.Failed} false`, `${turn.outcome} ${Object.isNull(turn.limit)}`, usage);
-        shown.push(AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)?.filter(t => t.isUsedUp)));
+        checked++;
       }, { TEAMRUN_FAKE_AGY_USAGE: usage });
 
-    Assert.areEqual("gemini Quota 100,gemini Quota 100,gemini Quota 100,gemini Quota 100", shown.join());
+    Assert.areEqual(4, checked);
   }
 
   @TestMethod
@@ -772,11 +776,13 @@ export class AntigravityAdapterTests {
           new AbortController().signal);
 
         AntigravityAdapterTests.resetsBetween(turn.limit?.resetsAt, before + resetDelay, Date.now() + resetDelay);
-        Assert.areEqual(turn.limit?.resetsAt, listener.planUsages.at(-1)?.at(-1)?.resetsAt);
-        shown.push(AntigravityAdapterTests.windowsText(listener.planUsages.at(-1)));
+        using service = new PlanUsageService({ publish: () => undefined });
+        service.record("antigravity", provider.id, listener.planUsages.at(-1) ?? [], new Date(before).toISOString());
+        service.stop("antigravity", provider.id, "3p", turn.limit?.resetsAt ?? null);
+        shown.push(AntigravityAdapterTests.statusText(service).replace(String(turn.limit?.resetsAt), "the notice's"));
       }, extra);
 
-    Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0,3p Quota 100|3p Quota 100", shown.join("|"));
+    Assert.areEqual("gemini false null,3p true the notice's|null false null,3p true the notice's", shown.join("|"));
   }
 
   @TestMethod
@@ -1022,6 +1028,10 @@ export class AntigravityAdapterTests {
 
   private static windowsText(windows: readonly PlanWindow[] | undefined): string {
     return (windows ?? []).map(t => `${t.pool} ${t.name} ${t.usedPercent}`).join(",");
+  }
+
+  private static statusText(service: PlanUsageService): string {
+    return service.list().map(t => `${t.pool} ${t.usedUp} ${t.usedUpUntil}`).join();
   }
 
   private static resetsBetween(resetsAt: string | null | undefined, first: number, last: number): void {

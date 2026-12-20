@@ -11,7 +11,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  type PersonFlag, PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -1180,6 +1180,9 @@ export class Resources {
     "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES (?, ?, ?, ?) ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
   public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
+  public static readonly deletePoolLimit: string = "DELETE FROM accountLimits WHERE providerId = ? AND pool = ?";
+  public static readonly selectPoolLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits WHERE pool <> '' ORDER BY providerId, pool";
+  public static readonly limitPoolWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Weekly];
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";
   public static readonly limitPoolsMigrationId: string = "20261219000000_LimitPools";

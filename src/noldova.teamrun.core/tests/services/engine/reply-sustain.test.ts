@@ -94,6 +94,22 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async saysInAReplyStoppedAtAPoolsLimitTheResetItsStatusHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(gemini.id, { sustain: false }));
+    const later = new Date(host.timer.now() + 48 * ReplySustainTests.hour).toISOString();
+    host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.Weekly, 100, later, null, null, false, null, "gemini")], new Date(0).toISOString());
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(new Date(host.timer.now() + ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+
+    const [error] = await ReplySustainTests.errorsAsync(host, chat);
+    Assert.isTrue(error?.includes(Resources.formatUsageLimitResets(Resources.formatSustainResetTime(later, new Date()))) ?? false, String(error));
+    Assert.areEqual(`true ${later}`, host.planUsage.list().map(t => `${t.usedUp} ${t.usedUpUntil}`).join());
+  }
+
+  @TestMethod
   public async movesATeammateToTheOtherLimitOfItsOwnAccountAndNamesEachLimitOnceBothAreUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);

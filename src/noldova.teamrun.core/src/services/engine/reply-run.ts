@@ -1218,6 +1218,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
+      if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
+        this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
       return;
@@ -1254,7 +1256,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return Resources.formatTurnFailedAgain(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
-    const resetsAt = result.limit.resetsAt ?? this.usedUp()?.usedUpUntil ?? null;
+    const held = this.usedUp()?.usedUpUntil ?? null;
+    const resetsAt = Object.isNull(this.pool) ? result.limit.resetsAt ?? held : held;
     const reset = Object.isNull(resetsAt) ? null : Resources.formatUsageLimitResets(Resources.formatSustainResetTime(resetsAt, new Date()));
     return Resources.formatUsageLimitStoppedSaying(Resources.formatUsageLimitStopped(account, this.allOut ?? reset), String(result.error));
   }

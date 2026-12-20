@@ -1350,7 +1350,7 @@ export class AcpAdapter implements IProviderAdapter {
   private static withOwnLevels(model: ProviderModel, levels: readonly string[] | undefined, names: Readonly<Record<string, string>>): ProviderModel {
     if (Object.isUndefined(levels))
       return model;
-    const usual = !Object.isNull(model.defaultEffort) && levels.includes(model.defaultEffort) ? model.defaultEffort : null;
+    const usual = model.isDefault ? levels.find(t => t === model.defaultEffort) ?? null : null;
     const named = Object.fromEntries(Object.entries({ ...names, ...model.effortNames }).filter(([level]) => levels.includes(level)));
     return new ProviderModel(model.id, model.displayName, model.description, levels, model.isDefault, model.resolvedModel, model.supportsImages, usual, named,
       model.speeds, model.defaultSpeed, model.contextWindows, model.unavailableReason);

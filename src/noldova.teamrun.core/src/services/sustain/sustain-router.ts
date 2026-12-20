@@ -56,7 +56,8 @@ export class SustainRouter {
 
   public async resetOfAsync(entry: TeammateFallback): Promise<string | null> {
     const account = await this.accountOfAsync(entry);
-    return await this.limits.resetOfAsync(account) ?? this.usageOf(account)?.usedUpUntil ?? null;
+    const kept = Object.isNull(account.pool) ? await this.limits.resetOfAsync(account) : null;
+    return kept ?? this.usageOf(account)?.usedUpUntil ?? null;
   }
 
   public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>()): Promise<boolean> {
@@ -65,7 +66,8 @@ export class SustainRouter {
 
   public async isEntryOutAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<boolean> {
     const account = await this.accountOfAsync(entry, transaction);
-    return this.limits.isOutAsync(account, this.timer.now(), this.usageOf(account), transaction);
+    const usage = this.usageOf(account);
+    return Object.isNull(account.pool) ? this.limits.isOutAsync(account, this.timer.now(), usage, transaction) : usage?.usedUp === true;
   }
 
   private async leftAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<readonly TeammateFallback[]> {
