@@ -787,7 +787,7 @@ These Window tests take over 1 second:
 
 Tests wait for an event or a promise that the code under test gives.
 The Test waits check refuses a fixed pause in any test file this table doesn't list, and a listed file that no longer pauses.
-A row that names a call after the file, as "`file`, only `call`", lets that file pause on that call's line alone; the check refuses any other pause in the file.
+A row that names a call after the file, as "`file`, only `call`", lets that file pause with that one call alone; the check refuses any other pause in the file, on that line too, and a second row for the same file.
 
 | Test file | Why it pauses |
 |---|---|
