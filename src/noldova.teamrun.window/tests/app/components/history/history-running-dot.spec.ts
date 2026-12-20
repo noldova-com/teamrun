@@ -20,6 +20,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with the dot of running work", () => {
@@ -32,6 +33,7 @@ describe("HistoryComponent with the dot of running work", () => {
   afterEach(() => {
     feed.release();
     SizedChat.paint(TextSizeCase.default);
+    document.documentElement.style.zoom = "";
   });
 
   it.each([[13, "900px"], [18, "900px"], [13, "24rem"], [18, "30rem"]] as const)(
@@ -72,6 +74,26 @@ describe("HistoryComponent with the dot of running work", () => {
       await Wait.until(() => expect(read()).toEqual([0, ["\u00B7"], "Worked"]));
 
       expect(left()).toBeCloseTo(started, 1);
+    });
+
+  it.each([true, false].flatMap(isLastTextOnly => ([[13, 1], [13, 1.1], [13, 1.25], [13, 1.5], [14, 1], [16, 1], [18, 1], [18, 1.1]] as const)
+    .map(([size, zoom]) => [isLastTextOnly, size, zoom] as const)))(
+    "keeps the words after it on the baseline of the name and the time, running and ended, with only the last text shown %s, at size %i and zoom %f",
+    async (isLastTextOnly, size, zoom) => {
+      document.documentElement.style.zoom = `${zoom}`;
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Check the links.", 1).replyWith(steps, 1, MessageStatus.Running);
+      SizedChat.paint(TextSizeCase.default.withMessage(size));
+      await feed.openAsync();
+      const header = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);
+      const baselines = (): readonly number[] => [".nol-message-author", ".nol-message-time", ".name-text"]
+        .map(t => VisibleText.edgesOf(PartReads.one(header(), t)).baseline - header().getBoundingClientRect().top);
+      await Wait.until(() => expect(header().querySelectorAll(".running-dot")).toHaveLength(1), MarkdownWait.coldImport);
+      const running = baselines();
+      await feed.putAsync(1, "m0", [...steps.slice(0, 2), OrderedSteps.said(4, "They are right.", 3)], MessageStatus.Completed, 1);
+      await Wait.until(() => expect(header().querySelectorAll(".running-dot")).toHaveLength(0));
+      const all = [...running, ...baselines()];
+
+      expect(Math.max(...all) - Math.min(...all)).toBeLessThan(0.05);
     });
 
   describe("on a line of another chat's message", () => {

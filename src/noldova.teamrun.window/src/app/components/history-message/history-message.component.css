@@ -229,9 +229,12 @@
   align-self: center;
 }
 
+.name-work.activity-line > .running-dot {
+  display: flex;
+  align-items: center;
+}
+
 .name-work.activity-line > .running-dot::before {
-  display: block;
-  margin-block-start: calc(var(--nol-line-panel) / -2);
   visibility: hidden;
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-panel);
