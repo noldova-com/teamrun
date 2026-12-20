@@ -197,6 +197,8 @@ export class AgentStopsTests {
   @TestMethod
   public async storesWhatOthersSendAndHoldsItsReplyUntilResumeUnlessThePersonStopsItFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     const requested = new RequestedSettings("fake", null, null);
     const providerId = (await host.providerOfAsync()).id;
