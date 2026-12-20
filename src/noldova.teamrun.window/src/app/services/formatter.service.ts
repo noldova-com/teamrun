@@ -598,7 +598,7 @@ export class FormatterService {
     const sent = this.sentOf(message, entries);
     const unsent = sending.flatMap(t => {
       const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
-      return Object.isNull(given) || sent.some(u => u.isSameAs(given)) ? [] : [given];
+      return Object.isNull(given) || sent.some(u => u.redoes(given)) ? [] : [given];
     });
     return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
   }

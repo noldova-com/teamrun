@@ -60,6 +60,15 @@ export class SentMessage {
     return other.destination === this.destination && other.text === this.text;
   }
 
+  public redoes(failed: SentMessage): boolean {
+    if (this.sequence <= failed.sequence)
+      return false;
+    if (failed.destination !== String.empty)
+      return failed.destination === this.destination;
+    const written = Resources.leadingMentionPattern.exec(failed.text)?.[1]?.toLowerCase();
+    return !Object.isUndefined(written) && this.names.some(t => t.toLowerCase() === written);
+  }
+
   public unsentTo(teammates: readonly Teammate[], senderId: string | null): readonly string[] {
     const named = this.addressedIn(new StepRoster(teammates, senderId));
     const written = Resources.leadingMentionPattern.exec(this.text)?.[1];
@@ -101,12 +110,17 @@ export class SentMessage {
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     const organizationId = SentMessage.fieldOf(input, Resources.sentOrganizationIdField);
-    const destination = tool === Resources.sentReportTool
-      ? Resources.formatSentReportDestination(String(teammateId), Object.isString(organizationId) ? organizationId : String.empty)
-      : Resources.formatSentChatDestination(String(chatId));
+    const destination = SentMessage.destinationOf(tool === Resources.sentReportTool, chatId, teammateId, organizationId);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
       Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
       Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text, false, destination);
+  }
+
+  private static destinationOf(isReport: boolean, chatId: JsonValue, teammateId: JsonValue, organizationId: JsonValue): string {
+    if (isReport)
+      return Object.isString(teammateId)
+        ? Resources.formatSentReportDestination(teammateId, Object.isString(organizationId) ? organizationId : String.empty) : String.empty;
+    return Object.isString(chatId) ? Resources.formatSentChatDestination(chatId) : String.empty;
   }
 
   private static namesOf(result: MessageSendResult): readonly string[] {

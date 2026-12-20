@@ -75,6 +75,37 @@ describe("SentMessage", () => {
     expect([sent !== null && failed?.isSameAs(sent), elsewhere !== null && failed?.isSameAs(elsewhere)]).toEqual([true, false]);
   });
 
+  it.each([
+    { case: "a later send to the same chat with new text", failed: { chat_id: "c1", text: "@Bob check this" }, done: { chat_id: "c1", text: "@Bob check this again" },
+      first: false, redone: true },
+    { case: "a send to another chat", failed: { chat_id: "c1", text: "@Bob check this" }, done: { chat_id: "c2", text: "@Bob check this" }, first: false, redone: false },
+    { case: "an earlier send to the same chat", failed: { chat_id: "c1", text: "@Bob check this" }, done: { chat_id: "c1", text: "@Bob check this" }, first: true,
+      redone: false },
+    { case: "a later send reaching the teammate a call without a chat led with", failed: { text: "@bob check this" },
+      done: { chat_id: "c1", text: "@Bob check this" }, first: false, redone: true },
+    { case: "a later send reaching another teammate than a call without a chat led with", failed: { text: "@Carol check this" },
+      done: { chat_id: "c1", text: "@Bob check this" }, first: false, redone: false },
+    { case: "a later send after a call without a chat or a leading name", failed: { text: "Check this" }, done: { chat_id: "c1", text: "@Bob check this" },
+      first: false, redone: false }
+  ])("counts $case as redoing a failed send: $redone", ({ failed, done, first, redone }) => {
+    const failedAt = first ? 4 : 0;
+    const doneAt = 4 - failedAt;
+    const given = SentMessage.of(new ActivityEntry(SendSteps.call(failedAt, "teamrun_send_message", failed), SendSteps.answer(failedAt + 1, failedAt, "Bad input.")));
+    const result = JSON.stringify(SendSteps.result(done.chat_id, [], ["Bob"]).toJson());
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(doneAt, "teamrun_send_message", done), SendSteps.answer(doneAt + 1, doneAt, result)));
+
+    expect(given !== null && sent !== null && sent.redoes(given)).toBe(redone);
+  });
+
+  it("knows no target for a report call without its teammate, and a later report to that teammate redoes the one it led with", () => {
+    const failed = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { text: "@Bob take the release" }), SendSteps.answer(1, 0, "Bad input.")));
+    const result = JSON.stringify({ chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() });
+    const sent = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", { teammate_id: "bob", text: "Take the release" }),
+      SendSteps.answer(3, 2, result)));
+
+    expect([failed?.destination, failed !== null && sent?.redoes(failed)]).toEqual(["", true]);
+  });
+
   it("reads a Codex send from its one step, whose text carries the result under the call's line", () => {
     expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null))).toEqual(new SentMessage(2, "c1", null, ["Bob", "Carol", "Dana"],
       ["bob", "carol", "dana"], "@Bob and @Carol check this", false, "chat:c1"));
