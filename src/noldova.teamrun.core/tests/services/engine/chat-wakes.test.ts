@@ -1860,7 +1860,9 @@ export class ChatWakesTests {
     await using host = await CoreHost.createAsync();
     const lead = await ChatWakesTests.leadWokenOnceAsync(host);
 
-    const compaction = await ChatWakesTests.compactAsync(await ChatWakesTests.compactAsync(lead.bobs));
+    const first = await ChatWakesTests.compactAsync(lead.bobs);
+    await host.engine.waitForIdle();
+    const compaction = await ChatWakesTests.compactAsync(first);
     await host.engine.waitForIdle();
     const wake = await ChatWakesTests.wakeAsync(compaction, new TurnWake("task-1", "npm run dev"));
     await wake.onStartedAsync(new TurnStart("native-1", true, null));
