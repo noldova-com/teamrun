@@ -133,7 +133,7 @@ describe("LineWorkComponent", () => {
   it("tells of a click on its dot and on its words only while its line opens", async () => {
     let clicked = 0;
     const listening = fixture.componentInstance.wordsClicked.subscribe(() => clicked++);
-    const press = (): void => [".work-dot", ".work-words"].forEach(t => PartReads.one(root, t).click());
+    const press = (): void => [".work-dot", ".work-words > span"].forEach(t => PartReads.one(root, t).click());
     await fixture.whenStable();
     press();
     const closed = [clicked, root.querySelectorAll(".opens").length];

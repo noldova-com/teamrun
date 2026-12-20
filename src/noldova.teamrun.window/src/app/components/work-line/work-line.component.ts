@@ -298,6 +298,11 @@ export class WorkLineComponent {
     this.lines().toggleEntry(entry);
   }
 
+  protected pressRow(row: HTMLElement): void {
+    for (const button of row.querySelectorAll<HTMLElement>(Resources.workRowSelector))
+      button.click();
+  }
+
   protected bodyOf(entry: WorkEntry, text: string): string {
     const loaded = this.clipped.withLoaded(entry.message);
     if (entry.kind !== WorkEntryKind.From || loaded === entry.message)

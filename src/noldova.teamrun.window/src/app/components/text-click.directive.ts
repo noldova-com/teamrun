@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DestroyRef, Directive, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef } from "@angular/core";
+import { computed, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
@@ -14,7 +14,7 @@ import { ClockService } from "../services/clock.service";
 
 @Directive({
   selector: "[nolTeamrunTextClick]",
-  host: { "[class.opens]": "opens()", "(mousedown)": "stopWaiting()", "(click)": "click($event)" }
+  host: { "[class.opens]": "opens()", "[attr.data-nol-resizes-row]": "resizesRow()", "(mousedown)": "stopWaiting()", "(click)": "click($event)" }
 })
 export class TextClickDirective {
   private readonly clock: ClockService = inject(ClockService);
@@ -24,6 +24,8 @@ export class TextClickDirective {
   public readonly opens: InputSignal<boolean> = input.required<boolean>({ alias: "nolTeamrunTextClick" });
   public readonly selectable: InputSignal<boolean> = input<boolean>(false);
   public readonly textClick: OutputEmitterRef<void> = output<void>();
+
+  protected readonly resizesRow: Signal<string | null> = computed(() => this.opens() && !this.selectable() ? String.empty : null);
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => this.stopWaiting());

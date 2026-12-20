@@ -61,6 +61,19 @@ describe("TextClickDirective", () => {
     expect([told, clicks(), part(".words").classList.contains("opens")]).toEqual([[2, true], 2, false]);
   });
 
+  it("marks words that open their row at once as a control that resizes it, and no others", async () => {
+    const marked = (): string | null => part(".words").getAttribute("data-nol-resizes-row");
+    const seen = [marked()];
+    fixture.componentInstance.selectable.set(true);
+    await fixture.whenStable();
+    seen.push(marked());
+    fixture.componentInstance.selectable.set(false);
+    fixture.componentInstance.opens.set(false);
+    await fixture.whenStable();
+
+    expect([...seen, marked()]).toEqual(["", null, null]);
+  });
+
   it.each(["a", "pre", "button"])("leaves a click on its own %s alone", selector => {
     press(selector);
 
@@ -72,10 +85,10 @@ describe("TextClickDirective", () => {
     press("span");
     const selected = clicks();
     const other = document.body.appendChild(document.createElement("p"));
+    onTestFinished(() => other.remove());
     other.textContent = "Other words";
     getSelection()?.selectAllChildren(other);
     press("span");
-    other.remove();
 
     expect([selected, clicks()]).toEqual([0, 1]);
   });
@@ -88,6 +101,7 @@ describe("TextClickDirective", () => {
     clock.advance(Resources.secondClickMilliseconds);
     const single = clicks();
     press("span");
+    clock.advance(300);
     press("span", 2);
     clock.advance(Resources.secondClickMilliseconds);
     const twice = clicks();
