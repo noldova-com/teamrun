@@ -61,7 +61,7 @@ If a reply leaves a server out, for example because a variable isn't set, the re
 
 ### Which providers can take one
 
-- **Command (stdio) and Address (HTTP):** Claude Code, Codex, Grok, OpenCode, Cursor and Pi.
+- **Command (stdio) and Address (HTTP):** Claude Code, Codex, Grok, OpenCode, Cursor, Pi and Local models.
 - **Address (HTTP) only:** GitHub Copilot.
 - **None:** Antigravity.
 - **Not built yet:** fx and added ACP agents.

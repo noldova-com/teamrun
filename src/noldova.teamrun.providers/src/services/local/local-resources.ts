@@ -51,6 +51,15 @@ export class LocalResources {
   public static readonly startTimeout: number = 180000;
   public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
+  public static readonly mcpConnectTimeout: number = 30000;
+  public static readonly mcpCallTimeout: number = 1800000;
+  public static readonly mcpCloseGrace: number = 2000;
+  public static readonly mcpMessageLimit: number = 67108864;
+  public static readonly mcpListMethod: "tools/list" = "tools/list";
+  public static readonly mcpCallMethod: "tools/call" = "tools/call";
+  public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
+  public static readonly unauthorizedStatus: number = 401;
+  public static readonly structuredContentField: string = "structuredContent";
   public static readonly streamInterval: number = 50;
   public static readonly maxRepeats: number = 5;
   public static readonly imageTokens: number = 1600;
@@ -215,6 +224,10 @@ export class LocalResources {
   public static readonly ggufIntegerTypes: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11];
   public static readonly ggufSignedTypes: readonly number[] = [1, 3, 5, 11];
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
+
+  public static formatMcpTool(server: string, tool: string): string {
+    return `mcp__${server}__${tool.replace(LocalResources.mcpNamePattern, "_")}`;
+  }
 
   public static formatImageUrl(mediaType: string, data: string): string {
     return `data:${mediaType};base64,${data}`;

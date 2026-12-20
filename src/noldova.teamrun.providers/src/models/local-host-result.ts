@@ -14,10 +14,10 @@ import { LocalContentPart } from "./local-content-part.js";
 
 export class LocalHostResult {
   public readonly isError: boolean;
-  private readonly raw: JsonObject;
+  private readonly raw: unknown;
   private readonly content: readonly (JsonReader | null)[] | null;
 
-  private constructor(raw: JsonObject, content: readonly (JsonReader | null)[] | null, isError: boolean) {
+  private constructor(raw: unknown, content: readonly (JsonReader | null)[] | null, isError: boolean) {
     this.raw = raw;
     this.content = content;
     this.isError = isError;
@@ -27,10 +27,11 @@ export class LocalHostResult {
     return Object.isNull(this.content) ? [] : this.content.flatMap(t => LocalHostResult.imagesOf(t));
   }
 
-  public static fromJson(value: JsonObject): LocalHostResult {
+  public static fromJson(value: unknown): LocalHostResult {
     const reader = JsonReader.fromValue(value);
     const content = reader.hasField(LocalResources.contentField) ? reader.readValue(LocalResources.contentField) : null;
-    const parts = Array.isArray(content) ? content.map(t => LocalHostResult.isObject(t) ? JsonReader.fromValue(t) : null) : null;
+    const isStructured = Array.isArray(content) && content.length === 0 && reader.hasField(LocalResources.structuredContentField);
+    const parts = Array.isArray(content) && !isStructured ? content.map(t => LocalHostResult.isObject(t) ? JsonReader.fromValue(t) : null) : null;
     return new LocalHostResult(value, parts, reader.hasField(LocalResources.isErrorField) && reader.readValue(LocalResources.isErrorField) === true);
   }
 
