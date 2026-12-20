@@ -20,6 +20,10 @@ export class WorkEntry {
     public readonly sourceKey: string = key, public readonly loneStep: number | null = null) {
   }
 
+  public get isThought(): boolean {
+    return !Object.isNull(this.text) && this.steps.length > 0;
+  }
+
   public get isOpenable(): boolean {
     return !String.isNullOrWhitespace(this.text) || !String.isNullOrWhitespace(this.output) || this.steps.length > 0 || this.files.length > 0;
   }

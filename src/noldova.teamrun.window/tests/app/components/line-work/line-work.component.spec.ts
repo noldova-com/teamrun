@@ -129,4 +129,21 @@ describe("LineWorkComponent", () => {
 
     expect([PartReads.text(root, ".nol-chip"), root.querySelectorAll(".work-dot, .work-words, .work-stop").length]).toEqual(["1 task running", 0]);
   });
+
+  it("presses its line's button for a click on its dot and on its words only while its line opens", async () => {
+    let clicked = 0;
+    const line = document.createElement("div");
+    const button = line.appendChild(document.createElement("button"));
+    button.setAttribute("data-nol-resizes-row", "");
+    button.addEventListener("click", () => clicked++);
+    const press = (): void => [".work-dot", ".work-words > span"].forEach(t => PartReads.one(root, t).click());
+    await fixture.whenStable();
+    press();
+    const closed = [clicked, root.querySelectorAll(".opens").length];
+    fixture.componentRef.setInput("line", line);
+    await fixture.whenStable();
+    press();
+
+    expect([closed, clicked, root.querySelectorAll(".opens").length]).toEqual([[0, 0], 2, 2]);
+  });
 });

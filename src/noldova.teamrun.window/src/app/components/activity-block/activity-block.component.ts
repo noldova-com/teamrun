@@ -51,7 +51,7 @@ import { OutputStartDirective } from "../output-start.directive";
     ToolCallOutputDirective],
   host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
-  styleUrls: ["../note-line.css", "../raw-output.css", "./activity-block.component.css"]
+  styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);

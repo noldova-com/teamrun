@@ -23,10 +23,12 @@ LICENSE file in the root directory of this source tree.
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (hasNameWork()) {
-    <div nolMessageHeader class="activity-line name-work">
-      <span class="name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
+    <div #line nolMessageHeader class="activity-line name-work">
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens() ? line : null"
+          aria-hidden="true"></span>
+      } @else {
+        <span class="running-dot-place name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -75,7 +77,7 @@ LICENSE file in the root directory of this source tree.
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" aria-hidden="true"></span>
       }
       <p class="activity-label">{{ activityLabel() }}</p>
     </div>
@@ -174,9 +176,10 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.activitySlot" [nolMessageSlotLine]="true">
     @if (areSlotsShown()) {
-      <div class="activity-line">
+      <div #line class="activity-line">
         @if (isWorkActive()) {
-          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+          <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()"
+            [nolTeamrunTextClick]="fold().isLastTextOnly && groupHasSteps() ? line : null" aria-hidden="true"></span>
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -416,15 +419,10 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step" [class.listed]="listsLiveStep()">
-      @if (liveCardEntries().length > 0) {
-        <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
-          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
-        </button>
-      } @else {
+      <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
         <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
         <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
-      }
+      </button>
       <span class="step-live-end">
         @let movable = liveMovable();
         @if (movable !== null) {

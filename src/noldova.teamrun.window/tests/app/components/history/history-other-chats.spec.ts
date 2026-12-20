@@ -74,8 +74,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
       expect(folded).toEqual(["1 message from Bob | 12:01 PM | check"]);
       await Wait.until(() => expect(feed.lines().at(-1)).toBe("12:01 PM | Lead · Empty reply"));
-      await feed.clickAsync("button.work-row");
-      await Wait.until(() => expect(feed.all(".work-entries")[0]?.textContent).toContain("Nothing to answer here."), MarkdownWait.coldImport);
+      await Wait.until(() => expect(feed.lines().filter(t => t.endsWith("Nothing to answer here."))).toHaveLength(1), MarkdownWait.coldImport);
       expect(feed.messageIds()).toEqual([]);
     });
 
@@ -97,8 +96,8 @@ describe("HistoryComponent with messages from other chats", () => {
       .toEqual([["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])
       .toEqual([["true", "true"], isLastTextOnly ? [1, 0] : [1, 1]]);
-    expect(feed.lines().filter(t => t.endsWith("Thought once"))).toHaveLength(isLastTextOnly ? 3 : 2);
-    expect([listed.filter(t => t === "."), feed.all("nol-teamrun-work-line").filter(t => t.textContent.includes("Nothing to answer here."))]).toEqual([[], []]);
+    expect(feed.lines().filter(t => t.endsWith("Nothing to answer here."))).toHaveLength(isLastTextOnly ? 3 : 2);
+    expect(listed.filter(t => t === ".")).toEqual([]);
   });
 
   it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, with only the last text shown %s", async isLastTextOnly => {
@@ -172,7 +171,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
       expect(listed).toEqual([["m0", "m1"], [Resources.formatWorkedFor("1s")]]);
       expect(feed.all(".nol-virtual-list-row").filter(t => t.textContent.includes("Started when a background task ended."))).toHaveLength(0);
-      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Thought once",
+      await Wait.until(() => expect(feed.lines().slice(1).map(t => t.split(" | ")[1])).toEqual(["Ran 1 command, thought once", "Nothing to answer here.",
         "Lead · Empty reply", "Lead · Empty reply"]));
       expect(feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]?.split(":")[0])).toEqual(["m2"]);
     });
