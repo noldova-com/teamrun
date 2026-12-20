@@ -100,8 +100,9 @@ export class WakeLineComponent {
   protected readonly label: Signal<string> = computed(() => {
     const { chatId, chats, end } = this.received();
     const rows = this.taskRows();
-    if (rows.length > 0)
-      return rows.length === 1 ? rows.reduce(first => first).label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
+    const [first] = rows;
+    if (!Object.isUndefined(first))
+      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
     if (chats.length > 0)
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
