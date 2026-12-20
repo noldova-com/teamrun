@@ -41,6 +41,14 @@ export class AgentStops {
       this.asked.add(id);
   }
 
+  public withdraw(id: string): void {
+    this.asked.delete(id);
+  }
+
+  public interrupts(id: string, fromOutside: boolean): boolean {
+    return fromOutside ? !this.isStopped : this.lets(id);
+  }
+
   public lets(id: string): boolean {
     return !this.isStopped || this.asked.has(id);
   }

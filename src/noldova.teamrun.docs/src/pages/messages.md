@@ -374,7 +374,11 @@ Until you choose **Resume**, nothing starts by itself:
 - A message you send starts its reply, and its hand-offs run, but its teammate can't use TeamRun's tools yet.
 - Waiting messages stay where they are.
   **Send now** sends one at once, whoever queued it; a program that asks for it from outside TeamRun's window leaves it waiting.
-- A background command or sub-agent that ends, and a message from another chat, wait above the message box, each on a line that says **Waits for Resume**.
+  A waiting message that a program outside the window changes waits for **Resume** or your **Send now**.
+- A background command or sub-agent that ends, and work this chat waits for in another chat once it ends, wait above the message box.
+  Each has a line that says **Waits for Resume**.
+- A message from another chat, the command line or another app shows in its chat as usual, and its reply waits there for Resume.
+  A message you send in that chat still starts its reply at once.
 
 On **Resume**, the waiting messages go in their order, and each teammate hears what ended while agents were stopped, with each command's id.
 

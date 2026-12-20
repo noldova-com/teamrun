@@ -105,7 +105,7 @@ export class WaitingSends {
     await this.waiting.addAsync(added);
     this.untaken.delete(chat.id);
     await this.publishWaitingAsync(chat.id);
-    await this.deliverStoredAsync(added);
+    await this.deliverStoredAsync(added, fromOutside);
     return added;
   }
 
@@ -127,6 +127,8 @@ export class WaitingSends {
       await this.waiting.updateAsync(changed, transaction);
       return new WaitingEdit(found, changed, kept.files);
     });
+    if (fromOutside)
+      this.state.agentStops.withdraw(edited.id);
     this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id, kept));
     this.untaken.delete(edited.chatId);
     await this.publishWaitingAsync(edited.chatId);
@@ -159,7 +161,7 @@ export class WaitingSends {
       this.state.agentStops.ask(now.id);
     this.untaken.delete(now.chatId);
     await this.publishWaitingAsync(now.chatId);
-    await this.deliverStoredAsync(now);
+    await this.deliverStoredAsync(now, fromOutside);
     return now;
   }
 
@@ -381,18 +383,18 @@ export class WaitingSends {
     }));
   }
 
-  private async deliverStoredAsync(message: WaitingMessage): Promise<void> {
+  private async deliverStoredAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
     try {
-      await this.deliverWaitingAsync(message);
+      await this.deliverWaitingAsync(message, fromOutside);
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotDelivered(message.chatId, Resources.formatFailureKind(error)));
     }
   }
 
-  private async deliverWaitingAsync(message: WaitingMessage): Promise<void> {
+  private async deliverWaitingAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
     const group = this.findGroup(message.chatId);
-    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.lets(message.id))
+    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside))
       for (const item of group)
         await this.stopAsync(item);
     else

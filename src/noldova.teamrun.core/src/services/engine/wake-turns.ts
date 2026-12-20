@@ -207,11 +207,12 @@ export class WakeTurns {
       await this.interruptUnstartedAsync(reply);
       throw error;
     });
-    if (Object.isNull(reply) || this.state.closing || agentStops.isStopped || !Object.isNull(refused)) {
+    const heldByStop = !Object.isNull(reply) && Object.isNull(refused) && agentStops.isStopped;
+    if (Object.isNull(reply) || this.state.closing || heldByStop || !Object.isNull(refused)) {
       activity.leave(lease);
       if (!Object.isNull(reply))
         await this.interruptUnstartedAsync(reply);
-      if (!Object.isNull(reply) && Object.isNull(refused) && agentStops.isStopped)
+      if (heldByStop)
         await this.keepForResumeAsync(source, wake, stoppedTaskIds);
       return null;
     }

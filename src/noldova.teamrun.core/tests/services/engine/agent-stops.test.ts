@@ -13,8 +13,8 @@ import { ApprovalAsk, QuestionAsk, Resources, TaskStart, TurnWake } from "@noldo
 import {
   ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, type Chat, ChatIdParams, CommandStartParams, EventName,
   Harness, type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, QuestionAnswer, QuestionOption,
-  RequestedSettings, SenderEnvironment, SubAgentStartParams, type Teammate, TeammateCreateParams, WaitingMessageAddParams, WaitingMessageIdParams,
-  WaitingMessagesPayload
+  RequestedSettings, SenderEnvironment, SubAgentStartParams, type Teammate, TeammateCreateParams, WaitingMessageAddParams, WaitingMessageEditParams,
+  WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -202,6 +202,46 @@ export class AgentStopsTests {
     Assert.areEqual(!active ? String.empty : fromOutside ? MessageStatus.Running : MessageStatus.Cancelled, mine);
     if (!fromOutside)
       Assert.areEqual(MessageStatus.Completed, last);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheRunningReplyWhenAClientOutsideTheWindowSendsNowAMessageTheWindowQueuedDuringTheStop(editedOutside: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    await host.engine.stopAgentsAsync();
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async (_request, signal) => {
+      if (host.adapter.requests.length === 1 && !signal.aborted)
+        await Promise.race([finish.promise, new Promise(resolve => signal.addEventListener("abort", resolve))]);
+    };
+    const running = Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0);
+    await host.adapter.requested(1);
+    await host.until("my running reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Running);
+    const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
+    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    if (editedOutside)
+      await host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true);
+
+    await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(waited), true);
+    const during = [await AgentStopsTests.statusesAsync(host, [running]), await AgentStopsTests.waitingAsync(host, chat)].join();
+    finish.resolve();
+    await host.until("my finished reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Completed);
+    if (!editedOutside)
+      await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([MessageStatus.Running, editedOutside ? "Replaced" : "Later"].join(), during);
+    Assert.areEqual(editedOutside ? "1,Replaced" : "2,", stopped);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(editedOutside ? "Replaced" : "Later"));
   }
 
   @TestMethod
@@ -446,6 +486,41 @@ export class AgentStopsTests {
     Assert.isFalse(statuses.includes("Pending") || statuses.includes("Running"), statuses);
     const prompt = Listed.at(host.adapter.requests, 1).prompt;
     Assert.isTrue(prompt.includes('"npm test" (task-1) ended while agents were stopped.'), prompt);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheEndsOfTasksWhoseTurnTheStopDeclinedWhenResumeArrivesWhileThatTurnIsSaved(batched: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    const changes: Promise<void>[] = [];
+    const woken: unknown[] = [];
+    const wake = batched ? new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"]) : new TurnWake("task-1", "npm test");
+    const ids = batched ? ["task-1", "task-2"] : ["task-1"];
+
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (t.text.startsWith("INSERT INTO messages") && changes.length === 0)
+          changes.push(host.engine.stopAgentsAsync());
+        else if (t.text.startsWith("UPDATE messages") && changes.length === 1)
+          changes.push(host.engine.resumeAgentsAsync());
+        return t;
+      });
+      woken.push(await listener?.onWakeAsync(wake));
+    }
+    await Promise.all(changes);
+    await host.until("the delivered wakes", async () => await AgentStopsTests.wakesAsync(host) === ids.map(() => "Delivered").join());
+    await host.engine.waitForIdle();
+    const prompts = host.adapter.requests.slice(1).map(t => t.prompt).join("\n");
+
+    Assert.areEqual("[null]", JSON.stringify(woken));
+    Assert.areEqual(2, changes.length);
+    for (const id of ids)
+      Assert.areEqual(1, prompts.split(`(${id}) ended while agents were stopped.`).length - 1, prompts);
   }
 
   @TestMethod
