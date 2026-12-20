@@ -39,7 +39,7 @@ export class ToolThinking {
 
   public settle(thinking: LocalThinking, wanted: string | null): string | null {
     const levels = this.levelsOf(thinking);
-    if (levels.length === 0 || !Object.isNull(wanted) && levels.includes(wanted))
+    if (!thinking.isNamed || !Object.isNull(wanted) && levels.includes(wanted))
       return wanted;
     return Object.isNull(this.unasked) ? null : this.recommendedOf(thinking) ?? this.configuredOf(thinking);
   }
