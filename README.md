@@ -591,6 +591,10 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 `npm test`'s Reading check filters check, among the checks that read, checks that a filtered run selects from the same checks that read as the full run, and runs that selection over stand-in checks.
 `--repeat <count>` runs the selection that many times and stops at the first failure, and `--rerun-failed` runs failed tests once more and records those that pass in `_build/flaky-tests.json`.
 `--skip-test-details` leaves passing tests out of the package tests' report, and `--skip-coverage-details` leaves fully covered files out of their coverage table; failures, skips, incomplete files and the totals stay, and the shared build-and-test workflow passes both.
+On GitHub's hosted Windows x64 runner the package tests also start a small PowerShell every 15 seconds while they run, to find why one there sometimes doesn't start (#1385).
+One that isn't ready after 10 seconds gets one record in the job's log: the time since those tests started and the UTC time, its threads' stacks as module and function names only, the busiest processes by name, and whether Defender scans; a second record says when it came back, with the load read at that moment.
+A reading that a tool couldn't take says so, and never shows as zero.
+The watch makes no dump, downloads nothing, writes one such record a run at most, also when `--rerun-failed` runs the failed tests again, and ends with the tests.
 
 ### End-to-end test
 
