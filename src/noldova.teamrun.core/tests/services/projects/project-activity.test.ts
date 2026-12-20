@@ -87,6 +87,35 @@ export class ProjectActivityTests {
   }
 
   @TestMethod
+  public async waitsOnlyForRewindsOfTheGivenRootsAndRefusesThemWhereItCantWait(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const site = join(directory.path, "site");
+    const other = join(directory.path, "other");
+    mkdirSync(site);
+    mkdirSync(other);
+    const seen: string[] = [];
+    const turn = activity.enterTurn(site);
+    await activity.whenNoRewindAsync([site, other]);
+    activity.requireNoRewind(site);
+    activity.leave(turn);
+    const elsewhere = activity.enter(other);
+    const inside = activity.enter(join(site, "child"));
+    const waiting = activity.whenNoRewindAsync([site]).then(() => seen.push("site"));
+    const refusal = Assert.throws(() => activity.requireNoRewind(site), ServiceException).message;
+    activity.leave(elsewhere);
+    await Promise.resolve();
+    const whileRewound = seen.length;
+    activity.leave(inside);
+    await waiting;
+
+    Assert.areEqual(0, whileRewound);
+    Assert.areEqual("site", seen.join());
+    Assert.areEqual(Resources.formatProjectBusy(ProjectActivity.rootOf(site)), refusal);
+    activity.requireIdle(directory.path);
+  }
+
+  @TestMethod
   public permitsConcurrentTurnsAndProtectsTheRootUntilEveryTurnEnds(): void {
     using directory = new TemporaryDataDirectory();
     const activity = new ProjectActivity();

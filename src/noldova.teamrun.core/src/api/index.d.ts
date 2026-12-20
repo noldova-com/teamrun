@@ -1776,13 +1776,16 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Moves a conversation under another project and marks it edited. A conversation without a project first has its folder copied
-   * into the project's root, asynchronously, while the project and the folder are held from turns, rewinds, moves and deletes;
+   * into the project's root, asynchronously, while the project and the folder are held from turns, rewinds, moves and deletes, since
+   * a running turn's checkpoint there would count the copied files as its own changes and its rewind would remove them;
    * the move is then recorded in a short transaction. A failure in the copy or there removes what the copy made, newest first,
-   * trying every one and logging those it couldn't remove, and passes on its own error.
+   * trying every one and logging those it couldn't remove, and passes on its own error. A conversation already in a project
+   * only changes its record, so it waits for a rewind of either project's root to end, and other conversations' turns don't refuse it.
    * @param params The conversation id and the project id.
    * @returns The moved conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation or the project does not exist, also when the project
-   * is forgotten during the copy; `ErrorCode.Conflict` when either is busy, when the params' `expectedFiles` isn't the number of
+   * is forgotten during the copy; `ErrorCode.Conflict` while a reply is open in the conversation, for a copy while the project or the
+   * folder has a turn or rewind or its attached folder a rewind, when the params' `expectedFiles` isn't the number of
    * files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy.
    */
   moveAsync(params: ChatMoveParams): Promise<Chat>;
@@ -1792,11 +1795,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * folder until the engine's `releaseFolderAsync` deletes it.
    * @param params The conversation id.
    * @param transaction The transaction to delete in; its own when none is given.
-   * @param expectedFiles The files the caller counted in the own folder of a conversation without a project; given with no
-   *   transaction, that folder and the one the conversation works in are held from turns and rewinds while the folder is counted
-   *   again and the conversation is deleted; ignored for a conversation of a project. `null`, the default, counts nothing.
-   * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open or
-   *   its folder has an active turn or rewind, or when the folder doesn't hold `expectedFiles` files.
+   * @param expectedFiles The files the caller counted in the own folder of a conversation without a project, counted again once
+   *   that folder is held; ignored for a conversation of a project. `null`, the default, counts nothing.
+   *   With no transaction, a conversation without a project holds its own folder from turns and rewinds until it is deleted, since
+   *   that folder goes with it, and first waits for a rewind of its attached folder or its project's root to end; other
+   *   conversations' turns there don't refuse it. In a given transaction, which can't wait, such a rewind refuses it.
+   * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open,
+   *   while its own folder has a turn or rewind, in a given transaction while a folder it works in is being rewound, or when the
+   *   folder doesn't hold `expectedFiles` files.
    */
   deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
 
@@ -1810,10 +1816,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Checks that a chat's main folder could be attached now, as `attachFolderAsync` checks before it changes anything, without holding the folder or
-   * changing the chat, so a caller can refuse before it asks the person.
+   * changing the chat, so a caller can refuse before it asks the person. Other chats' turns and rewinds in the folder don't refuse it.
    * @param params The chat and the folder's absolute path.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute, `ErrorCode.NotFound` for an unknown chat, and
-   * `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while a turn or rewind holds the folder or its repository.
+   * `ErrorCode.Conflict` for a chat in a project or while a reply runs in the chat.
    */
   requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
 
@@ -1821,18 +1827,20 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
    * from the next turn; nothing is copied, and the chat's own folder stays for a detach. The chat's replies keep no checkpoint, since
    * theirs were taken of the folder before, so a rewind to one of them restores no files.
+   * Other chats' turns in the folder go on, since an attach changes only the chat's record; a rewind of the folder or of the chat's
+   * own folders is waited for, and the folder is then held as a turn holds it, so no rewind of it starts until the chat is updated.
    * @param params The chat and the folder's absolute path, kept resolved.
    * @param check Checks the folder, as the projects service checks a project's folder.
    * @returns The chat, whose `folder` is the attached folder.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present,
-   * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while
-   * the folder is held.
+   * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project or while a reply runs in the chat.
    */
   attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
+   * Like an attach, it waits for a rewind of the chat's folders to end, and other chats' turns there don't refuse it.
    * @param params The chat id.
    * @returns The chat, whose `folder` is its own folder again.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat.
@@ -11337,6 +11345,22 @@ export declare class ProjectActivity {
    * Ends every current wait of `whenReleasedAsync`, such as at shutdown.
    */
   public releaseWaiting(): void;
+
+  /**
+   * Waits until none of the roots overlaps a root being rewound, at once when none does. Turns don't delay it.
+   * @param rootPaths The filesystem paths.
+   * @returns A promise that resolves once no rewind holds any of them, so a claim made right after it can't meet one.
+   * @throws Error when resolving an existing filesystem path fails.
+   */
+  public whenNoRewindAsync(rootPaths: readonly string[]): Promise<void>;
+
+  /**
+   * Rejects an operation that can't wait, such as one inside a transaction, while an overlapping root is being rewound. Turns don't refuse it.
+   * @param rootPath The affected path.
+   * @throws ServiceException when an overlapping root is being rewound.
+   * @throws Error when resolving an existing filesystem path fails.
+   */
+  public requireNoRewind(rootPath: string): void;
 
   /**
    * Claims an idle root exclusively for a rewind.

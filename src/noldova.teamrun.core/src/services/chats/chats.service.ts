@@ -253,11 +253,14 @@ export class ChatsService implements IChatsService {
   public async moveAsync(params: ChatMoveParams): Promise<Chat> {
     const project = await this.requireProjectAsync(params.projectId);
     const activity = this.context.projectActivity;
-    activity.requireIdle(project.rootPath);
     const chat = await this.requireAsync(params.chatId);
-    await this.requireIdleAsync(chat);
-    if (!Object.isNull(chat.projectId))
+    await this.requireNoOpenReplyAsync(chat.id);
+    if (!Object.isNull(chat.projectId)) {
+      await activity.whenNoRewindAsync([project.rootPath, ...await this.rootsOfAsync(chat)]);
       return this.moveRecordAsync(params);
+    }
+    if (!Object.isNull(chat.attachedFolder))
+      activity.requireNoRewind(chat.attachedFolder);
     const holds = activity.enterAll([project.rootPath, this.context.chatFolders.pathOf(chat.id)]);
     const copies: string[] = [];
     try {
@@ -280,18 +283,16 @@ export class ChatsService implements IChatsService {
   public async requireAttachableAsync(params: ChatFolderAttachParams): Promise<void> {
     if (!isAbsolute(params.folder))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
-    const chat = await this.requireAsync(params.chatId);
-    if (!Object.isNull(chat.projectId))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
-    await this.requireIdleAsync(chat);
-    this.context.projectActivity.requireIdle(resolve(params.folder));
+    const chat = ChatsService.requireProjectless(await this.requireAsync(params.chatId));
+    await this.requireNoOpenReplyAsync(chat.id);
   }
 
   public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
     await this.requireAttachableAsync(params);
     const folder = resolve(params.folder);
     const activity = this.context.projectActivity;
-    const hold = activity.enter(folder);
+    await activity.whenNoRewindAsync([folder, ...await this.rootsOfAsync(await this.requireAsync(params.chatId))]);
+    const hold = activity.enterTurn(folder);
     try {
       if (await check(folder) !== FolderState.Present)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAttached(folder), [folder]);
@@ -329,7 +330,8 @@ export class ChatsService implements IChatsService {
     const chat = await this.requireAsync(params.chatId);
     if (Object.isNull(chat.attachedFolder))
       return chat;
-    await this.requireIdleAsync(chat);
+    await this.requireNoOpenReplyAsync(chat.id);
+    await this.context.projectActivity.whenNoRewindAsync(await this.rootsOfAsync(chat));
     return (await this.changeFolderAsync(chat.id, t => t.withAttachedFolder(null, new Date().toISOString())))
       .withFolder(this.context.chatFolders.pathOf(chat.id));
   }
@@ -367,16 +369,18 @@ export class ChatsService implements IChatsService {
       return;
     }
     const chat = await this.requireAsync(params.chatId);
-    const counts = !Object.isNull(expectedFiles) && Object.isNull(chat.projectId);
+    const projectless = Object.isNull(chat.projectId);
+    const counts = !Object.isNull(expectedFiles) && projectless;
     const activity = this.context.projectActivity;
     const folder = this.context.chatFolders.pathOf(chat.id);
-    const holds = counts ? activity.enterAll([chat.attachedFolder ?? folder, folder]) : [];
+    await activity.whenNoRewindAsync((await this.rootsOfAsync(chat)).filter(t => t !== folder));
+    const holds = projectless ? activity.enterAll([folder]) : [];
     let sent: readonly string[];
     try {
       await this.requireFilesAsync(chat.id, counts ? expectedFiles : null);
       sent = await this.table.runInTransactionAsync(async t => {
         const paths = await this.sentPathsAsync(params.chatId, t);
-        await this.deleteInAsync(params, t, counts);
+        await this.deleteInAsync(params, t, true);
         return paths;
       });
     }
@@ -389,12 +393,12 @@ export class ChatsService implements IChatsService {
     this.context.reclaimSpace();
   }
 
-  private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, held: boolean): Promise<void> {
+  private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, waited: boolean): Promise<void> {
     const chat = await this.requireAsync(params.chatId, transaction);
-    if (held)
-      await this.requireNoOpenReplyAsync(chat.id, transaction);
-    else
-      await this.requireIdleAsync(chat, transaction);
+    if (!waited)
+      for (const root of await this.rootsOfAsync(chat, transaction))
+        this.context.projectActivity.requireNoRewind(root);
+    await this.requireNoOpenReplyAsync(chat.id, transaction);
     for (const member of await this.listMembersAsync(params, transaction))
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
@@ -794,13 +798,11 @@ export class ChatsService implements IChatsService {
     return chat;
   }
 
-  private async requireIdleAsync(chat: Chat, transaction?: SqlTransaction): Promise<void> {
-    const roots = Object.isNull(chat.projectId) ? [chat.attachedFolder, this.context.chatFolders.pathOf(chat.id)]
-      : [(await this.requireProjectAsync(chat.projectId, transaction)).rootPath];
-    for (const root of roots)
-      if (!Object.isNull(root))
-        this.context.projectActivity.requireIdle(root);
-    await this.requireNoOpenReplyAsync(chat.id, transaction);
+  private async rootsOfAsync(chat: Chat, transaction?: SqlTransaction): Promise<readonly string[]> {
+    if (!Object.isNull(chat.projectId))
+      return [(await this.requireProjectAsync(chat.projectId, transaction)).rootPath];
+    const folder = this.context.chatFolders.pathOf(chat.id);
+    return Object.isNull(chat.attachedFolder) ? [folder] : [chat.attachedFolder, folder];
   }
 
   private async requireReadableAsync(open: DataRecord, chatId: string, transaction: SqlTransaction): Promise<void> {

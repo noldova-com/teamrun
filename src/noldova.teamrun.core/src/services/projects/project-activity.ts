@@ -44,6 +44,16 @@ export class ProjectActivity {
       release();
   }
 
+  public async whenNoRewindAsync(rootPaths: readonly string[]): Promise<void> {
+    const roots = rootPaths.map(t => ProjectActivity.rootOf(t));
+    while (roots.some(t => ProjectActivity.holds(t, this.rewinds.values())))
+      await this.whenReleasedAsync();
+  }
+
+  public requireNoRewind(rootPath: string): void {
+    this.check(ProjectActivity.rootOf(rootPath), this.rewinds);
+  }
+
   public enter(rootPath: string): string {
     const root = ProjectActivity.rootOf(rootPath);
     this.check(root, this.turns);

@@ -47,6 +47,8 @@ Deleting a chat without a project whose folder holds files says how many files i
 Deleting a chat with an attached folder leaves that folder and its files as they are.
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
+Another chat's reply in the same folder doesn't stop an attach, a detach or a delete, and a rewind of that folder makes them wait until it ends.
+Moving a chat without a project into a project is still refused while a reply runs in the project's folder, since the files it copies there would count as that reply's changes.
 
 ## Scratch folders
 
