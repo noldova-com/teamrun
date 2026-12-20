@@ -159,7 +159,7 @@ describe("TeammateStatusComponent", () => {
     await fixture.whenStable();
 
     expect([still, told]).toEqual([["For you, no rush", colour("--nol-accent"), "none"], "For you, no rushWhich branch? · Two tests are slow."]);
-    expect([label(), getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", true]);
+    expect([label(), getComputedStyle(dot()).animationName.endsWith("running-dot-pulse")]).toEqual(["For you, no rush", true]);
     expect([heard, spoken()]).toEqual([["img", "For you, no rush: Which branch? · Two tests are slow."],
       ["img", "For you, no rush, still working: Which branch? · Two tests are slow."]]);
   });
@@ -180,7 +180,8 @@ describe("TeammateStatusComponent", () => {
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
-    expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("fade")]).toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
+    expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("running-dot-pulse")])
+      .toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
     expect([heard, dot().getAttribute("aria-label")]).toEqual(["For you, no rush: Which branch?", "For you, no rush, still working: Which branch?"]);
   });
 

@@ -1,0 +1,71 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-teamrun-running-dot: calc(0.375rem * var(--nol-type-scale));
+  --nol-teamrun-running-dot-gap: calc(0.3125rem * var(--nol-type-scale));
+}
+
+.running-dot,
+.running-dot-place {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--nol-teamrun-running-dot);
+  margin-inline-end: calc(var(--nol-teamrun-running-dot-gap) - var(--nol-teamrun-row-gap, 0px));
+}
+
+.running-dot {
+  height: var(--nol-teamrun-running-dot);
+  border: calc(var(--nol-teamrun-running-dot) / 2) solid currentColor;
+  border-radius: 50%;
+  color: var(--nol-status-ok);
+}
+
+.running-dot.waiting {
+  color: var(--nol-warning);
+}
+
+.running-dot.opens {
+  position: relative;
+  cursor: pointer;
+}
+
+.running-dot.opens::after {
+  position: absolute;
+  inset-block: calc(var(--nol-pointer-target) / -2);
+  inset-inline: calc(var(--nol-teamrun-running-dot) / -2) calc(var(--nol-teamrun-running-dot) / -2 - var(--nol-teamrun-running-dot-gap));
+  content: "";
+}
+
+.running-dot-place {
+  display: flex;
+  justify-content: center;
+}
+
+.running-dot,
+.running-dot-pulse {
+  animation: running-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes running-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running-dot,
+  .running-dot-pulse {
+    animation: none;
+  }
+}

@@ -1857,6 +1857,7 @@ export class Resources {
   public static readonly outsideFilesField: string = "outsideFiles";
   public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
+  public static readonly fileManagerFileNames: readonly string[] = [".ds_store", "thumbs.db", "desktop.ini"];
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
   public static readonly gitSafeArguments: readonly string[] = ["-c", "core.fsmonitor=false"];

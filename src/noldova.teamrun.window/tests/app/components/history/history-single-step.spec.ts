@@ -6,195 +6,116 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
-import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { SingleStepCase } from "../../../fixtures/single-step-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
-import { Resources } from "../../../../src/resources";
 
-describe("HistoryComponent with a reply's single step", () => {
-  const { Completed: ended, Failed: failed, Running: running } = MessageStatus;
-  const step = (sequence: number, kind: DetailKind, text: string, payload: ConstructorParameters<typeof MessageDetail>[3]): MessageDetail =>
-    new MessageDetail(sequence, kind, text, payload, SampleData.timestamp);
-  const command = step(0, DetailKind.Command, "> npm test\nAll passed.", { tool: "Bash", toolUseId: "b1", title: "Run the tests" });
-  const answered = step(1, DetailKind.Note, "All passed.", { toolUseId: "b1" });
-  const second = step(2, DetailKind.Command, "> npm run lint", { tool: "Bash", toolUseId: "b2", title: "Run the linter" });
-  const linted = step(3, DetailKind.Note, "No problem.", { toolUseId: "b2" });
-  const edit = step(0, DetailKind.FileChange, "Edit: a.ts",
-    { tool: "Edit", title: "Edited a.ts", toolUseId: "e1", input: { file_path: "a.ts", old_string: "before", new_string: "after" } });
-  const done = SampleData.detail(9, DetailKind.Text, "Done.");
-  const cases = [
-    new SingleStepCase("command", [command, answered], "Run the tests", "npm test"),
-    new SingleStepCase("read", [step(0, DetailKind.Note, "Read: a.ts", { tool: "Read", title: "Read a.ts", toolUseId: "r1" }),
-      step(1, DetailKind.Note, "const a = 1;", { toolUseId: "r1" })], "Read a.ts", "const a = 1;"),
-    new SingleStepCase("edit", [edit, step(1, DetailKind.Note, "The file a.ts has been updated.", { toolUseId: "e1" })], "Edited a.ts", "has been updated"),
-    new SingleStepCase("thought", [SampleData.detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.")], "First idea.", "Second idea.")
-  ];
+describe("HistoryComponent with a row for one step in an opened line", () => {
+  const thought = (text: string, sequence: number = 0): MessageDetail => new MessageDetail(sequence, DetailKind.Reasoning, text, null, OtherChatsFeed.at(3));
+  const looked = (sequence: number, minute: number): readonly MessageDetail[] => [new MessageDetail(sequence, DetailKind.Note, "ToolSearch (query)",
+    { tool: "ToolSearch", input: { query: "select:Read" }, toolUseId: "t1" }, OtherChatsFeed.at(minute)),
+    new MessageDetail(sequence + 1, DetailKind.Note, "", { toolUseId: "t1", isError: false }, OtherChatsFeed.at(minute))];
+  const short = "The merge waits for main.";
+  const long = "The merge waits for main. Once main is green, I'll merge it and run the tests again.";
   let feed: OtherChatsFeed;
-
-  const rowsOf = (): readonly (readonly (string | null)[])[] => feed.all(".run-toggle").map(t => [Required.of(t.querySelector(".run-text")).textContent.trim(),
-    t.getAttribute("aria-expanded")]);
-  const listed = (): readonly string[] => feed.all(".call-row .call-title")
-    .map(t => [...t.childNodes].find(u => u.nodeType === Node.TEXT_NODE && u.textContent?.trim() !== "")?.textContent?.trim() ?? "");
-  const bodies = (): string => feed.all("nol-teamrun-history-message .call-body").map(t => t.textContent).join("\n");
-  const showAsync = async (): Promise<void> => {
+  const rows = (): readonly HTMLElement[] => feed.all(".work-entry").slice(1);
+  const openAsync = async (steps: readonly MessageDetail[], status: MessageStatus = MessageStatus.Running): Promise<void> => {
+    feed = new OtherChatsFeed().from("Bob", "Is it merged?", 3).awaits("m1").put(1, "m0", steps, status, 3);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
+    await feed.clickAsync(".work-open");
+    await Wait.until(() => expect(rows().length).toBeGreaterThan(0), MarkdownWait.coldImport);
   };
-
-  beforeEach(() => {
-    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
-  });
+  const shown = (): readonly unknown[] => {
+    const row = Required.of(rows()[0]);
+    return [PartReads.text(row, ".work-text > span"), row.querySelectorAll("button.work-row").length, row.querySelectorAll(".work-arrow").length];
+  };
 
   afterEach(() => feed.release());
 
-  describe.each(cases)("with one $name", ({ details, title, body }) => {
-    const expectSingleAsync = async (): Promise<void> => {
-      await showAsync();
-      const closed = rowsOf();
-      await feed.clickAsync(".run-toggle");
-      await Wait.until(() => expect(bodies()).toContain(body));
-      const opened = rowsOf();
-      const inner = listed();
-      await feed.clickAsync(".run-toggle");
+  it.each([MessageStatus.Running, MessageStatus.Completed])("shows a thought of one sentence as the row itself, with nothing to open, in a %s reply",
+    async status => {
+    await openAsync([thought(`**${short}**`)], status);
 
-      expect([closed, opened, inner]).toEqual([[[title, "false"]], [[title, "true"]], []]);
-      expect([rowsOf(), feed.all("nol-teamrun-activity-block")]).toEqual([[[title, "false"]], []]);
-    };
-
-    it.each([ended, running])("shows the step's title and opens straight to its body in a reply with its own name, %s", async status => {
-      feed.own("Go.", 0).put(1, "m0", [...details, done], status, 0);
-      await expectSingleAsync();
-    });
-
-    it("shows the step's title and opens straight to its body in a joined reply", async () => {
-      feed.own("Go.", 0).reply("First answer.", 1).put(2, "m0", [...details, done], ended, 2);
-      await expectSingleAsync();
-    });
-
-    it("shows the step's title and opens straight to its body in a reply under a line", async () => {
-      feed.own("Go.", 0).reply("Asking Bob.", 1).from("Bob", "It's checked.", 2).put(3, "m2", [...details, done], ended, 2);
-      await expectSingleAsync();
-      expect(feed.all("nol-teamrun-work-line, nol-teamrun-reply-line").length).toBeGreaterThan(0);
-    });
-
-    it("keeps the step open in its place when a second step arrives and ends", async () => {
-      feed.set(Resources.showLiveStepSetting, false).own("Go.", 0).put(1, "m0", details, running, 0);
-      await showAsync();
-      await feed.clickAsync(".run-toggle");
-      await Wait.until(() => expect(bodies()).toContain(body));
-      const toggle = Required.of(feed.all(".run-toggle")[0]);
-      const shown = Required.of(feed.all("nol-teamrun-history-message .call-body")[0]);
-      const seen: unknown[] = [];
-      for (const [added, status] of [[[second], running], [[second, linted, done], ended]] as const) {
-        await feed.putAsync(1, "m0", [...details, ...added], status, 0);
-        await Wait.until(() => expect(listed()).toEqual([title, "Run the linter"]));
-        seen.push([rowsOf().map(t => t[1]), rowsOf()[0]?.[0] === title, feed.all(".call-row").map(t => t.getAttribute("aria-expanded")),
-          feed.all(".run-toggle")[0] === toggle, feed.all("nol-teamrun-history-message .call-body")[0] === shown]);
-      }
-
-      expect(seen).toEqual([1, 2].map(() => [["true"], false, ["true", "false"], true, true]));
-      expect(bodies()).toContain(body);
-    });
-
-    it("keeps the step open once a second step arrives when it was opened on the line of what the reply does now", async () => {
-      feed.own("Go.", 0).put(1, "m0", details, running, 0);
-      await feed.openAsync();
-      await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
-      const before = rowsOf();
-      await feed.clickAsync(".step-live-toggle");
-      await Wait.until(() => expect(bodies()).toContain(body));
-      await feed.putAsync(1, "m0", [...details, second], running, 0);
-      await Wait.until(() => expect(listed()).toEqual([title, "Run the linter"]));
-
-      expect([before, rowsOf().map(t => t[1]), feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))]).toEqual([[], ["true"], ["true", "false"]]);
-      expect(bodies()).toContain(body);
-    });
+    expect(shown()).toEqual([short, 0, 0]);
   });
 
-  it("shows the only finished step's own title above the line while a second one runs, and lists both once opened, the first open", async () => {
-    feed.own("Go.", 0).put(1, "m0", [command, answered, second], running, 0);
-    await showAsync();
-    const closed = [rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())];
-    await feed.clickAsync(".run-toggle");
-    await Wait.until(() => expect(listed()).toEqual(["Run the tests", "Run the linter"]));
+  it("opens a thought of one sentence only while the row cuts it", async () => {
+    const wide = `The merge waits for ${"the next green run of main and ".repeat(8)}its tests.`;
+    await openAsync([thought(wide)]);
+    await Wait.until(() => expect(shown()).toEqual([wide, 1, 1]));
+    await feed.clickAsync("button.work-row", 0);
 
-    expect(closed).toEqual([[["Run the tests", "false"]], ["Run the linter"]]);
-    expect([rowsOf(), feed.all(".activity-step-title").length]).toEqual([[["Ran 2 commands", "true"]], 0]);
-    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(PartReads.text(Required.of(rows()[0]), ".work-body")).toBe(wide);
   });
 
-  it("leaves a running reply's only step closed once the person closed it on the line", async () => {
-    feed.own("Go.", 0).put(1, "m0", [command], running, 0);
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
-    await feed.clickAsync(".step-live-toggle");
-    await feed.clickAsync(".step-live-toggle");
-    await feed.putAsync(1, "m0", [command, answered, second], running, 0);
+  it("shows a longer thought's first sentence, opens it to the whole thought in the sentence's place and closes it again", async () => {
+    await openAsync([thought(long)]);
+    const closed = shown();
+    const top = Required.of(rows()[0]).getBoundingClientRect().top;
+    await feed.clickAsync("button.work-row", 0);
+    const row = Required.of(rows()[0]);
+    await Wait.until(() => expect(PartReads.text(row, ".work-body")).toBe(long), MarkdownWait.coldImport);
+    const said = PartReads.one(row, ".work-text");
 
-    await Wait.until(() => expect(rowsOf()).toEqual([["Run the tests", "false"]]));
+    expect(closed).toEqual([short, 1, 1]);
+    expect([row.getBoundingClientRect().top, getComputedStyle(said).visibility, row.querySelectorAll("nol-teamrun-activity-block").length])
+      .toEqual([top, "hidden", 0]);
+    await feed.clickAsync("button.work-row", 0);
+    expect(shown()).toEqual(closed);
   });
 
-  it("shows a running step's own title in its row with the live step off", async () => {
-    feed.set(Resources.showLiveStepSetting, false).own("Go.", 0).put(1, "m0", [command], running, 0);
-    await showAsync();
+  it.each([
+    ["a command with its output", [...OrderedSteps.ran(0, "Merge it once green", 3)], MessageStatus.Completed, "Merge it once green", 1],
+    ["a running command", [...OrderedSteps.runs(0, "Merge it once green", 3)], MessageStatus.Running, "Merge it once green", 1],
+    ["a tool with nothing to show", looked(0, 3), MessageStatus.Completed, "Used ToolSearch", 0]
+  ] as const)("shows %s by its own title, with an arrow only when it opens to something", async (_, steps, status, title, arrows) => {
+    await openAsync(steps, status);
 
-    expect(rowsOf()).toEqual([["Run the tests", "false"]]);
+    expect(shown()).toEqual([title, arrows, arrows]);
   });
 
-  it("says beside a single step's title how it failed", async () => {
-    const broken = step(0, DetailKind.Command, "$ npm test\nFailed.", { command: "npm test", cwd: "D:\\repo", exitCode: 1, status: "failed" });
-    feed.own("Go.", 0).put(1, "m0", [broken], failed, 0);
-    await showAsync();
+  it("keeps a thought open as the next step joins its row", async () => {
+    await openAsync([thought(long)]);
+    await feed.clickAsync("button.work-row", 0);
+    await feed.putAsync(1, "m0", [thought(long), ...OrderedSteps.ran(1, "Merge it once green", 3)], MessageStatus.Running, 3);
+    await Wait.until(() => expect(shown()[0]).toBe("Ran 1 command, thought once"));
+    const row = Required.of(rows()[0]);
 
-    expect(feed.all(".run-toggle .run-ending").map(t => t.textContent.trim())).toEqual(["· Failed (exit code 1)"]);
+    expect([...row.querySelectorAll(".call-row")].map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(PartReads.text(row, ".call-thought")).toBe(long);
   });
 
-  it("shows a step with nothing more to show as a line that doesn't open", async () => {
-    feed.own("Go.", 0).put(1, "m0", [SampleData.detail(0, DetailKind.Reasoning, "One idea."), done], ended, 0);
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual(["One idea."]));
+  it("opens every row that has an arrow to something to read, in the line and in its steps", async () => {
+    const steps = [thought(long), OrderedSteps.said(1, "I'll merge it.\n\nThen I'll run the tests.", 3), ...OrderedSteps.ran(2, "Merge it once green", 4),
+      OrderedSteps.said(4, "Done.", 5), ...looked(5, 5), thought(short, 7), OrderedSteps.said(8, "Next.", 6), thought(long, 9),
+        ...OrderedSteps.ran(10, "Run the tests", 6),
+      new MessageDetail(12, DetailKind.SubAgent, "Read the list", new SubAgent("s1", "Explore", "Read the list", null,
+        SubAgentStatus.Completed, false, 1, 10, 1_000,
+        "It's right.").toJson(), OtherChatsFeed.at(6))];
+    await openAsync(steps, MessageStatus.Completed);
+    const seen = new Set<string>();
+    const closed = (): HTMLElement | undefined => feed.all(".work-entries :is(button.work-row, button.call-row, .nol-tool-call-toggle)[aria-expanded=false]")
+      .find(t => !seen.has(t.textContent));
+    for (let row = closed(); !Object.isUndefined(row); row = closed()) {
+      const title = row.textContent;
+      seen.add(title);
+      const holder = Required.of(row.parentElement);
+      const before = holder.textContent.length;
+      row.click();
+      await feed.view.settleAsync();
+      await Wait.until(() => {
+        const body = Required.of(holder.querySelector<HTMLElement>(":scope > :is(.work-body, .call-body, .nol-tool-call-body)"));
+        expect([title, body.getBoundingClientRect().height > 8, body.textContent.trim().length > 0]).toEqual([title, true, true]);
+      }, MarkdownWait.coldImport);
+      expect(holder.textContent.length, title).toBeGreaterThan(before);
+    }
 
-    expect(feed.all(".run-toggle, nol-teamrun-activity-block")).toEqual([]);
-  });
-
-  it("shows an edit without an output as a line that doesn't open", async () => {
-    feed.own("Go.", 0).put(1, "m0", [step(0, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts" }), done], ended, 0);
-    await feed.openAsync();
-    await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual(["Edited a.ts"]));
-
-    expect(feed.all(".run-toggle, nol-teamrun-activity-block")).toEqual([]);
-  });
-
-  it("says a step TeamRun can't read in its own row", async () => {
-    const unread = "TeamRun can't read this step. It kept the step's saved data.";
-    feed.own("Go.", 0).put(1, "m0", [step(0, DetailKind.Note, unread, { storedJson: "{}" }), done], ended, 0);
-    await feed.openAsync();
-
-    await Wait.until(() => expect(feed.shownTexts(".run-note")).toEqual([unread]));
-  });
-
-  it("says a sub-agent's mode beside its title while its row is closed", async () => {
-    const agent = new SubAgent("t1", "Explore", "Find the plans", null, SubAgentStatus.Completed, false, 2, 1200, 900, "Found them.", false, null, "Default", "Full Access");
-    feed.own("Go.", 0).put(1, "m0", [step(0, DetailKind.SubAgent, agent.description, agent.toJson()), done], ended, 0);
-    await showAsync();
-    const closed = rowsOf();
-    await feed.clickAsync(".run-toggle");
-    await Wait.until(() => expect(bodies()).toContain("Found them."));
-
-    const title = Resources.formatSubAgentTitle("Explore", "Find the plans");
-    expect([closed, rowsOf()]).toEqual([[[`${title} · ${Resources.formatSubAgentModeNote("Default", "Full Access")}`, "false"]], [[title, "true"]]]);
-  });
-
-  it("keeps the summary for several steps", async () => {
-    feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted, done], ended, 0);
-    await showAsync();
-    await feed.clickAsync(".run-toggle");
-    await Wait.until(() => expect(listed()).toEqual(["Run the tests", "Run the linter"]));
-
-    expect(rowsOf()).toEqual([["Ran 2 commands", "true"]]);
+    expect(seen.size).toBeGreaterThanOrEqual(6);
   });
 });

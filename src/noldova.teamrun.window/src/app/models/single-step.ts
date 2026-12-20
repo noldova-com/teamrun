@@ -7,20 +7,33 @@
  */
 
 import "@noldova/context.core";
+import { ToolCallStatus } from "@noldova/ui.components.angular";
 
 export class SingleStep {
   public readonly sequence: number;
   public readonly title: string;
   public readonly words: string;
+  public readonly status: ToolCallStatus;
   public readonly ending: string;
   public readonly opens: boolean;
+  public readonly opensWhenCut: boolean;
 
-  public constructor(sequence: number, title: string, words: string, ending: string, opens: boolean) {
+  public constructor(sequence: number, title: string, words: string, status: ToolCallStatus, ending: string, opens: boolean, opensWhenCut: boolean) {
     this.sequence = sequence;
     this.title = title;
     this.words = words;
+    this.status = status;
     this.ending = ending;
     this.opens = opens;
+    this.opensWhenCut = opensWhenCut;
+  }
+
+  public get isRunning(): boolean {
+    return this.status === ToolCallStatus.Running;
+  }
+
+  public get isFailed(): boolean {
+    return this.status === ToolCallStatus.Failed;
   }
 
   public textOf(isOpen: boolean): string {

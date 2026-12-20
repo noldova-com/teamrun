@@ -101,6 +101,6 @@ export class JoinedFiles {
   }
 
   private static read(part: Element | null, selectors: readonly string[]): string {
-    return selectors.map(t => part?.querySelector(t)?.textContent.trim()).join(" ");
+    return selectors.flatMap(t => part?.querySelector(t)?.textContent.trim() ?? []).join(" ");
   }
 }

@@ -13,6 +13,7 @@
   align-items: center;
   padding-block: 0 calc(var(--nol-space-2) - (var(--nol-line-label) - 1cap) / 2);
   --nol-teamrun-work-pin: var(--nol-space-1);
+  --nol-teamrun-stats-width: var(--nol-icon-button-target);
 }
 
 :host(:not(:has(> .work-live))) {
@@ -71,15 +72,15 @@
 }
 
 .work-head.has-tools {
-  padding-inline-end: calc(var(--nol-icon-button-target) * 2);
+  padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-teamrun-stats-width));
 }
 
 .work-head.has-check {
-  padding-inline-end: calc(var(--nol-icon-button-target) * var(--nol-teamrun-work-checks));
+  padding-inline-end: var(--nol-icon-button-target);
 }
 
 .work-head.has-check.has-tools {
-  padding-inline-end: calc(var(--nol-icon-button-target) * (var(--nol-teamrun-work-checks) + 2));
+  padding-inline-end: calc(var(--nol-icon-button-target) * 2 + var(--nol-teamrun-stats-width));
 }
 
 .work-checks {
@@ -91,7 +92,7 @@
 }
 
 .work-head.has-check .work-tools {
-  inset-inline-start: calc(var(--nol-teamrun-work-end) + var(--nol-teamrun-chevron-gap) - var(--nol-teamrun-chevron-inset) + var(--nol-icon-button-target) * (var(--nol-teamrun-work-checks) + 1));
+  inset-inline-start: calc(var(--nol-teamrun-work-end) + var(--nol-teamrun-chevron-gap) - var(--nol-teamrun-chevron-inset) + var(--nol-icon-button-target) * 2);
 }
 
 .work-open {
@@ -171,24 +172,59 @@
   max-width: max-content;
 }
 
-.work-fixed {
+.work-cut {
   flex: 0 1 auto;
+  min-width: min-content;
+}
+
+.work-last {
+  display: flex;
+  flex: 0 100000 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: var(--nol-line-label);
+  overflow: hidden;
+}
+
+.work-last::before {
+  width: 0;
+  height: 100%;
+  content: "";
+}
+
+.work-last > .work-cut {
+  flex: 1 1 0;
+}
+
+.work-cut.cuts-first {
+  flex-shrink: 10000000000;
+}
+
+.sent-toggle[data-names-left-out] :is(.cuts-first, .work-from) {
+  display: none;
+}
+
+.work-cut:not([data-least=""])::before {
+  display: block;
+  height: 0;
+  padding-inline-end: 1px;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+  content: attr(data-least);
+}
+
+.work-room {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+}
+
+.work-fixed,
+.work-names {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
-}
-
-.work-fixed:last-child {
-  flex-shrink: 1000;
-}
-
-.work-names {
-  flex: 0 100000000 auto;
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .work-time,
@@ -205,13 +241,81 @@
   grid-column: 1 / -1;
 }
 
+@container (width < 49em) {
+  :host(.crowded) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host(.crowded) > .work-head + .work-live {
+    grid-area: 2 / 1;
+    min-width: 0;
+    margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.crowded.opened)::before {
+    grid-row-end: 3;
+  }
+
+  :host(.crowded.opened) > .work-head + .work-live {
+    top: calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-2));
+  }
+
+  :host(.crowded.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+  }
+}
+
+@container (width < 36em) {
+  :host(.has-work) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :host(.has-work) > .work-head + .work-live {
+    grid-area: 2 / 1;
+    min-width: 0;
+    margin-block-start: var(--nol-space-2);
+  }
+
+  :host(.has-work.opened)::before {
+    grid-row-end: 3;
+  }
+
+  :host(.has-work.opened) > .work-head + .work-live {
+    top: calc(var(--nol-teamrun-work-pin) + var(--nol-line-label) + var(--nol-space-2));
+  }
+
+  :host(.has-work.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + var(--nol-line-label) + var(--nol-space-2) * 2);
+  }
+}
+
+@container (width < 30em) {
+  .work-head.has-check + .work-live {
+    --nol-teamrun-words-room: max(4ch, 100cqw - 14rem * var(--nol-type-scale));
+  }
+
+  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) :is(.cuts-first, .work-from) {
+    display: none;
+  }
+
+  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) .work-cut {
+    min-width: 0;
+  }
+}
+
+@container (width < 25em) {
+  :host(.has-work.opened) .work-row {
+    scroll-margin-block-start: calc(var(--nol-pointer-target) + (var(--nol-line-label) + var(--nol-space-2)) * 2 + var(--nol-space-2));
+  }
+}
+
 .work-entries {
   display: grid;
   box-sizing: border-box;
   width: 0;
   min-width: 100%;
   grid-column: 1 / -1;
-  grid-template-columns: max-content var(--nol-space-4) minmax(0, 1fr) max-content;
+  grid-template-columns: max-content calc(var(--nol-teamrun-running-dot) + var(--nol-teamrun-running-dot-gap) * 2) minmax(0, 1fr) max-content;
   row-gap: var(--nol-space-1);
   margin: 0;
   margin-block: calc(var(--nol-space-2) + var(--nol-space-half)) calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
@@ -254,7 +358,7 @@
   grid-column: 3 / -1;
 }
 
-.work-entry:has(> :is(.work-remove, .work-check)) > .work-row > .work-said {
+.work-entry:has(> .work-remove) > .work-row > .work-said {
   padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
 }
 
@@ -267,12 +371,7 @@
   font-size: var(--nol-text-label);
 }
 
-.work-check {
-  display: flex;
-}
-
-.work-remove,
-.work-check {
+.work-remove {
   grid-column: 4;
   grid-row: 1;
   align-self: center;
@@ -284,14 +383,10 @@
   user-select: text;
 }
 
-.work-mark.running::before {
-  display: block;
-  width: 6px;
-  height: 6px;
-  margin-inline: auto;
-  border-radius: 50%;
-  background: var(--nol-status-ok);
-  content: "";
+.work-mark {
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--nol-teamrun-running-dot-gap);
 }
 
 .work-said {
@@ -408,6 +503,10 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   color: var(--nol-text-muted);
 }
 
+.work-message.opens {
+  cursor: pointer;
+}
+
 .work-notice .work-message {
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
@@ -416,9 +515,5 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   .work-open,
   .work-row {
     color: ButtonText;
-  }
-
-  .work-mark.running::before {
-    background: CanvasText;
   }
 }

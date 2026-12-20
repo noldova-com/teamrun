@@ -24,16 +24,27 @@ It follows the teammate's name and the reply's time, with **Stop** at its end wh
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
   A reply that ran no steps has no **Worked for**; its stats still show its time.
 
-After that comes a status such as **Interrupted**, or a count such as `2 tasks running`.
+After that comes a status such as **Interrupted**.
+A count of the work that still runs, such as `2 tasks running`, stands at the row's end, also beside a status.
 The row leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
 
-Each step a teammate takes, such as reading a file, running a command or editing a file, folds with the steps around it.
-Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
-Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+Each step a teammate takes, such as reading a file, running a command or editing a file, shows between the reply's texts.
 
-While the reply works, the step running now shows under its newest text or step, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+A single step between two texts, or before the first or after the last, has a row with its own title, such as `Run the tests`.
+Open the row to see the exact command and its output.
+A green dot beside the title means the step still runs, and a step that failed says so after its title.
+A row without an arrow has nothing more to show.
+A title too long for its row ends with "…"; hover over it to read it whole.
+
+![A reply with a step called Read the trails, closed, between its first two texts, and a step called Run the tests, opened to its input and output, above its last text](/screenshots/approving-single-step.png)
+
+Several steps in a row fold into a line that names what they did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
+Open the line to see its steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+A single step you opened stays open when a second one joins it.
+
+While the reply works, the step running now shows under its newest text or step, unless you open that line's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
@@ -73,9 +84,12 @@ The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
-Each file opens to its diff; **Enable word wrap** wraps long lines.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files, moved 1 file` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
+Each row ends with the lines added and removed, then `Added`, `Edited`, `Deleted` or `Moved`, each in a column of its own; a long path is cut before them.
+A picture, or another file without counted lines, shows no line numbers.
+Each file with a diff opens to it; **Enable word wrap**, at the end of an open file's path, wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
+The note leaves out the files that Finder and File Explorer write by themselves: `.DS_Store`, `Thumbs.db` and `desktop.ini`.
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### Links to files
@@ -109,7 +123,7 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
-![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+![The Edited files panel with two replies from Builder, the first one's edited file open with its changes above a moved one, and the second one's closed: an edited file, a new picture without line numbers and a deleted file](/screenshots/approving-edited-files.png)
 
 ## Plans and Plan first
 
@@ -233,6 +247,9 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
+The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
+
+![A question, then a finished reply whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
@@ -443,7 +460,7 @@ The new reply then starts with a row that says what came back; open it to see mo
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
-- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines, which look the same as a step's.
   A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.

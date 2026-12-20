@@ -44,11 +44,11 @@ LICENSE file in the root directory of this source tree.
     @for (row of rows(); track row.key) {
       <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)">
         @if (row.call; as call) {
-          @let opens = opensBody(call, row);
-          @let shown = opens && (bodyOnly() || row.views.isExpanded(call));
+          @let opens = bodyOnly() || opensBody(call, row);
+          @let shown = bodyOnly() || opens && row.views.isExpanded(call);
           @let ending = resources.formatStepEnding(call.status, call.error);
           <ng-template #words>
-            <span class="call-mark" [class.running]="call.status === runningCall" aria-hidden="true"></span>
+            @if (call.status === runningCall) {<span class="running-dot call-mark" aria-hidden="true"></span>}
             <span class="call-glyph material-symbols-rounded" aria-hidden="true">{{ sentRows().has(row.key) ? null : glyphs().get(row.key) }}</span>
             <span class="call-said"><span class="call-title" [attr.data-sent]="sentRows().has(row.key) ? row.key : null" [attr.title]="sentRows().has(row.key) ? null : call.title">@if (sentRows().get(row.key); as sent) {<span class="call-sent">{{ sent.lead }}</span>@if (!shown) {<span class="call-rest"> · {{ sent.words }}</span>}} @else {{{ row.titles.get(call.id) ?? call.title }}}@if (call.note; as note) {<span> · {{ note }}</span>}@if (ending.length > 0) {<span class="call-ending"> · {{ ending }}</span>}@if (call.status === runningCall) {<span class="call-state">{{ resources.workRunning }}</span>}</span>
             @if (opens) {<span class="call-arrow material-symbols-rounded" aria-hidden="true">{{ shown ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>

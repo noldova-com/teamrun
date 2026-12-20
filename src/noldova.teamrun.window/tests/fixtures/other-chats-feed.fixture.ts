@@ -10,8 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, MessageAuthor, MessageDetail, MessagePageParams,
-  MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Teammate
+  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
+  MessagePageParams, MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -67,7 +67,8 @@ export class OtherChatsFeed {
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
-        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki, provideTimeFormats(() => signal(TimeFormats.none))]
+        provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki,
+        provideTimeFormats(() => signal(new TimeFormats(t => new TimeFormatService().time(t.getTime()))))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
@@ -99,12 +100,16 @@ export class OtherChatsFeed {
   }
 
   public taskWake(text: string, minute: number, origin: string = "m0", steps: readonly MessageDetail[] = []): this {
+    return this.taskEnded(ProtocolResources.wakeCommandTask, minute, origin, [...steps, SampleData.detail(steps.length + 1, DetailKind.Text, text)]);
+  }
+
+  public taskEnded(kind: string, minute: number, origin: string, details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): this {
     const at = OtherChatsFeed.at(minute);
-    const wake = { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
+    const wake = { wakeTask: { kind, name: "Run the tests", ending: "exited with code 0", text: "3 passed" } };
     return this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
       { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: origin, wakeReplyId: "r", ...wake }, at)], minute, null, null)
-      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...steps,
-        SampleData.detail(steps.length + 1, DetailKind.Text, text)], minute, "Lead", null);
+      .add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Woken when a command ended.", { source: "wakeReceived", ...wake }, at), ...details], minute,
+        "Lead", null, status);
   }
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
@@ -129,6 +134,14 @@ export class OtherChatsFeed {
 
   public own(text: string, minute: number): this {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, null);
+  }
+
+  public ownWith(text: string, minute: number, attachments: readonly MessageAttachment[]): this {
+    const at = OtherChatsFeed.at(minute);
+    const sequence = this.messages.length;
+    this.messages.push(new Message(`m${sequence}`, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [SampleData.detail(0, DetailKind.Text, text)], null, at, null, at, attachments));
+    return this;
   }
 
   public steer(text: string, minute: number, into: string): this {
@@ -264,19 +277,21 @@ export class OtherChatsFeed {
     return this;
   }
 
-  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number, name: string = "Lead"): this {
+  public put(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number, name: string = "Lead",
+    endMinute: number = minute): this {
     const at = OtherChatsFeed.at(minute);
     const isOpen = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
-    const endedAt = !isOpen ? new Date(Date.parse(at) + 1_000).toISOString() : null;
+    const endedAt = !isOpen ? new Date(Date.parse(OtherChatsFeed.at(endMinute)) + 1_000).toISOString() : null;
     const message = new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, origin, status, details, SampleData.provenance, at,
       status === MessageStatus.Pending ? null : at, endedAt, [], name.toLowerCase(), name, [], null, false, null, false, this.isChatStarted(origin));
     this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;
     return this;
   }
 
-  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number): Promise<void> {
+  public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number,
+    endMinute: number = minute): Promise<void> {
     const isNew = sequence === this.messages.length;
-    this.put(sequence, origin, details, status, minute);
+    this.put(sequence, origin, details, status, minute, "Lead", endMinute);
     this.context.emit(isNew ? EventName.MessageCreated : EventName.MessageUpdated, this.messageAt(sequence).toJson());
     await this.view.settleAsync();
   }

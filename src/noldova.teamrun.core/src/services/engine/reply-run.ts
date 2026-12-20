@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -1036,7 +1036,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
-    const outside = evidence.changes.filter(t => !changes.includes(t));
+    const outside = evidence.changes.filter(t => !changes.includes(t) && !ReplyRun.isFileManagerFile(t.path));
     if (changes.length > 0) {
       const outputs = this.outputKeys(root);
       const payload = {
@@ -1108,6 +1108,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       source: Resources.workingTreeSource
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
+  }
+
+  private static isFileManagerFile(path: string): boolean {
+    return Resources.fileManagerFileNames.includes(basename(path).toLowerCase());
   }
 
   private static isChangedSince(path: string, since: number): boolean {

@@ -37,9 +37,14 @@ import type { ProviderAction } from "./app/types/provider-action";
 export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
+  public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
+  public static readonly headingSelector: string = ".sent-toggle";
+  public static readonly headingWordsSelector: string = ".work-fixed";
+  public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
   public static readonly markdownCellSelector: string = "td, th";
@@ -55,8 +60,14 @@ export class Resources {
   public static readonly workWordsShown: number = 220;
   public static readonly workDurationPattern: RegExp = / for (.+)$/u;
   public static readonly sentRowSelector: string = "[data-sent]";
+  public static readonly singleRunSelector: string = "[data-run]";
+  public static readonly secondClickMilliseconds: number = 250;
+  public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
+  public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
+  public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
+  public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
@@ -131,6 +142,7 @@ export class Resources {
   public static readonly pastedTextMediaType: string = "text/plain";
   public static readonly pastedTextName: string = "pasted.txt";
   public static readonly dataUrlSeparator: string = ",";
+  public static readonly dataUrlStart: string = "data:";
   public static readonly enterKey: string = "Enter";
   public static readonly expandedAttribute: string = "aria-expanded";
   public static readonly trueValue: string = "true";
@@ -449,19 +461,6 @@ export class Resources {
   public static readonly auxclickEventName: string = "auxclick";
   public static readonly base64PaddingCharacter: string = "=";
   public static readonly dataImagePixelLimit: number = 40_000_000;
-  public static readonly imageHeaderBytes: number = 256 * 1024;
-  public static readonly pngMediaType: string = "image/png";
-  public static readonly gifMediaType: string = "image/gif";
-  public static readonly webpMediaType: string = "image/webp";
-  public static readonly jpegMediaType: string = "image/jpeg";
-  public static readonly pngSignature: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  public static readonly pngHeaderChunk: readonly number[] = [0x49, 0x48, 0x44, 0x52];
-  public static readonly gifSignature: readonly number[] = [0x47, 0x49, 0x46, 0x38];
-  public static readonly riffSignature: readonly number[] = [0x52, 0x49, 0x46, 0x46];
-  public static readonly webpSignature: readonly number[] = [0x57, 0x45, 0x42, 0x50];
-  public static readonly webpLossyChunk: readonly number[] = [0x56, 0x50, 0x38, 0x20];
-  public static readonly webpLosslessChunk: readonly number[] = [0x56, 0x50, 0x38, 0x4c];
-  public static readonly webpExtendedChunk: readonly number[] = [0x56, 0x50, 0x38, 0x58];
   public static readonly projectsLayoutStorageKey: string = "teamrun.projectsLayout";
   public static readonly projectsLayoutFailureNotAnError: string = "a value that isn't an error";
   public static readonly collapsedProjectsField: string = "collapsedProjects";
@@ -878,7 +877,6 @@ export class Resources {
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
-  public static readonly workChecksShown: number = 3;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";
   public static readonly unreadRepliesAroundNote: string = "The replies before and after these aren't read yet, so they aren't counted.";
@@ -1397,8 +1395,10 @@ export class Resources {
   public static readonly editedFilesGlyph: IconName = "edit_document";
   public static readonly addedChangeKind: string = "add";
   public static readonly deletedChangeKind: string = "delete";
+  public static readonly movedChangeKind: string = "move";
   public static readonly addedFileLabel: string = "Added";
   public static readonly deletedFileLabel: string = "Deleted";
+  public static readonly movedFileLabel: string = "Moved";
   public static readonly editedFileLabel: string = "Edited";
   public static readonly slash: string = "/";
   public static readonly backslash: string = "\\";
@@ -2531,7 +2531,8 @@ export class Resources {
   }
 
   public static formatUncommittedTotals(files: number, added: number, removed: number): string {
-    return `${files === 1 ? "1 file" : `${files} files`}, ${Resources.formatLineTotals(added, removed)}`;
+    const count = files === 1 ? "1 file" : `${files} files`;
+    return added + removed === 0 ? count : `${count}, ${Resources.formatLineTotals(added, removed)}`;
   }
 
   public static formatChatLinesUnread(folder: string, message: string): string {
@@ -3002,7 +3003,7 @@ export class Resources {
   }
 
   public static formatGroupedCount(count: number): string {
-    return `${count} ${count === 1 ? "message" : "messages"} from `;
+    return `${count} ${count === 1 ? "message" : "messages"}`;
   }
 
   public static formatGroupedSent(sentCount: number): string {
@@ -3029,8 +3030,8 @@ export class Resources {
     return `${name} · ${time} · ${duration}`;
   }
 
-  public static formatEmptyReplyLabel(name: string, time: string): string {
-    return `${name} reply at ${time}`;
+  public static formatEmptyReplies(count: number): string {
+    return count === 1 ? "1 empty reply" : `${count} empty replies`;
   }
 
   public static formatSentChat(title: string): string {
@@ -3779,6 +3780,10 @@ export class Resources {
     return count === 1 ? "edited 1 file" : `edited ${count} files`;
   }
 
+  public static formatMoveCount(count: number): string {
+    return count === 1 ? "moved 1 file" : `moved ${count} files`;
+  }
+
   public static formatDeleteCount(count: number): string {
     return count === 1 ? "deleted 1 file" : `deleted ${count} files`;
   }
@@ -4480,6 +4485,10 @@ export class Resources {
   public static cutNamesOf(names: readonly string[]): readonly string[] {
     return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
       : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static leastCutOf(text: string): string {
+    return text.replace(Resources.cutRestPattern, Resources.cutNamesMark);
   }
 
   public static formatGroupedWork(duration: string): string {

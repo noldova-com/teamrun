@@ -7,9 +7,11 @@
  */
 
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
@@ -65,6 +67,27 @@ describe("HistoryComponent with a reply's time worked and status on its name row
 
     expect(text.closest(".name-work > *")?.tagName).toBe(parent);
     expect(Math.abs(Required.of(time) - Required.of(worked))).toBeLessThan(0.5);
+  });
+
+  describe.each([true, false])("with only the last text shown: %s, and the status after the last button", isLastTextOnly => {
+    const text = SampleData.detail(2, DetailKind.Text, "The build is done.");
+    const parts: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["nothing", []], ["a text", [text]], ["a command", [WorkingGroup.testing]],
+      ["a command and a text", [WorkingGroup.testing, text]]]);
+
+    it.each([MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.AwaitingApproval].flatMap(status => [...parts.keys()]
+      .flatMap(part => [true, false].map(hasTokens => [status, part, hasTokens] as const))))(
+      "puts the status %s one space-2 after what stands before it, in a reply with %s, its token counts shown: %s", async (status, part, hasTokens) => {
+        await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.showTokenCountsSetting, hasTokens)
+          .set(Resources.messageFooterSetting, Resources.messageFooterAlways).own("Build it.", 0).put(1, "m0", Required.of(parts.get(part)), status, 0)
+          .measured(12_000, 3_400).openAsync();
+        const before = [".nol-message-author", ".nol-message-time", ".name-text", ".activity-chevron", ".nol-message-copy", ".stats-button", ".cancel"]
+          .flatMap(t => feed.all(`[data-message-id=m1] ${t}`)).map(t => t.getBoundingClientRect().right);
+        const chip = Required.of(feed.all(`${row} .header-chip`)[0]).getBoundingClientRect();
+
+        expect(feed.all("[data-message-id=m1] .stats-button").map(t => t.textContent.includes(" out")))
+          .toEqual(status === MessageStatus.AwaitingApproval ? [] : [hasTokens]);
+        AppearanceFixture.expectPixels(chip.left - Math.max(...before), AppearanceFixture.measureLook("space-2"));
+      });
   });
 
   it("shows TeamRun's own note that its row holds whole without an arrow, and one with more to say with an arrow that opens the rest", async () => {

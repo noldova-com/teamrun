@@ -38,10 +38,14 @@ export class CutNamesDirective {
   }
 
   private fit(): void {
+    const heading = this.host.closest(Resources.headingSelector);
+    heading?.removeAttribute(Resources.namesLeftOutAttribute);
     for (const text of this.texts()) {
       this.host.textContent = text;
       if (this.host.scrollWidth <= this.host.clientWidth)
-        return;
+        break;
     }
+    heading?.toggleAttribute(Resources.namesLeftOutAttribute,
+      [...heading.querySelectorAll(Resources.headingWordsSelector)].some(t => t.scrollWidth > t.clientWidth));
   }
 }

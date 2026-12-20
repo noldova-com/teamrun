@@ -42,6 +42,15 @@ describe("HistoryComponent with the work of replies to other chats on their line
       : messages[at++] ?? String.empty);
   };
 
+  const leastWidthOf = (part: HTMLElement): number => {
+    const probe = Required.of(part.parentElement).appendChild(document.createElement("span"));
+    probe.style.cssText = "position: absolute; white-space: pre";
+    probe.textContent = `${Required.of(/^\s*\S/u.exec(part.textContent)?.[0])}…`;
+    const { width } = probe.getBoundingClientRect();
+    probe.remove();
+    return width;
+  };
+
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
   });
@@ -87,11 +96,11 @@ describe("HistoryComponent with the work of replies to other chats on their line
     }
     const live = [feed.all(".work-dot").length, feed.all(stop).length];
     await feed.putAsync(2, "m1", at(LineSteps.ran, 2), MessageStatus.Completed, 2);
-    await Wait.until(() => expect(feed.shownTexts(words)).toEqual(["1 task running"]));
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-line-work .nol-chip")).toEqual(["1 task running"]));
     const resting = [feed.all(".work-dot").length, feed.all(stop).length];
     feed.context.emit(EventName.BackgroundTaskUpdated, running.withEnd(BackgroundTaskStatus.Completed, 0, SampleData.timestamp).toJson());
 
-    await Wait.until(() => expect(feed.all(words)).toHaveLength(0));
+    await Wait.until(() => expect(feed.all("nol-teamrun-line-work")).toHaveLength(0));
     expect(shown).toEqual([Resources.formatTurnsWaiting(1), "Thinking…", "Thinking…", "Running a command…", "Thinking…"]);
     expect([live, resting, outline()]).toEqual([[1, 1], [0, 0], [group]]);
   });
@@ -448,10 +457,13 @@ describe("HistoryComponent with the work of replies to other chats on their line
       const label = Required.of(feed.all(".work-head .sent-toggle")[0]);
       expect(label.scrollWidth <= label.clientWidth || getComputedStyle(label).textOverflow === "ellipsis").toBe(true);
       const sent = Required.of(feed.all(".work-head .work-fixed")[1]);
-      expect(sent.getBoundingClientRect().right).toBeLessThanOrEqual(label.getBoundingClientRect().right + 1);
+      const isSentShown = sent.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1;
+      expect([isSentShown || width < 30, !isSentShown || sent.getBoundingClientRect().right <= label.getBoundingClientRect().right + 1]).toEqual([true, true]);
       expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left + 1);
       const names = Required.of(feed.all(".work-names")[0]).getBoundingClientRect();
-      expect(sent.scrollWidth <= sent.clientWidth + 1 || names.width < 1).toBe(true);
+      expect(!isSentShown || sent.scrollWidth <= sent.clientWidth + 1 || names.width <= leastWidthOf(Required.of(feed.all(".work-names")[0])) + 1.5).toBe(true);
+      expect(feed.all(".work-names, .work-fixed").filter(t => t.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
+        .filter(t => t.scrollWidth > t.clientWidth && t.getBoundingClientRect().width < leastWidthOf(t) && width > 22).map(t => t.textContent)).toEqual([]);
       expect(names.width > 12 || width < 38).toBe(true);
       const times = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
       const showsTime = times.height > 0 && times.top < label.getBoundingClientRect().bottom;
@@ -477,6 +489,16 @@ describe("HistoryComponent with the work of replies to other chats on their line
     const chevron = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
 
     expect([times.height > 0, times.top < label.bottom, times.right <= chevron.left + 1, chevron.left - times.right < 6]).toEqual([true, true, true, true]);
+  });
+
+  it.each(["Bob", "W", "Bartholomew Featherstonehaugh"])("leaves the first letter of %s and a whole … in the narrowest line", async name => {
+    feed.view.element().style.width = "16rem";
+    feed.from(name, "First.", 1).replyWith(at(LineSteps.all, 1), 1).from("Carol", "Second.", 2)
+      .replyWith(at(LineSteps.ran.slice(0, 2), 2), 2, MessageStatus.Running);
+    await feed.openAsync();
+    const names = Required.of(feed.all(".work-names")[0]);
+
+    expect(names.getBoundingClientRect().width).toBeGreaterThanOrEqual(leastWidthOf(names));
   });
 
   it("lets a long command's words take half of a chat 32 rem wide and cuts the rest", async () => {

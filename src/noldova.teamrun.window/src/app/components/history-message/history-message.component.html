@@ -24,9 +24,11 @@ LICENSE file in the root directory of this source tree.
   }
   @if (hasNameWork()) {
     <div nolMessageHeader class="activity-line name-work">
-      <span class="name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens()"
+          (textClick)="toggleActivity()" aria-hidden="true"></span>
+      } @else {
+        <span class="running-dot-place name-dot" aria-hidden="true">{{ resources.nameWorkDot }}</span>
       }
       @if (nameOpens()) {
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -36,8 +38,8 @@ LICENSE file in the root directory of this source tree.
       } @else {
         <div class="name-fit" [attr.data-shortest]="nameTexts().at(-1)"><div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div></div>
       }
-      @if (waitingCount() > 0) {
-        <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+      @if (waiting().length > 0) {
+        <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
       }
       @if (stopsOnWorkLine() && canStop()) {
         <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -54,21 +56,19 @@ LICENSE file in the root directory of this source tree.
   @if (statusLabel(); as label) {
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
-  @if (runningWork().length > 0) {
-    <nol-chip nolMessageHeader class="header-chip nol-teamrun-running-tasks" [kind]="taskKind">@for (work of runningWork(); track work.viewName) {
-      @if (!$first) {<span class="running-work-separator">{{ resources.runningWorkSeparator }}</span>}<button type="button" class="running-work"
-      [attr.aria-label]="work.name" [nolTooltip]="work.tooltip" [nolTooltipSide]="below" (click)="openWork(work)">{{ work.label }}</button>}</nol-chip>
+  @if (hasRunningWork()) {
+    <nol-teamrun-running-work nolMessageHeader class="nol-teamrun-running-tasks" [replies]="workingMembers()" />
   }
   @if (footerLabelled(); as labelled) {
-    <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
+    <button type="button" nol-button nolMessageFooterEnd class="stats-button" nolTeamrunStatsWidth [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
       #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, labelled.stats)" [nolPopoverSide]="below" [nolPopoverAlignment]="isPerson() ? end : start" [nolTooltip]="labelled.label" [nolTooltipSide]="below" [nolTooltipTruncated]="true">{{ labelled.label }}</button>
   } @else if (footerStats(); as shown) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
       [nolTooltip]="resources.showStatsLabel" [nolTooltipSide]="below" #statsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="statsPanel" (opened)="keepStats(statsTrigger, shown)" [nolPopoverSide]="below" [nolPopoverAlignment]="isPerson() ? end : start"></button>
   }
-  @if (!stopsOnWorkLine() && waitingCount() > 0) {
-    <button type="button" nolMessageFooterEnd class="line-waiting" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true"
-      (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+  @if (!stopsOnWorkLine() && waiting().length > 0) {
+    <button type="button" nolMessageFooterEnd class="line-waiting" [nolMessageFooterEndPlacement]="footerEnd" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true"
+      (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
   }
   @if (!stopsOnWorkLine() && canStop()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -77,7 +77,7 @@ LICENSE file in the root directory of this source tree.
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
       @if (isWorkActive()) {
-        <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+        <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" aria-hidden="true"></span>
       }
       <p class="activity-label">{{ activityLabel() }}</p>
     </div>
@@ -178,7 +178,8 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="activity-line">
         @if (isWorkActive()) {
-          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="workStatus()" [labelled]="false" />
+          <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="fold().isLastTextOnly && groupHasSteps()"
+            (textClick)="toggleActivity()" aria-hidden="true"></span>
         }
         @if (fold().isLastTextOnly && groupHasSteps()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
@@ -188,8 +189,8 @@ LICENSE file in the root directory of this source tree.
         } @else {
           <p class="activity-label">{{ activityLabel() }}</p>
         }
-        @if (waitingCount() > 0) {
-          <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen() === true" (click)="rows()?.work?.toggleWaiting()">{{ resources.formatTurnsWaiting(waitingCount()) }}</button>
+        @if (waiting().length > 0) {
+          <button type="button" class="line-waiting" data-nol-resizes-row [attr.aria-expanded]="rows()?.work?.isWaitingOpen(waiting()) === true" (click)="rows()?.work?.toggleWaiting(waiting())">{{ resources.formatTurnsWaiting(waiting().length) }}</button>
         }
         @if (stopsOnWorkLine() && canStop()) {
           <button type="button" nol-icon-button class="cancel cancel-on-line" [icon]="resources.stopGlyph" [label]="resources.cancelReplyLabel"
@@ -212,12 +213,20 @@ LICENSE file in the root directory of this source tree.
     <ng-template [nolMessageSlot]="runSlotOf(segment.key)" [nolMessageSlotAttached]="attachedSlots().has(runSlotOf(segment.key))" [nolMessageSlotLine]="true">
       @if (areSlotsShown()) {
         @let single = singleStepIn(segment.key);
-        @if (single !== null && !single.opens) {
-          <p class="run-note" [attr.data-step]="single.sequence">{{ runSummaryOf(segment) }}@if (single.ending.length > 0) {<span class="run-ending"> · {{ single.ending }}</span>}</p>
+        <ng-template #singleWords>
+          @if (single !== null) {
+            @if (single.isRunning) {<span class="running-dot run-mark" aria-hidden="true"></span>}
+            <span class="run-text" [attr.data-run]="segment.key" [nolTooltip]="runSummaryOf(segment)" [nolTooltipTruncated]="true">{{ runSummaryOf(segment) }}</span>
+            @if (single.ending.length > 0) {<span class="run-ending">· {{ single.ending }}</span>}
+            @if (single.isRunning) {<span class="run-state">{{ resources.workRunning }}</span>}
+          }
+        </ng-template>
+        @if (single !== null && !opensStep(segment.key, single)) {
+          <p class="run-note" [attr.data-step]="single.sequence"><ng-container [ngTemplateOutlet]="singleWords" /></p>
         } @else {
           <button type="button" class="run-toggle" data-nol-resizes-row
             [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
-            <span class="run-text">{{ runSummaryOf(segment) }}</span>@if (single !== null && single.ending.length > 0) {<span class="run-ending"> · {{ single.ending }}</span>}
+            @if (single === null) {<span class="run-text">{{ runSummaryOf(segment) }}</span>} @else {<ng-container [ngTemplateOutlet]="singleWords" />}
             <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
           </button>
         }
@@ -419,14 +428,16 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step" [class.listed]="listsLiveStep()">
-      @if (liveCardEntries().length > 0) {
+      @if (liveOpens()) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
           <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
         </button>
       } @else {
-        <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-        <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        <span class="step-live-words" [nolTeamrunTextClick]="nameOpens()" (textClick)="toggleActivity()">
+          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+          <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
+        </span>
       }
       <span class="step-live-end">
         @let movable = liveMovable();

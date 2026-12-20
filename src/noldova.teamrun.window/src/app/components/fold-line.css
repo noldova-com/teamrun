@@ -41,6 +41,10 @@
   user-select: text;
 }
 
+:is(.sent-line, .wake-line) + .sent-text {
+  margin-block-start: var(--nol-space-2);
+}
+
 .sent-markdown {
   color: inherit;
   font-size: inherit;

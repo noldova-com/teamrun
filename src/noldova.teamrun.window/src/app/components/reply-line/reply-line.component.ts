@@ -105,8 +105,8 @@ export class ReplyLineComponent {
   protected readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => this.rows().sourceLabels());
   protected readonly longestTimes: Signal<readonly string[]> = computed(() => Resources.longestTimes
     .map(t => this.times.time(t).replace(Resources.digitPattern, Resources.widestDigit)));
-  protected readonly hasEmptyReply: Signal<boolean> = computed(() => this.replyIndex() === this.received().replies.length - 1
-    && this.rows().emptyRepliesTo(this.message()).length > 0);
+  protected readonly emptyReplies: Signal<readonly Message[]> = computed(() =>
+    this.replyIndex() === this.received().replies.length - 1 ? this.rows().emptyRepliesTo(this.message()) : []);
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);

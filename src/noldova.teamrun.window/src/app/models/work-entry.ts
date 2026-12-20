@@ -17,7 +17,11 @@ export class WorkEntry {
     public readonly steps: readonly ActivityEntry[] = [], public readonly names: readonly string[] = [], public readonly isRunning: boolean = false,
     public readonly isWhole: boolean = false,
     public readonly files: readonly (FileEdit | FileChangeSummary)[] = [], public readonly runningCall: number | null = null,
-    public readonly sourceKey: string = key) {
+    public readonly sourceKey: string = key, public readonly loneStep: number | null = null) {
+  }
+
+  public get isThought(): boolean {
+    return !Object.isNull(this.text) && this.steps.length > 0;
   }
 
   public get isOpenable(): boolean {

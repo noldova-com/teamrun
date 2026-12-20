@@ -23,8 +23,8 @@ describe("WorkRun", () => {
   const said = new WorkEntry("m1:1", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty, "Check the links.");
   const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty);
 
-  it("sorts a line's entries into messages from other chats, sent messages, commands, notes and notices", () => {
-    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Note", "Notice"]);
+  it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes and notices", () => {
+    expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice"]);
   });
 
   it("holds a search hit without words in its message's entry with a text, else in its first entry", () => {
@@ -38,6 +38,16 @@ describe("WorkRun", () => {
 
     expect([new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 4, "links")?.key,
       new WorkRun(asked, [asked], [said, ran]).entryHolding(["m1"], 5, null)?.key]).toEqual(["m1:steps", "m1:1"]);
+  });
+
+  it("counts a reply's steps rows as one command, and holds a lone step that opens nothing in its own row", () => {
+    const step = new ActivityEntry(SampleData.detail(4, DetailKind.Command, "> npm test"), null);
+    const ran = new WorkEntry("m1:steps", WorkEntryKind.Command, asked, SampleData.timestamp, "Ran npm test", String.empty, null, null, [step]);
+    const lone = new WorkEntry("m1:steps:7", WorkEntryKind.Command, asked, SampleData.timestamp, "Open the page", String.empty, null, null, [], [], false, false,
+      [], null, "m1:steps", 7);
+    const run = new WorkRun(asked, [asked], [said, ran, lone]);
+
+    expect([run.commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
   });
 
   it("holds no entry for a search hit in a message the line has no entry of", () => {
