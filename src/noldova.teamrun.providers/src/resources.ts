@@ -2849,6 +2849,7 @@ export class Resources {
   public static readonly idleSessionState: string = "idle";
   public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
   public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
