@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, linkedSignal, type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, linkedSignal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
   type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
@@ -27,6 +27,7 @@ import { NoteRows } from "./note-rows";
 import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
 import { SentMessage } from "./sent-message";
+import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
 import { WaitingNote } from "./waiting-note";
 import type { WakeReceived } from "./wake-received";
@@ -38,9 +39,7 @@ export class WorkLines {
     ChatDetails.emptyReplies();
     return new WeakMap();
   });
-  private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
-  private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -124,16 +123,18 @@ export class WorkLines {
   private readonly waitingAfter: Signal<readonly WaitingEntry[]> = computed(() => this.waitingRuns().filter(t => this.isAfterDirect(t)).flatMap(t => t.waiting));
   private readonly openWaiting: WritableSignal<ReadonlySet<string>> = linkedSignal<readonly (readonly WaitingEntry[])[], ReadonlySet<string>>({
     source: () => [this.waitingAfter(), ...this.waitingRuns().filter(t => !this.isAfterDirect(t)).map(t => t.waiting)],
-    computation: (groups, previous) => Object.isUndefined(previous) ? new Set()
-      : new Set(groups.filter(t => t.some(u => previous.value.has(u.reply.id))).flat().map(t => t.reply.id)),
+    computation: (groups, previous) => {
+      const open = new Set([...previous?.value ?? [], ...untracked(() => this.choices.waiting())]);
+      return new Set(groups.filter(t => t.some(u => open.has(u.reply.id))).flat().map(t => t.reply.id));
+    },
     equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
   });
 
   public readonly shape: Signal<string> = computed(() =>
     [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
 
-  public constructor(private readonly source: ConversationHistorySource, private readonly store: ChatStoreService, private readonly formatter: FormatterService,
-    private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
+  public constructor(private readonly source: ConversationHistorySource, public readonly choices: SourceChoices, private readonly store: ChatStoreService,
+    private readonly formatter: FormatterService, private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
     private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesOn: (messages: readonly Message[]) => readonly Message[]) {
   }
@@ -225,7 +226,8 @@ export class WorkLines {
   public toggleWaiting(waiting: readonly WaitingEntry[]): void {
     const ids = waiting.map(t => t.reply.id);
     const isOpen = this.isWaitingOpen(waiting);
-    this.openWaiting.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
+    for (const open of [this.choices.waiting, this.openWaiting])
+      open.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
   }
 
   public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
@@ -242,7 +244,7 @@ export class WorkLines {
   }
 
   public isOpen(run: WorkRun): boolean {
-    const choices = this.openRuns();
+    const choices = this.choices.runs();
     return run.messages.flatMap(t => choices.get(t.id) ?? (this.heads.has(t.id) ? ChatDetails.otherChatsOpen() : [])).includes(true);
   }
 
@@ -251,15 +253,15 @@ export class WorkLines {
   }
 
   public setOpen(run: WorkRun, isOpen: boolean): void {
-    this.openRuns.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
+    this.choices.runs.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
   }
 
   public isEntryOpen(entry: WorkEntry): boolean {
-    return this.openEntries().has(entry.key);
+    return this.choices.entries().has(entry.key);
   }
 
   public toggleEntry(entry: WorkEntry, entries: readonly WorkEntry[]): void {
-    this.openEntries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
+    this.choices.entries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
     this.keepChoice(entry, entries);
   }
 
@@ -273,7 +275,7 @@ export class WorkLines {
       return;
     this.setOpen(run, true);
     const entries = run.entries.filter(t => t.message.id === message.id);
-    this.openEntries.update(t => new Set([...t, ...entries.map(u => u.key)]));
+    this.choices.entries.update(t => new Set([...t, ...entries.map(u => u.key)]));
     entries.forEach(t => this.keepChoice(t, entries));
   }
 

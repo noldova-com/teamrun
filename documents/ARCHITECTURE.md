@@ -603,6 +603,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ApprovalList` and `ApprovalListPending` keep as many approvals as fit `messagePageLength`, at least one, and the window and the command line read on with `afterId` after the last approval they hold until a page brings no new one; the approvals go in the order they were stored, since their ids are random within a millisecond, and the window keeps that order for requests of the same millisecond.
   `ApprovalList` with a `messageId` lists every request of that one reply, answered or not; a waiting line in another chat's history reads them this way, since that chat's own list doesn't hold them.
   A waiting line offers **Allow** only when its one line shows all of the request, and **Review**, which opens the card, for any other.
+  The request a person opens on a waiting line is in the chat's `SourceChoices`, by the line's message id, from the click until the request closes, so it holds when the row leaves the history and comes back.
   Once a request to send keys to a terminal has ended, its line and its card start with **Keys hidden** and name the terminal (`HiddenKeys`).
   Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from that chat's steps: those of its running replies and every message page it reads, kept once the reply ends or the chat closes (`ChatStoreService.terminalNameOf`).
   When it knows none, it reads the page of messages up to the reply that asked, once (`readTerminalNames`), and says "a terminal" when no step there names it.
@@ -1723,6 +1724,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It hides every other row of the name, its lines included, unless one works or waits, and counts what the lines and wakes hold for the name row (`NameFolds.countsOf`).
   While the reader is scrolled up, a reply that showed stays, so nothing they read folds away.
   The name's open state is in the chat's `SourceChoices.names`, by the ids of the replies it has, so it holds when another reply joins.
+  `SourceChoices` also keeps the chat's opened lines, their entries, the files opened in an entry and the opened messages that wait for their turn, so they hold when a row leaves the history and when the person leaves the chat.
   Opened, the name draws the rows, edges and gaps of the setting off from the same code (`HistoryMessageComponent.isFolded` is all that tells them apart), with the texts that a closed name leaves out greyer.
   While a name is closed and a reply of it works, the reply after the last one that ended carries the live step, at that reply's end, under every text of the group, so the line stays with the same reply as it ends.
   When an earlier reply ends after the newest one, the line keeps its place under the newest text while that row is shown (`LinePlace`), so it never crosses a text someone may be reading.

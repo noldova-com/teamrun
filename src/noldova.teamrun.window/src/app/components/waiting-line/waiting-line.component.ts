@@ -9,7 +9,7 @@
 import { formatDate } from "@angular/common";
 import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector,
-  input, type InputSignal, LOCALE_ID, type Signal, signal,
+  input, type InputSignal, linkedSignal, LOCALE_ID, type Signal, signal,
   untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -23,6 +23,7 @@ import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
 import type { MessageControlState } from "../../models/message-control-state";
+import type { SourceChoices } from "../../models/source-choices";
 import { UnseenCharacters } from "../../models/unseen-characters";
 import type { WaitingNote } from "../../models/waiting-note";
 import { ApprovalContentService } from "../../services/approval-content.service";
@@ -63,6 +64,7 @@ export class WaitingLineComponent {
   private offeredAt: number = Number.NEGATIVE_INFINITY;
 
   public readonly note: InputSignal<WaitingNote> = input.required<WaitingNote>();
+  public readonly noteId: InputSignal<string> = input.required<string>();
   public readonly historyChatId: InputSignal<string> = input.required<string>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
@@ -71,7 +73,10 @@ export class WaitingLineComponent {
   protected readonly id: string = `${Resources.answerLineIdPrefix}${WaitingLineComponent.count++}`;
   protected readonly controls: MessageControlState = this.store.waitingControls;
   protected readonly lineId: Signal<string> = computed(() => this.labelId() ?? `${this.id}${Resources.answerLineLabelSuffix}`);
-  protected readonly openId: WritableSignal<string | null> = signal(null);
+  protected readonly openId: WritableSignal<string | null> = linkedSignal(() => {
+    const id = this.noteId();
+    return this.choices().requestOf(id);
+  });
   protected readonly chat: Signal<Chat | null> = computed(() => this.store.conversation(this.note().chatId));
   protected readonly isWaiting: Signal<boolean> = computed(() => {
     const { messageId } = this.note();
@@ -105,6 +110,7 @@ export class WaitingLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
 
+  private readonly choices: Signal<SourceChoices> = computed(() => this.store.sourceChoicesOf(this.historyChatId()));
   private readonly openRow: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.approval.id === this.openId()) ?? null);
   private readonly offer: Signal<string | null> = computed(() => {
     const id = this.first()?.approval.id;
@@ -228,6 +234,7 @@ export class WaitingLineComponent {
 
   protected toggle(row: AnswerLineRow): void {
     this.openId.update(t => t === row.approval.id ? null : row.approval.id);
+    this.choices().chooseRequest(this.noteId(), this.openId());
   }
 
   protected review(row: AnswerLineRow): void {
