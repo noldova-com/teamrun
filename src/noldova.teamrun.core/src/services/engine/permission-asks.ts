@@ -78,7 +78,8 @@ export class PermissionAsks {
   }
 
   public hasAnswers(chatId: string): boolean {
-    return !Object.isUndefined(this.nextAnswerOf(chatId));
+    const waiting = this.answers.get(chatId);
+    return !Object.isUndefined(waiting) && !Object.isUndefined(this.nextAnswerOf(waiting));
   }
 
   public get answerChatIds(): readonly string[] {
@@ -240,7 +241,8 @@ export class PermissionAsks {
   }
 
   public async sendAnswersAsync(chatId: string): Promise<void> {
-    if (this.state.closing || !this.hasAnswers(chatId) || !this.beginSending(chatId))
+    const waiting = this.answers.get(chatId);
+    if (this.state.closing || Object.isUndefined(waiting) || Object.isUndefined(this.nextAnswerOf(waiting)) || !this.beginSending(chatId))
       return;
     let open: Message | null;
     try {
@@ -250,8 +252,7 @@ export class PermissionAsks {
       this.endSending(chatId);
       throw error;
     }
-    const waiting = this.answers.get(chatId) ?? [];
-    const next = this.nextAnswerOf(chatId);
+    const next = this.nextAnswerOf(waiting);
     if (!Object.isNull(open) || this.state.closing || Object.isUndefined(next) || !Object.isNull(this.findGroup(chatId))) {
       this.endSending(chatId);
       return;
@@ -272,8 +273,8 @@ export class PermissionAsks {
     }));
   }
 
-  private nextAnswerOf(chatId: string): QueuedAnswer | undefined {
-    return this.answers.get(chatId)?.find(t => this.state.agentStops.lets(t.approval.id));
+  private nextAnswerOf(waiting: readonly QueuedAnswer[]): QueuedAnswer | undefined {
+    return waiting.find(t => this.state.agentStops.lets(t.approval.id));
   }
 
   private async startedRunOf(origin: ReplyWork, signal: AbortSignal): Promise<ReplyRun | undefined> {

@@ -19,6 +19,7 @@ import {
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
 export class AgentStopsTests {
@@ -226,11 +227,17 @@ export class AgentStopsTests {
     const chat = await host.createChatAsync();
     const [alice] = await AgentStopsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
-    host.adapter.turnTexts = [["@Bob please check it."], ["Checked."]];
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    await AgentStopsTests.waitAsync(host, chat, "Waited");
     await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+    host.adapter.turnTexts = [["@Bob please check it."], ["Checked."]];
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
-    await host.adapter.requested(2);
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
     const compaction = await listener?.onWakeAsync(new TurnWake(null, null, true));
@@ -239,7 +246,43 @@ export class AgentStopsTests {
     await host.engine.waitForIdle();
 
     Assert.isNull(compaction);
-    Assert.areEqual("Completed,Completed,Completed,Completed", (await AgentStopsTests.chatAsync(host, chat)).map(t => t.status).join());
+    Assert.areEqual("Completed,Completed,Completed,Completed", (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join());
+    Assert.areEqual("Waited", await AgentStopsTests.waitingAsync(host, chat));
+    Assert.areEqual(4, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async keepsTheEndOfACommandWhoseTurnWasBeingStoredWhenThePersonStoppedAgents(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    const stops: Promise<void>[] = [];
+    const woken: unknown[] = [];
+
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (t.text.startsWith("INSERT INTO messages") && stops.length === 0)
+          stops.push(host.engine.stopAgentsAsync());
+        return t;
+      });
+      woken.push(await listener?.onWakeAsync(new TurnWake("task-1", "npm test")));
+    }
+    await Promise.all(stops);
+    await host.engine.waitForIdle();
+    const held = [host.adapter.requests.length, await AgentStopsTests.noticesAsync(host, chat)].join();
+    const statuses = (await AgentStopsTests.chatAsync(host, chat)).map(t => t.status).join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("[null]", JSON.stringify(woken));
+    Assert.areEqual(1, stops.length);
+    Assert.areEqual("1,Command npm test", held);
+    Assert.isFalse(statuses.includes("Pending") || statuses.includes("Running"), statuses);
+    const prompt = Listed.at(host.adapter.requests, 1).prompt;
+    Assert.isTrue(prompt.includes('"npm test" (task-1) ended while agents were stopped.'), prompt);
   }
 
   @TestMethod

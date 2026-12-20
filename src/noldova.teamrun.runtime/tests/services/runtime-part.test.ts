@@ -2249,6 +2249,30 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async logsAStopAndAResumeOfAgentsItCannotCarryOutRatherThanLeavingThemUnhandled(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    database.run("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)", "wake-1", "chat-1", "Ready", "[]",
+      "2026-12-20T00:00:00.000Z");
+    const stopped = RuntimeResources.formatStopFailed("JsonException");
+    const resumed = RuntimeResources.formatResumeFailed("JsonException");
+
+    context.tools.stopAll("The person stopped agents.");
+    await context.whenLogged(stopped);
+    context.tools.resumeAll();
+    await context.whenLogged(resumed);
+    database.run("DELETE FROM chatWakes");
+    await part.deactivateAsync();
+
+    Assert.areEqual(1, context.lines.filter(t => t === stopped).length, context.lines.join("\n"));
+    Assert.areEqual(1, context.lines.filter(t => t === resumed).length, context.lines.join("\n"));
+  }
+
+  @TestMethod
   public async logsAStopOfASessionWhoseTurnItCannotEndRatherThanLeavingItUnhandled(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
