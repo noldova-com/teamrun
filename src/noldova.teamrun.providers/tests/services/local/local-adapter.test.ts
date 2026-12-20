@@ -12,7 +12,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
@@ -261,6 +261,23 @@ export class LocalAdapterTests {
     Assert.areEqual("Look.", turn.server.messages(0).at(-1)?.["content"]);
     Assert.areEqual("2 attachment(s) weren't sent: this model reads text only, or the files aren't images.",
       turn.listener.details.find(t => t.kind === DetailKind.Note)?.text);
+  }
+
+  @TestMethod
+  @TestData(["none", "low", "high"], null, '[["none"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData([], null, '[[{"enable_thinking":false}]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  public async asksATitleOrASummaryAtTheModelsLowestThinkingUnlessTheTeammateChoseALevelAsync(levels: readonly string[], effort: string | null, sent: string,
+    prompt: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "An answer." });
+    turn.server.tellLevels(...levels);
+
+    await turn.askIsolatedAsync({ isolated: true, effort, prompt });
+
+    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.askedOf(turn)));
   }
 
   @TestMethod

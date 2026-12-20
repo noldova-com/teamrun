@@ -107,7 +107,7 @@ export class LocalAdapter implements IProviderAdapter {
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
     const resumed = !Object.isNull(request.resumeNativeSessionId);
-    const wanted = request.requested.effort;
+    const wanted = request.requested.effort ?? (request.isolated ? LocalResources.thinkingOff : null);
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, wanted, null);
     let leased = false;
     try {
