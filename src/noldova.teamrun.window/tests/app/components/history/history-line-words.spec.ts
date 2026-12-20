@@ -36,10 +36,10 @@ describe("HistoryComponent with words that open and close their line", () => {
     const { clientX, clientY } = WordPoint.on(element);
     element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
   };
-  const waitOut = (): void => {
+  const waitOut = (milliseconds: number = Resources.secondClickMilliseconds): void => {
     const clock = TestBed.inject(ClockService);
     if (clock instanceof FakeClock)
-      clock.advance(Resources.secondClickMilliseconds);
+      clock.advance(milliseconds);
   };
 
   afterEach(() => {
@@ -169,6 +169,7 @@ describe("HistoryComponent with words that open and close their line", () => {
         feed.context.emit(EventName.ApprovalCreated, new Approval("q1", "r9", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null,
           SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, questions).toJson());
         await Wait.until(() => expect(feed.all(clicked)).toHaveLength(1), MarkdownWait.coldImport);
+        waitOut(Resources.answerLineGuardMilliseconds);
         await feed.scrollToEndAsync();
         const viewport = Required.of(feed.view.viewport());
         const [before, height] = [feed.placeOf(heading), viewport.scrollHeight];
