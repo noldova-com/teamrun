@@ -105,6 +105,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { PendingMoves } from "../../models/pending-moves";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
@@ -435,6 +436,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
   });
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => HistoryMessageComponent.cardOf(this.onlyLinkRead()));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -689,7 +691,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly isLiveWhole: Signal<boolean> = computed(() => {
     const title = this.latestStep()?.title ?? String.empty;
-    return this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning && this.formatter.isWholeThought(t.detail.text, title));
+    return this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning && this.rowBody().isWholeThought(t.detail.text, title));
   });
   private readonly isLiveStepChosen: Signal<boolean> = computed(() => {
     const sequence = this.latestStep()?.sequence;
@@ -1019,7 +1021,7 @@ export class HistoryMessageComponent implements OnInit {
       const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
       const opening = runs.filter(t => this.opensRun(t));
       const isWhole = this.stepEntries().some(t => t.detail.sequence === step && t.detail.kind === DetailKind.Reasoning
-        && this.formatter.isWholeThought(t.detail.text, this.formatter.title(t.detail)));
+        && this.rowBody().isWholeThought(t.detail.text, this.formatter.title(t.detail)));
       const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveTitleCut();
       untracked(() => {
         if (isFolded)
@@ -1345,13 +1347,13 @@ export class HistoryMessageComponent implements OnInit {
     const [sent] = this.formatter.sentOf(message, [entry]);
     if (!Object.isUndefined(sent))
       return [new SingleStep(sequence, Resources.formatSentNames(sent.recipientsIn(this.store.teammates())), WorkLines.firstWords(sent.text), ToolCallStatus.Succeeded,
-        String.empty, !WorkLines.isWhole(sent.text), true, false)];
+        String.empty, !this.rowBody().isWholeMessage(sent.text), true, false)];
     const isGrowing = this.areStepsGrowing() && this.isLiveRun(segment.key);
     const roster = this.rosterOf(message);
     const calls = this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, this.isAsking(), this.askers(), this.catalog(), this.asked(), null, roster);
     return this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, false, null, undefined, [], null, roster).flatMap(({ title }) => calls
       .map(t => new SingleStep(sequence, Object.isNull(t.note) ? title : `${title}${Resources.workSeparator}${t.note}`, String.empty, t.status, Resources.formatStepEnding(t.status, t.error),
-        kind === DetailKind.Reasoning ? !this.formatter.isWholeThought(text, title) : FormatterService.hasBody(t), kind === DetailKind.Reasoning,
+        kind === DetailKind.Reasoning ? !this.rowBody().isWholeThought(text, title) : FormatterService.hasBody(t), kind === DetailKind.Reasoning,
         this.formatter.isWrittenNote(entry.detail))));
   }
 

@@ -30,6 +30,7 @@ import type { ActivityStep } from "../../models/activity-step";
 import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { SentRow } from "../../models/sent-row";
 import type { StepRoster } from "../../models/step-roster";
@@ -171,9 +172,10 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
   protected readonly notes: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => this.formatter.isWrittenNote(t.detail)).map(t => String(t.detail.sequence))));
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf(), this.references()));
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
-      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, WorkLines.isWhole(t.text))] as const)));
+      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly wholeRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
     : this.rows().filter(t => !Object.isNull(t.call) && this.saysWhole(t, t.call)));
@@ -297,7 +299,7 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   private saysWhole(row: ActivityRow, call: ToolCall): boolean {
-    return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.formatter.isWholeThought(row.text, call.title));
+    return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
   }
 
   private measure(rows: readonly ActivityRow[]): void {

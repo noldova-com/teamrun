@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { onTestFinished } from "vitest";
+
 import { RowWords } from "../../../src/app/components/row-words";
 
 describe("RowWords", () => {
@@ -34,11 +36,11 @@ describe("RowWords", () => {
     const arrow = part(20, "arrow");
     arrow.style.flex = "none";
     document.body.append(row);
+    onTestFinished(() => row.remove());
     const read = [180, 160, 152, 148, 120].map(width => {
       row.style.width = `${String(width)}px`;
       return RowWords.areCut(words, "div", ".arrow");
     });
-    row.remove();
 
     expect(read).toEqual([false, false, false, true, true]);
   });

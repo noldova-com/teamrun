@@ -811,7 +811,7 @@ export class FormatterService {
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }
 
-  public isWholeThought(text: string, shown: string): boolean {
+  public static isWholeThought(text: string, shown: string): boolean {
     return FormatterService.plainOf(text.trim()) === shown.trim();
   }
 

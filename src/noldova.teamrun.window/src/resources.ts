@@ -1243,6 +1243,10 @@ export class Resources {
     /\*(?=\S)([\s\S]*?\S)\*/g,
     /(?<![\p{L}\p{N}_])_(?=\S)([\s\S]*?\S)_(?![\p{L}\p{N}_])/gu
   ];
+  public static readonly bodyLinkPattern: RegExp = new RegExp([
+    "\\[[^\\]]+\\]\\([^)]+\\)", "\\b(?:https?|ftp)://\\S", "\\bmailto:\\S", "\\bwww\\.\\S", "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+",
+    "\\b[a-z\\d-]+\\.(?:(?:com|org|net|edu|gov|info|biz|pro|web|shop)\\b|[a-z]{2}/)"
+  ].join("|"), "iu");
   public static readonly markdownMarkedText: string = "$1";
   public static readonly projectRootMarker: string = ".";
   public static readonly toolField: string = "tool";

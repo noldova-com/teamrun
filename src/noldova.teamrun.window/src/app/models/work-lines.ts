@@ -507,7 +507,7 @@ export class WorkLines {
     const thought = steps.length === 1 && step.detail.kind === DetailKind.Reasoning ? this.formatter.title(step.detail) : String.empty;
     if (!String.isNullOrWhitespace(thought))
       return [new WorkEntry(key, WorkEntryKind.Command, reply, step.detail.createdAt, thought, String.empty, step.detail.text, null, steps, [], false,
-        Object.isNull(this.formatter.body(step.detail)), [], null, source)];
+        FormatterService.isWholeThought(step.detail.text, thought), [], null, source)];
     const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
     const isRunning = call?.status === ToolCallStatus.Running;
     const isLone = steps.length === 1 && !Object.isUndefined(call);

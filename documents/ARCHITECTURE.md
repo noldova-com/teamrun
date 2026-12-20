@@ -404,6 +404,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The reply's `MessageControlState` holds what is open, as a `RunChoice` for each run, whether the person or Open failed steps opened it and wherever the step shows: on the live line, in its row, in a list or under a line.
   So an open step stays open through later steps and the reply's end, and one the person closed stays closed.
   A thought or a sent message its row says whole opens only while the row cuts it, which `RowWords` measures without the arrow's room, so the arrow doesn't decide whether it's there.
+  One with a link always opens, since the row shows only its words: `RowBody` decides that for the live line, a single row, a list and a line.
   A note TeamRun wrote wraps instead.
   While a step has a row of its own, the live line only names it, so a step's input and output are on screen at most once.
   A change of Show only a reply's last text folds or unfolds every shown reply at once, also while the reader is scrolled up, since the person made it on purpose, and the reply at the top of the view keeps its place (#1629).
