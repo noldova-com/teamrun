@@ -6,24 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SharedMcpFailureKind, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
-import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { AppServerClientInfo, LocalAdapter, Resources } from "@noldova/teamrun.providers";
+import { SharedMcpFailureKind, TurnOutcome } from "@noldova/teamrun.core";
+import { SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { Resources } from "@noldova/teamrun.providers";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
-import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
-import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
 import { SharedMcpAnswers } from "../../fixtures/shared-mcp-answers.fixture.js";
 import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
-import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
-import { TrackedProcessStarter } from "../../fixtures/tracked-process-starter.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-server-answer.js";
 
 @TestClass
 export class LocalMcpServersTests {
@@ -138,13 +132,27 @@ export class LocalMcpServersTests {
     closed.refusal = 500;
     const missing = new SharedMcpServerDefinition("missing", SharedMcpTransport.Stdio, chat.directory.resolve("no-such-program"), [], [], null, [], null);
 
-    const result = await chat.runAsync([refusing.definitionOf("locked"), closed.definitionOf("broken"), missing, web.definitionOf("web")], { providerless: true });
+    const result = await chat.runAsync([refusing.definitionOf("locked"), closed.definitionOf("broken"), missing, web.definitionOf("web")]);
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify([["local", "Local models", "locked", SharedMcpFailureKind.SignIn],
-      ["local", "Local models", "broken", SharedMcpFailureKind.Connection], ["local", "Local models", "missing", SharedMcpFailureKind.Connection]]),
+    Assert.areEqual(JSON.stringify([["p1", "Fake", "locked", SharedMcpFailureKind.SignIn],
+      ["p1", "Fake", "broken", SharedMcpFailureKind.Connection], ["p1", "Fake", "missing", SharedMcpFailureKind.Connection]]),
     JSON.stringify(chat.listener.sharedFailures.map(t => [t.providerId, t.providerLabel, t.server, t.kind])));
     Assert.areEqual(LocalMcpServersTests.TOOLS.length, chat.server.toolNames(0).filter(t => t.startsWith("mcp__web__")).length);
+  }
+
+  @TestMethod
+  public async namesLocalModelsInAFailureOfAChatWithoutAProviderAsync(): Promise<void> {
+    await using refusing = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync();
+    refusing.refusal = 401;
+    mkdirSync(chat.models.resolve("models"));
+    writeFileSync(chat.models.resolve("models", "Tiny-Q4_0.gguf"), "model");
+
+    await chat.runAsync([refusing.definitionOf("locked")], { providerless: true });
+
+    Assert.areEqual(JSON.stringify([["local", "Local models", "locked"]]),
+      JSON.stringify(chat.listener.sharedFailures.map(t => [t.providerId, t.providerLabel, t.server])));
   }
 
   @TestMethod
@@ -270,75 +278,7 @@ export class LocalMcpServersTests {
     const withheld = new SharedMcpServerDefinition("notes", SharedMcpTransport.Stdio, "notes", [], ["TEAMRUN_SENDER_TOKEN"], null, [], null);
 
     Assert.isNull(chat.adapter.sharedServerUnavailable(StdioMcpServer.definitionOf("notes", chat.record)));
-    Assert.isTrue(chat.adapter.sharedServerUnavailable(withheld)?.reason.includes("Local models"));
+    Assert.isTrue(chat.adapter.sharedServerUnavailable(withheld)?.reason.includes("Local models") === true);
     Assert.isNull(chat.adapter.savedSecretsUnavailable());
-  }
-}
-
-interface ISharedTurnOptions {
-  readonly mode?: string;
-  readonly resume?: string | null;
-  readonly key?: string;
-  readonly signal?: AbortSignal;
-  readonly isolated?: boolean;
-  readonly providerless?: boolean;
-}
-
-class SharedChat implements AsyncDisposable {
-  public readonly server: LocalChatServer;
-  public readonly directory: TemporaryDirectory = new TemporaryDirectory();
-  public readonly models: TemporaryDirectory = new TemporaryDirectory();
-  public readonly listener: RecordingTurnListener = new RecordingTurnListener();
-  public readonly timer: ManualTimer = new ManualTimer();
-  public readonly adapter: LocalAdapter;
-  private readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
-
-  private constructor(server: LocalChatServer, connectTimeout: number | undefined) {
-    this.server = server;
-    this.adapter = new LocalAdapter({ ...process.env, NOLDOVA_MODELS_DIR: this.models.path, UNSHARED_PROBE: "kept back", SHARED_TEAM: "blue" }, this.starter,
-      new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), undefined, undefined, undefined, undefined, connectTimeout, this.timer);
-  }
-
-  public get record(): string {
-    return this.directory.resolve("starts.txt");
-  }
-
-  public static async startAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined);
-  }
-
-  public static async startWithConnectLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), limit);
-  }
-
-  public static call(name: string, input: Readonly<Record<string, string>> = {}): ILocalChatServerAnswer {
-    return { calls: [{ name, arguments: input }] };
-  }
-
-  public runAsync(servers: readonly SharedMcpServerDefinition[], options: ISharedTurnOptions = {}): Promise<TurnResult> {
-    const key = options.key ?? "saved-value";
-    const values = new SharedMcpValues(new Map(servers.map(t => [t.name, new Map([["SHARED_KEY", key], ["SHARED_TOKEN", "saved-token"]])])));
-    const provider = options.providerless === true ? null : new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null,
-      "2026-12-20T00:00:00Z", true, false, null, null, this.server.address);
-    const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null, options.mode ?? "ask"),
-      options.resume ?? null, [], null, null, {}, false, null, servers, null, undefined, values, null, options.isolated === true);
-    return this.adapter.runTurn(request, this.listener, options.signal ?? new AbortController().signal);
-  }
-
-  public toldAt(index: number): string {
-    return String(this.server.messages(index).at(-1)?.["content"]);
-  }
-
-  public sessions(): string {
-    const folder = join(this.models.path, "local-sessions");
-    return readdirSync(folder).map(t => readFileSync(join(folder, t), "utf8")).join("\n");
-  }
-
-  public async [Symbol.asyncDispose](): Promise<void> {
-    await this.adapter.shutdown();
-    await this.starter.closedAsync();
-    await this.server[Symbol.asyncDispose]();
-    this.directory[Symbol.dispose]();
-    this.models[Symbol.dispose]();
   }
 }

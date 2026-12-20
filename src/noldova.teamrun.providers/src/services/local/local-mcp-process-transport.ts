@@ -49,12 +49,17 @@ export class LocalMcpProcessTransport implements Transport {
   }
 
   private async closeAsync(): Promise<void> {
-    if (!this.hasEnded) {
-      this.child.stdin.end();
-      await once(this.child, Resources.exitEvent, { signal: AbortSignal.timeout(LocalResources.mcpCloseGrace) }).catch(LocalMcpProcessTransport.ignore);
-    }
+    this.child.stdin.end();
+    await this.endedAsync();
+    if (this.hasEnded)
+      return;
+    await this.child.stopAsync().catch(LocalMcpProcessTransport.ignore);
+    await this.endedAsync();
+  }
+
+  private async endedAsync(): Promise<void> {
     if (!this.hasEnded)
-      await this.child.stopAsync().catch(LocalMcpProcessTransport.ignore);
+      await once(this.child, Resources.exitEvent, { signal: AbortSignal.timeout(LocalResources.mcpCloseGrace) }).catch(LocalMcpProcessTransport.ignore);
   }
 
   private end(): void {
