@@ -52,6 +52,7 @@ import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { ModelServer } from "../local/model-server.js";
 import type { ServedModel } from "../local/served-model.js";
+import { ToolThinking } from "../local/tool-thinking.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
@@ -244,7 +245,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public listModels(provider: Provider | null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode);
+      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode, ToolThinking.claude);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
@@ -397,7 +398,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       return ClaudeAdapter.stoppedResult();
     let served: ServedModel | null;
     try {
-      served = await ModelServer.servedAsync(listed, signal);
+      served = await ModelServer.servedAsync(listed, ToolThinking.claude, signal);
     }
     catch (error) {
       return signal.aborted ? ClaudeAdapter.stoppedResult()

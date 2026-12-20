@@ -1045,6 +1045,7 @@ export class Resources {
   public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
+  public static readonly wakeTasksLabel: string = "The background work that ended";
   public static readonly wakeCommandOutputLabel: string = "The command's last lines";
   public static readonly wakeSubAgentResultLabel: string = "The sub-agent's summary";
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
@@ -2938,6 +2939,10 @@ export class Resources {
     return Object.isNull(name) ? `${work} ended` : `${work} "${name}" ended`;
   }
 
+  public static formatTasksWakeLabel(count: number, failed: number): string {
+    return `${Resources.formatBackgroundTasks(count)} ended${Resources.formatGroupedFailed(failed)}`;
+  }
+
   public static formatWorkEnding(ending: string | null): string {
     if (Object.isNull(ending))
       return Resources.workStopped;
@@ -4562,6 +4567,10 @@ export class Resources {
 
   public static formatWorkFailed(count: number): string {
     return `${count} failed`;
+  }
+
+  public static formatGroupedFailed(failed: number): string {
+    return failed === 0 ? String.empty : `${Resources.workSeparator}${Resources.formatWorkFailed(failed)}`;
   }
 
   public static formatWorkSent(count: number): string {

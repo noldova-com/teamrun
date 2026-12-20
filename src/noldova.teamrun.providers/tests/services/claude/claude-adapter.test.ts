@@ -6787,4 +6787,68 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([LocalChatServer.MODEL, null, LocalChatServer.MODEL, "4096"]), JSON.stringify([first?.model,
       first?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] ?? null, second?.model, second?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
   }
+
+  @TestMethod
+  public async offersAndSendsTheLevelsItsModelServerNamesAndHighWhenNoneIsChosenAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const listed: unknown[] = [];
+    const sent: unknown[] = [];
+    const run = async (effort: string | null): Promise<void> => {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+      await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, effort), new RecordingTurnListener(), new AbortController().signal);
+      sent.push(host.factory.lastOptions?.effort ?? null);
+    };
+    const list = async (): Promise<void> => {
+      const [model] = (await adapter.listModels(provider)).models;
+      listed.push([model?.effortLevels, model?.defaultEffort, model?.configuredEffort, model?.effortNames]);
+    };
+
+    await list();
+    await run("xhigh");
+    server.tellLevels("none", "minimal", "low", "high", "xhigh");
+    await list();
+    for (const effort of ["xhigh", null, "medium"])
+      await run(effort);
+    server.tellLevels("medium", "low");
+    await list();
+    await run(null);
+    server.tellLevels("none", "minimal");
+    await run("high");
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } });
+    await list();
+    await run(null);
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [true, false], default: true } });
+    await list();
+    await run("high");
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false] } });
+    await run("high");
+    await adapter.shutdown();
+
+    const none = [[], null, null, {}];
+    Assert.areEqual(JSON.stringify([none, [["low", "high", "xhigh"], null, "high", { xhigh: "Extra high" }], [["medium", "low"], null, "low", {}],
+      [["low", "medium", "high"], "medium", null, {}], none]), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify(["xhigh", "xhigh", "high", "high", "low", null, "medium", null, null]), JSON.stringify(sent));
+  }
+
+  @TestMethod
+  public async passesTheChosenLevelToTheModelServerInARealClaudeCodeTurnAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using model = await ScriptedMessagesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const exits: Promise<unknown>[] = [];
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), process.env, "0.0.1-test", new AgentSdkQueryFactory(starter),
+      host.runner, host.versionReader, host.timings);
+
+    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768), new RecordingTurnListener(),
+      AbortSignal.timeout(20_000));
+    await adapter.shutdown();
+    await Promise.all(exits);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
+    Assert.isTrue(model.efforts.includes("xhigh"), JSON.stringify(model.efforts));
+  }
 }

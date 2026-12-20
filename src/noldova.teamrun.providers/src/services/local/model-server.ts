@@ -14,7 +14,9 @@ import type { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalSources } from "./local-sources.js";
+import { LocalThinking } from "./local-thinking.js";
 import { ServedModel } from "./served-model.js";
+import type { ToolThinking } from "./tool-thinking.js";
 
 export class ModelServer {
   public static async checkAsync(address: string): Promise<SignInCheck> {
@@ -27,7 +29,7 @@ export class ModelServer {
     }
   }
 
-  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null): Promise<ProviderModelList> {
+  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null, tool: ToolThinking): Promise<ProviderModelList> {
     let listed: readonly LocalModel[];
     try {
       listed = await LocalSources.listServerAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
@@ -35,17 +37,20 @@ export class ModelServer {
     catch {
       return new ProviderModelList([], null, false, null, false, modes, defaultMode, false, null, true);
     }
-    const models = listed.map((t, index) => new ProviderModel(t.id, t.name, t.description, [], index === 0, null, t.facts.images, null, {}, [], null,
-      ModelServer.windowsOf(t)));
+    const models = listed.map((t, index) => {
+      const levels = tool.levelsOf(t.facts.thinking);
+      return new ProviderModel(t.id, t.name, t.description, levels, index === 0, null, t.facts.images, tool.recommendedOf(t.facts.thinking),
+        LocalThinking.namesOf(levels), [], null, ModelServer.windowsOf(t), null, tool.configuredOf(t.facts.thinking));
+    });
     return new ProviderModelList(models, true, models.length === 0, null, false, modes, defaultMode);
   }
 
-  public static async withModelAsync(request: TurnRequest, stop: AbortSignal): Promise<TurnRequest> {
-    const served = await ModelServer.servedAsync(request, stop);
+  public static async withModelAsync(request: TurnRequest, tool: ToolThinking, stop: AbortSignal): Promise<TurnRequest> {
+    const served = await ModelServer.servedAsync(request, tool, stop);
     return Object.isNull(served) ? request : ModelServer.withServed(request, served);
   }
 
-  public static async servedAsync(request: TurnRequest, stop: AbortSignal): Promise<ServedModel | null> {
+  public static async servedAsync(request: TurnRequest, tool: ToolThinking, stop: AbortSignal): Promise<ServedModel | null> {
     const provider = request.provider;
     if (Object.isNull(provider) || Object.isNull(provider.serverAddress))
       return null;
@@ -54,14 +59,13 @@ export class ModelServer {
     const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
     if (Object.isUndefined(model))
       throw new Error(LocalResources.formatServerEmpty(provider.serverAddress));
-    const window = Object.isNull(requested.contextWindow)
-      ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
-    return new ServedModel(provider.serverAddress, model, window);
+    const facts = await LocalModelFacts.readAsync(provider.serverAddress, model, signal);
+    return new ServedModel(provider.serverAddress, model, requested.contextWindow ?? facts.contextLength, tool.settle(facts.thinking, requested.effort));
   }
 
   public static withServed(request: TurnRequest, served: ServedModel): TurnRequest {
     const requested = request.requested;
-    return request.withRequested(new RequestedSettings(requested.kind, served.model, requested.effort, requested.speed, requested.mode, requested.planFirst,
+    return request.withRequested(new RequestedSettings(requested.kind, served.model, served.effort, requested.speed, requested.mode, requested.planFirst,
       served.window));
   }
 

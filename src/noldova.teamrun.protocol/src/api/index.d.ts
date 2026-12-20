@@ -2255,6 +2255,7 @@ export declare class Resources {
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
    */
   public static readonly wakeTaskField: string;
+  public static readonly wakeTasksField: string;
   /**
    * Name of the field carrying, for one wake that folds the replies a restart cut in several chats, each chat's `wakeChatId`, the `count` of
    * replies cut there and its `wakeEnd`, `lost` or `chatDeleted`: `wakeChats`.

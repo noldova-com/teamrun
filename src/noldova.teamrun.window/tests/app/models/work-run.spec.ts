@@ -50,6 +50,13 @@ describe("WorkRun", () => {
     expect([run.commands, run.entryHolding(["m1"], 7, null)?.key, run.entryHolding(["m1"], 4, null)?.key]).toEqual([1, "m1:steps:7", "m1:steps"]);
   });
 
+  it("counts the background tasks that failed, and no failed command of a reply", () => {
+    const entries = [true, false, true].map((isFailed, index) => new WorkEntry(`m1:wake:${index}`, WorkEntryKind.Command, asked, SampleData.timestamp, "Build",
+      "Failed (exit code 1)", null, null, [], [], false, false, [], null, `m1:wake:${index}`, null, null, false, isFailed));
+
+    expect([new WorkRun(asked, [asked], entries).failedTasks, new WorkRun(asked, [asked], [said]).failedTasks]).toEqual([2, 0]);
+  });
+
   it("holds no entry for a search hit in a message the line has no entry of", () => {
     expect(new WorkRun(asked, [asked], [said]).entryHolding(["m9", null], null, "links")).toBeNull();
   });

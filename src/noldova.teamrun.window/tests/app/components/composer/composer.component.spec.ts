@@ -5254,6 +5254,32 @@ describe("ComposerComponent", () => {
     await close();
   });
 
+  it("tags no level of a local model, checks Thinking off while none is chosen, and tags another provider's default", async () => {
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gemma", "Gemma", "", ["off", "on"], true, null, true, null, { off: "Thinking off", on: "Thinking on" }, [], null, null, null, "off"),
+      new ProviderModel("muse", "Muse", "", ["low", "medium", "high", "xhigh"], false, null, true, null, { xhigh: "Extra high" }),
+      new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], false, null, true, "high")
+    ]));
+    await prepare();
+    remember(new ComposerSettings("codex", "gpt-5", "low", "a1"));
+    await render();
+    const checked = (): string[] => rowsOf("efforts").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf);
+    const tags = (): (string | null)[] => rowsOf("efforts").map(t => t.querySelector(".nol-menu-item-tag")?.textContent?.trim() ?? null);
+    const seen: unknown[] = [];
+
+    for (const name of ["Gemma", "Muse", "GPT-5"]) {
+      await choose(name);
+      await ready();
+      await choose();
+      seen.push([choice()?.effort ?? null, rowsOf("efforts").map(labelOf), checked(), tags()]);
+      await close();
+    }
+
+    expect(seen).toEqual([[null, ["Thinking off", "Thinking on"], ["Thinking off"], [null, null]],
+      [null, ["Low", "Medium", "High", "Extra high"], [], [null, null, null, null]],
+      [null, ["Low", "High"], ["High"], [null, Resources.recommendedEffortTag]]]);
+  });
+
   it("checks the effort the provider's configuration sets while none is chosen, as an unlisted row when the model doesn't list it, and tags the model's own default", async () => {
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
       new ProviderModel("gpt-5", "GPT-5", "", ["low", "high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" }, [], null, null, null, "xhigh",

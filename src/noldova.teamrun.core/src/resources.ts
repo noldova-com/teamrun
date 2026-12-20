@@ -3261,6 +3261,10 @@ export class Resources {
     return lastLines.length <= Resources.wakeQuoteLength ? lastLines : `${Resources.ellipsis}${lastLines.slice(-Resources.wakeQuoteLength)}`;
   }
 
+  public static formatTasksWakeReceived(count: number): string {
+    return count === 1 ? Resources.taskWakeReceived : `Woken when ${count} sub-agents or background commands of this chat ended.`;
+  }
+
   public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     const ending = Resources.formatInstruction(InstructionKey.WakeSubAgent, edits, new Map([[Resources.descriptionVariable, description],
       [Resources.subAgentVariable, subAgentId], [Resources.endingVariable, Resources.formatSubAgentEnding(status)]]));
