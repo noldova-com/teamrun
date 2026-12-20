@@ -28,6 +28,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private wantedAbort: AbortSignal = this.stays;
   private landedStart: number = 0;
   private landedEnd: number = 0;
+  private asked: number = -1;
   private readonly views: Set<() => readonly number[]> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
@@ -59,6 +60,14 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   public keepAround(drawn: () => readonly number[]): () => void {
     this.views.add(drawn);
     return () => void this.views.delete(drawn);
+  }
+
+  public ask(sequence: number): void {
+    this.asked = sequence;
+  }
+
+  public isAskedIn(start: number, end: number): boolean {
+    return this.asked >= start && this.asked < end;
   }
 
   public distanceOf(sequence: number): number {

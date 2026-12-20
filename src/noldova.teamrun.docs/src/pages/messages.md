@@ -130,7 +130,8 @@ Choose **Retry** beside that count to load the rest of that part.
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
 A message a teammate sends to its own chat shows like the chat's other messages.
-In the sending teammate's reply, the message it sent is a step, such as **Sent 1 message to Bob**, that opens to the message and where it was sent.
+In the sending teammate's reply, the message it sent is a step that says who got it and its first words, such as **To Bob · Please check it**, and opens to the whole message when the row can't show all of it.
+Several messages sent in a row share one row, such as **Sent 2 messages to Bob and Ana**, that opens to each of them.
 A send that hasn't finished shows as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 The step names up to three teammates and counts the others.
 
@@ -140,7 +141,7 @@ For another chat, you might see **Reply to Alice in First ›**.
 Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
 If the answer never reaches that chat, the text stays in full where it was written.
 
-![Sent 1 message to Bob and Reply to Bob · Operations, each folded to a line under Builder's text](/screenshots/messages-reply-to.png)
+![A sent message's row with Bob's name and its first words, and Reply to Bob · Operations, each folded to a line under Builder's text](/screenshots/messages-reply-to.png)
 
 A step that uses one of TeamRun's own tools, or the Terminal's, the Browser's, Git's or computer use's, says in words what it does, such as **Listing the chats** while it runs and **Listed the chats** after it.
 
@@ -339,9 +340,9 @@ When that reply joins after you chose Stop, choose Stop again to stop it too.
 The name row above keeps how long the ended replies worked.
 Once the new reply ends, its steps and its text come under theirs and its time is added to the name row, as in the second picture below.
 
-![Four replies from Lead under one name with how long they worked, each with its steps in one row, and under them a line that says Running a command, with Stop, while the fifth reply runs](/screenshots/messages-working-line.png)
+![Four replies from Lead under one name with how long they worked, each with its step above its text, and under them a line that says Build the package, with Stop, while the fifth reply runs](/screenshots/messages-working-line.png)
 
-![The five replies once all ended, each with its steps in one row above its text, under one name row that says Worked for 5s](/screenshots/messages-working-line-ended.png)
+![The five replies once all ended, each with its step above its text, under one name row that says Worked for 5s](/screenshots/messages-working-line-ended.png)
 
 If a Claude Code reply hasn't ended within 8 seconds of your Stop, TeamRun closes that Claude Code, which also ends the background tasks it was running.
 It doesn't do that while the same Claude Code works on another reply that you haven't stopped.
@@ -418,13 +419,13 @@ These stay in view, whatever comes after them:
 A reply that failed or was interrupted starts its own name row, so what comes before it and what comes after are two answers.
 A reply you stopped folds with the rest when it answered a background task or another chat, and stays when it answered your own message.
 
-Click the row to read everything in its place, laid out as with the setting off: the lines, the texts, and each run of steps as one row that opens to them.
+Click the row to read everything in its place, laid out as with the setting off: the lines, the texts and the steps between them, where several steps in a row share one row that opens to them.
 The texts that also show while it's closed stay bright, and the others are greyer.
 What you opened stays open when another reply joins.
 Find, a link to a message and a jump to a step open the row by themselves.
 **Copy**, **Show stats** and the edited files count every reply under the name.
 
-![The same replies opened, the texts that were folded greyer, with a line for each background command and a row for each run of steps between them](/screenshots/messages-last-text-opened.png)
+![The same replies opened, the texts that were folded greyer, with a line for each background command and the steps between them](/screenshots/messages-last-text-opened.png)
 
 ## Attach files
 

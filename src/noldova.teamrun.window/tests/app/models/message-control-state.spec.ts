@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { RunChoice } from "../../../src/app/enums/run-choice";
 import { MessageControlState } from "../../../src/app/models/message-control-state";
 
 describe("MessageControlState", () => {
@@ -15,9 +16,9 @@ describe("MessageControlState", () => {
     folded.activityChoice.set(false);
     expect(folded.hasChanges).toBe(true);
     const chosen = new MessageControlState();
-    chosen.openRuns.set(new Set([0]));
+    chosen.runs.set(new Map([[0, RunChoice.Opened]]));
     expect(chosen.hasChanges).toBe(true);
-    chosen.openRuns.set(new Set());
+    chosen.runs.set(new Map());
     expect(chosen.hasChanges).toBe(false);
     const expanded = new MessageControlState();
     expanded.expansion.allFiles.set(true);
@@ -43,16 +44,19 @@ describe("MessageControlState", () => {
   });
 
   it("is opened once its activity, a run, a sent line or all its files are open by hand, and not when they are folded", () => {
-    const states = Array.from({ length: 7 }, () => new MessageControlState());
+    const states = Array.from({ length: 9 }, () => new MessageControlState());
     states[1]?.activityChoice.set(true);
-    states[2]?.openRuns.set(new Set([0]));
+    states[2]?.runs.set(new Map([[0, RunChoice.Opened]]));
     states[3]?.sentChoices.set(new Map([[3, true]]));
     states[4]?.expansion.allFiles.set(true);
     states[5]?.activityChoice.set(false);
     states[6]?.sentChoices.set(new Map([[3, false]]));
+    states[7]?.runs.set(new Map([[0, RunChoice.OpenedItself]]));
+    states[8]?.runs.set(new Map([[0, RunChoice.Closed]]));
 
-    expect(states.map(t => t.isOpened)).toEqual([false, true, true, true, true, false, false]);
-    expect(states.map(t => t.hasChanges)).toEqual([false, true, true, true, true, true, true]);
+    expect(states.map(t => t.isOpened)).toEqual([false, true, true, true, true, false, false, false, false]);
+    expect(states.map(t => t.hasChanges)).toEqual([false, true, true, true, true, true, true, true, true]);
+    expect(Object.values(RunChoice)).toEqual(["Opened", "OpenedItself", "Closed"]);
   });
 
   it("keeps one question draft for each approval, which has changes once a question has a pick or typed text", () => {
@@ -82,5 +86,20 @@ describe("MessageControlState", () => {
     state.dropDraft("q1");
     expect([state.draftOf("q1"), state.draftOf("q2")]).toEqual([null, other]);
     expect(state.hasChanges).toBe(false);
+  });
+
+  it("keeps which requests show all their lines, and has changes while one does", () => {
+    const state = new MessageControlState();
+    const read = (): readonly boolean[] => [state.areDetailsShown("q1"), state.areDetailsShown("q2"), state.hasChanges];
+    const seen = [read()];
+    state.showDetails("q1", true);
+    seen.push(read());
+    state.showDetails("q2", true);
+    state.showDetails("q1", false);
+    seen.push(read());
+    state.showDetails("q2", false);
+    seen.push(read());
+
+    expect(seen).toEqual([[false, false, false], [true, false, true], [false, true, true], [false, false, false]]);
   });
 });

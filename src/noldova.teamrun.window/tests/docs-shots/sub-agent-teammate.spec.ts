@@ -131,10 +131,6 @@ describe("the approving page's docs shots of a teammate working as a sub-agent",
     await showAsync(stopped, [], "640px");
     await Wait.until(() => expect(texts(".run-toggle").length).toBeGreaterThan(0), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
-    await Wait.until(() => expect(texts("li.sub-agent-step .call-row").length).toBeGreaterThan(0), MarkdownWait.coldImport);
-    const toggle = Required.of(reply()?.querySelector<HTMLButtonElement>("li.sub-agent-step button.call-row"));
-    if (toggle.getAttribute("aria-expanded") !== "true")
-      toggle.click();
     await Wait.until(() => expect(texts("li.sub-agent-step").join(" ")).toContain("Plan first was turned on for this reply"), MarkdownWait.coldImport);
     const framed = Required.of(reply());
     await DocsShot.takeAsync("sub-agent-plan-first-stopped", DocsShot.rowOf(framed), true);

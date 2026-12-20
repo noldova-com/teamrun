@@ -19,7 +19,7 @@ class ApprovingPlanFirst {
     + "Its next reply starts in a new session.";
 }
 
-test("the approving page's Plan first shot: a cancelled Codex reply with its step opened, saying TeamRun stopped it", async ({ app }) => {
+test("the approving page's Plan first shot: a cancelled Codex reply whose step says TeamRun stopped it", async ({ app }) => {
   const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
   await expect(page.locator("nol-teamrun-conversation-members .nol-teamrun-member")).toHaveCount(1, { timeout: 60_000 });
 
@@ -33,8 +33,7 @@ test("the approving page's Plan first shot: a cancelled Codex reply with its ste
 
   await expect(reply.getByText("Cancelled", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("Escape");
-  await reply.getByRole("button", { name: "1 step", exact: true }).click();
-  await expect(reply.locator(".call-title").and(reply.getByText(ApprovingPlanFirst.NOTE, { exact: true }))).toBeVisible();
+  await expect(reply.locator(".run-text").and(reply.getByText(ApprovingPlanFirst.NOTE, { exact: true }))).toBeVisible();
   await DocsShot.takeAsync(page, "approving-plan-first-stop", reply);
   expect(app.unexpectedFailures).toEqual([]);
 });

@@ -89,7 +89,8 @@ LICENSE file in the root directory of this source tree.
   @if (isOpen(row)) {
     <div class="nol-teamrun-answer-card" [class.nol-teamrun-answer-reading]="isNext(row)" [id]="cardId(row)" [attr.data-nol-teamrun-approval]="row.approval.id">
       @if (request(); as shown) {
-        <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" (decide)="decide(row, $event)" />
+        <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" [detailsExpanded]="controls.areDetailsShown(shown.id)"
+          (detailsExpandedChange)="controls.showDetails(shown.id, $event)" (decide)="decide(row, $event)" />
       } @else {
         <nol-teamrun-question-card [approval]="row.approval" [requester]="name()" [answer]="answerOf(row)" [controls]="controls" [readOnly]="isNext(row)" [askedAbove]="row.words"
           [chatTitleOf]="chatTitleOf" [mentions]="mentions()" (answered)="answer(row, $event)" (skipped)="skip(row)"

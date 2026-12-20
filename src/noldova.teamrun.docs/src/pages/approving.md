@@ -30,11 +30,21 @@ The row leaves out **Waiting for permission**, **Waiting for your answer** and *
 
 ### Steps
 
-Each step a teammate takes, such as reading a file, running a command or editing a file, folds with the steps around it.
-Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
-Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+Each step a teammate takes, such as reading a file, running a command or editing a file, shows between the reply's texts.
 
-While the reply works, the step running now shows under its newest text or step, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+A single step between two texts, or before the first or after the last, has a row with its own title, such as `Run the tests`.
+Open the row to see the exact command and its output.
+A green dot beside the title means the step still runs, and a step that failed says so after its title.
+A row without an arrow has nothing more to show.
+A title too long for its row ends with "…"; hover over it to read it whole.
+
+![A reply with a step called Read the trails, closed, between its first two texts, and a step called Run the tests, opened to its input and output, above its last text](/screenshots/approving-single-step.png)
+
+Several steps in a row fold into a line that names what they did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
+Open the line to see its steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+A single step you opened stays open when a second one joins it.
+
+While the reply works, the step running now shows under its newest text or step, unless you open that line's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
@@ -155,7 +165,7 @@ When the provider refuses the switch, doesn't answer in time, or can't switch a 
 The same goes for a reply that was just starting when you turned Plan first on.
 The teammate's next reply then starts in a new session.
 
-![A cancelled Codex reply with its steps opened, whose one step says Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
+![A cancelled Codex reply whose only step says Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
 
 The other providers' plan modes show only their checklist.
 
