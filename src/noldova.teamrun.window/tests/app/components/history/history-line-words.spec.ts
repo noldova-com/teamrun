@@ -84,10 +84,10 @@ describe("HistoryComponent with words that open and close their line", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".running-dot").length).toBeGreaterThan(0), MarkdownWait.coldImport);
 
-    expect(feed.all(".running-dot.opens, .work-words > .opens, .step-live-words.opens")).toEqual([]);
+    expect(feed.all(".running-dot.opens, .work-words > .opens")).toEqual([]);
   });
 
-  it("opens and closes a working reply's steps by the dot on its name row and by the step it thinks about, which has nothing of its own", async () => {
+  it("opens and closes a working reply's steps by the dot on its name row", async () => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).own("Check the links.", 1)
       .put(1, "m0", running.slice(0, 2), MessageStatus.Running, 1);
     await feed.openAsync();
@@ -130,8 +130,7 @@ describe("HistoryComponent with words that open and close their line", () => {
 
     it.each([
       ["a line", ".work-dot", ".work-open", true], ["a line", ".work-live .work-words > span", ".work-open", true],
-      ["a reply's steps", ".name-work .activity-dot", ".name-work .activity-toggle", false],
-      ["a reply's steps", ".step-live-words", ".name-work .activity-toggle", false]
+      ["a reply's steps", ".name-work .activity-dot", ".name-work .activity-toggle", false]
     ] as const)("keeps the heading of %s in place as a click on %s opens it", async (_, clicked, heading, isLine) => {
       const details = [...steps, new MessageDetail(90, DetailKind.Reasoning, "I compare the links.", null, OtherChatsFeed.at(9))];
       if (isLine)

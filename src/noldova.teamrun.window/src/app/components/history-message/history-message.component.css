@@ -670,14 +670,11 @@ span.sender-place {
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
-:is(.step-live-toggle, .step-live-words) {
+.step-live-toggle {
   display: flex;
   align-items: center;
   gap: var(--nol-space-2);
   min-width: 0;
-}
-
-.step-live-toggle {
   padding: 0;
   border: 0;
   background: none;
@@ -687,11 +684,7 @@ span.sender-place {
   cursor: pointer;
 }
 
-.step-live-words.opens {
-  cursor: pointer;
-}
-
-:is(.step-live-toggle, .step-live-words.opens):hover,
+.step-live-toggle:hover,
 .activity-dot.opens:hover + .activity-toggle {
   color: var(--nol-text);
 }
