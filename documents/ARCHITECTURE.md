@@ -2401,7 +2401,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
   `ToolThinking` keeps, of the levels the server names, those the tool sends: `output_config.effort` from low to max for Claude Code, and `reasoning.effort` from `none` to max for Codex.
   Claude Code sends high when no level is chosen, so TeamRun sends the server's default, else high, else the lowest level, and shows it as chosen; Codex sends none, so the model keeps its own default.
-  A model whose server names no levels of its own offers none in either tool, as before.
+  A model whose server names no levels of its own offers none in either tool, as before, and a level a teammate saved is sent as it is.
+  When the server names levels but none the tool sends, the tool offers none either, and a saved level is left out of the request.
   Empty keeps the provider's own sign-in; with an address the provider reads no plan limits, a turn that names no model runs the first model the server lists, and one that names no context window takes the context the server reports for its model, which Codex gets as `model_context_window`.
   A server that lists no model fails such a turn before either tool starts, "The model server at … has no models.", so neither falls back to its own default provider; the turn's stop cancels that lookup, and Codex's `/rename`, `/archive` and `/fork` run without it.
   A provider with an address has no account: its check also needs the tool's program, it offers no sign-in or sign-out, which the providers service refuses too, and neither Sustain nor a usage hand-off takes it, as its usage limits aren't read.

@@ -5993,22 +5993,26 @@ export class CodexAdapterTests {
     const adapter = host.createAdapter();
     const provider = host.createProvider().withServerAddress(server.address);
     const sent: unknown[] = [];
+    const run = async (effort: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("echo", provider, null, null, effort), listener, new AbortController().signal);
+      const config = JsonReader.parse(String(listener.texts[0])).readObject("thread").readObject("config");
+      sent.push(config.hasField("model_reasoning_effort") ? config.readString("model_reasoning_effort") : null);
+    };
     server.tellLevels("none", "low", "high", "xhigh", "custom");
     try {
       const [model] = (await adapter.listModels(provider)).models;
-      for (const effort of ["none", "xhigh", "medium", null]) {
-        const listener = new RecordingTurnListener();
-        await adapter.runTurn(host.createRequest("echo", provider, null, null, effort), listener, new AbortController().signal);
-        const config = JsonReader.parse(String(listener.texts[0])).readObject("thread").readObject("config");
-        sent.push(config.hasField("model_reasoning_effort") ? config.readString("model_reasoning_effort") : null);
-      }
+      for (const effort of ["none", "xhigh", "medium", null])
+        await run(effort);
       server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false, "low", "high"], default: false } });
       const [told] = (await adapter.listModels(provider)).models;
+      server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false] } });
+      await run("high");
 
       Assert.areEqual(JSON.stringify([["none", "low", "high", "xhigh"], null, null, { none: "Thinking off", xhigh: "Extra high" }]),
         JSON.stringify([model?.effortLevels, model?.defaultEffort, model?.configuredEffort, model?.effortNames]));
       Assert.areEqual(JSON.stringify([["none", "low", "high"], "none", null]), JSON.stringify([told?.effortLevels, told?.defaultEffort, told?.configuredEffort]));
-      Assert.areEqual(JSON.stringify(["none", "xhigh", null, null]), JSON.stringify(sent));
+      Assert.areEqual(JSON.stringify(["none", "xhigh", null, null, null]), JSON.stringify(sent));
     }
     finally {
       await adapter.shutdown();
