@@ -1555,9 +1555,11 @@ export class ChatWakesTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async givesTheNoticesOfATurnThatNeverReachedTheProviderToTheNextTurnOnce(quits: boolean): Promise<void> {
+  @TestData("stopped")
+  @TestData("quit")
+  @TestData("failed")
+  public async givesTheNoticesOfATurnThatNeverReachedTheProviderToTheNextTurnOnce(end: "stopped" | "quit" | "failed"): Promise<void> {
+    const quits = end === "quit";
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const asked = await ChatWakesTests.askDefault(host, chat.id);
@@ -1566,7 +1568,7 @@ export class ChatWakesTests {
     const ends: Promise<unknown>[] = [];
     host.events.subscribe({ onEvent: event => {
       const created = event.name === EventName.MessageCreated ? Message.fromJson(event.payload) : null;
-      if (!quits && created?.author === MessageAuthor.Provider && ends.length === 0)
+      if (end === "stopped" && created?.author === MessageAuthor.Provider && ends.length === 0)
         ends.push(host.engine.cancelAsync(new MessageIdParams(created.id)));
     } });
     const insert = host.messages.insertAsync.bind(host.messages);
@@ -1575,10 +1577,12 @@ export class ChatWakesTests {
         ends.push(host.engine.shutdown());
       return insert(message, transaction);
     };
+    host.adapter.failBeforeStart = end === "failed";
 
     await host.engine.reconcileAsync();
     await Promise.all(ends);
     await host.engine.waitForIdle();
+    host.adapter.failBeforeStart = false;
     const unreached = [host.adapter.requests.length, (await ChatWakesTests.repliesAsync(host, chat.id)).at(-1)?.status, await ChatWakesTests.statesAsync(host)];
     const engine = quits ? new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events) : host.engine;
@@ -1589,10 +1593,34 @@ export class ChatWakesTests {
       await engine.waitForIdle();
     }
 
-    Assert.areEqual(JSON.stringify([1, quits ? MessageStatus.Interrupted : MessageStatus.Cancelled, "Delivered,Delivered"]), JSON.stringify(unreached));
+    const statuses = { stopped: MessageStatus.Cancelled, quit: MessageStatus.Interrupted, failed: MessageStatus.Failed };
+    Assert.areEqual(JSON.stringify([1, statuses[end], "Delivered,Delivered"]), JSON.stringify(unreached));
     Assert.areEqual(3, host.adapter.requests.length);
-    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([1, 2].map(t => Listed.at(host.adapter.requests, t).prompt.includes("w1 ended.\n\nw2 ended."))),
+    Assert.areEqual(JSON.stringify([[1, 1], [0, 0]]), JSON.stringify([1, 2].map(t => ["w1 ended.", "w2 ended."].map(u => Listed.at(host.adapter.requests, t).prompt.split(u).length - 1))),
       host.adapter.requests.map(t => t.prompt).join("\n---\n"));
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.indexOf("w1 ended.") < Listed.at(host.adapter.requests, 1).prompt.indexOf("w2 ended."));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsEachNoticeOwnTextOnceTheirSharedTurnIsSettled(delivered: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = Listed.at(await ChatWakesTests.teamAsync(host, "Alice"), 0);
+    const asked = await ChatWakesTests.ask(host, chat.id, alice);
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2);
+    if (!delivered)
+      await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, alice.id));
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json_extract(json, '$.text') AS text FROM chatWakes ORDER BY id"));
+    Assert.areEqual(JSON.stringify(["w1 ended.", "w2 ended."]), JSON.stringify(rows.map(t => t.readString("text"))));
+    Assert.areEqual(delivered ? "Delivered,Delivered" : "Undeliverable,Undeliverable", await ChatWakesTests.statesAsync(host));
+    Assert.areEqual(JSON.stringify(["w1 ended.\n\nw2 ended."]), JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
   }
 
   @TestMethod

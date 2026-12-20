@@ -1909,9 +1909,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.messages.insertAsync(stored, transaction);
       if (!Object.isNull(item))
         await this.messages.insertAsync(item.message, transaction);
-      for (const each of together)
-        await this.wakes.updateAsync((each.id === current.id ? current : each).settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered,
-          body, hop, turns), transaction);
+      for (const each of together.map(t => t.id === current.id ? current : t))
+        await this.wakes.updateAsync(each.settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered,
+          together.length > 1 ? ChatEngine.readyTextOf(each) : body, hop, turns), transaction);
       const returned = !Object.isNull(item) && wake.kind === ChatWakeKind.Reply && wake.watchedChatId !== chat.id
         ? await this.markReturnedAsync(wake, item.message, transaction) : [];
       const followed: ChatWake[] = [];
