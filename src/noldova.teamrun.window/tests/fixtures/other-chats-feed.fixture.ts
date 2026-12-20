@@ -567,10 +567,10 @@ export class OtherChatsFeed {
     const sequence = this.messages.length;
     const at = OtherChatsFeed.at(minute);
     const isReply = author === MessageAuthor.Provider;
-    const endedAt = [MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
+    const endedAt = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status) ? null : isReply ? new Date(Date.parse(at) + 1_000).toISOString() : at;
     const origin = isReply ? Required.of(this.messages.findLast(t => t.author === MessageAuthor.User)).id : null;
     this.messages.push(new Message(`m${sequence}`, "c1", sequence, author, origin, status, details,
-      isReply ? SampleData.provenance : null, at, isReply ? at : null, endedAt, [],
+      isReply ? SampleData.provenance : null, at, isReply && status !== MessageStatus.Pending ? at : null, endedAt, [],
       name?.toLowerCase() ?? null, name, [], sender, false, null, false, this.isChatStarted(origin)));
     return this;
   }
