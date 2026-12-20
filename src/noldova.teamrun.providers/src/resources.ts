@@ -3359,7 +3359,7 @@ export class Resources {
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
   public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
   public static readonly localChatTitleAbility: string = "asked with thinking off, or at its lowest level";
-  public static readonly localChooseEffortAbility: string = "thinking on or off";
+  public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
   public static readonly localPlanModeAbility: string = "it has no plan mode";

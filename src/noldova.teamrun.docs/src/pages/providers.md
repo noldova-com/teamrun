@@ -174,7 +174,7 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
-  A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**.
+  A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**, or else at the lowest of them.
   When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
   Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
 
