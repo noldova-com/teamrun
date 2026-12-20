@@ -63,6 +63,16 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async saysAStopOfAnAccountThatReportsNoWindowAtAll(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [], SampleData.time, null, true, null, "gemini").toJson()]);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: Gemini used up, no reset time reported\n"), result.text);
+  }
+
+  @TestMethod
   public async namesAWindowAloneWhenItsProvidersKindIsNotListed(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     context.answer("teamrun.providerKindList", () => []);
