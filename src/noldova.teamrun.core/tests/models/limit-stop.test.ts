@@ -173,6 +173,26 @@ export class LimitStopTests {
     Assert.areEqual("true,true", service.list().map(t => t.usedUp).join());
   }
 
+  @TestMethod
+  public async goesByThePoolsStopInSustainAlsoWhileTheKeptCopyIsBehind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const limits = new AccountLimits(host.context);
+    const timer = new ManualTimer();
+    using service = new PlanUsageService({ publish: () => undefined }, timer);
+    const router = new SustainRouter(limits, () => service.list(), () => Promise.resolve(true), timer, () => Promise.resolve("gemini"));
+    const entry = new TeammateFallback(provider.id, "gemini-neon", "low");
+    const statusAsync = async (): Promise<string> => `${await router.isEntryOutAsync(entry)} ${await router.resetOfAsync(entry)}`;
+    const until = new Date(hour).toISOString();
+
+    await limits.recordAsync(new LimitedAccount(provider.id, "gemini"), new Date(0).toISOString(), until);
+    const free = await statusAsync();
+    await limits.forgetAsync(new LimitedAccount(provider.id, "gemini"));
+    service.stop("fake", provider.id, "gemini", until);
+
+    Assert.areEqual(`false null,true ${until}`, [free, await statusAsync()].join());
+  }
+
   private static async followAsync(limits: AccountLimits, provider: Provider, reset: number | null, names: readonly string[]): Promise<void> {
     const timer = new ManualTimer();
     using service = new PlanUsageService({ publish: () => undefined }, timer);
