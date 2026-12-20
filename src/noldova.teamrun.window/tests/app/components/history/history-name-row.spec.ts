@@ -34,6 +34,10 @@ describe("HistoryComponent with a reply's time worked and status on its name row
   };
   const nameText = (): HTMLElement => Required.of(feed.all(`${row} .name-text`)[0]);
   const statusText = (): HTMLElement => Required.of(feed.all(`${row} .header-chip .nol-chip-text`)[0]);
+  const middleOf = (selector: string): number => {
+    const box = Required.of(feed.all(`${row} ${selector}`)[0]).getBoundingClientRect();
+    return (box.top + box.bottom) / 2;
+  };
   const isWhole = (part: HTMLElement): boolean => {
     const box = part.getBoundingClientRect();
     return box.width > 0 && part.scrollWidth <= part.clientWidth && box.right <= feed.view.element().getBoundingClientRect().right;
@@ -60,13 +64,27 @@ describe("HistoryComponent with a reply's time worked and status on its name row
     });
   });
 
-  it.each([[true, "BUTTON"], [false, "DIV"]] as const)("puts the time worked on one baseline with the time beside it, with only the last text shown: %s", async (isLastTextOnly, parent) => {
+  it.each([[true, "BUTTON"], [false, "DIV"]] as const)("puts every text of the name row on one baseline, with only the last text shown: %s", async (isLastTextOnly, parent) => {
     await shownAsync("900px", MessageStatus.Interrupted, isLastTextOnly);
     const text = nameText();
-    const [time, worked] = [Required.of(feed.all(`${row} .nol-message-time`)[0]), text].map(t => VisibleText.edgesOf(t).baseline);
+    const baselines = [".nol-message-author", ".nol-message-time", ".name-dot", ".name-text", ".header-chip .nol-chip-text"]
+      .map(t => VisibleText.edgesOf(Required.of(feed.all(`${row} ${t}`)[0])).baseline);
 
     expect(text.closest(".name-work > *")?.tagName).toBe(parent);
-    expect(Math.abs(Required.of(time) - Required.of(worked))).toBeLessThan(0.5);
+    expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.05);
+  });
+
+  it("centers a status tag and the arrow on the text each belongs to", async () => {
+    await shownAsync("900px", MessageStatus.Interrupted, true);
+
+    expect(Math.abs(middleOf(".header-chip") - middleOf(".nol-chip-text"))).toBeLessThan(0.05);
+    expect(Math.abs(middleOf(".activity-chevron") - middleOf(".name-text"))).toBeLessThan(0.05);
+  });
+
+  it("centers a running reply's green dot on the time it has worked", async () => {
+    await feed.own("Run the tests.", 0).put(1, "m0", [WorkingGroup.command("Run the tests")], MessageStatus.Running, 0).openAsync();
+
+    expect(Math.abs(middleOf(".activity-dot") - middleOf(".name-text"))).toBeLessThan(0.05);
   });
 
   describe.each([true, false])("with only the last text shown: %s, and the status after the last button", isLastTextOnly => {
