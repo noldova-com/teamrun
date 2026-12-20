@@ -70,6 +70,7 @@ import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 @TestClass
 export class MessagesServiceTests {
   private static readonly step: string = JSON.stringify(new MessageDetail(7, DetailKind.Text, "More", null, "t").toJson());
+  private static readonly budgetScale: number = 64;
 
   @TestMethod
   public async pagesMatchingRepliesWithSmallSummariesAndExclusiveCursors(): Promise<void> {
@@ -209,7 +210,7 @@ export class MessagesServiceTests {
       ? MessagesServiceTests.userMessage(chat.id, t, "Go on.")
       : t === 1
         ? PlanReplies.reply(chat.id, t, MessageStatus.Cancelled, [PlanReplies.checklist(0, [PlanStepStatus.InProgress])], "ada")
-        : PlanReplies.reply(chat.id, t, MessageStatus.Completed, big.has(t) ? steps(771, 4_500) : steps(13, 3_000), "ada"));
+        : PlanReplies.reply(chat.id, t, MessageStatus.Completed, big.has(t) ? steps(771, 45) : steps(13, 30), "ada"));
     await host.context.database.connection.runInTransactionAsync(async t => {
       for (const message of messages)
         await host.messages.insertAsync(message, t);
@@ -269,8 +270,9 @@ export class MessagesServiceTests {
     const chat = await host.createChatAsync();
     for (let sequence = 1; sequence <= 6; sequence++)
       await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(ProtocolResources.messagePageLength), null, "t")]));
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(MessagesServiceTests.scaledDown(ProtocolResources.messagePageLength)), null, "t")]));
 
+    using _ = new StatementTrap(host.context.database.connection, t => MessagesServiceTests.withScaledDownBudgets(t));
     const plain = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50));
     const shortened = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
 
@@ -282,8 +284,10 @@ export class MessagesServiceTests {
   public async readsThePagesMessagesPastTheLengthItShortensWithoutTheirOlderStepsButWithTheirTexts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    const long = 2 * Resources.foldedStepsLength;
+    const messages = new MessagesService(host.context, 32 * (long + Resources.foldedStepsLength));
     const step = (sequence: number, length: number): MessageDetail => new MessageDetail(sequence, DetailKind.Command, "x".repeat(length), null, "t");
-    const details = [new MessageDetail(0, DetailKind.Text, "First I look.", null, "t"), step(1, ProtocolResources.messagePageLength),
+    const details = [new MessageDetail(0, DetailKind.Text, "First I look.", null, "t"), step(1, long),
       new MessageDetail(2, DetailKind.Note, "Read", { tool: "Read", data: "d".repeat(Resources.foldedStepsLength) }, "t"),
       step(3, 100), new MessageDetail(4, DetailKind.Text, "Done.", null, "t")];
     for (let sequence = 1; sequence <= 36; sequence++)
@@ -292,9 +296,9 @@ export class MessagesServiceTests {
     const shownOf = (page: MessagePage): string => page.messages.filter(t => t.details.length !== details.length)
       .map(t => `${String(t.sequence)}:${t.details.map(u => u.sequence).join("")}${t.hasEarlierDetails ? "+" : String.empty}`).join(" ");
 
-    const newest = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
-    const before = await host.messages.pageAsync(new MessagePageParams(chat.id, 37, null, 35, true));
-    const after = await host.messages.pageAsync(new MessagePageParams(chat.id, null, 0, 50, true));
+    const newest = await messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+    const before = await messages.pageAsync(new MessagePageParams(chat.id, 37, null, 35, true));
+    const after = await messages.pageAsync(new MessagePageParams(chat.id, null, 0, 50, true));
 
     Assert.areEqual(`${Array.from({ length: 36 }, (_, index) => index + 1).join(",")} false`,
       `${newest.messages.map(t => t.sequence).join(",")} ${String(newest.hasEarlier)}`);
@@ -308,12 +312,14 @@ export class MessagesServiceTests {
   public async readsVeryLargeRepliesWholeOnlyUpToTheBytesAPageShortensAndTheNewestHoweverLongItIs(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    const unit = 16_384;
+    const messages = new MessagesService(host.context, 32 * unit);
     const lengths = [12, 12, 40, 12, 12, 12];
     for (const [index, length] of lengths.entries())
       await host.messages.insertAsync(PlanReplies.reply(chat.id, index + 1, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * ProtocolResources.messagePageLength), null, "t"),
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(length * unit), null, "t"),
         new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]));
-    const wholeOf = async (before: number): Promise<string> => (await host.messages.pageAsync(new MessagePageParams(chat.id, before, null, 50, true))).messages
+    const wholeOf = async (before: number): Promise<string> => (await messages.pageAsync(new MessagePageParams(chat.id, before, null, 50, true))).messages
       .map(t => `${String(t.sequence)}:${String(t.details.length)}${t.hasEarlierDetails ? "+" : String.empty}`).join(" ");
 
     Assert.areEqual("1:1+ 2:1+ 3:1+ 4:1+ 5:2 6:2", await wholeOf(7));
@@ -325,9 +331,11 @@ export class MessagesServiceTests {
   public async runsNoStatementOfAPageReadAfterTheOneItsCancelCameIn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
+    const budget = 65_536;
+    const messages = new MessagesService(host.context, budget);
     for (let sequence = 1; sequence <= 5; sequence++)
       await host.messages.insertAsync(PlanReplies.reply(chat.id, sequence, MessageStatus.Completed,
-        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? Resources.shortenedReadLength : 1), null, "t")]));
+        [new MessageDetail(0, DetailKind.Command, "x".repeat(sequence === 5 ? budget : 1), null, "t")]));
     const open = PlanReplies.reply(chat.id, 6, MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, "One.", null, "t")]);
     await host.messages.insertAsync(open);
     await host.messages.updateAsync(open);
@@ -346,11 +354,16 @@ export class MessagesServiceTests {
     for (const statement of statements) {
       cancelledIn = statement;
       stop = new AbortController();
-      await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true), undefined, stop.signal), DOMException);
+      await Assert.throwsAsync(() => messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true), undefined, stop.signal), DOMException);
       last.push(Listed.at(trap.statements, trap.statements.length - 1));
     }
+    cancelledIn = String.empty;
+    const before = trap.count(Resources.selectMessagesBeforeSequence);
+    await messages.pageAsync(new MessagePageParams(chat.id, null, null, 50, true));
+    const folded = trap.count(Resources.selectMessagesBeforeSequence) - before;
 
     Assert.areEqual(statements.join("\n"), last.join("\n"));
+    Assert.areEqual(6, folded);
   }
 
   @TestMethod
@@ -917,9 +930,10 @@ export class MessagesServiceTests {
   public async readsAPageOfLargeMessagesOnlyUpToTheReadLengthAndSaysThereAreMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const text = "x".repeat(2 * ProtocolResources.messagePageLength);
+    const text = "x".repeat(2 * MessagesServiceTests.scaledDown(ProtocolResources.messagePageLength));
     for (let i = 0; i < 6; i++)
       await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, i, text));
+    using _ = new StatementTrap(host.context.database.connection, t => MessagesServiceTests.withScaledDownBudgets(t));
     const pageOf = async (before: number | null, after: number | null, limit: number): Promise<string> => {
       const page = await host.messages.pageAsync(new MessagePageParams(chat.id, before, after, limit));
       return `${page.messages.map(t => t.sequence).join(",")} ${String(page.hasEarlier)} ${String(page.hasLater)}`;
@@ -1425,6 +1439,15 @@ export class MessagesServiceTests {
 
   private static detailsOf(message: Message | null): string {
     return `${String(message?.hasEarlierDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
+  }
+
+  private static scaledDown(budget: number): number {
+    return budget / MessagesServiceTests.budgetScale;
+  }
+
+  private static withScaledDownBudgets(statement: SqlQuery): SqlQuery {
+    const budgets = [ProtocolResources.messagePageLength, Resources.messageReadLength, Resources.shortenedReadLength];
+    return new SqlQuery(statement.text, statement.parameters.map(t => budgets.some(u => u === t) ? MessagesServiceTests.scaledDown(Number(t)) : t));
   }
 
   private static userMessage(chatId: string, sequence: number, text: string): Message {
