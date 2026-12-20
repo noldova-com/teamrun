@@ -665,8 +665,14 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly isLiveStepListed: Signal<boolean> = computed(() => {
     const sequence = this.latestStep()?.sequence;
-    return !this.isFolded() && this.isLiveOwn() && this.activitySegments().some(t => this.stepsIn(t).some(u => u.detail.sequence === sequence)
-      && (!Object.isNull(this.singleStepIn(t.key)) || this.isRunOpen(t.key)));
+    if (this.isFolded())
+      return false;
+    if (this.isLiveOwn())
+      return this.activitySegments().some(t => this.stepsIn(t).some(u => u.detail.sequence === sequence)
+        && (!Object.isNull(this.singleStepIn(t.key)) || this.isRunOpen(t.key)));
+    const live = this.liveCardMessage();
+    return this.formatter.segments(live).filter(t => t.entries.some(u => u.detail.sequence === sequence)).some(({ key, entries }) => entries.length > 1
+      ? this.liveControls().isRunOpen(key, ChatDetails.openFailedSteps()) : !entries.some(t => this.formatter.isStepRunning(live, t)));
   });
   private readonly liveControls: Signal<MessageControlState> = computed(() => {
     const { chatId, id } = this.liveCardMessage();

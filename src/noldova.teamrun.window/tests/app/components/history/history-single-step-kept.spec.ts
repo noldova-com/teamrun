@@ -280,28 +280,63 @@ describe("HistoryComponent keeping a single step as the reader left it", () => {
     });
   });
 
-  const joined = [true, false].flatMap(isLastTextOnly => [2, 3].flatMap(count => [true, false].map(areOthersRunning => ({ isLastTextOnly, count, areOthersRunning }))));
+  const joined = [
+    { name: "two, both running", statuses: [running, running], folded: 2, listed: 1 },
+    { name: "two, the last running", statuses: [ended, running], folded: 2, listed: 2 },
+    { name: "three, all running", statuses: [running, running, running], folded: 3, listed: 1 },
+    { name: "three, the last running", statuses: [ended, ended, running], folded: 3, listed: 3 },
+    { name: "three, the second running", statuses: [ended, running, ended], folded: 2, listed: 2 }
+  ].flatMap(t => [true, false].flatMap(isLastTextOnly => [1, 2].map(count => ({ ...t, isLastTextOnly, count, owner: isLastTextOnly ? t.folded : t.listed }))));
+  const partSteps = (index: number, count: number): readonly MessageDetail[] => [
+    ...count > 1 ? [command, answered] : [],
+    step(2, DetailKind.Command, `> npm run part-${index + 1}`, { tool: "Bash", toolUseId: "b2", title: `Run part ${index + 1}` }),
+    step(3, DetailKind.Note, `Part ${index + 1} passed.`, { toolUseId: "b2", isError: false })
+  ];
+  const passed = (): readonly string[] => feed.shownTexts(":is(.call-body, .work-message)").flatMap(t => t.match(/Part \d passed/gu) ?? []);
 
-  describe.each(joined)(
-    "in the last of $count replies under one name, the others running: $areOthersRunning, with only the last text shown: $isLastTextOnly", ({ isLastTextOnly, count, areOthersRunning }) => {
-      it("keeps a step opened on the live line with its own reply, and leaves the same step of the others closed", async () => {
-        const others = Array.from({ length: count - 1 }, (_, index) => index + 1);
-        feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Go.", 0);
-        others.forEach(t => feed.put(t, `m${t - 1}`, [command, answered], areOthersRunning ? running : ended, 0));
-        feed.put(count, `m${count - 1}`, [command, answered], running, 0);
-        await feed.openAsync();
-        await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
-        await feed.clickAsync(".step-live-toggle");
-        await Wait.until(() => expect(shows("All passed.")).toBe(true));
-        for (const sequence of others)
-          await feed.putAsync(sequence, `m${sequence - 1}`, [command, answered], ended, 0);
-        await feed.putAsync(count, `m${count - 1}`, [command, answered, done], ended, 0);
-        if (isLastTextOnly)
-          await feed.clickAsync(".activity-toggle");
+  it.each(joined.filter(t => t.isLastTextOnly || t.count > 1 || t.statuses.at(-1) === running))(
+    "keeps a step opened on the live line with its own reply, and the same step of the others closed, in $name with $count steps each, with only the last text shown: $isLastTextOnly",
+    async ({ statuses, isLastTextOnly, count, owner }) => {
+      const steps = (index: number): readonly MessageDetail[] => partSteps(index, count);
+      feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Go.", 0);
+      statuses.forEach((status, index) => feed.put(index + 1, `m${index}`, steps(index), status, 0));
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
+      await feed.clickAsync(".step-live-toggle");
+      await Wait.until(() => expect(passed()).toEqual([`Part ${owner} passed`]));
+      for (const index of statuses.keys())
+        await feed.putAsync(index + 1, `m${index}`, [...steps(index), ...index === statuses.length - 1 ? [done] : []], ended, 0);
+      if (isLastTextOnly)
+        await feed.clickAsync(".activity-toggle");
 
-        await Wait.until(() => expect(feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual([...others.map(() => "false"), "true"]));
-      });
+      await Wait.until(() => expect(feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(statuses.map((_, index) => String(index + 1 === owner))));
+      expect(passed()).toEqual([`Part ${owner} passed`]);
     });
+
+  it("only names a step on the live line while the reply it belongs to, above the one with the line, shows it in a row of its own", async () => {
+    feed.own("Go.", 0);
+    [ended, running, ended].forEach((status, index) => feed.put(index + 1, `m${index}`, partSteps(index, 1), status, 0));
+    await feed.openAsync();
+    await Wait.typed(() => feed.shownTexts(".activity-step-title").join(), "Run part 2");
+    expect([feed.all(".run-toggle").length, feed.all(".step-live-toggle")]).toEqual([3, []]);
+    await feed.clickAsync(".run-toggle", 1);
+    await Wait.until(() => expect(passed()).toEqual(["Part 2 passed"]));
+
+    expect(feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("only names a step on the live line once the reader opened the list it stands in, in a reply above the one with the line", async () => {
+    feed.own("Go.", 0);
+    [ended, running, ended].forEach((status, index) => feed.put(index + 1, `m${index}`, partSteps(index, 2), status, 0));
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
+    await feed.clickAsync(".step-live-toggle");
+    await Wait.until(() => expect(passed()).toEqual(["Part 2 passed"]));
+    await feed.clickAsync(".run-toggle", 1);
+
+    await Wait.until(() => expect(feed.all(".step-live-toggle")).toEqual([]));
+    expect(passed()).toEqual(["Part 2 passed"]);
+  });
 
   it("closes a step that opened by itself when Open failed steps is turned off, and opens it again with it", async () => {
     feed.set(Resources.openFailedStepsSetting, true).own("Go.", 0).put(1, "m0", [command, broken, done], ended, 0);
