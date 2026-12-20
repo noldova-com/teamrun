@@ -234,7 +234,7 @@ export class AgentStopsTests {
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
     host.adapter.holdUntilAbort = false;
-    host.adapter.turnTexts = [["@Bob please check it."], ["Checked."]];
+    host.adapter.turnTexts = [["Working"], ["@Bob please check it."], ["Checked."]];
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
     await host.adapter.requested(3);
