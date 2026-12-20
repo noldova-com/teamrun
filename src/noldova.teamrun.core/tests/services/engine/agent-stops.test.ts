@@ -8,11 +8,11 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, QuestionAsk, Resources, TaskStart, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, type Chat, ChatIdParams, CommandStartParams, EventName, Harness,
-  type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, ObservedSettings, QuestionAnswer, QuestionOption,
+  type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, QuestionAnswer, QuestionOption,
   RequestedSettings, SenderEnvironment, SubAgentStartParams, type Teammate, TeammateCreateParams, WaitingMessageAddParams, WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
@@ -28,13 +28,13 @@ export class AgentStopsTests {
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     const team = await AgentStopsTests.teamAsync(host, "Alice", "Bob");
     host.adapter.holdUntilAbort = true;
-    const queued = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
-    await host.adapter.requested(1);
     host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "Bash", "npm test", null,
       [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
     const asking = Listed.at((await AgentStopsTests.askAsync(host, second, "Run the tests")).replies, 0);
     await host.until("the approval", async () => (await host.approvals.listPendingAsync(asking.id)).length === 1, host.runs());
     host.adapter.approvalAsk = null;
+    const queued = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
+    await host.adapter.requested(2);
 
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
@@ -47,7 +47,7 @@ export class AgentStopsTests {
     Assert.areEqual(0, (await host.approvals.listPendingAsync(asking.id)).length);
     Assert.areEqual("Cancelled,Cancelled,Cancelled", await AgentStopsTests.statusesAsync(host, [...queued.replies, asking]));
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.areEqual("", host.log.lines.filter(t => t.startsWith("Stop agents")).join("\n"));
+    Assert.areEqual("", host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
   }
 
   @TestMethod
@@ -65,9 +65,11 @@ export class AgentStopsTests {
     await host.engine.waitForIdle();
     const held = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
     await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(chosen));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const sent = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
     await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
     Assert.areEqual("1,First in the queue|Second in the queue", held);
@@ -94,9 +96,11 @@ export class AgentStopsTests {
     const waiting = await AgentStopsTests.waitingAsync(host, chat);
 
     await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const left = await AgentStopsTests.waitingAsync(host, chat);
     await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(4);
     await host.engine.waitForIdle();
 
     Assert.areEqual("Waited|Mine too", waiting);
@@ -124,6 +128,7 @@ export class AgentStopsTests {
     await host.engine.waitForIdle();
     const held = [host.adapter.requests.length, (await AgentStopsTests.chatAsync(host, chat)).length, await AgentStopsTests.noticesAsync(host, chat)].join();
     await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
     Assert.areEqual("1,2,Command Run the tests", held);
@@ -146,7 +151,7 @@ export class AgentStopsTests {
         }, "agent-1", false));
     };
     await AgentStopsTests.askAsync(host, chat, "Go");
-    await host.until("the ended turn", async () => (await AgentStopsTests.chatAsync(host, chat)).at(-1)?.status === "Completed");
+    await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
 
     await host.engine.stopAgentsAsync();
@@ -158,6 +163,7 @@ export class AgentStopsTests {
     const published = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).at(-1);
     const held = host.adapter.requests.length;
     await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
     Assert.areEqual("agent-1", stopped.join());
@@ -238,9 +244,10 @@ export class AgentStopsTests {
   public async keepsAnAnswerGivenBeforeTheStopUntilResumeAndSendsOneGivenAfterIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
-    host.adapter.holdUntilAbort = true;
     const approvals: string[] = [];
-    for (const [index, chat] of [first, second].entries()) {
+    for (const [index, chat] of [second, first].entries()) {
+      await host.engine.waitForIdle();
+      host.adapter.holdUntilAbort = chat === first;
       host.adapter.questionPosts = [new QuestionAsk(`msg-${index}`, "request_user_input_async",
         [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Desktop", ""), new QuestionOption("Web", "")], false, true, false)])];
       await AgentStopsTests.askAsync(host, chat, "Ask me");
@@ -249,22 +256,54 @@ export class AgentStopsTests {
     }
     host.adapter.questionPosts = [];
     const answer = [new QuestionAnswer("0", ["Web"], null)];
-    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(approvals, 0), Resources.answerOptionId, answer));
+    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(approvals, 1), Resources.answerOptionId, answer));
     host.adapter.holdUntilAbort = false;
 
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
     const held = host.adapter.requests.length;
-    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(approvals, 1), Resources.answerOptionId, answer));
+    await host.engine.decideAsync(new ApprovalDecideParams(Listed.at(approvals, 0), Resources.answerOptionId, answer));
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const answered = [(await AgentStopsTests.chatAsync(host, first)).length, (await AgentStopsTests.chatAsync(host, second)).length].join();
     await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(4);
     await host.engine.waitForIdle();
 
     Assert.areEqual(2, held);
     Assert.areEqual("2,4", answered);
     Assert.areEqual(4, host.adapter.requests.length);
     Assert.areEqual(4, (await AgentStopsTests.chatAsync(host, first)).length);
+  }
+
+  @TestMethod
+  @TestData(false, "")
+  @TestData(true, "A stopped reply couldn't be ended cleanly: ServiceException")
+  public async stopsASubAgentLeftByAReplyThatIsStoppedWhileItsFinishedTurnIsSaved(refuses: boolean, logged: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stopped: string[] = [];
+    host.adapter.holdTurn = async () => {
+      await host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("agent-1", "Explore", () => {
+        stopped.push("agent-1");
+        return refuses ? Promise.reject(new RangeError("The agent is busy.")) : Promise.resolve();
+      }, "agent-1", false));
+    };
+    const update = host.messages.updateAsync.bind(host.messages);
+    const stops: Promise<void>[] = [];
+    host.messages.updateAsync = async (message, transaction) => {
+      if (message.status === MessageStatus.Completed && stops.length === 0)
+        stops.push(host.engine.stopAgentsAsync());
+      await update(message, transaction);
+    };
+
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    await Promise.all(stops);
+
+    Assert.areEqual(1, stops.length);
+    Assert.areEqual("agent-1", stopped.join());
+    Assert.areEqual(logged, host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
   }
 
   @TestMethod
@@ -326,13 +365,21 @@ export class AgentStopsTests {
     const queued = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
     const other = await AgentStopsTests.askAsync(host, second, "Go");
     await host.adapter.requested(2);
-    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [Listed.at(queued.replies, 1).id]));
+    const update = host.messages.updateAsync.bind(host.messages);
+    const refused: string[] = [];
+    host.messages.updateAsync = async (message, transaction) => {
+      if (message.id === Listed.at(queued.replies, 1).id && refused.length === 0) {
+        refused.push(message.id);
+        throw new RangeError("The disk is full.");
+      }
+      await update(message, transaction);
+    };
 
     await host.engine.stopAgentsAsync();
     await host.engine.waitForIdle();
 
-    Assert.areEqual("Cancelled,Cancelled", await AgentStopsTests.statusesAsync(host, [Listed.at(queued.replies, 0), ...other.replies]));
-    Assert.isTrue(host.log.lines.some(t => t.startsWith("Stop agents couldn't end one of the replies cleanly: ")), host.log.lines.join("\n"));
+    Assert.areEqual("Cancelled,Cancelled,Cancelled", await AgentStopsTests.statusesAsync(host, [...queued.replies, ...other.replies]));
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("A stopped reply couldn't be ended cleanly: ")), host.log.lines.join("\n"));
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {

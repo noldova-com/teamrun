@@ -3140,7 +3140,7 @@ export class Resources {
   }
 
   public static formatAgentNotStopped(reason: string): string {
-    return `Stop agents couldn't end one of the replies cleanly: ${reason}`;
+    return `A stopped reply couldn't be ended cleanly: ${reason}`;
   }
 
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string {

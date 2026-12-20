@@ -1478,6 +1478,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.run.close();
     if (!this.run.isOpen)
       await this.cancelPendingApprovalsAsync();
+    if (this.run.isStoppedAfterTurn)
+      await this.stopSubAgentsAsync().catch((error: unknown) => this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(error))));
   }
 
   private async stopSubAgentsAsync(): Promise<void> {
