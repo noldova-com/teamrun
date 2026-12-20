@@ -123,6 +123,29 @@ describe("HistoryComponent with Show only a reply's last text on and a name open
       expect([closedBright, brightTexts()]).toEqual([closed, closed]);
     });
 
+  it.each([true, false])("greys a working reply's texts until it ends, as none shows while it's closed, with the name opened first: %s", async opensFirst => {
+    feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true);
+    feed.view.element().style.height = "2400px";
+    const steps = [command(0, "Run the tests"), command(1, "Read the results"), text(2, "The tests pass."), command(3, "Build the package")];
+    await feed.own("Get the release ready.", 0).put(1, "m0", steps.slice(0, opensFirst ? 2 : 4), MessageStatus.Running, 1).openAsync();
+    const texts = (selector: string): readonly string[] => feed.all(`nol-teamrun-history-message ${selector}`)
+      .filter(t => Object.isNull(t.closest(".from-person")) && t.getBoundingClientRect().height > 0).map(t => t.textContent.trim());
+    const grey = (): readonly string[] => texts(".nol-message-interim .nol-markdown-paragraph");
+    const all = (): readonly string[] => texts(".nol-markdown-paragraph").filter(t => t !== "Get the release ready.");
+    const closed = all();
+    await openNamesAsync();
+    for (const count of opensFirst ? [3, 4] : [])
+      await feed.putAsync(1, "m0", steps.slice(0, count), MessageStatus.Running, 1);
+    const working = [all(), grey()];
+    await feed.putAsync(1, "m0", [...steps, text(4, "The package is built.")], MessageStatus.Completed, 1);
+    const ended = [all(), grey()];
+    await feed.clickAsync(".name-work .activity-toggle[aria-expanded=true]");
+
+    expect([closed, ...working]).toEqual([[], ["The tests pass."], ["The tests pass."]]);
+    expect(ended).toEqual([["The tests pass.", "The package is built."], ["The tests pass."]]);
+    expect(all()).toEqual(["The package is built."]);
+  });
+
   it.each(chats)("keeps every arrow on its row's own line in a narrow chat: %s", async (_name, build) => {
     feed = new OtherChatsFeed("300px").set(Resources.showLastTextOnlySetting, true);
     feed.view.element().style.height = "2400px";

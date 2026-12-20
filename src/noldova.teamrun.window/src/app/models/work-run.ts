@@ -35,11 +35,10 @@ export class WorkRun {
   }
 
   public entryHolding(ids: readonly (string | null)[], step: number | null, text: string | null): WorkEntry | null {
-    const own = ids.map(id => this.entries.filter(t => t.message.id === id)).find(t => t.length > 0) ?? [];
-    const isFollowers = own.some(t => t.message.id === this.follower?.id);
+    const own = ids.map(id => this.entries.filter(t => t.message.id === id && id !== this.follower?.id)).find(t => t.length > 0) ?? [];
     const sought = text?.trim().toLowerCase() ?? String.empty;
     return own.find(t => !Object.isNull(step) && (t.loneStep === step || t.steps.some(u => u.detail.sequence === step)))
       ?? own.find(t => sought.length > 0 && t.text?.toLowerCase().includes(sought) === true)
-      ?? (isFollowers ? null : own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null);
+      ?? own.find(t => !Object.isNull(t.text)) ?? own[0] ?? null;
   }
 }

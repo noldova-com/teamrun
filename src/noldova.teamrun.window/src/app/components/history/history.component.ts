@@ -122,10 +122,6 @@ export class HistoryComponent implements IRowReveal {
     item.id === this.flashRowId() ? received.repliesHolding(this.flashText()) : [];
   protected readonly flashedEntryOf: (run: WorkRun) => string | null = (run: WorkRun): string | null =>
     run.entryHolding([this.flashId(), this.flashRowId()], this.flashStep(), this.flashText())?.key ?? null;
-  protected readonly flashedLineOf: (message: Message, rows: SourceRows) => WorkRun | null = (message: Message, rows: SourceRows): WorkRun | null => {
-    const line = rows.work.lineWith(message);
-    return Object.isNull(line) || Object.isNull(this.flashedEntryOf(line)) ? null : line;
-  };
   protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);
@@ -196,7 +192,7 @@ export class HistoryComponent implements IRowReveal {
       const message = source.find(id);
       const run = Object.isNull(message) ? null : rows.work.runOf(message);
       const folds = this.nameFolds();
-      if (!Object.isNull(message) && !Object.isNull(folds) && (folds.leavesOut(message) || folds.hides(message)))
+      if (!Object.isNull(message) && !Object.isNull(folds) && folds.opensFor(message))
         untracked(() => {
           folds.show(message);
           this.revealAt((run?.first ?? message).sequence, 0);
@@ -205,12 +201,6 @@ export class HistoryComponent implements IRowReveal {
         untracked(() => {
           rows.show(message);
           this.revealAt(run.first.sequence, 0);
-        });
-      const line = Object.isNull(message) ? null : this.flashedLineOf(message, rows);
-      if (!Object.isNull(line) && !rows.work.isOpen(line))
-        untracked(() => {
-          rows.work.toggle(line);
-          this.revealAt(line.first.sequence, 0);
         });
     });
   }

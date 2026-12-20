@@ -41,7 +41,7 @@ export class NameFolds {
 
   public setOpen(message: Message, isOpen: boolean): void {
     const ids = this.groups.partOf(message).members.map(t => t.id);
-    this.choices.names.update(t => new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
+    this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
   }
 
   public isClosed(message: Message): boolean {
@@ -49,11 +49,11 @@ export class NameFolds {
   }
 
   public leavesOut(message: Message): boolean {
-    return this.isClosed(message) && !this.isKept(message) && !this.rows.isEmptyReply(message);
+    return this.foldsWhole(message) && !this.isOpen(message);
   }
 
-  public isKept(message: Message): boolean {
-    return this.kept().has(message.id);
+  public foldsWhole(message: Message): boolean {
+    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.kept().has(message.id) && !this.rows.isEmptyReply(message);
   }
 
   public hides(message: Message): boolean {
@@ -61,6 +61,11 @@ export class NameFolds {
     if (!Object.isNull(run))
       return this.hidesLine(run);
     return this.leavesOut(message) && this.groups.partOf(message).first.id !== message.id;
+  }
+
+  public opensFor(message: Message): boolean {
+    const run = this.rows.work.runOf(message);
+    return Object.isNull(run) ? this.leavesOut(message) : this.hidesLine(run);
   }
 
   public hidesLine(run: WorkRun): boolean {

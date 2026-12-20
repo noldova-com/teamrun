@@ -328,18 +328,13 @@ export class HistoryMessageComponent implements OnInit {
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
   private readonly isFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen());
-  private readonly showsLeftOut: Signal<boolean> = computed(() => this.showsFolded() && this.nameFolds()?.isKept(this.message()) === false);
   private readonly isLeftOut: Signal<boolean> = computed(() => this.nameFolds()?.leavesOut(this.message()) === true);
   private readonly textsBeforeOpening: Signal<ReadonlySet<number>> = linkedSignal<boolean, ReadonlySet<number>>({
     source: () => this.isFolded(),
     computation: (isFolded, previous) => isFolded || Object.isUndefined(previous) ? new Set() : untracked(() => new Set(this.segments().map(t => t.key)))
   });
-  private readonly showsFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isFolded());
-  private readonly quietTexts: Signal<ReadonlySet<number>> = computed(() => {
-    const last = this.formatter.lastTextIn(this.segments());
-    return new Set(!this.showsFolded() ? []
-      : this.segments().filter(t => this.showsLeftOut() || t !== last && this.fold().foldedKeys.has(t.key)).map(t => t.key));
-  });
+  private readonly textsHiddenClosed: Signal<ReadonlySet<number>> = computed(() => !this.fold().isLastTextOnly ? new Set()
+    : this.nameFolds()?.foldsWhole(this.message()) === true ? new Set(this.segments().map(t => t.key)) : this.fold().foldedKeys);
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
@@ -1462,7 +1457,7 @@ export class HistoryMessageComponent implements OnInit {
   private segmentBlocks(segment: ReplySegment, written: ReadonlySet<number>): readonly MessageBlock[] {
     if (segment.key === this.returned()?.sequence)
       return this.clippedBlocks(segment.requiredDetail);
-    if (this.isFolded() && this.fold().foldedKeys.has(segment.key))
+    if (this.isFolded() && this.textsHiddenClosed().has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)
       return [...this.isFolded() || String.isNullOrWhitespace(this.runSummaryOf(segment)) ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
@@ -1470,7 +1465,7 @@ export class HistoryMessageComponent implements OnInit {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.quietTexts().has(segment.key), null, written.has(segment.key)),
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), null, written.has(segment.key)),
         ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);

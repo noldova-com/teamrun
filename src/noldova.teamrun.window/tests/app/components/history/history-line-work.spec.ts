@@ -13,6 +13,7 @@ import {
 import { ToolCallStatus } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { LineReason } from "../../../fixtures/line-reason.fixture";
@@ -22,6 +23,7 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
@@ -293,15 +295,54 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
   it("opens the name row at the message a search finds in a reply under a line it holds, when only a reply's last text shows", async () => {
     feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "First.", 1)
-      .replyWith([...at(LineSteps.all, 1), ...at([SampleData.detail(5, DetailKind.Text, "Both know the plan.")], 1)], 1);
+      .replyWith(at([...LineSteps.all, ...SendSteps.sent(5, "Ada"), SampleData.detail(7, DetailKind.Text, "Both know the plan.")], 1), 1);
     await feed.openAsync();
     const names = (): (string | null)[] => feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"));
     const closed = [feed.lines(), names()];
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m3", "Please check it, Dan.", feed.messageAt(3).createdAt, 3), "check it, dan");
 
     await Wait.until(() => expect(names()).toEqual(["true"]));
-    expect([closed, feed.lines(), feed.messageIds().includes("m3")]).toEqual([[[], ["false"]], ["1 message from Bob · 12:01 PM"], true]);
+    const sends = (): (string | undefined)[][] => feed.all("[data-message-id=m3] .call:has([data-sent])")
+      .map(t => [t.dataset["step"], t.querySelector(".call-row")?.getAttribute("aria-expanded") ?? "false"]);
+    await Wait.until(() => expect(sends()).toEqual([["3", "true"], ["5", "false"]]));
+    expect([closed, feed.lines(), feed.view.flashing().map(t => t.closest("[data-message-id]")?.getAttribute("data-message-id"))])
+      .toEqual([[[], ["false"]], ["1 message from Bob · 12:01 PM"], ["m3"]]);
   });
+
+  const jumpAsync = async (focus: MessageFocus, entry: string): Promise<readonly (readonly unknown[])[]> => {
+    const marked = (): readonly (string | undefined)[] => feed.all(".work-entry-flashed .work-text").map(t => t.dataset["entry"]);
+    const names = (): (string | null)[] => feed.all(".activity-toggle").map(t => t.getAttribute("aria-expanded"));
+    feed.view.store().focusMessage(focus);
+    await Wait.until(() => expect(marked()).toEqual([entry]), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const during = names();
+    await feed.passAsync(Resources.flashMilliseconds);
+    return [during, names(), marked()];
+  };
+
+  const jumps = [["a step", 1, null, "m3:steps"], ["a sent message", null, "check it, dan", "m3:to:3"], ["the reply", null, null, "m3:to:3"]] as const;
+
+  it.each([false, true])("marks a background command in a line that a name holds until the mark ends, with the name open before: %s", async isOpen => {
+    feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready.", 0).reply("I'll get it ready.", 0).taskWake("ok", 1, "m1");
+    await feed.openAsync();
+    if (isOpen)
+      await feed.clickAsync(".activity-toggle");
+    const marks = await jumpAsync(new MessageFocus("c1", "m3", 3), "m3:wake");
+
+    expect(marks).toEqual([["true"], ["true"], []]);
+  });
+
+  it.each(jumps.flatMap(([name, step, text, entry]) => [false, true].map(isOpen => ({ name, isOpen, step, text, entry }))))(
+    "marks $name in a line that a name holds until the mark ends, with the name open before: $isOpen", async ({ isOpen, step, text, entry }) => {
+      feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready.", 0).reply("I'll get it ready.", 0).from("Bob", "First.", 1)
+        .replyWith(at([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "ok")], 1), 1);
+      await feed.openAsync();
+      if (isOpen)
+        await feed.clickAsync(".activity-toggle");
+      const marks = await jumpAsync(new MessageFocus("c1", "m3", 3, false, step, text), entry);
+
+      expect(marks).toEqual([["true"], ["true"], []]);
+    });
 
   it("keeps a reply that a finished task starts on the line, with the text it writes, until it ends saying something, and leaves the first one there", async () => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).replyWith(at(LineSteps.all, 2), 2);

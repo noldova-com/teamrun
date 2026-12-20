@@ -21,7 +21,7 @@ describe("WorkRun", () => {
     SampleData.timestamp, null, SampleData.timestamp);
   const quiet = new WorkEntry("m1:0", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty);
   const said = new WorkEntry("m1:1", WorkEntryKind.From, asked, SampleData.timestamp, "1 message from Bob", String.empty, "Check the links.");
-  const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty);
+  const followed = new WorkEntry("m2:0", WorkEntryKind.From, follower, SampleData.timestamp, "1 message from Bob", String.empty, "The links work.");
 
   it("sorts a line's entries into messages from other chats, sent messages, commands, empty replies, notes and notices", () => {
     expect(Object.values(WorkEntryKind)).toEqual(["From", "To", "Command", "Empty", "Note", "Notice"]);
@@ -54,7 +54,9 @@ describe("WorkRun", () => {
     expect(new WorkRun(asked, [asked], [said]).entryHolding(["m9", null], null, "links")).toBeNull();
   });
 
-  it("leaves a search hit without words in the joined follower to the follower's own row", () => {
-    expect(new WorkRun(asked, [asked], [said, followed], [], follower).entryHolding(["m2"], null, null)).toBeNull();
+  it("leaves every jump to the joined follower to the follower's own row, also to words its entry holds", () => {
+    const run = new WorkRun(asked, [asked], [said, followed], [], follower);
+
+    expect([run.entryHolding(["m2"], null, null), run.entryHolding(["m2"], null, "links")]).toEqual([null, null]);
   });
 });

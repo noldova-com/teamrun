@@ -7,15 +7,20 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { DetailKind, MessageDetail, MessageStatus, ReplyPlan } from "@noldova/teamrun.protocol";
+import {
+  Approval, ApprovalKind, ApprovalQuestion, ApprovalStatus, DetailKind, MessageAttachment, MessageDetail, MessageStatus, MethodName, QuestionOption, ReplyPlan
+} from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
+import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
@@ -49,6 +54,8 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     feed.put(sequence, "m1", [woken(`Check ${sequence}`, kind), command(1), text(2, words)], status, sequence - 1);
   const shown = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
     .filter(t => t.getBoundingClientRect().height > 0).map(t => t.textContent.trim());
+  const bright = (): readonly string[] => feed.all("nol-teamrun-history-message .nol-markdown-paragraph, .reply-error-text, .reply-stopped")
+    .filter(t => t.getBoundingClientRect().height > 0 && Object.isNull(t.closest(".nol-message-interim"))).map(t => t.textContent.trim());
   const named = (): readonly string[] => feed.all(".name-work").filter(t => t.getBoundingClientRect().height > 0)
     .map(t => Required.of(t.querySelector(".name-text")).textContent.trim());
   const toggles = (): HTMLElement[] => feed.all(".name-work .activity-toggle").filter(t => t.getBoundingClientRect().height > 0);
@@ -88,23 +95,51 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(named()).toEqual(["Worked for 3s · 2 background commands", "Worked for 2s · 1 background command"]);
   });
 
-  const kept = [["a question or a permission", [text(1, "May I?")], true], ["a plan", [plan], false], ["an image", [image], false],
-    ["a message that wasn't sent", unsent, false], ["an error", [error], false]] as const;
+  const page = SamplePages.page("p1", "Trail map");
+  const shownPage = [SendSteps.call(1, "teamrun_show_page", { path: "trail-map.html" }, at),
+    new MessageDetail(2, DetailKind.Note, JSON.stringify(page.toJson()), { toolUseId: "tu-1", isError: false }, at)];
+  const asking = (id: string, kind: ApprovalKind): Approval => new Approval("ap1", id, kind, "ask", "Which trail?", null, SampleData.approval.options,
+    ApprovalStatus.Pending, null, at, null, kind !== ApprovalKind.Question ? []
+      : [new ApprovalQuestion("trail", "Trail", "Which trail?", [new QuestionOption("Lake", "The short one")], false, false, false)]);
+  const waiting = "[data-nol-teamrun-approval] button";
+  const protectedParts = [
+    { name: "a question that waits", details: [command(1)], part: waiting, asks: ApprovalKind.Question, answered: false, files: [] },
+    { name: "a permission that waits", details: [command(1)], part: waiting, asks: ApprovalKind.Command, answered: false, files: [] },
+    { name: "an answered question or permission", details: [text(1, "May I?")], part: ".nol-markdown-paragraph", asks: null, answered: true, files: [] },
+    { name: "a plan", details: [plan], part: "nol-teamrun-plan-card", asks: null, answered: false, files: [] },
+    { name: "an image", details: [image], part: "nol-teamrun-image-preview", asks: null, answered: false, files: [] },
+    { name: "a page", details: shownPage, part: "nol-teamrun-page-card .title", asks: null, answered: false, files: [] },
+    { name: "an attachment", details: [command(1)], part: ".attached-files > *", asks: null, answered: false,
+      files: [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")] },
+    { name: "a message that wasn't sent", details: unsent, part: ".reply-error-text", asks: null, answered: false, files: [] },
+    { name: "an error", details: [error], part: ".reply-error-text", asks: null, answered: false, files: [] }
+  ];
   const places = [["first", 2], ["middle", 3], ["last", 4]] as const;
 
-  it.each(kept.flatMap(([name, details, isAsked]) => places.map(([place, sequence]) => [name, place, details, isAsked, sequence] as const)))(
-    "keeps %s in view as the %s of the later replies", async (_name, _place, details, isAsked, sequence) => {
+  it.each(protectedParts.flatMap(t => places.map(([place, sequence]) => ({ ...t, place, sequence }))))(
+    "keeps $name in view as the $place of the later replies", async ({ details, part, asks, answered, files, sequence }) => {
       asked();
       [2, 3, 4].forEach(t => checked(t, `Check ${t} passed.`));
-      feed.put(sequence, "m1", [woken(`Check ${sequence}`), ...details], MessageStatus.Completed, sequence - 1);
-      if (isAsked)
+      const status = Object.isNull(asks) ? MessageStatus.Completed : MessageStatus.AwaitingApproval;
+      feed.put(sequence, "m1", [woken(`Check ${sequence}`), ...details], status, sequence - 1).attach(sequence, files);
+      feed.context.answerModule(SamplePages.list, () => [page.toJson()])
+        .answer(MethodName.ApprovalList, () => Object.isNull(asks) ? [] : [asking(`m${sequence}`, asks).toJson()]);
+      if (answered)
         feed.askedBefore(`m${sequence}`);
       await feed.openAsync();
-      const hasText = details.some(t => t.kind === DetailKind.Text);
-      const result = sequence === 4 && !hasText ? 3 : 4;
-      const rows = feed.all("nol-teamrun-history-message").filter(t => t.getBoundingClientRect().height > 1).map(t => t.dataset["messageId"]);
+      const result = sequence === 4 && !answered ? 3 : 4;
+      const rows = (): (string | undefined)[] => feed.all("nol-teamrun-history-message").filter(t => t.getBoundingClientRect().height > 1)
+        .map(t => t.dataset["messageId"]);
+      const drawn = (): HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=m${sequence}] :is(${part})`)
+        .filter(t => t.getBoundingClientRect().height > 0);
+      await Wait.until(() => expect(drawn().length).toBeGreaterThan(0));
 
-      expect(rows).toEqual(["m0", "m1", ...[2, 3, 4].filter(t => t === sequence || t === result).map(t => `m${t}`)]);
+      expect(toggles().map(t => t.getAttribute("aria-expanded"))).not.toContain("true");
+      expect(rows()).toEqual(["m0", "m1", ...[2, 3, 4].filter(t => t === sequence || t === result).map(t => `m${t}`)]);
+      const closed = shown();
+      await openAsync();
+      expect(shown().length).toBeGreaterThan(closed.length);
+      expect(bright()).toEqual(closed);
     });
 
   it("skips a last text that counts as empty, and shows the one before it", async () => {
@@ -203,6 +238,38 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     await feed.showAsync(4, "licence");
     expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
   });
+
+  const targets = [
+    { name: "the answer to the person", index: 1, step: null, text: "checks run", part: ".nol-markdown-paragraph", opens: false },
+    { name: "the last answer", index: 3, step: null, text: "tests pass", part: ".nol-markdown-paragraph", opens: false },
+    { name: "a folded text", index: 1, step: null, text: "read the list", part: ".nol-markdown-paragraph", opens: true },
+    { name: "a step", index: 1, step: 2, text: null, part: ".call[data-step='2']", opens: true },
+    { name: "a message to another chat", index: 1, step: null, text: "check it, ada", part: ".call[data-step='3']", opens: true },
+    { name: "a background command", index: 2, step: null, text: null, part: ".wake-label, .wake-toggle", opens: true },
+    { name: "the text of a background command's reply", index: 2, step: null, text: "links work", part: ".nol-markdown-paragraph", opens: true },
+    { name: "a step of a background command's reply", index: 2, step: 1, text: null, part: ".call[data-step='1']", opens: true }
+  ];
+
+  it.each(targets.flatMap(t => [false, true].map(isOpen => ({ ...t, isOpen }))))(
+    "shows and marks $name until the mark ends, with the name open before: $isOpen", async ({ index, step, text: words, part, opens, isOpen }) => {
+      feed.own("Check the release.", 0).put(1, "m0", [command(0), text(1, "I read the list."), command(2), ...SendSteps.sent(3, "Ada", at),
+        text(5, "The checks run.")], MessageStatus.Completed, 0);
+      checked(2, "The links work.");
+      await checked(3, "The tests pass.").openAsync();
+      const names = (): (string | null)[] => toggles().map(t => t.getAttribute("aria-expanded"));
+      const marked = (): (string | null | undefined)[] => feed.view.flashing().map(t => t.closest("[data-message-id]")?.getAttribute("data-message-id"));
+      const drawn = (): HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=m${index}] :is(${part})`)
+        .filter(t => t.getBoundingClientRect().height > 0 && (Object.isNull(words) || t.textContent.toLowerCase().includes(words)));
+      if (isOpen)
+        await openAsync();
+      feed.view.store().focusMessage(new MessageFocus("c1", `m${index}`, index, false, step, words));
+      await Wait.until(() => expect([marked(), drawn().length]).toEqual([[`m${index}`], 1]));
+      await feed.view.settleAsync();
+      const during = names();
+      await feed.passAsync(Resources.flashMilliseconds);
+
+      expect([during, names(), marked()]).toEqual([[String(isOpen || opens)], [String(isOpen || opens)], []]);
+    });
 
   it("keeps the reading place when the setting changes", async () => {
     feed.view.element().style.height = "220px";
