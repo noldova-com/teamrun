@@ -103,7 +103,8 @@ export class NameFolds {
     ];
     if (received.length === 0)
       return work.length === 0 ? [] : [work.join(Resources.workSeparator)];
-    return Resources.cutNamesOf(names).map(t => [`${Resources.formatGroupedCount(received.length)}${t}`, ...work].join(Resources.workSeparator));
+    const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;
+    return Resources.cutNamesOf(names).map(t => [`${count}${t}`, ...work].join(Resources.workSeparator));
   }
 
   private keptIn(part: ReplyPart): readonly string[] {

@@ -32,6 +32,12 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
   const marked = (): readonly string[] => feed.all(".work-entry").filter(t => !Object.isNull(t.querySelector(".work-mark.running")))
     .map(t => Required.of(t.querySelector(".work-text > span:first-child")).textContent.trim());
 
+  const openNamesAsync = async (): Promise<void> => {
+    for (const toggle of feed.all(".name-work .activity-toggle[aria-expanded=false]"))
+      toggle.click();
+    await feed.view.settleAsync();
+  };
+
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "Are the links right?", 3);
   });
@@ -130,15 +136,17 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
     expect(feed.all(".work-open").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
   });
 
-  it.each([[true, ["12:03 PM | Check the list", "12:03 PM | The list is right.", "12:04 PM | Ran 2 commands"]], [false, []]] as const)(
-    "lists the steps of a reply that stands under the line in their places with only its last text shown: %s", async (isLastTextOnly, steps) => {
+  it.each([true, false])("lists only the message in a line, and the rows of the reply under it in their places, with only the last text shown: %s",
+    async isLastTextOnly => {
       feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).reply("They were right last week.", 3).from("Alice", "Are the links right?", 3)
         .put(3, "m2", worked, MessageStatus.Completed, 3);
       await feed.openAsync();
+      await openNamesAsync();
       await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
-      await Wait.until(() => expect(feed.lines().at(-1)).toBe(steps.at(-1) ?? "12:03 PM | From Alice · Are the links right?"), MarkdownWait.coldImport);
+      const rows = (): readonly string[] => feed.all("[data-message-id=m3] :is(.run-text, .nol-markdown-paragraph)").map(t => t.textContent.trim());
 
-      expect(entries().slice(-steps.length - 1)).toEqual(["12:03 PM | From Alice · Are the links right?", ...steps]);
+      await Wait.until(() => expect(rows()).toEqual(["Ran 1 command", "The list is right.", "Ran 2 commands", "One link is old."]), MarkdownWait.coldImport);
+      expect(entries().at(-1)).toBe("12:03 PM | From Alice · Are the links right?");
     });
 
   describe.each([true, false])("with a listed empty text in the middle of a reply and only the last text shown %s", isLastTextOnly => {
@@ -175,6 +183,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
             changes: [{ path: "links.md", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }] }, OtherChatsFeed.at(5))], status, 3);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all("[data-message-id=m3] .nol-markdown-paragraph, .work-live").length).toBeGreaterThan(0), MarkdownWait.coldImport);
+      await openNamesAsync();
       await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
       const listed = (): readonly string[] => entries().filter(t => t.endsWith("| Done."));
       const said = (): readonly string[] => feed.all("[data-message-id=m3] .nol-markdown-paragraph").map(t => t.textContent.trim()).filter(t => t === "Done.");
@@ -204,8 +213,10 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
         OrderedSteps.said(5, "Done.", 6), new MessageDetail(6, DetailKind.Plan, "Plan",
           { steps: [], explanation: null, text: "# Mend the link", approved: false }, OtherChatsFeed.at(7))], MessageStatus.Completed, 5, "Lead", 7);
     await feed.openAsync();
-    await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
-    const texts = (): number => entries().filter(t => t.endsWith("| One link is old.")).length;
+    await openNamesAsync();
+    const texts = (): number => feed.all("[data-message-id=m3] .nol-message-interim")
+      .filter(t => t.textContent.trim() === "One link is old.").length;
+    await Wait.until(() => expect(texts()).toBe(1), MarkdownWait.coldImport);
     const shown = [texts()];
     for (const listed of [["Done."], []]) {
       feed.set(Resources.emptyRepliesSetting, listed);

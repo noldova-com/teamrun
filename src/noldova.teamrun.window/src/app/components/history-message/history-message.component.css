@@ -150,9 +150,9 @@
   padding: 0;
 }
 
-:host(.nol-teamrun-column.shows-folded) ::ng-deep nol-message .nol-message-content > .nol-message-part-run:has(~ .nol-message-part-run) nol-markdown-view,
-:host(.nol-teamrun-column.shows-left-out) ::ng-deep nol-message .nol-message-content > .nol-message-part-run nol-markdown-view {
-  color: var(--nol-text-muted);
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part-run nol-markdown-view.nol-message-interim {
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 
 .name-work.activity-line {

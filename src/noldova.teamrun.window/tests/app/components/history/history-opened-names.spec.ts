@@ -20,7 +20,6 @@ describe("HistoryComponent with Show only a reply's last text on and a name open
     + ".sent-toggle, .activity-step, nol-teamrun-edited-files";
   const widths = [["wide", "900px"], ["narrow", "416px"]] as const;
   const at = OtherChatsFeed.at(0);
-  const words = Array.from({ length: 60 }, (_, index) => `Check ${index} of the release passed.`).join(" ");
   let feed: OtherChatsFeed;
 
   afterEach(() => feed.release());
@@ -100,29 +99,28 @@ describe("HistoryComponent with Show only a reply's last text on and a name open
       expect(rows.filter(t => Math.abs(t.getBoundingClientRect().left - edge) > 0.5).map(t => t.textContent)).toEqual([]);
     });
 
-  const working = [
-    ["a text after a step", [command(1, "Start the checks"), text(2, words)]], ["a text before a step", [text(1, words), command(2, "Start the checks")]],
-    ["a text alone", [text(1, words)]], ["two texts around a step", [text(1, words), command(2, "Start the checks"), text(3, words)]]
-  ] as const;
-  const origins = [
-    ["the person", (details: readonly MessageDetail[]): OtherChatsFeed => feed.put(2, "m0", details, MessageStatus.Running, 1)],
-    ["another chat", (details: readonly MessageDetail[]): OtherChatsFeed =>
-      feed.from("Bob", "The links work.", 1).put(3, "m2", details, MessageStatus.Running, 1)],
-    ["a background command", (details: readonly MessageDetail[]): OtherChatsFeed =>
-      feed.put(2, "m1", [woken("Run the unit tests"), ...details], MessageStatus.Running, 1)]
-  ] as const;
+  const endsOnTwoTexts = (): OtherChatsFeed => feed.own("Get the release ready.", 0).put(1, "m0", [command(0, "Run the tests"), text(1, "The tests pass."),
+    command(2, "Build the package"), text(3, "The package is built."), new MessageDetail(4, DetailKind.Note, "The session was reset.", null, at),
+    text(5, "The release is ready.")], MessageStatus.Completed, 0);
+  const endsOnEmptyText = (): OtherChatsFeed => feed.own("Get the release ready.", 0).put(1, "m0", [command(0, "Run the tests"), text(1, "The tests pass."),
+    command(2, "Build the package"), text(3, "The release is ready."), command(4, "Clean up"), text(5, "Done.")], MessageStatus.Completed, 0);
 
-  it.each(origins.flatMap(([origin, put]) => working.map(([name, details]) => [name, origin, details, put] as const)))(
-    "shows a working reply's earlier texts whole at once when its name and its line open: %s, for %s", async (_name, _origin, details, put) => {
-      feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true);
+  it.each([...chats, ["a reply that ends on two texts with a note between them", endsOnTwoTexts],
+    ["a reply that ends on an empty text", endsOnEmptyText]] as const)(
+    "greys every text but the ones that show while it's closed: %s", async (_name, build) => {
+      feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["Done."]);
       feed.view.element().style.height = "2400px";
-      feed.own("Get the release ready.", 0).put(1, "m0", [command(0, "Read the plan"), text(1, "I start now.")], MessageStatus.Completed, 0);
-      await put(details).openAsync();
-      feed.all(".work-open[aria-expanded=false], .name-work .activity-toggle[aria-expanded=false]").toReversed().forEach(t => t.click());
-      await feed.view.settleAsync();
+      await build().openAsync();
+      const views = (): readonly HTMLElement[] => feed.all("nol-markdown-view")
+        .filter(t => Object.isNull(t.closest(".from-person")) && t.getBoundingClientRect().height > 0);
+      const bright = getComputedStyle(Required.of(views()[0])).color;
+      const brightTexts = (): readonly string[] => views().filter(t => getComputedStyle(t).color === bright).map(t => t.textContent.trim());
+      const closed = views().map(t => t.textContent.trim());
+      const closedBright = brightTexts();
+      await openNamesAsync();
 
-      expect(feed.all(".nol-markdown-paragraph").filter(t => Object.isNull(t.closest(".from-person"))).map(t => t.textContent.trim()))
-        .toEqual(["I start now.", ...details.filter(t => t.kind === DetailKind.Text).map(() => words)]);
+      expect(views().length).toBeGreaterThan(closed.length);
+      expect([closedBright, brightTexts()]).toEqual([closed, closed]);
     });
 
   it.each(chats)("keeps every arrow on its row's own line in a narrow chat: %s", async (_name, build) => {

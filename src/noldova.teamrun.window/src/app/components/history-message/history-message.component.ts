@@ -190,8 +190,8 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
     "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()",
-    "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.shows-folded]": "showsFolded()",
-    "[class.shows-left-out]": "showsLeftOut()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()",
+    "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()",
+    "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()",
     "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "(focusin)": "followApproval()"
   },
@@ -328,13 +328,18 @@ export class HistoryMessageComponent implements OnInit {
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
   private readonly isFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen());
-  protected readonly showsLeftOut: Signal<boolean> = computed(() => this.showsFolded() && this.nameFolds()?.isKept(this.message()) === false);
+  private readonly showsLeftOut: Signal<boolean> = computed(() => this.showsFolded() && this.nameFolds()?.isKept(this.message()) === false);
   private readonly isLeftOut: Signal<boolean> = computed(() => this.nameFolds()?.leavesOut(this.message()) === true);
   private readonly textsBeforeOpening: Signal<ReadonlySet<number>> = linkedSignal<boolean, ReadonlySet<number>>({
     source: () => this.isFolded(),
     computation: (isFolded, previous) => isFolded || Object.isUndefined(previous) ? new Set() : untracked(() => new Set(this.segments().map(t => t.key)))
   });
-  protected readonly showsFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isFolded());
+  private readonly showsFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isFolded());
+  private readonly quietTexts: Signal<ReadonlySet<number>> = computed(() => {
+    const last = this.formatter.lastTextIn(this.segments());
+    return new Set(!this.showsFolded() ? []
+      : this.segments().filter(t => this.showsLeftOut() || t !== last && this.fold().foldedKeys.has(t.key)).map(t => t.key));
+  });
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
@@ -1465,7 +1470,7 @@ export class HistoryMessageComponent implements OnInit {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text), false, null, written.has(segment.key)),
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.quietTexts().has(segment.key), null, written.has(segment.key)),
         ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);

@@ -1242,12 +1242,16 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+  public lastTextIn(segments: readonly ReplySegment[]): ReplySegment | undefined {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
+    return texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
+  }
+
+  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+    const result = this.lastTextIn(segments);
     const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
       : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
 
-    return new Set(segments.filter((t, index) => index < end && texts.includes(t)).map(t => t.key));
+    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
   }
 }
