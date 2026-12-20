@@ -1904,7 +1904,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const delivered = await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireUnmovedAsync(chat, transaction);
       const open = [...await this.wakes.listAsync(ChatWakeState.Waiting, transaction), ...await this.wakes.listAsync(ChatWakeState.Ready, transaction)];
-      if (!open.some(t => t.id === wake.id) || (starts && !await this.isIdleAsync(chat.id, transaction)))
+      const current = open.find(t => t.id === wake.id);
+      if (Object.isUndefined(current) || (starts && !await this.isIdleAsync(chat.id, transaction)))
         return null;
       const source = await this.messages.findAsync(wake.sourceMessageId, transaction);
       const now = new Date().toISOString();
@@ -1942,7 +1943,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.messages.insertAsync(stored, transaction);
       if (!Object.isNull(item))
         await this.messages.insertAsync(item.message, transaction);
-      await this.wakes.updateAsync(wake.settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered, body, hop, turns), transaction);
+      await this.wakes.updateAsync(current.settled(Object.isNull(item) ? ChatWakeState.Undeliverable : ChatWakeState.Delivered, body, hop, turns), transaction);
       const returned = !Object.isNull(item) && wake.kind === ChatWakeKind.Reply && wake.watchedChatId !== chat.id
         ? await this.markReturnedAsync(wake, item.message, transaction) : [];
       return new DeliveredWake(stored, item, await this.followWakeAsync(wake, item, turns, transaction), returned);
