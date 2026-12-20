@@ -48,10 +48,6 @@ export class ReplyGroups {
     return followers;
   }
 
-  public workersAfter(message: Message): readonly Message[] {
-    return [message, ...this.followersOf(message)].flatMap(t => [t, ...this.quietAfter(t)]).slice(1);
-  }
-
   public quietAfter(message: Message): readonly Message[] {
     this.revision();
     const quiet: Message[] = [];

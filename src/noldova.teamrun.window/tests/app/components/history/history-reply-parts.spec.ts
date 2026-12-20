@@ -77,7 +77,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     beforeEach(() => feed.set(Resources.showLastTextOnlySetting, isLastTextOnly));
 
     it.each([["another chat's message", chatLine], ["this chat's own command", commandLine]] as const)(
-      "shows the one dot and the one Stop of a running check that each reply under the line of %s starts on that line, and stops the check from it", async (_, start) => {
+      "shows the one dot and the one Stop of a running check that each reply under the line of %s starts on that line, or on the name row that folds it, and stops the check from there", async (_, start) => {
         const seen: (readonly (readonly string[])[])[] = [];
         start();
         for (const [index, sequence] of [3, 5, 7].entries()) {
@@ -91,7 +91,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
             await feed.putAsync(sequence + 1, `m${sequence}`, [WorkingGroup.woke], MessageStatus.Completed, 3 + index);
         }
 
-        expect(seen).toEqual([1, 2, 3].map(() => [["the line"], ["the line"]]));
+        expect(seen).toEqual([1, 2, 3].map(() => isLastTextOnly ? [["m1"], ["m1"]] : [["the line"], ["the line"]]));
         expect(await stoppedAsync()).toEqual(["m8"]);
       });
 
@@ -101,7 +101,8 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
       ["a reply after a message that still waits, on the name row", "m1", 4, "m0", (): OtherChatsFeed => chatLine().put(3, "m2", [], MessageStatus.Pending, 2)],
       ["a later reply, on the line of another chat's message", "the line", 4, "m0", (): OtherChatsFeed => chatLine().reply("I look.", 3)],
       ["a later reply, on the line of this chat's own command", "the line", 4, "m0", (): OtherChatsFeed => commandLine().reply("I look.", 3)]
-    ] as const)("shows that %s, waits for the person only while it asks for permission", async (_, owner, sequence, origin, start) => {
+    ] as const)("shows that %s, waits for the person only while it asks for permission", async (_, place, sequence, origin, start) => {
+      const owner = isLastTextOnly ? "m1" : place;
       const details = [...origin === "m2" ? [WorkingGroup.woke] : [], stepAt(3)];
       const asked = asking(sequence);
       await start().put(sequence, origin, details, MessageStatus.Running, 3).openAsync();
@@ -116,8 +117,9 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     });
 
     it.each([["the name row", "m1", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 1)], ["the line", "the line", chatLine]] as const)(
-      "shows on %s that an earlier reply waits for the person while a later one runs, and stops the one that runs", async (_, owner, start) => {
-        const first = owner === "m1" ? 2 : 3;
+      "shows on %s that an earlier reply waits for the person while a later one runs, and stops the one that runs", async (_, place, start) => {
+        const first = place === "m1" ? 2 : 3;
+        const owner = isLastTextOnly ? "m1" : place;
         feed.context.answer(MethodName.ApprovalList, () => [asking(first).toJson()]);
         await start().put(first, "m0", [stepAt(3)], MessageStatus.AwaitingApproval, 3).put(first + 1, "m0", [stepAt(4)], MessageStatus.Running, 4).openAsync();
 
@@ -142,7 +144,8 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
       expect([ownersOf(".line-waiting"), feed.shownTexts(".line-waiting, .work-waiting")]).toEqual([["m1"], [Resources.formatTurnsWaiting(1)]]);
     });
 
-    it.each([["the name row", ".stats-button", (): OtherChatsFeed => feed.own("Build it.", 0)], ["the line", ".work-stats", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 0).from("Bob", "Is it out?", 1)]] as const)(
+    it.each([["the name row", ".stats-button", (): OtherChatsFeed => feed.own("Build it.", 0)],
+      ...isLastTextOnly ? [] : [["the line", ".work-stats", (): OtherChatsFeed => feed.own("Build it.", 0).reply("I build it.", 0).from("Bob", "Is it out?", 1)] as const]] as const)(
       "adds up the tokens and the time of every reply of the part in the stats opened from %s, and lists each one", async (_, button, start) => {
         await start().reply("First.", 2).measured(1_000, 20).reply("Second.", 3).measured(2_000, 300).reply("Third.", 4).measured(4_000, 5_000).openAsync();
         Required.of(feed.all(button).at(-1)).click();
@@ -196,32 +199,32 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
       expect([feed.all(".work-head").length, feed.all(".in-work-line").length, ownersOf(dot), ownersOf(stop)]).toEqual([0, 0, ["the line"], ["the line"]]);
       expect(await stoppedAsync()).toEqual(["m3"]);
     });
+  });
 
-    it("says how long all the replies under a line worked, up to the last one's time, and shows the line's buttons while the pointer or the focus is on any of them", async () => {
-      await chatLine().put(3, "m0", [stepAt(3), said("First.")], MessageStatus.Completed, 3).put(4, "m0", [stepAt(8), said("Second, see [the page](https://noldova.com).")], MessageStatus.Completed, 8)
-        .openAsync();
-      const opacity = (): string => getComputedStyle(Required.of(feed.all(".work-tools")[0])).opacity;
-      const rested = opacity();
-      await userEvent.hover(Required.of(feed.all("[data-message-id=m4] .nol-markdown-paragraph")[0]));
-      await Wait.until(() => expect(opacity()).toBe("1"));
-      await userEvent.hover(Required.of(feed.all("[data-message-id=m0]")[0]));
-      await Wait.until(() => expect(opacity()).toBe("0"));
-      Required.of(feed.all("[data-message-id=m4] a")[0]).focus();
-      await Wait.until(() => expect(opacity()).toBe("1"));
+  it("says how long all the replies under a line worked, up to the last one's time, and shows the line's buttons while the pointer or the focus is on any of them", async () => {
+    await chatLine().put(3, "m0", [stepAt(3), said("First.")], MessageStatus.Completed, 3).put(4, "m0", [stepAt(8), said("Second, see [the page](https://noldova.com).")], MessageStatus.Completed, 8)
+      .openAsync();
+    const opacity = (): string => getComputedStyle(Required.of(feed.all(".work-tools")[0])).opacity;
+    const rested = opacity();
+    await userEvent.hover(Required.of(feed.all("[data-message-id=m4] .nol-markdown-paragraph")[0]));
+    await Wait.until(() => expect(opacity()).toBe("1"));
+    await userEvent.hover(Required.of(feed.all("[data-message-id=m0]")[0]));
+    await Wait.until(() => expect(opacity()).toBe("0"));
+    Required.of(feed.all("[data-message-id=m4] a")[0]).focus();
+    await Wait.until(() => expect(opacity()).toBe("1"));
 
-      expect(rested).toBe("0");
-      expect([feed.shownTexts(".work-open .sent-toggle"), feed.shownTexts(".work-time")]).toEqual([["1 message from Bob \u00b7 worked for 2s"], ["\u00b7 12:02\u201312:08 PM"]]);
-    });
+    expect(rested).toBe("0");
+    expect([feed.shownTexts(".work-open .sent-toggle"), feed.shownTexts(".work-time")]).toEqual([["1 message from Bob \u00b7 worked for 2s"], ["\u00b7 12:02\u201312:08 PM"]]);
+  });
 
-    it("sends a reply's answer to another chat from under a line of other messages, in the line's list or in its place", async () => {
-      const answer = new MessageDetail(1, DetailKind.Text, "It's out.", { replyTo: new MessageSender("c2", "bob", "Bob").toJson() }, OtherChatsFeed.at(3));
-      await chatLine().put(3, "m0", [stepAt(3), answer], MessageStatus.Completed, 3).openAsync();
-      const own = feed.all("[data-message-id=m3] .sent-line").length;
-      await feed.clickAsync(".work-open");
+  it("sends a reply's answer to another chat from under a line of other messages, in its place", async () => {
+    const answer = new MessageDetail(1, DetailKind.Text, "It's out.", { replyTo: new MessageSender("c2", "bob", "Bob").toJson() }, OtherChatsFeed.at(3));
+    await chatLine().put(3, "m0", [stepAt(3), answer], MessageStatus.Completed, 3).openAsync();
+    const own = feed.all("[data-message-id=m3] .sent-line").length;
+    await feed.clickAsync(".work-open");
 
-      expect([feed.all("[data-message-id=m3]")[0]?.classList.contains("in-work-line"), own]).toEqual([true, isLastTextOnly ? 0 : 1]);
-      expect(feed.shownTexts(".work-entry .work-text").filter(t => t.includes("Bob")).length).toBe(isLastTextOnly ? 2 : 1);
-    });
+    expect([feed.all("[data-message-id=m3]")[0]?.classList.contains("in-work-line"), own]).toEqual([true, 1]);
+    expect(feed.shownTexts(".work-entry .work-text").filter(t => t.includes("Bob")).length).toBe(1);
   });
 
   it("keeps the stats opened from a line open while another reply under it runs, and counts that reply once it ends", async () => {

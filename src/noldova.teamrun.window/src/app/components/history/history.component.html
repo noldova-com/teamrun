@@ -21,12 +21,12 @@ LICENSE file in the root directory of this source tree.
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)"
     (pointerover)="approach(groupActivity.pointedId, $event.target)" (pointerleave)="approach(groupActivity.pointedId, null)"
     (focusin)="approach(groupActivity.focusedId, $event.target)" (focusout)="approach(groupActivity.focusedId, $event.relatedTarget)">
-    <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
+    <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isRowHidden" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (rows.workLineOf(item); as run) {
         <nol-teamrun-work-line [run]="run" [headerGroups]="headerGroups()" [lines]="rows.work" [rows]="rows" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (usageHandOffOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="isAfterWork(item, rows)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (sessionResetOf(item); as reset) {
         <nol-teamrun-session-reset-line [note]="reset" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -38,7 +38,7 @@ LICENSE file in the root directory of this source tree.
         <nol-teamrun-session-compacted-line [note]="compacted" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (waitingOf(item); as waiting) {
-        <nol-teamrun-waiting-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="waiting" [historyChatId]="chatId()" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-waiting-line class="note-row" [class.after-work]="isAfterWork(item, rows)" [note]="waiting" [historyChatId]="chatId()" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -53,18 +53,18 @@ LICENSE file in the root directory of this source tree.
             (flashReady)="startFlash()" />
         }
       } @else if (otherNoteOf(item); as note) {
-        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="rows.work.isAfterRun(item)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+        <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="isAfterWork(item, rows)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
           [class.last-row]="item.id === lastRowId()" />
       } @else {
-        @let after = rows.work.runAfter(item);
-        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [headerGroups]="headerGroups()" [rows]="rows" [noteRows]="noteRows()"
-          [labelId]="labelId" [class.last-row]="item.id === lastRowId()" [class.after-line]="previousEnd !== null" [class.after-work]="rows.work.isAfterRun(item)" [class.before-work]="rows.work.isBeforeRun(item)"
+        @let after = runBelow(item, rows);
+        <nol-teamrun-history-message [message]="shownOf(item)" [groups]="groups()" [headerGroups]="headerGroups()" [nameFolds]="nameFolds()" [rows]="rows" [noteRows]="noteRows()"
+          [labelId]="labelId" [class.last-row]="item.id === lastRowId()" [class.after-line]="previousEnd !== null" [class.after-work]="isAfterWork(item, rows)" [class.before-work]="after !== null"
           [class.before-own-line]="after !== null && headerGroups()?.spans(after) !== true"
-          [flashStart]="item.id === flashRowId() && flashedLineOf(item, rows) === null ? flashStart() : null"
+          [flashStart]="item.id === flashRowId() ? flashStart() : null"
           [revealsPlan]="item.id === flashRowId() && flashesPlan()" [revealsStep]="item.id === flashRowId() ? flashStep() : null"
           [revealsText]="item.id === flashRowId() ? flashText() : null"
           [flashedSteerId]="item.id === flashRowId() && item.id !== flashId() ? flashId() : null"
-          [awaitsFlash]="item.id === flashRowId() && flashedLineOf(item, rows) === null && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
+          [awaitsFlash]="item.id === flashRowId() && flashStart() === null" [isReaderAtEnd]="isReaderAtEnd()" (flashReady)="startFlash()" />
       }
     </ng-template>
   </nol-virtual-list>

@@ -52,7 +52,7 @@ describe("ReplyGroups", () => {
     const groups = new ReplyGroups(heldAt(rows), signal(0), t => ["w1", "w2", "w4"].includes(t.id), keepsName, t => ["w1", "w2"].includes(t.id));
 
     expect([groups.continues(shown), groups.headOf(shown).id]).toEqual([true, "r1"]);
-    expect([groups.followersOf(first), groups.workersAfter(first)].map(t => t.map(u => u.id))).toEqual([["w3"], ["w1", "w2", "w3"]]);
+    expect([groups.followersOf(first), groups.quietAfter(first)].map(t => t.map(u => u.id))).toEqual([["w3"], ["w1", "w2"]]);
   });
 
   it("starts a new message for a wake after a person's message or another teammate's reply", () => {

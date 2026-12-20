@@ -53,7 +53,7 @@ export class StepsTable {
 
         expect(wrong).toEqual([]);
         expect(unreached).toEqual([]);
-        expect(copies.toSorted()).toEqual(groups.flatMap(t => t.expectedCopies()).toSorted());
+        expect(copies.toSorted()).toEqual(groups.flatMap(t => t.expectedCopies(isLastTextOnly)).toSorted());
         expect(stopped).toEqual(groups.flatMap(t => t.liveIds));
       }, 60_000);
   }

@@ -760,12 +760,9 @@ export class Resources {
   public static readonly emptyHistoryText: string = "Say what you need; the team replies here.";
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
-  public static readonly stepsSlot: string = "steps";
   public static readonly liveStepSlot: string = "live-step";
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
-  public static readonly listedStepGap: string = "calc(var(--nol-space-1) - var(--nol-space-2))";
-  public static readonly firstListedStepGap: string = "calc(-1 * var(--nol-space-2))";
   public static readonly nothingSlot: string = "nothing";
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
@@ -4513,6 +4510,14 @@ export class Resources {
     const code = Object.isNull(error) ? undefined : Resources.stepExitPattern.exec(error)?.[1];
     return !Object.isUndefined(code) ? `${Resources.workFailedWord} (exit code ${code})`
       : status === ToolCallStatus.Succeeded || status === ToolCallStatus.Running || status === ToolCallStatus.Pending ? String.empty : Resources.workStepEndings[status];
+  }
+
+  public static formatBackgroundCommands(count: number): string {
+    return `${count} background ${count === 1 ? "command" : "commands"}`;
+  }
+
+  public static formatBackgroundTasks(count: number): string {
+    return `${count} background ${count === 1 ? "task" : "tasks"}`;
   }
 
   public static formatWorkCommands(count: number): string {

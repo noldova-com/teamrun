@@ -88,8 +88,8 @@ import { SegmentKind } from "../../enums/segment-kind";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { FooterFocus } from "../../models/footer-focus";
-import type { GroupChoice } from "../../models/group-choice";
 import type { HeaderGroups } from "../../models/header-groups";
+import type { NameFolds } from "../../models/name-folds";
 import { MessageHeaders } from "../../models/message-headers";
 import { JoinedFileEdit } from "../../models/joined-file-edit";
 import type { ReplyExpansion } from "../../models/reply-expansion";
@@ -130,7 +130,6 @@ import { TitleReveal } from "../../models/title-reveal";
 import type { WaitingEntry } from "../../models/waiting-entry";
 import { WaitingNote } from "../../models/waiting-note";
 import type { WakeReceived } from "../../models/wake-received";
-import type { WorkRun } from "../../models/work-run";
 
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
@@ -189,7 +188,10 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   host: {
     "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "[class.nol-teamrun-column]": "replyRow() === null",
     "[class.from-person]": "isPerson()", "[class.empty-reply-shown]": "isEmptyReply()",
-    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()", "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()", "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()", "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
+    "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()",
+    "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()",
+    "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()",
+    "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
     "[class.yields-time]": "yieldsTime()", "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -237,6 +239,7 @@ export class HistoryMessageComponent implements OnInit {
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly groups: InputSignal<ReplyGroups | null> = input<ReplyGroups | null>(null);
   public readonly headerGroups: InputSignal<HeaderGroups | null> = input<HeaderGroups | null>(null);
+  public readonly nameFolds: InputSignal<NameFolds | null> = input<NameFolds | null>(null);
   public readonly rows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly noteRows: InputSignal<NoteRows | null> = input<NoteRows | null>(null);
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
@@ -297,7 +300,7 @@ export class HistoryMessageComponent implements OnInit {
     : this.formatter.segments(this.message()).filter(t => t.key !== this.emptyText()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
   protected readonly isInLine: Signal<boolean> = computed(() => Object.isNull(this.replyRow()) && !Object.isNull(this.rows()?.work.lineWith(this.message()) ?? null));
-  private readonly isListedInLine: Signal<boolean> = computed(() => this.isInLine() && ChatDetails.lastTextOnly());
+  private readonly isListedInLine: Signal<boolean> = computed(() => this.isInLine() && this.isFolded());
   private readonly returned: Signal<SentMessage | null> = computed(() => SentMessage.returnedBy(this.message()));
   protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => {
     const returned = this.returned();
@@ -312,16 +315,9 @@ export class HistoryMessageComponent implements OnInit {
     (Object.isNull(t.detail) ? t.entries.map(u => u.detail) : [t.detail]).slice(0, 1).map(u => new TimedSegment(t.key, Date.parse(u.createdAt)))));
   protected readonly revealedStep: Signal<number | null> = computed(() => this.revealsStep() ?? this.formatter.textStepOf(this.message(), this.revealsText()));
   protected readonly hasActivity: Signal<boolean> = computed(() => this.activitySegments().length > 0 && this.stepEntries().length > 0);
-  private readonly groupChoice: Signal<GroupChoice | null> = computed(() => {
-    const head = this.choiceHead();
-    const { chatId, id } = head ?? this.message();
-    const shared = !Object.isNull(head) || this.followers().length > 0 ? this.groupActivity : null;
-    return shared?.of(id, untracked(() => this.store.messageControlsOf(chatId, id)?.activityChoice() ?? null)) ?? null;
-  });
-  private readonly activityChoice: Signal<WritableSignal<boolean | null>> = computed(() => this.groupChoice()?.open ?? this.state().activityChoice);
   protected readonly isActivityOpen: Signal<boolean> = computed(() => {
-    const line = this.partLine();
-    return Object.isNull(line) ? this.activityChoice()() ?? false : this.rows()?.work.isOpen(line) === true;
+    const folds = this.nameFolds();
+    return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
   private readonly foldable: Signal<ReadonlySet<number>> = computed(() => this.formatter.foldedTextsIn(this.message(), this.segments()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
@@ -330,12 +326,19 @@ export class HistoryMessageComponent implements OnInit {
       || previous.source.fold.isLastTextOnly !== source.fold.isLastTextOnly ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
   });
+  private readonly isFolded: Signal<boolean> = computed(() => this.fold().isLastTextOnly && !this.isActivityOpen());
+  private readonly isLeftOut: Signal<boolean> = computed(() => this.nameFolds()?.leavesOut(this.message()) === true);
+  private readonly textsBeforeOpening: Signal<ReadonlySet<number>> = linkedSignal<boolean, ReadonlySet<number>>({
+    source: () => this.isFolded(),
+    computation: (isFolded, previous) => isFolded || Object.isUndefined(previous) ? new Set() : untracked(() => new Set(this.segments().map(t => t.key)))
+  });
+  private readonly textsHiddenClosed: Signal<ReadonlySet<number>> = computed(() => !this.fold().isLastTextOnly ? new Set()
+    : this.nameFolds()?.foldsWhole(this.message()) === true ? new Set(this.segments().map(t => t.key)) : this.fold().foldedKeys);
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
   protected readonly wholeNotes: Signal<ReadonlySet<number>> = computed(() =>
     new Set(this.activitySegments().filter(t => this.isWholeNote(t)).map(t => t.key)));
-  private readonly messageId: Signal<string> = computed(() => this.message().id);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -344,7 +347,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly hasLiveLine: Signal<boolean> = computed(() => {
     const running = this.runningMember();
     return !this.isInLine() && !Object.isNull(running) && this.activeRows().includes(running) && ChatDetails.liveStep()
-      && (this.fold().isLastTextOnly || !(running === this.message() && this.isLiveRunOpen()));
+      && (this.isFolded() || !(running === this.message() && this.isLiveRunOpen()));
   });
   private readonly runningEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const running = this.runningMember();
@@ -353,7 +356,7 @@ export class HistoryMessageComponent implements OnInit {
 
     const emptyText = this.tools.emptyTextIn(running);
     return this.formatter.segments(running).filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
-      : this.fold().isLastTextOnly && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
+      : this.isFolded() && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
   });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
     const running = this.runningMember();
@@ -365,15 +368,10 @@ export class HistoryMessageComponent implements OnInit {
     return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
       this.rosterOf(running));
   });
-  protected readonly opensFoldedRun: Signal<boolean> = computed(() => !this.isInLine() && this.fold().isLastTextOnly && this.isGroupActive() && this.isActivityOpen());
-  protected readonly listsLiveStep: Signal<boolean> = computed(() => this.opensFoldedRun() && this.isActive());
-  protected readonly openStepEntries: Signal<readonly ActivityEntry[]> = computed(() => {
-    const live = this.opensFoldedRun() && this.runningMember() === this.message() ? this.latestStep()?.sequence : undefined;
-    return Object.isUndefined(live) ? this.stepEntries() : this.stepEntries().filter(t => t.detail.sequence !== live);
-  });
   private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.message()));
   private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().files.length > 0 || this.changesLeftOf(this.ownFiles()).length > 0);
-  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter() ? this.sharers().filter(t => t !== this.message()) : [],
+  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter()
+    ? [...this.sharers().filter(t => t !== this.message()), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
@@ -568,20 +566,13 @@ export class HistoryMessageComponent implements OnInit {
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly offLineSharers: Signal<readonly Message[]> = computed(() => this.sharers().filter(t => this.isOffLine(t)));
-  private readonly choiceHead: Signal<Message | null> = computed(() =>
-    this.isSharing() && !this.isInLine() ? this.offLineSharers().reduce(first => first) : this.head());
-  private readonly partLine: Signal<WorkRun | null> = computed(() => {
-    const rows = this.rows();
-    const first = this.sharers().reduce(sharer => sharer);
-    return Object.isNull(rows) || first.id === this.message().id ? null : rows.work.lineWith(first);
-  });
   private readonly partWork: Signal<readonly Message[]> = computed(() => {
     const head = this.offLineSharers().reduce(first => first);
     return [head, ...this.workers().filter(t => t.id !== head.id && this.isOffLine(t))];
   });
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
   private readonly lastShown: Signal<Message> = computed(() =>
-    this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true ? last : t));
+    this.sharers().reduce((last, t) => this.groupActivity?.isBlank(t.id) === true || this.nameFolds()?.hides(t) === true ? last : t));
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
@@ -592,7 +583,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly groupHasActivity: Signal<boolean> = computed(() => !this.isPerson()
     && [this.lineHead(), ...this.lineFollowers()].some(t => this.formatter.segments(t).some(segment => segment.kind === SegmentKind.Activity)));
   protected readonly groupHasSteps: Signal<boolean> = computed(() => !this.isPerson() && this.hasActivity());
-  private readonly carriesLine: Signal<boolean> = computed(() => this.fold().isLastTextOnly
+  private readonly carriesLine: Signal<boolean> = computed(() => this.isFolded()
     ? this.lineRow().id === this.message().id : this.lineCarrier().id === this.message().id);
   private readonly lineCarrier: Signal<Message> = computed(() => this.namedRunner() ?? this.lastShown());
 
@@ -614,17 +605,23 @@ export class HistoryMessageComponent implements OnInit {
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity()
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
-  protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly && this.nameHasActivity());
+  protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
+    && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const members = this.nameMembers();
-    const label = this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+    const worked = this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+    const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
+    const times = [worked, Resources.shortWorkOf(worked)];
+    const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
+    const label = counted.find(() => true) ?? worked;
     const sent = this.fold().isLastTextOnly ? this.nameMembers().flatMap(t => this.formatter.sentOf(t, this.formatter.activity(t))) : [];
     const named = sent.length === 0 ? [] : Resources.cutNamesOf(SentMessage.recipientsOf(sent, this.store.teammates()))
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
-    return [...named, label, Resources.shortWorkOf(label)];
+    return [...named, ...counted, ...isTimed ? times : []];
   });
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
@@ -679,10 +676,8 @@ export class HistoryMessageComponent implements OnInit {
     return movable ? step.sequence : null;
   });
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasNameWork() || this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
-  private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.head() ?? this.message()
-    : this.offLineSharers().reduce(first => first));
-  private readonly groupRows: Signal<readonly Message[]> = computed(() =>
-    this.fold().isLastTextOnly ? [this.lineHead(), ...this.groups()?.followersOf(this.lineHead()) ?? []] : this.offLineSharers());
+  private readonly lineHead: Signal<Message> = computed(() => this.offLineSharers().reduce(first => first));
+  private readonly groupRows: Signal<readonly Message[]> = computed(() => this.offLineSharers());
   private readonly activeRows: Signal<readonly Message[]> = computed(() => this.groupRows().filter(t => this.formatter.isActive(t)));
   private readonly lineRow: Signal<Message> = computed(() => {
     const rows = this.groupRows();
@@ -690,27 +685,21 @@ export class HistoryMessageComponent implements OnInit {
 
     return rows.slice(0, next + 1).reduce((_, row) => row);
   });
-  protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.fold().isLastTextOnly
+  protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.isFolded()
     ? this.continued() && !this.hasOwnFiles() && !this.blocks().some(t => this.isOwnBlock(t))
     : this.isActive() && this.followsText() && !this.hasOwnContent()));
   private readonly worksBelow: Signal<boolean> = linkedSignal<LinePlace, boolean>({
     source: () => {
-      const isCarried = this.fold().isLastTextOnly && this.carriesLine();
+      const isCarried = this.isFolded() && this.carriesLine();
       return new LinePlace(this.message().id, isCarried, this.isActive(),
-        this.activeRows().length > 0 && (isCarried || this.fold().isLastTextOnly && this.isActive()));
+        this.activeRows().length > 0 && (isCarried || this.isFolded() && this.isActive()));
     },
-    computation: (place, previous) => place.isWorking || !Object.isUndefined(previous) && previous.value && place.continues(previous.source)
+    computation: (place, previous) => this.isFolded()
+      && (place.isWorking || !Object.isUndefined(previous) && previous.value && place.continues(previous.source))
   });
-  private readonly lineFollowers: Signal<readonly Message[]> = computed(() => {
-    const head = this.lineHead();
-    if (!this.fold().isLastTextOnly)
-      return this.partWork().slice(1);
-    const groups = this.groups();
-
-    return Object.isNull(groups) ? this.followers() : groups.workersAfter(head);
-  });
+  private readonly lineFollowers: Signal<readonly Message[]> = computed(() => this.partWork().slice(1));
   protected readonly liveCardMessage: Signal<Message> = computed(() =>
-    this.isActive() && (!this.fold().isLastTextOnly || this.isActivityOpen()) ? this.message()
+    this.isActive() && !this.isFolded() ? this.message()
       : this.formatter.liveOf(this.lineHead(), this.groupRows().filter(t => this.isOwnLive(t))) ?? this.lineFollowers().findLast(t => this.isOwnLive(t) && this.formatter.isActive(t))
         ?? this.message());
   private readonly isLiveOwn: Signal<boolean> = computed(() => this.liveCardMessage() === this.message());
@@ -734,7 +723,7 @@ export class HistoryMessageComponent implements OnInit {
     const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false, this.rosterOf(message))?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
   });
-  protected readonly outcome: Signal<string | null> = computed(() => !this.isInLine() && this.fold().isLastTextOnly && !this.isActivityOpen() && !this.endsWithThought()
+  protected readonly outcome: Signal<string | null> = computed(() => !this.isInLine() && this.isFolded() && !this.endsWithThought()
     && this.unsentMessages().length === 0 ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
   protected readonly sustainNotes: Signal<readonly { readonly sequence: number; readonly glyph: string; readonly text: string; readonly handover: SustainHandover | null }[]> =
@@ -850,11 +839,6 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly endsPart: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && this.holdsFooter() && !this.endsFolded() && !this.hasFooter());
   protected readonly rowEnd: Signal<string | null> = computed(() =>
     Object.isNull(this.replyRow()) && !this.hasFooter() && this.endsFolded() && this.noteLines().length === 0 ? Resources.foldedRowEnd : null);
-  protected readonly liveStepGap: Signal<string | null> = computed(() => {
-    if (!this.listsLiveStep())
-      return null;
-    return this.openStepEntries().length === 0 ? Resources.firstListedStepGap : Resources.listedStepGap;
-  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isOwnWords() || !this.namesPart() ? null : this.tools.copyText());
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => this.namesPart() ? this.tools.copySource() : null);
@@ -910,28 +894,6 @@ export class HistoryMessageComponent implements OnInit {
       untracked(() => this.groupActivity?.markBlank(id, isBlank));
     });
     effect(onCleanup => {
-      const id = this.messageId();
-      const release = untracked(() => this.groupActivity?.holdFold(id, this.fold));
-      if (!Object.isUndefined(release))
-        onCleanup(release);
-    });
-    effect(onCleanup => {
-      const activityChoice = this.activityChoice();
-      const choice = activityChoice();
-      if (!this.continued()) {
-        const state = this.state();
-        state.activityChoice.set(choice);
-        onCleanup(() => state.activityChoice.set(untracked(activityChoice)));
-      }
-      if (Object.isNull(this.groupChoice()))
-        this.groupActivity?.dissolve(this.message().id);
-    });
-    effect(onCleanup => {
-      const release = this.groupChoice()?.hold();
-      if (!Object.isUndefined(release))
-        onCleanup(release);
-    });
-    effect(onCleanup => {
       const { id, chatId } = this.message();
       const state = this.state();
       state.hasChanges;
@@ -985,7 +947,7 @@ export class HistoryMessageComponent implements OnInit {
         return;
       }
       const runs = this.segments().filter(t => t.key <= step).slice(-1).filter(t => t.kind === SegmentKind.Activity).map(t => t.key);
-      const isFolded = runs.length > 0 || this.fold().foldedKeys.has(step);
+      const isFolded = this.fold().isLastTextOnly && (runs.length > 0 || this.fold().foldedKeys.has(step));
       untracked(() => {
         if (isFolded)
           this.chooseActivity(true);
@@ -1000,8 +962,7 @@ export class HistoryMessageComponent implements OnInit {
     });
     effect(() => {
       const step = this.latestStep();
-      const shown = this.fold().isLastTextOnly ? this.stepEntries().filter(() => this.isActivityOpen())
-        : this.activitySegments().filter(t => this.isRunOpen(t.key)).flatMap(t => this.stepsIn(t));
+      const shown = this.isFolded() ? [] : this.activitySegments().filter(t => this.isRunOpen(t.key)).flatMap(t => this.stepsIn(t));
       shown.forEach(t => this.shownSteps.add(String(t.detail.sequence)));
       const titles = new Map<string, string>();
       if (!Object.isNull(step))
@@ -1362,16 +1323,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private chooseActivity(isOpen: boolean): void {
-    this.activityChoice().set(isOpen);
-    const line = this.partLine();
-    if (!Object.isNull(line))
-      this.rows()?.work.setOpen(line, isOpen);
-    const head = this.choiceHead();
-    if (Object.isNull(head) || head.id === this.message().id)
-      return;
-    const controls = this.store.messageControlsOf(head.chatId, head.id) ?? new MessageControlState();
-    controls.activityChoice.set(isOpen);
-    this.store.rememberMessageControls(head.id, controls, head.chatId);
+    const folds = this.nameFolds();
+    if (Object.isNull(folds))
+      this.state().activityChoice.set(isOpen);
+    else
+      folds.setOpen(this.message(), isOpen);
   }
 
   private movesCommandsOf(message: Message): boolean {
@@ -1419,22 +1375,21 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private replyBlocks(): readonly MessageBlock[] {
-    const live = this.hasLiveLine() && (this.opensFoldedRun() ? this.isActive() : this.carriesLine()) ? [new MessageSlot(Resources.liveStepSlot)] : [];
+    const live = this.hasLiveLine() && this.carriesLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...activity, ...live];
-    const opensSteps = this.listsLiveStep() || !this.isInLine() && this.hasActivity() && this.fold().isLastTextOnly && this.isActivityOpen();
-    const steps = opensSteps ? [new MessageSlot(Resources.stepsSlot)] : [];
-    const line = this.fold().isLastTextOnly && !this.worksBelow() ? working : [];
-    const before = this.isActive() ? [] : steps;
-    const after = this.fold().isLastTextOnly ? [] : working;
-    const below = this.worksBelow() ? [...this.noteBlocks(), ...activity, ...this.isActive() ? steps : [], ...live] : [];
-    return [...this.startBlocks(), ...line, ...before, ...this.contentParts(), ...after, ...this.endBlocks(), ...below];
+    const line = this.isFolded() && !this.worksBelow() ? working : [];
+    const after = this.isFolded() ? [] : working;
+    const below = this.worksBelow() ? [...this.noteBlocks(), ...working] : [];
+    const parts = this.contentParts().filter(t => !this.isLeftOut() || HistoryMessageComponent.isFilesCard(t));
+    return [...this.startBlocks(), ...line, ...parts, ...after, ...this.endBlocks(), ...below];
   }
 
   private startBlocks(): readonly MessageBlock[] {
     const received = this.wakeReceived();
     const isInLine = this.isInLine() && !Object.isNull(received?.task ?? null);
-    const wake = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
+    const isWakeHidden = Object.isNull(received) || received.isChatReply() || this.isEmptyReply() || isInLine || this.isFolded();
+    const wake = isWakeHidden ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
     return [...wake, ...resume, ...sustain];
@@ -1447,17 +1402,22 @@ export class HistoryMessageComponent implements OnInit {
 
   private isOwnBlock(block: MessageBlock): boolean {
     return this.hasOwnFiles() || !(block instanceof MessageSlot)
-      || block.id !== Resources.filesSlot && block.id !== Resources.clippedFilesSlot && block.id !== Resources.nothingSlot;
+      || !HistoryMessageComponent.isFilesCard(block) && block.id !== Resources.nothingSlot;
+  }
+
+  private static isFilesCard(block: MessageBlock): boolean {
+    return block instanceof MessageSlot && (block.id === Resources.filesSlot || block.id === Resources.clippedFilesSlot);
   }
 
   private contentParts(): readonly MessageBlock[] {
     const blocks: MessageBlock[] = [];
+    const written = this.textsBeforeOpening();
     const latest = this.timedSegments().at(-1)?.key ?? -1;
     const unplaced = new Set(this.approvalGroups().map(t => t.key));
     const approvalsAfter = (key: number): readonly MessageBlock[] => key !== latest && unplaced.delete(key) ? [new MessageSlot(this.approvalsSlotOf(key))] : [];
     blocks.push(...this.attachmentBlocks(), ...approvalsAfter(-1));
     for (const segment of this.segments())
-      blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment), ...approvalsAfter(segment.key));
+      blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment, written), ...approvalsAfter(segment.key));
     blocks.push(...this.steersBefore(null), ...this.linkCardBlocks());
     if (this.pageCards().length > 0)
       blocks.push(new MessageSlot(Resources.pagesSlot));
@@ -1497,18 +1457,19 @@ export class HistoryMessageComponent implements OnInit {
     }, { injector: this.injector });
   }
 
-  private segmentBlocks(segment: ReplySegment): readonly MessageBlock[] {
+  private segmentBlocks(segment: ReplySegment, written: ReadonlySet<number>): readonly MessageBlock[] {
     if (segment.key === this.returned()?.sequence)
       return this.clippedBlocks(segment.requiredDetail);
-    if (this.fold().foldedKeys.has(segment.key))
+    if (this.isFolded() && this.textsHiddenClosed().has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)
-      return [...this.fold().isLastTextOnly || String.isNullOrWhitespace(this.runSummaryOf(segment)) ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
+      return [...this.isFolded() || String.isNullOrWhitespace(this.runSummaryOf(segment)) ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
         ...this.unsentMessages().filter(t => segment.entries.some(u => u.detail.sequence === t.sequence)).map(t => new MessageSlot(Resources.formatUnsentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text)), ...this.clippedBlocks(segment.detail)];
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), null, written.has(segment.key)),
+        ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);
     if (segment.kind === SegmentKind.Image && !Object.isUndefined(this.clippedNoteOf(segment.requiredDetail)))
@@ -1553,8 +1514,8 @@ export class HistoryMessageComponent implements OnInit {
 
   private isOffLine(message: Message): boolean {
     const rows = this.rows();
-    return message.id === this.message().id || Object.isNull(rows) || !rows.isWork(message) && Object.isNull(rows.work.lineWith(message))
-      || rows.work.isOnReplyAbove(message);
+    return message.id === this.message().id || Object.isNull(rows) || ChatDetails.lastTextOnly()
+      || !rows.isWork(message) && Object.isNull(rows.work.lineWith(message)) || rows.work.isOnReplyAbove(message);
   }
 
   private isOwnLive(message: Message): boolean {

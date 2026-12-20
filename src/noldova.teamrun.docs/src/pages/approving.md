@@ -41,7 +41,7 @@ A step you denied shows **Denied**, not Failed.
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
 With it on, everything else folds under **Working for** on the name row while the reply works, and under **Worked for** once it ends; click it to open the rest.
-A reply right under a line, such as one for messages from another chat, has no name row, so its steps open with that line.
+Several replies under one name then read as one answer, as [Only the last text](messages.md#only-the-last-text) tells.
 When the reply sent messages to other chats, the row counts them too, such as **Worked for 9s · 1 message to Bob**, where there's room.
 
 A command step shows the command as its input and the result as its output.

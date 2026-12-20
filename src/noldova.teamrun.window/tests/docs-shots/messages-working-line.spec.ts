@@ -7,6 +7,7 @@
  */
 
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { page } from "vitest/browser";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
@@ -19,17 +20,23 @@ import { Resources } from "../../src/resources";
 
 describe("the messages page's docs shots of the working line of replies under one name", () => {
   const checks = ["The style check passed.", "All 312 unit tests pass.", "The docs build has no broken links.", "The package is 4.2 MB, as before."];
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
   let feed: OtherChatsFeed;
 
-  beforeEach(() => DocsShot.showColumn());
+  beforeEach(async () => {
+    await page.viewport(1200, 1300);
+    DocsShot.showColumn();
+  });
 
-  afterEach(() => {
+  afterEach(async () => {
     DocsShot.hideColumn();
     feed.release();
+    await page.viewport(viewportWidth, viewportHeight);
   });
 
   function group(last: MessageStatus): OtherChatsFeed {
-    const shown = new OtherChatsFeed("480px", "Release checks").set(Resources.showLastTextOnlySetting, true)
+    const shown = new OtherChatsFeed("480px", "Release checks").set(Resources.showLastTextOnlySetting, false)
       .own("Run the release checks in the background and tell me as each one ends.", 0);
     checks.forEach((text, index) => shown.put(index + 1, index === 0 ? "m0" : "m1",
       [WorkingGroup.woke, WorkingGroup.tested, SampleData.detail(2, DetailKind.Text, text)], MessageStatus.Completed, index + 1));

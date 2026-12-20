@@ -10,8 +10,10 @@ import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
+import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
 import { MessageHeaders } from "./message-headers";
+import { NameLines } from "./name-lines";
 import type { ReplyGroups } from "./reply-groups";
 import { ReplyPart } from "./reply-part";
 import type { SourceRows } from "./source-rows";
@@ -20,9 +22,16 @@ import type { WorkRun } from "./work-run";
 export class HeaderGroups {
   private readonly found: Signal<ReadonlyMap<string, ReplyPart>> = computed(() => {
     this.rows.source.revision();
+    const isWhole = ChatDetails.lastTextOnly();
     const runs: Message[][][] = [];
     const runOf = new Map<string, Message[][]>();
+    const lines = isWhole ? new NameLines((last, line) => this.trails(last, line)) : null;
     for (const message of this.rows.source.held) {
+      const line = this.rows.work.runOf(message);
+      if (!Object.isNull(line))
+        lines?.pass(line);
+      else if (MessageHeaders.isOwnWords(message) && !this.isHidden(message))
+        lines?.end();
       if (MessageHeaders.isOwnWords(message) || this.isPassed(message))
         continue;
       const before = this.earlierOf(message);
@@ -31,20 +40,27 @@ export class HeaderGroups {
       const part = run.at(-1);
       if (Object.isUndefined(known))
         runs.push(run);
-      if (Object.isUndefined(part) || this.rows.work.isUnderLine(message))
+      if (Object.isUndefined(part) || !isWhole && this.rows.work.isUnderLine(message))
         run.push([message]);
       else
         part.push(message);
       runOf.set(message.id, run);
+      lines?.join(run, message);
     }
+    lines?.end();
     return new Map(runs.flatMap(run => {
       const end = run.reduce((_, t) => t).reduce((_, t) => t).sequence;
       return run.flatMap((members, index) => {
-        const part = this.partWith(members, index, end);
+        const part = this.partWith(members, index, end, lines?.of(run) ?? []);
         return members.map((t): [string, ReplyPart] => [t.id, part]);
       });
     }));
   });
+
+  private readonly holding: Signal<ReadonlyMap<string, ReplyPart>> = computed(() =>
+    new Map(this.parts().flatMap(part => part.lines.map((t): [string, ReplyPart] => [t.id, part]))));
+
+  public readonly parts: Signal<readonly ReplyPart[]> = computed(() => [...new Set(this.found().values())]);
 
   public constructor(private readonly rows: SourceRows, private readonly groups: ReplyGroups, private readonly headers: MessageHeaders,
     private readonly formatter: FormatterService, private readonly isHidden: (message: Message) => boolean) {
@@ -60,20 +76,30 @@ export class HeaderGroups {
   }
 
   public partUnder(run: WorkRun): ReplyPart | null {
-    return Object.isNull(run.follower) ? null : this.partOf(run.follower);
+    return Object.isNull(run.follower) || ChatDetails.lastTextOnly() ? null : this.partOf(run.follower);
+  }
+
+  public partHolding(run: WorkRun): ReplyPart | null {
+    return this.holding().get(run.id) ?? null;
   }
 
   public partOf(message: Message): ReplyPart {
     return this.found().get(message.id) ?? new ReplyPart([message], [message]);
   }
 
-  private partWith(members: readonly Message[], index: number, groupEnd: number): ReplyPart {
+  private partWith(members: readonly Message[], index: number, groupEnd: number, lines: readonly WorkRun[]): ReplyPart {
     const first = members.reduce(earliest => earliest);
     const last = members.reduce((_, member) => member);
     const isReplies = first.author !== MessageAuthor.User;
     const before = isReplies && index === 0 && !this.rows.work.isUnderLine(first) ? this.unreadBeyond(first, -1) : null;
-    return new ReplyPart(members, members.flatMap(t => [t, ...this.groups.quietAfter(t)]), index > 0, Object.isNull(before) ? null : before + 1,
-      isReplies ? this.unreadBeyond(last, 1) : null, groupEnd);
+    const quiet = lines.flatMap(t => t.replies).filter(t => !this.formatter.isActive(t));
+    const workers = [...new Set([...members.flatMap(t => [t, ...this.groups.quietAfter(t)]), ...quiet])].sort((a, b) => a.sequence - b.sequence);
+    return new ReplyPart(members, workers, index > 0, Object.isNull(before) ? null : before + 1,
+      isReplies ? this.unreadBeyond(last, 1) : null, groupEnd, lines);
+  }
+
+  private trails(last: Message, line: WorkRun): boolean {
+    return line.replies.length > 0 && line.replies.every(t => !this.headers.keepsName(last, t));
   }
 
   private unreadBeyond(edge: Message, step: -1 | 1): number | null {
@@ -111,5 +137,4 @@ export class HeaderGroups {
   private static endsAlone(message: Message): boolean {
     return message.author === MessageAuthor.User && !Object.isNull(FormatterService.wakeReceivedOf(message));
   }
-
 }

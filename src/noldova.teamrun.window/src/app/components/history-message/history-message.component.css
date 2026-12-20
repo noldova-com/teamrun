@@ -147,8 +147,9 @@
   padding: 0;
 }
 
-.open-steps {
-  margin-block-end: var(--nol-space-2);
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part-run nol-markdown-view.nol-message-interim {
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 
 .name-work.activity-line {
@@ -326,20 +327,6 @@
   overflow: hidden;
   font-size: var(--nol-spinner);
   line-height: 1;
-}
-
-.activity-step.listed {
-  min-height: var(--nol-pointer-target);
-  padding-inline-start: var(--nol-space-3);
-}
-
-.activity-step.listed .activity-step-glyph {
-  width: var(--nol-icon);
-  font-size: var(--nol-icon);
-}
-
-.activity-step.listed .step-live-end {
-  height: var(--nol-line-label);
 }
 
 .activity-step-title {
