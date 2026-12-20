@@ -1583,7 +1583,8 @@ export class ChatWakesTests {
     await Promise.all(ends);
     await host.engine.waitForIdle();
     host.adapter.failBeforeStart = false;
-    const unreached = [host.adapter.requests.length, (await ChatWakesTests.repliesAsync(host, chat.id)).at(-1)?.status, await ChatWakesTests.statesAsync(host)];
+    const tried = host.adapter.requests.length;
+    const unreached = [tried, (await ChatWakesTests.repliesAsync(host, chat.id)).at(-1)?.status, await ChatWakesTests.statesAsync(host)];
     const engine = quits ? new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events) : host.engine;
     await engine.reconcileAsync();
@@ -1594,11 +1595,11 @@ export class ChatWakesTests {
     }
 
     const statuses = { stopped: MessageStatus.Cancelled, quit: MessageStatus.Interrupted, failed: MessageStatus.Failed };
-    Assert.areEqual(JSON.stringify([1, statuses[end], "Delivered,Delivered"]), JSON.stringify(unreached));
-    Assert.areEqual(3, host.adapter.requests.length);
-    Assert.areEqual(JSON.stringify([[1, 1], [0, 0]]), JSON.stringify([1, 2].map(t => ["w1 ended.", "w2 ended."].map(u => Listed.at(host.adapter.requests, t).prompt.split(u).length - 1))),
+    Assert.areEqual(JSON.stringify([end === "failed" ? 2 : 1, statuses[end], "Delivered,Delivered"]), JSON.stringify(unreached));
+    Assert.areEqual(tried + 2, host.adapter.requests.length);
+    Assert.areEqual(JSON.stringify([[1, 1], [0, 0]]), JSON.stringify([tried, tried + 1].map(t => ["w1 ended.", "w2 ended."].map(u => Listed.at(host.adapter.requests, t).prompt.split(u).length - 1))),
       host.adapter.requests.map(t => t.prompt).join("\n---\n"));
-    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.indexOf("w1 ended.") < Listed.at(host.adapter.requests, 1).prompt.indexOf("w2 ended."));
+    Assert.isTrue(Listed.at(host.adapter.requests, tried).prompt.indexOf("w1 ended.") < Listed.at(host.adapter.requests, tried).prompt.indexOf("w2 ended."));
   }
 
   @TestMethod

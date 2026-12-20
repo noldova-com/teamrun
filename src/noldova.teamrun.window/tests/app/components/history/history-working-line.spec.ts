@@ -352,7 +352,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       await feed.tasksEnded(tasks, 1, "m0", [], MessageStatus.Pending).openAsync();
       await feed.clickAsync(":is(.work-waiting, .line-waiting)");
       const waiting = [feed.shownTexts(".work-text"), feed.all(".work-remove").map(t => t.getAttribute("aria-description"))];
-      await feed.putAsync(1, "m0", feed.messageAt(1).details, MessageStatus.Running, 1);
+      await feed.putAsync(2, "m1", feed.messageAt(2).details, MessageStatus.Running, 1);
 
       expect(waiting).toEqual([rows, [`${group}, 12:01 PM`]]);
       expect([feed.all(":is(.work-waiting, .line-waiting)").length, feed.all(".work-remove").length]).toEqual([0, 0]);
