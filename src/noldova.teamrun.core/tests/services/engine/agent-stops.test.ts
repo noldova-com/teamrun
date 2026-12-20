@@ -213,6 +213,8 @@ export class AgentStopsTests {
   @TestMethod
   public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     const [alice] = await AgentStopsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
