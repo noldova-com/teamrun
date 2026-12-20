@@ -315,6 +315,32 @@ describe("HistoryComponent with a reply's single step", () => {
     expect(feed.shownTexts(".run-note")).toEqual(["Used ToolSearch", "One idea."]);
   });
 
+  it.each([...cases,
+    new SingleStepCase("one-sentence thought", [SampleData.detail(0, DetailKind.Reasoning, "One idea.")], "One idea.", ""),
+    new SingleStepCase("edit without an output", [step(0, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts" })], "Edited a.ts", "")
+  ])("opens the name row's arrow to the title of its only step, one $name, which has an arrow only when it opens to more", async ({ details, title, body }) => {
+    feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0).put(1, "m0", [...details, done], ended, 0);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".activity-toggle")).toHaveLength(1));
+    const shown = (): string => Required.of(feed.all("nol-teamrun-history-message").at(-1)).innerText;
+    const closed = shown().includes(title);
+    await feed.clickAsync(".activity-toggle");
+    await Wait.until(() => expect(shown()).toContain(title));
+    const arrows = feed.all(".call-row[aria-expanded]").length;
+    if (arrows > 0)
+      await feed.clickAsync(".call-row[aria-expanded]");
+    await Wait.until(() => expect(shown()).toContain(body), MarkdownWait.coldImport);
+
+    expect([closed, arrows]).toEqual([false, body === "" ? 0 : 1]);
+  });
+
+  it("has no arrow on the name row while the steps stand between the texts", async () => {
+    feed.own("Go.", 0).put(1, "m0", [command, answered, done], ended, 0);
+    await showAsync();
+
+    expect([feed.all(".name-work").length, feed.all(".activity-toggle")]).toEqual([1, []]);
+  });
+
   it("has no button for a running step with nothing to open on the live line", async () => {
     feed.own("Go.", 0).put(1, "m0", [step(0, DetailKind.Note, "ToolSearch (query)", { tool: "ToolSearch", input: { query: "select:Read" }, toolUseId: "s1" })], running, 0);
     await feed.openAsync();
