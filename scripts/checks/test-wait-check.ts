@@ -45,7 +45,15 @@ export class TestWaitCheck implements ICheck {
     { expectation: "it allows vi.waitFor inside a string", file: TestWaitCheck.SAMPLE_SPEC, text: "const text = \"await vi.waitFor(check)\";\n", lines: [] },
     { expectation: "it refuses a waitFor taken from vi", file: TestWaitCheck.SAMPLE_SPEC, text: "const { waitFor } = vi;\nawait waitFor(check);\n", lines: [1, 2] },
     { expectation: "it refuses vi[\"waitFor\"]", file: TestWaitCheck.SAMPLE_SPEC, text: "await vi[\"waitFor\"](check);\n", lines: [1] },
-    { expectation: "it allows vi.waitFor inside a comment", file: TestWaitCheck.SAMPLE_SPEC, text: "// await vi.waitFor(check);\n/*\nawait vi.waitFor(check);\n*/\n", lines: [] }
+    { expectation: "it allows vi.waitFor inside a comment", file: TestWaitCheck.SAMPLE_SPEC,
+      text: "// await vi.waitFor(check);\n/*\nawait vi.waitFor(check);\n*/\n", lines: [] },
+    { expectation: "it refuses a waitFor taken from vi under a computed key", file: TestWaitCheck.SAMPLE_SPEC,
+      text: "const { [\"waitFor\"]: retry } = vi;\nawait retry(check);\n", lines: [1] },
+    { expectation: "it refuses a waitFor taken from vi under a quoted key", file: TestWaitCheck.SAMPLE_SPEC,
+      text: "const { 'waitFor': retry } = vi;\nawait retry(check);\n", lines: [1] },
+    { expectation: "it refuses a waitFor taken from vi in an assignment", file: TestWaitCheck.SAMPLE_SPEC,
+      text: "let retry;\n({ [`waitFor`]: retry } = vi);\n", lines: [2] },
+    { expectation: "it allows waitFor as plain text", file: TestWaitCheck.SAMPLE_SPEC, text: "const text = \"waitFor\";\n", lines: [] }
   ];
   private static readonly LINE_SEPARATOR: string = "\n";
 
@@ -203,7 +211,11 @@ export class TestWaitCheck implements ICheck {
   private static isVitestWait(node: ts.Node): boolean {
     if (ts.isIdentifier(node))
       return node.text === TestWaitCheck.VITEST_WAIT;
-    return ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === TestWaitCheck.VITEST_WAIT;
+    if (!ts.isStringLiteralLike(node) || node.text !== TestWaitCheck.VITEST_WAIT)
+      return false;
+    const parent = node.parent;
+    return ts.isComputedPropertyName(parent) || ts.isElementAccessExpression(parent) && parent.argumentExpression === node
+      || ts.isPropertyAssignment(parent) && parent.name === node || ts.isBindingElement(parent) && parent.propertyName === node;
   }
 
   private async readListAsync(findings: string[]): Promise<ReadonlyMap<string, ListedPause>> {

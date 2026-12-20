@@ -35,16 +35,34 @@ const KINDS = [
 const OTHER = "| `src/other.test.ts` | It pauses. |";
 const GONE = `README.md:5: lists ${FILE}, which no longer pauses for a fixed time with \`${CALL}\``;
 
+const SPEC = "src/noldova.teamrun.window/tests/app/sample.spec.ts";
+const READY = "export const ready = true;\n";
+const WAITS: readonly (readonly [string, string])[] = [
+  ["a call", "await vi.waitFor(check);"],
+  ["element access", "await vi[\"waitFor\"](check);"],
+  ["element access with a template", "await vi[`waitFor`](check);"],
+  ["a plain key", "const { waitFor } = vi;"],
+  ["an alias", "const { waitFor: retry } = vi;"],
+  ["a quoted key", "const { \"waitFor\": retry } = vi;"],
+  ["a single-quoted key", "const { 'waitFor': retry } = vi;"],
+  ["a computed key", "const { [\"waitFor\"]: retry } = vi;"],
+  ["a computed single-quoted key", "const { ['waitFor']: retry } = vi;"],
+  ["a computed key in a parameter", "export const take = ({ [\"waitFor\"]: retry }: typeof vi): unknown => retry;"],
+  ["a computed key in an assignment", "let retry: unknown; ({ [\"waitFor\"]: retry } = vi);"],
+  ["a quoted key in an assignment", "let retry: unknown; ({ \"waitFor\": retry } = vi);"],
+  ["a property read into another name", "const retry = vi.waitFor;"]
+];
+
 const repositories: CheckRepository[] = [];
 
 class PauseRepository {
-  public static async runAsync(rows: readonly string[], text: string): Promise<CheckRun> {
+  public static async runAsync(rows: readonly string[], text: string, spec: string = "export const ready = true;\n"): Promise<CheckRun> {
     const readme = `### Fixed pauses\n\n| Test file | Why it pauses |\n|---|---|\n${rows.join("\n")}\n`;
     const repository = await CheckRepository.createAsync({
       "README.md": readme,
       [FILE]: text,
       "src/noldova.teamrun.window/tests/fixtures/wait.fixture.ts": "export const ready = true;\n",
-      "src/noldova.teamrun.window/tests/app/sample.spec.ts": "export const ready = true;\n"
+      [SPEC]: spec
     });
     repositories.push(repository);
     return await repository.runAsync(new TestWaitCheck(repository.root, repository.files));
@@ -142,6 +160,22 @@ describe("TestWaitCheck", () => {
     assert.deepEqual(whole.lines, [PauseRepository.again(6, 5), CHECKED]);
     assert.deepEqual(calls.lines, [PauseRepository.again(6, 5), PauseRepository.outside(5, 3), CHECKED]);
     assert.deepEqual([named.passed, whole.passed, calls.passed], [false, false, false]);
+  });
+
+  for (const [way, line] of WAITS)
+    it(`refuses vi.waitFor reached through ${way} in a Window spec`, async () => {
+      const { passed, lines } = await PauseRepository.runAsync([], READY, `${line}\n`);
+
+      assert.deepEqual(lines, [`${SPEC}:1: uses vi.waitFor, which checks every 50 ms`, CHECKED]);
+      assert.equal(passed, false);
+    });
+
+  it("lets a Window spec hold waitFor as plain text, in a comment or as a string value", async () => {
+    const spec = "const text = \"waitFor\";\n// vi.waitFor(check);\nconst call = \"vi.waitFor(check)\";\n";
+    const { passed, lines } = await PauseRepository.runAsync([], READY, spec);
+
+    assert.deepEqual(lines, [CHECKED]);
+    assert.equal(passed, true);
   });
 
   it("still lets a file listed without a call pause anywhere", async () => {

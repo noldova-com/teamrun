@@ -801,7 +801,7 @@ A row that names a call after the file, as "`file`, only `call`", lets that file
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
 | `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background command's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 
-The check treats these as fixed pauses, outside strings:
+The check reads each test file with the TypeScript parser and treats these as fixed pauses, never text in strings or comments:
 
 - importing `setTimeout`, `scheduler` or the whole module from `timers/promises`;
 - `scheduler.wait(`, `Atomics.wait(`, `Atomics.waitAsync(` and `waitForTimeout(`;
@@ -814,9 +814,10 @@ The check doesn't count that wait as a fixed pause, so the table above doesn't l
 Its test in `wait.fixture.spec.ts`, beside the fixture, keeps the page busy for two seconds while a file is read, to show that a page held for longer than the second `Wait.until` gives doesn't fail the wait (#1603); a loop holds the page, which the check doesn't count as a fixed pause either.
 That spec also replaces the page's timers with Vitest's, in its tests of `Wait.changed`'s and `Wait.settled`'s limits and of the timers they leave, so none waits a limit out, and puts the real ones back after each test.
 The check refuses `vi.waitFor` in any file under `src/noldova.teamrun.window/tests` but that fixture, naming its file and line, since `vi.waitFor` checks every 50 ms and so costs a whole 50 ms each time its first check fails.
-It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and also `["waitFor"]`.
+It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and a `"waitFor"` used as a key: `vi["waitFor"]`, and a quoted or computed key in a destructuring declaration, parameter or assignment, such as `const { ["waitFor"]: retry } = vi`.
+A string that only holds the word is plain text, which it allows.
 It fails when that fixture is missing or no test file is under that folder, since the rule would then check nothing.
-On every run, the check also tries the rule on six samples of its own: a call in a Window spec, a `waitFor` taken from `vi`, and `vi["waitFor"]`, which it refuses; the call in `wait.fixture.ts`, a call inside a string and a call inside a comment, which it allows.
+On every run, the check also tries the rule on ten samples of its own: a call in a Window spec, a `waitFor` taken from `vi`, `vi["waitFor"]`, and `waitFor` taken under a computed key, under a quoted key and in an assignment, which it refuses; the call in `wait.fixture.ts`, a call inside a string, a call inside a comment and the word as a string, which it allows.
 It fails when one doesn't hold.
 
 Core's tests wait for a condition with `CoreHost.until`, from `src/noldova.teamrun.core/tests/fixtures/core-host.fixture.ts`, which checks it again each time a fixture records a change, and has no time limit of its own.
