@@ -232,7 +232,18 @@ export class WorkLines {
   }
 
   public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
-    return this.workedOf([...run.messages, ...workers]);
+    return this.isBusy(run, workers) ? null : this.workedOf([...run.messages, ...workers]);
+  }
+
+  public isBusy(run: WorkRun, workers: readonly Message[]): boolean {
+    return this.workingIn(run, workers).length > 0 || this.answersIn(run, workers).some(t => this.formatter.isActive(t));
+  }
+
+  public startedIn(run: WorkRun, workers: readonly Message[]): number | null {
+    const answers = this.answersIn(run, workers);
+    const starts = answers.map(t => t.startedAt).filter(t => !Object.isNull(t));
+    const isWorking = this.workingIn(run, workers).length > 0 || answers.some(t => this.formatter.isActive(t) && !this.formatter.isWaitingForTurn(t));
+    return starts.length === 0 || !isWorking ? null : Math.min(...starts.map(t => Date.parse(t)));
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
@@ -315,6 +326,13 @@ export class WorkLines {
 
   private isAway(run: WorkRun): boolean {
     return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingOpen(run.waiting);
+  }
+
+  private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
+    this.source.revision();
+    const ids = new Set(run.messages.map(t => t.id));
+    const asked = this.source.held.filter(t => t.author === MessageAuthor.Provider && !Object.isNull(t.inReplyTo) && ids.has(t.inReplyTo));
+    return [...new Set([...run.messages.filter(t => t.author === MessageAuthor.Provider), ...workers, ...asked])];
   }
 
   private workedOf(messages: readonly Message[]): number | null {

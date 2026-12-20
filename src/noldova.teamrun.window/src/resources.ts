@@ -4520,6 +4520,10 @@ export class Resources {
     return ` · worked for ${duration}`;
   }
 
+  public static formatGroupedWorking(duration: string): string {
+    return ` · working for ${duration}`;
+  }
+
   public static formatTurnsWaiting(count: number): string {
     return `${count} waiting`;
   }

@@ -471,7 +471,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     expect([closed, opened, check().getAttribute("aria-expanded")]).toEqual([[1, true], ["true", 1, true, true], "false"]);
   });
 
-  it("shows one check on the line, none on an entry, and only Remove on the row of a reply that waits for its turn, with both lists open", async () => {
+  it("shows no check while a reply waits for its turn, and only Remove on that reply's row, with both lists open", async () => {
     for (let index = 0; index < 5; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
     feed.put(11, "m9", [], MessageStatus.Pending, 5);
@@ -481,6 +481,6 @@ describe("HistoryComponent's line of a group of replies", () => {
     await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
     const queued = Required.of(feed.all(".work-remove")[0]?.closest(".work-entry"));
 
-    expect([feed.all(".empty-reply").length, feed.all(".work-head .empty-reply").length, queued.querySelectorAll(".empty-reply").length]).toEqual([1, 1, 0]);
+    expect([feed.all(".empty-reply").length, feed.all(".work-head .empty-reply").length, queued.querySelectorAll(".empty-reply").length]).toEqual([0, 0, 0]);
   });
 });

@@ -52,7 +52,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
     feed.view.element().style.zoom = "2";
     await feed.openAsync();
 
-    await Wait.until(() => expect(feed.rows().at(-1)).toBe("5 messages from Bob… · 1 sent · worked for 1s | 12:02–12:03 PM | check"),
+    await Wait.until(() => expect(feed.rows().at(-1)).toBe("5 messages from Bob, Carol · 1 sent · working for 1s | 12:02–12:03 PM"),
       MarkdownWait.coldImport);
     expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
     await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));

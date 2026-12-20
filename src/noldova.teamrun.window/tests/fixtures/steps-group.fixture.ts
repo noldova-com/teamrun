@@ -122,7 +122,7 @@ export class StepsGroup {
   private expectedLines(isLastTextOnly: boolean): string {
     return this.parts(isLastTextOnly).filter(t => t.isLine).map(({ start, end: last, lineWorkers }) => {
       const end = lineWorkers.some(t => t.isLive) ? StepsGroup.now : last;
-      const worked = StepsWork.workedFor(lineWorkers);
+      const worked = StepsGroup.lineWorkedFor(lineWorkers);
       const until = end === start ? String.empty : `\u2013${StepsWork.clock(end)}`;
       return `${StepsWork.clock(start)}${until} PM${worked === String.empty ? worked : `, worked for ${worked}`}`;
     }).join("; ");
@@ -142,7 +142,7 @@ export class StepsGroup {
       const works = part.isLine ? part.lineWorkers : part.workers;
       return new StepsSpeaker(part.owner, own.map(t => t.id), works.filter(t => t.isLive).map(t => t.id),
         part.isCopyable ? part.textWith(Resources.paragraphSeparator) : null,
-        part.isCopyable ? StepsWork.statsOf(part.workers) : [], part.isLine ? StepsWork.workedFor(works) : null,
+        part.isCopyable ? StepsWork.statsOf(part.workers) : [], part.isLine ? StepsGroup.lineWorkedFor(works) : null,
         part.isLine ? works.filter(t => !t.isLive && t.hasSteps).map(t => t.endedAt) : []).text;
     });
   }
@@ -194,6 +194,10 @@ export class StepsGroup {
         part.workers.filter(t => t.isLive).map(t => t.id).join(", ")));
     }
     return wrong;
+  }
+
+  private static lineWorkedFor(works: readonly StepsWork[]): string {
+    return works.some(t => t.isLive) ? String.empty : StepsWork.workedFor(works);
   }
 
   private static stoppedIn(feed: OtherChatsFeed): readonly string[] {
