@@ -24,7 +24,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
-import { ReplyExpansion } from "../../models/reply-expansion";
+import type { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
 import { LiveState } from "../../models/live-state";
 import { MessageHeaders } from "../../models/message-headers";
@@ -95,7 +95,6 @@ export class WorkLineComponent {
   protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly compact: ButtonSize = ButtonSize.Compact;
-  private readonly expansions: Map<string, ReplyExpansion> = new Map();
   private readonly moving: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly outputs: Map<string, ToolCall> = new Map();
 
@@ -400,12 +399,7 @@ export class WorkLineComponent {
   }
 
   protected expansionOf(entry: WorkEntry): ReplyExpansion {
-    const known = this.lines().expansionOf(entry) ?? this.expansions.get(entry.key);
-    if (!Object.isUndefined(known))
-      return known;
-    const expansion = new ReplyExpansion();
-    this.expansions.set(entry.key, expansion);
-    return expansion;
+    return this.lines().expansionOf(entry) ?? this.lines().choices.expansionFor(entry.key);
   }
 
   protected outputOf(entry: WorkEntry, output: string): ToolCall {
