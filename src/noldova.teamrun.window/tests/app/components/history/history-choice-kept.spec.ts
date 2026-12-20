@@ -24,8 +24,7 @@ describe("HistoryComponent's message whose row leaves before its click is drawn"
   afterEach(() => feed.release());
 
   async function showAsync(toggle: string): Promise<string | null> {
-    for (let page = 0; page < 40 && feed.all(toggle).length === 0; page++)
-      await feed.scrollByAsync(-1_500);
+    await feed.scrollByAsync(-Required.of(feed.view.viewport()).scrollHeight);
     await feed.readAsync(toggle, 0, -100);
     return Required.of(feed.all(toggle)[0]).getAttribute("aria-expanded");
   }
@@ -36,8 +35,8 @@ describe("HistoryComponent's message whose row leaves before its click is drawn"
   ])("keeps its %s open, and closed again, when the person clicks its toggle and %s at once", async (_, _leaves, isLastTextOnly, name, isChatLeft) => {
     const toggle = `[data-message-id=m1] ${name}`;
     feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).put(1, "m0", WorkingGroup.answered(1), MessageStatus.Completed, 0);
-    for (let minute = 1; minute < 9; minute++)
-      feed.own("Go.", minute).reply("A long answer.\n\n".repeat(40), minute);
+    feed.own("Go.", 1).reply("A long answer. ".repeat(600), 1);
+    feed.view.element().style.height = "200px";
     await feed.openAsync();
     const seen = [await showAsync(toggle)];
     for (let round = 0; round < 2; round++) {
