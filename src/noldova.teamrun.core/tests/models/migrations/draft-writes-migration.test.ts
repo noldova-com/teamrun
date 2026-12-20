@@ -47,7 +47,7 @@ export class DraftWritesMigrationTests {
 
     await using current = await TestDatabase.openAsync(directory.path);
 
-    Assert.areEqual([...others, new DraftWritesMigration()].map(t => t.id).join(","), (await current.database.getAppliedMigrationsAsync()).join(","));
+    Assert.areEqual(MigrationCatalog.all.map(t => t.id).join(","), (await current.database.getAppliedMigrationsAsync()).join(","));
     Assert.areEqual("kept", (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM drafts"))).map(t => t.readString("json")).join(","));
     Assert.areEqual(0, (await current.database.connection.queryAsync(new SqlQuery("SELECT chatId FROM draftWrites"))).length);
   }

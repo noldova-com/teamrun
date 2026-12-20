@@ -3442,6 +3442,14 @@ export declare class Resources {
    */
   public static readonly reportsLimitsField: string;
   /**
+   * Name of a provider descriptor's field for the groups of models that each have limits of their own: `limitPools`.
+   */
+  public static readonly limitPoolsField: string;
+  /**
+   * Name of a limit pool's field for how its models' ids start: `modelPrefix`.
+   */
+  public static readonly modelPrefixField: string;
+  /**
    * Name of a provider descriptor's flag that the kind's sessions go on under another of its accounts: `carriesSessions`.
    */
   public static readonly carriesSessionsField: string;
@@ -3971,6 +3979,10 @@ export declare class Resources {
    * Message for a plan usage that names a window twice.
    */
   public static readonly planWindowRepeated: string;
+  /**
+   * Message for a plan usage whose windows belong to several pools.
+   */
+  public static readonly planWindowPoolsMixed: string;
   /**
    * Message for a plan usage that names when it stops being used up while it isn't used up.
    */
@@ -7534,6 +7546,11 @@ export declare class ProviderKind {
    * Whether a provider of the kind can name a model server by its address, in `Provider.serverAddress`.
    */
   public readonly takesServerAddress: boolean;
+  /**
+   * The groups of the kind's models that each have limits of their own, such as Antigravity's Gemini models and its Claude and GPT models;
+   * empty when an account's limits hold for every model.
+   */
+  public readonly limitPools: readonly LimitPool[];
 
   /**
    * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
@@ -7568,6 +7585,7 @@ export declare class ProviderKind {
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
    * @param apiKeyVendors The vendors whose API keys the kind's tool can run on; none by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
+   * @param limitPools The groups of models that each have limits of their own, copied; none by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
    * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
@@ -7591,7 +7609,15 @@ export declare class ProviderKind {
     carriesSessions?: boolean,
     sessionsChecked?: boolean,
     apiKeyVendors?: readonly ApiKeyVendor[],
-    takesServerAddress?: boolean);
+    takesServerAddress?: boolean,
+    limitPools?: readonly LimitPool[]);
+
+  /**
+   * Finds the limit pool a model belongs to: the first whose `modelPrefix` the model's id starts with.
+   * @param model The model's id, or `null` for the provider's own choice, which belongs to the first pool.
+   * @returns The pool's id, or `null` when the kind has no pools or none takes the model.
+   */
+  public limitPoolOf(model: string | null): string | null;
 
   /**
    * `true` when a reply can continue an earlier native session: from the Resume cell when the kind has `abilities`, where only can't and
@@ -7634,7 +7660,7 @@ export declare class ProviderKind {
    * `takesServerAddress` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
-   * (each `null` when absent), and `apiKeyVendors` (none when absent).
+   * (each `null` when absent), and `apiKeyVendors` and `limitPools` (none when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -7647,7 +7673,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendors` and `takesServerAddress`.
+   * `apiKeyVendors`, `takesServerAddress` and `limitPools`.
    */
   public toJson(): JsonObject;
 }
@@ -18243,6 +18269,47 @@ export declare class ReplyUsage {
 }
 
 /**
+ * A group of a provider kind's models that share limits of their own.
+ */
+export declare class LimitPool {
+  /**
+   * The pool's id, such as `gemini`.
+   */
+  public readonly id: string;
+  /**
+   * The pool's name as the person reads it, such as Gemini models.
+   */
+  public readonly displayName: string;
+  /**
+   * How the ids of the pool's models start, such as `gemini-`; empty for a pool that takes every model the pools before it don't.
+   */
+  public readonly modelPrefix: string;
+
+  /**
+   * Initializes the pool.
+   * @param id The pool's id.
+   * @param displayName The pool's name.
+   * @param modelPrefix How the ids of its models start.
+   * @throws ArgumentException when `id` or `displayName` is blank.
+   */
+  public constructor(id: string, displayName: string, modelPrefix: string);
+
+  /**
+   * Reads the pool from a JSON object.
+   * @param reader The object, with `id`, `displayName` and `modelPrefix`.
+   * @returns The pool.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): LimitPool;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One plan window's use, as the provider reports it.
  */
 export declare class PlanWindow {
@@ -18274,6 +18341,10 @@ export declare class PlanWindow {
    * How many units are left to spend, such as credits, or `null` when the provider reports no balance.
    */
   public readonly balance: number | null;
+  /**
+   * The id of the `LimitPool` whose models the window limits, or `null` when it limits the whole account.
+   */
+  public readonly pool: string | null;
 
   /**
    * Initializes the window.
@@ -18284,11 +18355,12 @@ export declare class PlanWindow {
    * @param allowance The allowed count, a non-negative number, or `null` with `used`; `null` by default.
    * @param unlimited Whether the window has no limit; `false` by default.
    * @param balance The balance, a non-negative number, or `null`; `null` by default.
-   * @throws ArgumentException when a value is negative or not finite, a count lacks its other half, `resetsAt` is blank, or the window is
+   * @param pool The limit pool's id, or `null`; `null` by default.
+   * @throws ArgumentException when a value is negative or not finite, a count lacks its other half, `resetsAt` or `pool` is blank, or the window is
    * unlimited and reports a value, or neither unlimited nor reports one.
    */
   public constructor(name: PlanWindowName, usedPercent: number | null, resetsAt: string | null, used?: number | null, allowance?: number | null,
-    unlimited?: boolean, balance?: number | null);
+    unlimited?: boolean, balance?: number | null, pool?: string | null);
 
   /**
    * Whether the window is used up: its used percentage rounds to 100 or more, or else its used count reaches a non-zero allowance, so a window
@@ -18300,7 +18372,7 @@ export declare class PlanWindow {
   /**
    * Reads the window from untrusted JSON.
    * @param value The untrusted value, with `name`, the nullable numbers `usedPercent`, `used`, `allowance` and `balance`, the nullable
-   * `resetsAt`, and the boolean `unlimited`.
+   * `resetsAt`, the boolean `unlimited`, and the nullable `pool`, `null` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The window.
    * @throws JsonException when a field is missing or invalid.
@@ -18339,7 +18411,8 @@ export declare class PlanUsage {
    */
   public readonly plan: string | null;
   /**
-   * Whether the provider is used up: a window of the report is used up and its reset hasn't passed.
+   * Whether the provider is used up: a window of the report is used up and its reset hasn't passed, or its limit pool is stopped, which the
+   * windows needn't show.
    * Core keeps it, so the picker, the teammates and the composer show it, and a provider stays usable: a turn on it runs as usual.
    */
   public readonly usedUp: boolean;
@@ -18348,6 +18421,10 @@ export declare class PlanUsage {
    * window reports no reset.
    */
   public readonly usedUpUntil: string | null;
+  /**
+   * The id of the limit pool the plan use is of, or `null` when it's of the whole account.
+   */
+  public readonly pool: string | null;
 
   /**
    * Initializes the plan use.
@@ -18358,16 +18435,17 @@ export declare class PlanUsage {
    * @param plan The plan's code, or `null`; defaults to `null`.
    * @param usedUp Whether the provider is used up; `false` by default.
    * @param usedUpUntil When it stops being used up, or `null`; `null` by default.
-   * @throws ArgumentException when a name, the plan or `usedUpUntil` is blank, a window repeats, or `usedUpUntil` is named while `usedUp`
+   * @param pool The limit pool's id, or `null`; the windows' by default.
+   * @throws ArgumentException when a name, the plan, `usedUpUntil` or `pool` is blank, a window repeats or is of another pool, or `usedUpUntil` is named while `usedUp`
    * is `false`.
    */
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, usedUp?: boolean,
-    usedUpUntil?: string | null);
+    usedUpUntil?: string | null, pool?: string | null);
 
   /**
    * Reads the plan use from untrusted JSON.
    * @param value The untrusted value, with `kind`, the nullable `providerId`, the `windows` array, `readAt`, the optional nullable `plan`, the
-   * optional boolean `usedUp` and the optional nullable `usedUpUntil`; an older report without them is not used up.
+   * optional boolean `usedUp` and the optional nullable `usedUpUntil` and `pool`; an older report without them is not used up and is of its windows' pool.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The plan use.
    * @throws JsonException when a field is missing or invalid.

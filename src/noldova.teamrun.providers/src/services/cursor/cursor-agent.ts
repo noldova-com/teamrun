@@ -18,7 +18,6 @@ import { ExecutableNotFoundException } from "../../exceptions/executable-not-fou
 import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpPlanReader } from "../../interfaces/i-acp-plan.reader.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
@@ -81,7 +80,6 @@ export class CursorAgent implements IAcpAgent {
   public readonly plans: IAcpPlanReader = new CursorPlanReader();
   public readonly toDoList: IAcpToDoListReader = new CursorToDoListReader();
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.cursorAgentMode, Resources.cursorAgentModeName, Resources.cursorAgentModeDescription, false, false, true),
     new ProviderMode(Resources.cursorAskMode, Resources.cursorAskModeName, Resources.cursorAskModeDescription, false, true),

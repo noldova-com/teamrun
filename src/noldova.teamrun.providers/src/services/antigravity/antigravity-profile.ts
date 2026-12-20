@@ -7,12 +7,10 @@
  */
 
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
-import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import { ProfileFolderException } from "../../exceptions/profile-folder.exception.js";
 import { Resources } from "../../resources.js";
@@ -59,20 +57,6 @@ export class AntigravityProfile {
   public prepareHiddenHome(): string {
     mkdirSync(this.hiddenHome, { recursive: true });
     return this.hiddenHome;
-  }
-
-  public readModels(): readonly ProviderModel[] | null {
-    try {
-      return JsonReader.parse(readFileSync(join(this.directory, Resources.antigravityModelsFile), Resources.utf8Encoding))
-        .readObjectArray(Resources.antigravityModelsField).map(t => ProviderModel.fromJson(t.toJson(), t.path));
-    }
-    catch {
-      return null;
-    }
-  }
-
-  public keepModels(models: readonly ProviderModel[]): void {
-    this.profile.writeFile(Resources.antigravityModelsFile, JSON.stringify({ [Resources.antigravityModelsField]: models.map(t => t.toJson()) }));
   }
 
   private static link(path: string, target: string): void {

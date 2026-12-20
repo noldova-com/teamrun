@@ -261,9 +261,10 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
   The CLI keeps its sign-in in your computer's keychain, which TeamRun never reads: TeamRun asks the CLI whether it is signed in.
 - **One per computer:** that one sign-in is shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer, and **Sign out** signs your own `agy` out too.
   This was seen on macOS; on Linux and Windows it is assumed the same, but not yet checked.
-- **Models:** Antigravity names its models only once it has answered, so until its first reply, TeamRun uses its default model and says its models aren't listed yet.
-  They show after that reply, or on **Refresh models**.
-  A model offers Antigravity's thinking levels, Low, Medium, High and Extra, as its effort.
+- **Models:** they're listed as soon as you're signed in, Gemini models and others such as Claude's, and **Refresh models** reads them again.
+  Each model offers the thinking levels it takes, of Low, Medium, High and Extra, as its effort.
+- **Limits:** the provider's row shows your plan and two sets of five-hour and weekly limits, one for the Gemini models and one for the Claude and GPT models.
+  A model is used up only when its own set is, so a teammate on a Claude model goes on while the Gemini models wait for their reset.
 
 ## Cursor
 

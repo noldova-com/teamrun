@@ -71,6 +71,33 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
+  public async showsEachTeammateTheLimitsItsOwnModelShares(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const usage = (pool: string, used: number): PlanUsage =>
+      new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, used, null, null, null, false, null, pool)], SampleData.time);
+    context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
+      .answer("teamrun.planUsageList", () => [usage("gemini", 100), usage("3p", 10)].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  plan: FiveHour 10% used,  plan: FiveHour 100% used", result.text.split("\n").filter(t => t.startsWith("  plan:")).join(","));
+  }
+
+  @TestMethod
+  public async saysATeammatesStopInsteadOfTheWindowsItsModelShares(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
+    context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
+      .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [room], SampleData.time, null, true, null).toJson(),
+        new PlanUsage("codex", "a1", [], SampleData.time, null, true, "2026-10-22T05:00:00.000Z", "3p").toJson()]);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  plan: used up, resets 2026-10-22T05:00:00.000Z|  plan: used up, no reset time reported",
+      result.text.split("\n").filter(t => t.startsWith("  plan:")).join("|"));
+  }
+
+  @TestMethod
   public async readsEachTeammatesProviderModelsOnceAndListsTheTeammatesOfAProviderWhoseModelsCantBeReadWithoutTheirBounds(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
 
@@ -124,6 +151,7 @@ export class TeammatesCommandTests {
       contextWindows: { presets: [200000, 1000000], minimum: 100000, maximum: 1000000, reported: true }, chats: [{ id: "c1", title: "Release" }, { id: "c2", title: "Notes" }], answering: true,
       usage: [{ chatId: "c1", inputTokens: 1200, outputTokens: 300, costUsd: 0.02, contextTokens: 4000, contextWindowTokens: 200000 }, { chatId: "c3", inputTokens: 10 }],
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
+      planStops: [],
       organizations: [{ id: "o1", name: "Acme", department: "Devs", manager: null }]
     }), JSON.stringify(rows[0]));
     Assert.areEqual(JSON.stringify([{ id: "o1", name: "Acme", department: "Devs", manager: { id: "t1", name: "Alice" } }]), JSON.stringify(rows[3]?.["organizations"]));
@@ -132,7 +160,7 @@ export class TeammatesCommandTests {
     Assert.areEqual(JSON.stringify([{ chatId: "c1" }]), JSON.stringify(rows[1]?.["usage"]));
     Assert.areEqual(JSON.stringify({
       id: "t3", name: "Bob", role: null, harness: "Provider", provider: null, model: null, effort: null, contextWindow: null, contextWindows: null, chats: [],
-      answering: false, usage: [], planWindows: [],
+      answering: false, usage: [], planWindows: [], planStops: [],
       organizations: []
     }), JSON.stringify(rows[2]));
     Assert.areEqual(JSON.stringify({ id: "a2", kind: "claude", label: "Home" }), JSON.stringify(rows[3]?.["provider"]));
@@ -210,6 +238,7 @@ export class TeammatesCommandTests {
         new TeammateUsage("t2", "c1", "m7", null, null, new ReplyUsage(null, null, null, null)).toJson(),
         new TeammateUsage("t1", "c3", "m6", time, time, new ReplyUsage(10, null, null, null)).toJson()
       ])
+      .answer("teamrun.providerKindList", () => [])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, time, "free").toJson(), new PlanUsage("copilot", "a3", [], time, "pro").toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], time).toJson()])
       .answer("teamrun.organizationList", () => [acme.toJson(), lab.toJson()])

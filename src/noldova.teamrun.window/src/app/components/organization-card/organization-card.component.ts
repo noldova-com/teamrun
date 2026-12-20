@@ -69,7 +69,7 @@ export class OrganizationCardComponent {
   protected readonly fields: Signal<ReadonlySet<OrganizationCardField>> = computed(() => this.layout.layout().fieldsOf(this.teammate().id));
   protected readonly showsWork: Signal<boolean> = computed(() => Resources.organizationWorkFields.some(t => this.fields().has(t)));
   protected readonly usage: Signal<OrganizationCardUsage | null> = computed(() => {
-    const plan = this.store.planUsageOfProvider(this.teammate().providerId);
+    const plan = this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model);
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))
       if (!Object.isNull(meter.percent))
         return new OrganizationCardUsage(meter, (Resources.wholePercent - meter.percent) / Resources.wholePercent);

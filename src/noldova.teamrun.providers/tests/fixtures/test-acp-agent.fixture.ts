@@ -18,7 +18,6 @@ import {
   GrokSignOutReader,
   type IAcpAccountReader,
   type IAcpAgent,
-  type IAcpModelStore,
   type IAcpPlanReader,
   type IAcpQuestionReader,
   type IAcpSignOutReader,
@@ -67,7 +66,6 @@ export class TestAcpAgent implements IAcpAgent {
   public readonly toDos: IAcpToDoReader | null = null;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = false;
-  public turnModels: IAcpModelStore | null = null;
   public modes: readonly ProviderMode[] = [];
   public readonly isolatedMode: string = "ask";
   public defaultMode: string | null = null;
@@ -87,6 +85,7 @@ export class TestAcpAgent implements IAcpAgent {
   public listsToolsBeforeSession?: (initialized: JsonReader) => boolean;
   public readUntrustedFolder?: (initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null) => string | null;
   public readMissingTools?: (initialized: JsonReader) => string | null;
+  public isLimitNotice?: (text: string) => boolean;
 
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string, prefersResume: boolean = true,
     sendsResourceLinks: boolean = true, signedIn: boolean | null = null, signInCommand: string | null = null) {

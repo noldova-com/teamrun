@@ -85,6 +85,27 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async holdsALimitNoticeOnlyWhereItOpensItsMessage(): Promise<void> {
+    const held: string[] = [];
+    for (const sent of [["notice"], ["text", "notice"], ["text", "tool", "notice"], ["text:a", "notice:a"], ["text:a", "tool", "notice:a"],
+      ["text:a", "notice:b"], ["notice:a", "text:b"], ["text", "notice:a"], ["text:a", "notice"]]) {
+      const listener = new RecordingTurnListener();
+      const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+      await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+      turn.holdNotices(t => t === "notice");
+      for (const [text = "", messageId] of sent.map(t => t.split(":"))) {
+        const update = text === "tool" ? { sessionUpdate: "tool_call", toolCallId: "1" }
+          : { sessionUpdate: "agent_message_chunk", content: { type: "text", text }, ...Object.isUndefined(messageId) ? {} : { messageId } };
+        await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update }));
+      }
+      held.push(`${sent.join(" ")}: ${turn.heldNotice}`);
+    }
+
+    Assert.areEqual(["notice: notice", "text notice: null", "text tool notice: notice", "text:a notice:a: null", "text:a tool notice:a: null",
+      "text:a notice:b: notice", "notice:a text:b: null", "text notice:a: notice", "text:a notice: null"].join("|"), held.join("|"));
+  }
+
+  @TestMethod
   public async keepsUpdatesInsideTheirSessionAndTurnBoundary(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
