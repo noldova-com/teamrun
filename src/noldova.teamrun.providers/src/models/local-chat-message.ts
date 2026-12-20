@@ -20,19 +20,21 @@ export class LocalChatMessage {
   public readonly toolCalls: readonly LocalToolCall[];
   public readonly toolCallId: string | null;
   public readonly turnId: string | null;
+  public readonly summaryStart: number | null;
 
   public constructor(role: string, text: string | null, parts: readonly LocalContentPart[] = [], toolCalls: readonly LocalToolCall[] = [],
-    toolCallId: string | null = null, turnId: string | null = null) {
+    toolCallId: string | null = null, turnId: string | null = null, summaryStart: number | null = null) {
     this.role = role;
     this.text = text;
     this.parts = [...parts];
     this.toolCalls = [...toolCalls];
     this.toolCallId = toolCallId;
     this.turnId = turnId;
+    this.summaryStart = summaryStart;
   }
 
-  public static system(text: string): LocalChatMessage {
-    return new LocalChatMessage(LocalResources.systemRole, text);
+  public static system(text: string, summaryStart: number | null = null): LocalChatMessage {
+    return new LocalChatMessage(LocalResources.systemRole, text, [], [], null, null, summaryStart);
   }
 
   public static user(text: string, images: readonly LocalContentPart[] = [], turnId: string | null = null): LocalChatMessage {
@@ -56,7 +58,8 @@ export class LocalChatMessage {
     const calls = listed.map(t => LocalToolCall.fromJson(t));
     return new LocalChatMessage(reader.readString(LocalResources.roleField), Object.isString(content) ? content : null, parts, calls,
       reader.hasField(LocalResources.toolCallIdField) ? reader.readString(LocalResources.toolCallIdField) : null,
-      reader.hasField(LocalResources.turnIdField) ? reader.readString(LocalResources.turnIdField) : null);
+      reader.hasField(LocalResources.turnIdField) ? reader.readString(LocalResources.turnIdField) : null,
+      reader.hasField(LocalResources.summaryStartField) ? reader.readInteger(LocalResources.summaryStartField) : null);
   }
 
   public get plainText(): string {
@@ -79,6 +82,10 @@ export class LocalChatMessage {
   }
 
   public toStoredJson(): JsonObject {
-    return Object.isNull(this.turnId) ? this.toJson() : { ...this.toJson(), [LocalResources.turnIdField]: this.turnId };
+    return {
+      ...this.toJson(),
+      ...Object.isNull(this.turnId) ? {} : { [LocalResources.turnIdField]: this.turnId },
+      ...Object.isNull(this.summaryStart) ? {} : { [LocalResources.summaryStartField]: this.summaryStart }
+    };
   }
 }

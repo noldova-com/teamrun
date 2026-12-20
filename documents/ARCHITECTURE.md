@@ -2398,9 +2398,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each turn's user message is stored with the turn's id, never sent to the model, so a fork keeps the conversation up to the end of the turn it forks at; a turn the session doesn't hold can't be forked.
   An isolated question gets one answer: tool calls in it aren't run.
   A turn has no limit of steps: it ends when the model answers without a tool call, or when the same calls give the same results five steps in a row, which its note names.
+  `LocalRepeats` compares what a tool got, whatever the order or spacing of its arguments, and its whole result, not the part that went to the model.
   Before each request `LocalRoom` compares what the session holds with the limit compaction after a turn uses, `SessionCompaction.limitOf`: the server's prompt count for the last step, plus an estimate of what was added since, corrected by how far the last estimate was off.
   A full session is shortened mid-turn: the model summarizes the dropped messages in a request of its own, with no tools, and the session then holds the instructions, the summary, the message being answered and the newest steps that fit.
-  A server that refuses a request for its size gets it once more after the same shortening, which also sets the window TeamRun counts with when the server named none; a turn that still doesn't fit, or gets no summary, ends with a note, its session kept.
+  A server that refuses a request for its size gets it once more after the same shortening, which also sets the window TeamRun counts with when the server named none; a turn that still doesn't fit, or gets no summary, ends with a note, which its session keeps with the message, so the chat goes on and can be forked there.
+  A summary request the server refuses for its size is sent again with half the transcript, down to an eighth.
+  The session marks where the summary starts in its first message, so the next one takes its place however the person edits its heading.
   A tool's result goes to the model cut in the middle to at most a quarter of the window, while the chat shows it whole; an image counts as 1,600 tokens.
   Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
