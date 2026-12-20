@@ -192,9 +192,10 @@ export class HistoryComponent implements IRowReveal {
       const message = source.find(id);
       const run = Object.isNull(message) ? null : rows.work.runOf(message);
       const folds = this.nameFolds();
-      if (!Object.isNull(message) && !Object.isNull(folds) && folds.opensFor(message))
+      const name = Object.isNull(message) || Object.isNull(folds) ? null : folds.closedNameOver(message);
+      if (!Object.isNull(message) && !Object.isNull(folds) && !Object.isNull(name))
         untracked(() => {
-          folds.show(message);
+          folds.setOpen(name, true);
           this.revealAt((run?.first ?? message).sequence, 0);
         });
       if (!Object.isNull(message) && !Object.isNull(run) && rows.isFolded(message))
@@ -239,8 +240,8 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private isFoldedAway(id: string): boolean {
-    const message = this.rows()?.source.find(id) ?? null;
-    return !Object.isNull(message) && this.nameFolds()?.hides(message) === true;
+    const message = this.rows()?.source.find(id);
+    return !Object.isNullOrUndefined(message) && this.nameFolds()?.hides(message) === true;
   }
 
   protected openFolder(): Promise<void> {

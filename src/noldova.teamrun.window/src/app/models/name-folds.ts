@@ -23,8 +23,8 @@ import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
 
 export class NameFolds {
-  private readonly keptNow: Signal<ReadonlySet<string>> = computed(() => new Set(!ChatDetails.lastTextOnly() ? []
-    : this.groups.parts().filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))));
+  private readonly keptNow: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.groups.parts().filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))));
   private readonly kept: Signal<ReadonlySet<string>> = linkedSignal<KeptReplies, ReadonlySet<string>>({
     source: () => new KeptReplies(this.keptNow(), this.isReaderAtEnd()),
     computation: (now, previous) => now.isReaderAtEnd || Object.isUndefined(previous) ? now.ids : new Set([...previous.value, ...now.ids])
@@ -63,26 +63,19 @@ export class NameFolds {
     return this.leavesOut(message) && this.groups.partOf(message).first.id !== message.id;
   }
 
-  public opensFor(message: Message): boolean {
+  public closedNameOver(message: Message): Message | null {
     const run = this.rows.work.runOf(message);
-    return Object.isNull(run) ? this.leavesOut(message) : this.hidesLine(run);
+    if (!Object.isNull(run))
+      return this.closedNameOverLine(run);
+    return this.leavesOut(message) ? message : null;
   }
 
   public hidesLine(run: WorkRun): boolean {
-    const part = this.groups.partHolding(run);
-    return !Object.isNull(part) && this.isClosed(part.first) && this.rows.work.workingIn(run).length === 0 && this.rows.work.waitingIn(run).length === 0
-      && !this.rows.work.isWaitingOpen(run.waiting);
+    return !Object.isNull(this.closedNameOverLine(run));
   }
 
   public repliesFoldedWith(message: Message): readonly Message[] {
     return this.groups.partOf(message).lines.filter(t => this.hidesLine(t)).flatMap(t => t.replies);
-  }
-
-  public show(message: Message): void {
-    const run = this.rows.work.runOf(message);
-    const part = Object.isNull(run) ? this.groups.partOf(message) : this.groups.partHolding(run);
-    if (!Object.isNull(part))
-      this.setOpen(part.first, true);
   }
 
   public holdsMore(message: Message): boolean {
@@ -92,6 +85,12 @@ export class NameFolds {
 
   public countsOf(message: Message): readonly string[] {
     return this.countsIn(this.groups.partOf(message));
+  }
+
+  private closedNameOverLine(run: WorkRun): Message | null {
+    const part = this.groups.partHolding(run);
+    return !Object.isNull(part) && this.isClosed(part.first) && this.rows.work.workingIn(run).length === 0 && this.rows.work.waitingIn(run).length === 0
+      && !this.rows.work.isWaitingOpen(run.waiting) ? part.first : null;
   }
 
   private countsIn(part: ReplyPart): readonly string[] {

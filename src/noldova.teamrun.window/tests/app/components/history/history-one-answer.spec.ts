@@ -15,6 +15,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 
 import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
@@ -33,6 +34,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
   const text = (sequence: number, words: string): MessageDetail => new MessageDetail(sequence, DetailKind.Text, words, null, at);
   const woken = (name: string, kind: string = "command"): MessageDetail => new MessageDetail(0, DetailKind.Note, "Woken when a task ended.",
     { source: "wakeReceived", wakeTask: { kind, name, ending: "exited with code 0", text: "Passed." } }, at);
+  const thought = new MessageDetail(1, DetailKind.Reasoning, "The links are fine.", null, at);
   const plan = new MessageDetail(1, DetailKind.Plan, "Plan", new ReplyPlan([], null, "Compare the trails first.", false, false).toJson(), at);
   const image = new MessageDetail(1, DetailKind.Note, "Generated image (completed): trail-map.png", { itemType: "imageGeneration", status: "completed",
     savedPath: "trail-map.png", revisedPrompt: "A trail map", failure: null, imageData: null, mediaType: "image/png", storedPath: "images/m-0.png" }, at);
@@ -158,6 +160,31 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(shown()).toEqual(["Check the release.", "I start with the tests.", "The tests pass."]);
   });
 
+  it("folds the first reply under a name too, with the title of the step it stopped at, and keeps its files on the card", async () => {
+    await feed.own("Check the release.", 0)
+      .put(1, "gone", [JoinedFiles.edit("b.ts", "new\n", "add", 0), command(1, "Read the links")], MessageStatus.Cancelled, 1)
+      .put(2, "gone", [text(0, "The links work.")], MessageStatus.Completed, 2).openAsync();
+    const outcomes = feed.shownTexts("nol-teamrun-history-message p.activity-label");
+
+    expect([shown(), named().length, outcomes]).toEqual([["Check the release.", "The links work."], 1, []]);
+    expect(feed.shownTexts("nol-teamrun-edited-files").join(" ")).toContain("1 file");
+  });
+
+  it("keeps the files on the card when no reply under the name wrote a text", async () => {
+    await feed.own("Check the release.", 0)
+      .put(1, "gone", [JoinedFiles.edit("b.ts", "new\n", "add", 0)], MessageStatus.Completed, 1)
+      .put(2, "m1", [command(0, "Read the links"), thought], MessageStatus.Completed, 2).openAsync();
+
+    expect([shown(), named().length]).toEqual([["Check the release."], 1]);
+    expect(feed.shownTexts("nol-teamrun-edited-files").join(" ")).toContain("1 file");
+  });
+
+  it("folds a reply that answers no message like any other that isn't the person's", async () => {
+    await feed.own("Check the release.", 0).unasked("I read the links.", 1).unasked("The links work.", 2).openAsync();
+
+    expect(shown()).toEqual(["Check the release.", "The links work."]);
+  });
+
   it("starts a name row at a failed reply, so what comes before and after it are two answers", async () => {
     asked();
     checked(2, "The links work.");
@@ -195,6 +222,30 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
 
     expect(shown()).toEqual(["Check the release.", "The checks run.", "The tests pass."]);
     expect(shifts).toEqual(["The checks run. 0 px"]);
+  });
+
+  it("keeps a working reply in its own place under the answer before it", async () => {
+    await feed.own("Check the release.", 0).put(1, "gone", [text(0, "The links work.")], MessageStatus.Completed, 1)
+      .put(2, "gone", [command(0, "Read the docs")], MessageStatus.Running, 2).openAsync();
+    const rows = feed.all("nol-teamrun-history-message").filter(t => t.getBoundingClientRect().height > 1);
+
+    expect(rows.map(t => t.dataset["messageId"])).toEqual(["m0", "m1", "m2"]);
+    expect(Required.of(rows.at(-1)).textContent).toContain("Read the docs");
+  });
+
+  it("shows the text a reply at work has written whole at once when the setting is turned off", async () => {
+    const words = Array.from({ length: 60 }, (_, t) => `Check ${t} of the release passed.`).join(" ");
+    await feed.own("Check the release.", 0).put(1, "m0", [command(0), text(1, words)], MessageStatus.Running, 1).openAsync();
+    const height = (): number => feed.all("[data-message-id=m1] .nol-markdown-paragraph").reduce((sum, t) => sum + t.getBoundingClientRect().height, 0);
+    const heights = [height()];
+    feed.set(Resources.showLastTextOnlySetting, false);
+    for (let frame = 0; frame < 5; frame++) {
+      await HistoryView.renderedFrameAsync();
+      heights.push(height());
+    }
+    await Wait.until(() => expect(shown()).toContain(words));
+
+    expect([...new Set(heights)]).toEqual([0, height()]);
   });
 
   it("keeps the text someone reads above the chat's end while the next reply ends", async () => {
