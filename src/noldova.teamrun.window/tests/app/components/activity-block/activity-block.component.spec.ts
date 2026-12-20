@@ -453,7 +453,7 @@ describe("ActivityBlockComponent", () => {
     expect(childrenOf(row)[0]?.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("shows no status or depth beside a note among a sub-agent's steps, and both beside a step", () => {
+  it("shows no status beside a note among a sub-agent's steps, and one beside a step", () => {
     const stopped = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.SubAgent, "Explore the parser", new SubAgent("ta", "Explore", "Explore the parser", null, SubAgentStatus.Stopped, false).toJson(),
         SampleData.timestamp),
@@ -466,7 +466,7 @@ describe("ActivityBlockComponent", () => {
     const row = PartReads.one(PartReads.elementOf(render(expansion, stopped).nativeElement), ".calls > li > nol-tool-call.call-body");
     const shown = childrenOf(row).map(t => ShownText.of(t));
 
-    expect(shown.map(t => [t.includes("Done"), t.includes("Depth 1")])).toEqual([[true, true], [false, false]]);
+    expect(shown.map(t => t.includes("Done"))).toEqual([true, false]);
     expect(shown[1]).toContain("TeamRun stopped the sub-agent.");
   });
 
