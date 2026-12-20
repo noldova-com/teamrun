@@ -16,10 +16,21 @@ import type { IDelays } from "../../angular/interfaces/i-delays.ts";
 import type { IWatchTools } from "../interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "../interfaces/i-watched-shell.ts";
 import { PowershellWatch } from "../powershell-watch.ts";
+import { WatchedShell } from "../watched-shell.ts";
+
+class PendingDelay {
+  public readonly milliseconds: number;
+  public readonly waiting: PromiseWithResolvers<void>;
+
+  public constructor(milliseconds: number, waiting: PromiseWithResolvers<void>) {
+    this.milliseconds = milliseconds;
+    this.waiting = waiting;
+  }
+}
 
 class Bench implements IWatchTools, IDelays {
   public readonly shells: PromiseWithResolvers<boolean>[] = [];
-  public readonly delays: [number, PromiseWithResolvers<void>][] = [];
+  public readonly delays: PendingDelay[] = [];
   public stops: number = 0;
   public text: string = "";
   public time: number = 100_000;
@@ -28,7 +39,7 @@ class Bench implements IWatchTools, IDelays {
   public startShell(): IWatchedShell {
     const ready = Promise.withResolvers<boolean>();
     this.shells.push(ready);
-    return { pid: 7, readyAsync: ready.promise, stop: () => this.stops++ };
+    return new WatchedShell(7, ready.promise, () => this.stops++);
   }
 
   public async readStacksAsync(): Promise<string> {
@@ -48,7 +59,7 @@ class Bench implements IWatchTools, IDelays {
       return Promise.reject(new Error("stopped"));
     const waiting = Promise.withResolvers<void>();
     signal.addEventListener("abort", () => waiting.reject(new Error("stopped")), { once: true });
-    this.delays.push([milliseconds, waiting]);
+    this.delays.push(new PendingDelay(milliseconds, waiting));
     return waiting.promise;
   }
 
@@ -76,21 +87,21 @@ describe("PowershellWatch", () => {
     const result = await bench.create().watchAsync(async () => {
       bench.shells[0]?.resolve(true);
       await bench.settleAsync();
-      bench.delays.at(-1)?.[1].resolve();
+      bench.delays.at(-1)?.waiting.resolve();
       await bench.settleAsync();
       bench.shells[1]?.resolve(true);
       await bench.settleAsync();
       return "passed";
     });
 
-    assert.deepEqual([result, bench.text, bench.shells.length, bench.stops, bench.delays.map(t => t[0])], ["passed", "", 2, 2, [10_000, 15_000, 10_000, 15_000]]);
+    assert.deepEqual([result, bench.text, bench.shells.length, bench.stops, bench.delays.map(t => t.milliseconds)], ["passed", "", 2, 2, [10_000, 15_000, 10_000, 15_000]]);
   });
 
   it("records a standing PowerShell once, then how long it took to come back, and starts no other one", async () => {
     const bench = new Bench();
     await bench.create(40_000).watchAsync(async () => {
       bench.time += 10_000;
-      bench.delays[0]?.[1].resolve();
+      bench.delays[0]?.waiting.resolve();
       await bench.settleAsync();
       bench.time += 35_000;
       bench.shells[0]?.resolve(true);
@@ -107,7 +118,7 @@ describe("PowershellWatch", () => {
     bench.stacks = "Access is denied.";
     await bench.create().watchAsync(async () => {
       bench.time += 10_000;
-      bench.delays[0]?.[1].resolve();
+      bench.delays[0]?.waiting.resolve();
       await bench.settleAsync();
       bench.shells[0]?.resolve(false);
       await bench.settleAsync();
@@ -121,7 +132,7 @@ describe("PowershellWatch", () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
       bench.time += 10_000;
-      bench.delays[0]?.[1].resolve();
+      bench.delays[0]?.waiting.resolve();
       await bench.settleAsync();
       bench.time += 50_000;
     });

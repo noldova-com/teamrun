@@ -78,6 +78,13 @@ describe("WatchText", () => {
     assert.deepEqual(WatchText.loadOf("Error: No valid counters."), ["The processes' load couldn't be read."]);
   });
 
+  it("leaves the watch's own debugger and readers out of the busiest processes", () => {
+    const own = String.raw`"(PDH-CSV 4.0)","\\HOST\Process(cdb)\% Processor Time","\\HOST\Process(typeperf)\% Processor Time","\\HOST\Process(wevtutil)\% Processor Time","\\HOST\Process(git)\% Processor Time","\\HOST\Process(cdb)\IO Data Bytes/sec"
+"12/20/2026 19:00:00.000","14","2","1","3","629145"`;
+
+    assert.deepEqual(WatchText.loadOf(own), ["Most processor, 100% is one core: git 3%", "Most read and written: none", "Defender's own process: 0%, 0.0 MB/s"]);
+  });
+
   it("says whether Defender is scanning, from the last scan its log names", () => {
     const event = (id: number): string => `Event[0]:\n  Date: 2026-12-20T19:00:00.1230000Z\n  Event ID: ${id}\n  User Name: someone\n`;
 

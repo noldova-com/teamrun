@@ -85,7 +85,8 @@ export class PowershellWatch {
     const job = Object.isNull(this.jobStarted) ? "" : `, ${this.secondsSince(this.jobStarted)} s after the job started`;
     const title = `A new PowerShell isn't ready after ${this.secondsSince(started)} s${job} (#1385)`;
     const back = shell.readyAsync.then(t => t ? `The PowerShell came back after ${this.secondsSince(started)} s` : `The PowerShell ended without an answer after ${this.secondsSince(started)} s`);
-    const [stacks, load] = await Promise.all([this.tools.readStacksAsync(shell.pid, signal).then(t => WatchText.stacksOf(t)), this.readLoadAsync(signal)]);
+    const load = await this.readLoadAsync(signal);
+    const stacks = WatchText.stacksOf(await this.tools.readStacksAsync(shell.pid, signal));
     this.write(title, [...load, ...stacks.length === 0 ? [PowershellWatch.NO_STACKS] : stacks]);
     const answer = await Promise.race([back, ended]);
     if (Object.isNull(answer))

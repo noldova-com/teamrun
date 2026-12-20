@@ -19,7 +19,7 @@ export class WatchText {
   private static readonly EVENT: RegExp = /^\s*Event ID: (\d+)\s*$/mu;
   private static readonly DATE: RegExp = /^\s*Date: ([0-9T:.-]+Z?)\s*$/mu;
   private static readonly UNNAMED: string = "(code without a name)";
-  private static readonly TOTALS: readonly string[] = ["_Total", "Idle"];
+  private static readonly LEFT_OUT: readonly string[] = ["_Total", "Idle", "cdb", "typeperf", "wevtutil"];
   private static readonly PROCESSOR: string = "% Processor Time";
   private static readonly SCAN_STARTED: string = "1000";
   private static readonly DEFENDER: string = "MsMpEng";
@@ -59,7 +59,7 @@ export class WatchText {
     for (const [index, name] of names.entries()) {
       const [, process, counter] = WatchText.COUNTER.exec(name) ?? [];
       const value = Number(values[index]);
-      if (Object.isUndefined(process) || WatchText.TOTALS.includes(process) || !Number.isFinite(value))
+      if (Object.isUndefined(process) || WatchText.LEFT_OUT.includes(process) || !Number.isFinite(value))
         continue;
       const sums = counter === WatchText.PROCESSOR ? processor : disk;
       sums.set(process, (sums.get(process) ?? 0) + value);

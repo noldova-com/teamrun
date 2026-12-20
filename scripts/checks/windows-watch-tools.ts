@@ -13,6 +13,8 @@ import "@noldova/context.core";
 
 import type { IWatchTools } from "./interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "./interfaces/i-watched-shell.ts";
+import { WatchEnvironment } from "./watch-environment.ts";
+import { WatchedShell } from "./watched-shell.ts";
 
 export class WindowsWatchTools implements IWatchTools {
   private static readonly SHELL: readonly string[] = ["WindowsPowerShell", "v1.0", "powershell.exe"];
@@ -26,38 +28,40 @@ export class WindowsWatchTools implements IWatchTools {
   private static readonly OUTPUT_LIMIT: number = 64 * 1024 * 1024;
 
   private readonly system: string;
+  private readonly environment: NodeJS.ProcessEnv;
 
   public constructor(environment: NodeJS.ProcessEnv) {
     this.system = path.join(environment["SystemRoot"] ?? "C:\\Windows", "System32");
+    this.environment = WatchEnvironment.of(environment);
   }
 
   public startShell(): IWatchedShell {
-    const child = spawn(path.join(this.system, ...WindowsWatchTools.SHELL), [...WindowsWatchTools.SHELL_ARGUMENTS], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const child = spawn(path.join(this.system, ...WindowsWatchTools.SHELL), [...WindowsWatchTools.SHELL_ARGUMENTS], { env: this.environment, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     const readyAsync = new Promise<boolean>(resolve => {
       child.stdout.once("data", () => resolve(true));
       child.once("error", () => resolve(false));
       child.once("close", () => resolve(false));
     });
-    return { pid: child.pid, readyAsync, stop: () => void child.kill() };
+    return new WatchedShell(child.pid, readyAsync, () => void child.kill());
   }
 
   public readStacksAsync(pid: number, signal: AbortSignal): Promise<string> {
-    return WindowsWatchTools.readAsync(WindowsWatchTools.DEBUGGER, ["-pvr", "-p", String(pid), "-sins", "-y", this.system, "-c", WindowsWatchTools.DEBUGGER_COMMANDS], signal);
+    return this.readAsync(WindowsWatchTools.DEBUGGER, ["-pvr", "-p", String(pid), "-sins", "-y", this.system, "-c", WindowsWatchTools.DEBUGGER_COMMANDS], signal);
   }
 
   public readLoadAsync(signal: AbortSignal): Promise<string> {
-    return WindowsWatchTools.readAsync(path.join(this.system, "typeperf.exe"), [...WindowsWatchTools.COUNTERS, "-sc", "1", "-si", "1"], signal);
+    return this.readAsync(path.join(this.system, "typeperf.exe"), [...WindowsWatchTools.COUNTERS, "-sc", "1", "-si", "1"], signal);
   }
 
   public readScansAsync(signal: AbortSignal): Promise<string> {
-    return WindowsWatchTools.readAsync(path.join(this.system, "wevtutil.exe"), ["qe", WindowsWatchTools.DEFENDER_LOG, WindowsWatchTools.SCANS, "/c:1", "/rd:true", "/f:text"], signal);
+    return this.readAsync(path.join(this.system, "wevtutil.exe"), ["qe", WindowsWatchTools.DEFENDER_LOG, WindowsWatchTools.SCANS, "/c:1", "/rd:true", "/f:text"], signal);
   }
 
-  private static readAsync(file: string, commandArguments: readonly string[], signal: AbortSignal): Promise<string> {
+  private readAsync(file: string, commandArguments: readonly string[], signal: AbortSignal): Promise<string> {
     const limit = AbortSignal.any([signal, AbortSignal.timeout(WindowsWatchTools.LIMIT_MILLISECONDS)]);
     return new Promise(resolve => {
       let text = "";
-      const child = execFile(file, [...commandArguments], { maxBuffer: WindowsWatchTools.OUTPUT_LIMIT, signal: limit, windowsHide: true }, () => resolve(text));
+      const child = execFile(file, [...commandArguments], { env: this.environment, maxBuffer: WindowsWatchTools.OUTPUT_LIMIT, signal: limit, windowsHide: true }, () => resolve(text));
       child.stdout?.on("data", (chunk: string) => text += chunk);
       limit.addEventListener("abort", () => resolve(text), { once: true });
     });
