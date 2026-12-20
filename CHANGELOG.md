@@ -7,6 +7,85 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.32
+
+### Changed
+
+- **Empty replies on a line of messages:** a line shows one check for all its empty replies, also the line of a sub-agent or a background command (#1685).
+  Every finished reply in it with no last text, or with one listed under **Treat as an empty reply**, counts, whether or not it ran steps or thought.
+  Pointing at the check names each reply, and selecting it opens the line with each in its place, after its steps, where one used to show under the line as a lone ".".
+- **What a line in the chat opens:** it looks the same as an opened step (#1688).
+  A background command's last lines have the **Output** heading with **Copy** and scroll after ten lines, and a failed one starts at its end.
+  A sub-agent's answer and a compacted session's summary look like a thought, and replies that came from several chats together look like one that came alone.
+- **A later reply's time:** it shows when you point at the reply, not only when something in it has the focus, for every later reply under one name (#1689).
+  It is to the left of the reply, and in a narrow window its AM or PM goes under it.
+- **Read an opened reply as it happened:** opening **Worked for** now shows a reply as it looks with Show only a reply's last text off, with its texts, lines and steps in their places, at one edge and with the same gaps (#1690).
+  The steps between two texts are one row, such as "Ran 2 commands, read 1 file", which opens to them, and the texts that were folded are greyer.
+  The arrow of a line whose words wrap in a narrow chat stays beside them.
+- **One answer under a name:** with Show only a reply's last text on, the replies to background commands, sub-agents and other chats no longer each leave a text in the chat: everything under one name shows its last text alone (#1691).
+  The rest folds under the name row, which says what it holds, such as "Worked for 21s · 8 background commands".
+  The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
+- **The time range of a line of messages:** it ends at the current minute while a reply or a background command in the line works, and then at the time the last of them ended (#1694).
+  It used to end at the time of the line's last row.
+- **The green dot of running work:** it has the same size, pulse and distance from its words wherever it shows, and takes the place of the "·" before it, so a name row reads **10:50 AM ● Working for 27s**.
+  In an opened line, the step that runs or the text being written has the dot in its own row, and the heading no longer repeats it (#1698).
+- **Columns in the files card:** the lines added and removed, the word and the arrow of each file stand in columns that all rows of the card share (#1702).
+  They stay in place when you open a file, and in a narrow chat the path is cut first.
+  A moved file says `Moved` and counts as moved in the card's top line and the steps' line, and **Enable word wrap** shows once a file is open.
+- **Opening a line by its words:** clicking the green dot or the words after it opens and closes the line or the reply's steps, and clicking an opened message's words folds it (#1706).
+
+### Fixed
+
+- **Screenshots show at their real size:** a picture in a chat whose file gives its density, such as a screenshot from a Retina display, shows as large as it was on the screen, so its text is no longer larger than the chat's own (#1617).
+  It works for a PNG, a JPEG and a WebP, and a picture without a density shows as before.
+- **The key for "Stop agents" no longer answers to Finder's key for hidden files:** it's now Ctrl+Shift+Period on every system, ⌃⇧. on macOS (#1634).
+  It was ⇧⌘. on macOS, so showing hidden files in Finder while agents worked took TeamRun's tools away from all of them.
+  A key you set yourself for "Stop agents" stays as it is.
+  When the key stops agents while TeamRun isn't in front, a notification says so.
+- **A sent message leaves the message box:** pressing Enter right after a text came into the box, such as a teammate's suggested answer, could send it and still leave it there with Send off, so it looked unsent (#1638).
+- **A reply's name row stands on one line:** the name, the time, "Worked for" and a status such as Interrupted now share one baseline, where the smaller words stood a little higher than the name (#1672).
+- **Scrolling stays where you put it:** a jump in a long chat is no longer undone when a message's height is measured right after it, and the message you read stays in place when the chat above or below it gets shorter (#1672).
+- **A single step shows its own title:** a step between two texts, or a reply's only one, no longer stands under a row such as "Ran 1 command" (#1674).
+  It shows its own title and opens straight to its input and output, also under a name you opened with Show only a reply's last text on.
+  A step you opened stays open and one you closed stays closed, through later steps and the reply's end.
+  A summary such as "Ran 2 commands, read 1 file" stands only for several steps.
+  With Open failed steps on, a single failed step opens by itself and stays open when the teammate tries again.
+  A running single step has the green dot, and a title too long for its row stays on one line with "…" and the whole title as its tooltip, while a note from TeamRun shows whole.
+- **A step's input and output no longer show twice:** while a step has a row of its own above, the live line only names it (#1674).
+- **No row opens to nothing:** a running step with nothing to show is no longer a button on the live line (#1703).
+  A short thought or sent message has an arrow only while its row cuts it or when it has a link to open, whichever way the window got that width.
+- **"N waiting":** it opens and closes only the waiting messages of its own line or name row, and nothing above it moves (#1678).
+- **Names on a line of work:** a name cut for want of room ends in a whole "…" (#1679).
+  A reply's status, such as Failed, stands right after the last button on its name row, with no empty stretch before it.
+  A note among a sub-agent's steps, such as that it was stopped, has no status beside it, since it did no work.
+- **The count of running work keeps its place:** a reply's count, such as `1 task running` or `2 agents running`, stays at the end of its name row when the reply ends (#1682).
+  It no longer moves next to the time worked while the work still runs.
+- **Work that still runs on a line:** the count, such as **1 task running**, stands at the end of the line, after Stop, as it does on a name row, while a reply works and once it ended (#1684).
+  Selecting it opens the Background tasks or Sub-agents panel at that work.
+  In a narrow chat, what the reply does, Stop and the count take a row of their own under the line when it has no room for them.
+- **Steps in an open line of messages:** the steps a reply runs between its texts stand between them, in the order they happened, and what runs now is the last row (#1686).
+  They used to share one row above all its texts.
+- **The words of a line in a narrow chat:** they give way one part at a time, the names first, so a line shows at most one "…" (#1686).
+- **Antigravity's models and limits:** its models are listed as soon as you sign in, each with the thinking levels it takes, and **Refresh models** reads them again or says why it can't (#1687).
+  The provider's row shows your plan and the five-hour and weekly limits, one set for the Gemini models and one for the Claude and GPT models.
+  A used-up limit now stops the reply as a usage limit, with its reset time, instead of ending it as an answer, and every teammate on a model that shares the limit shows Usage limit until then.
+  Sustain takes over from there, as with Claude Code and Codex.
+  In a narrow window, a provider with more than two limits shows its plan beside its name, and its status and account are no longer cut or wrapped beside empty space.
+- **No note for the file manager's own files:** the note of files that changed while a reply ran, but not by its tools, leaves out `.DS_Store`, `Thumbs.db` and `desktop.ini` (#1693).
+- **No "+0 -0" for files without lines:** the card of a reply's files shows a picture, a moved file or an empty new file with only its word, such as `Added` (#1695).
+  Its header shows the sums only when a file has lines, and the Changes view leaves out empty line numbers too.
+- **A single step in an opened line:** its row shows the step itself, such as a thought's first sentence or the command's title, and has an arrow only when there is more to open (#1703).
+- **A message's choice is kept when its row leaves at once:** steps, a line or a summary you open or close stays that way when you scroll on or leave the chat right after the click.
+  Before, the click was lost when the message left the history before it was drawn again (#1718).
+- **A message sent while Claude Code handles a background command** no longer shows as failed when Claude Code has it and answers it (#1724).
+  Its answer now comes in its own reply, not in a second one.
+- **A jump to an older message** shows it sooner when the chat reads slowly (#1739).
+  TeamRun now reads the page with that message first, before the pages around it.
+- **A long chat keeps its place** when older messages load while you scroll, when a message above or below changes its height, and after a jump to a message (#1747).
+  A jump could stop some messages away, and the messages you were reading could move.
+- **A request you open on a waiting line stays open:** it no longer closes by itself when its row leaves the history and comes back, or when you leave the chat and return.
+  The same holds for a request's **Show all**, for the lines and entries you open in the history, and for the files you open in them (#1748).
+
 ## 0.0.31
 
 ### Changed
