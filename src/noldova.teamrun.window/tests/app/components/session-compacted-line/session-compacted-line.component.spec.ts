@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
 
@@ -46,9 +47,7 @@ describe("SessionCompactedLineComponent", () => {
     const details = PartReads.one(root, ".nol-teamrun-session-compacted-summary");
     const toggle = PartReads.one(root, ".nol-teamrun-session-compacted-toggle");
     const closed = [String(details.hasAttribute("open")), PartReads.text(root, ".nol-teamrun-session-compacted-chevron")];
-    const toggled = new Promise<void>(resolve => details.addEventListener("toggle", () => resolve(), { once: true }));
     toggle.click();
-    await toggled;
     await fixture.whenStable();
 
     const shown = `Alice's session compacted by TeamRun · the summary covers the chat up to ${SessionResets.time()} · ${SessionResets.time()}`;
@@ -84,26 +83,44 @@ describe("SessionCompactedLineComponent", () => {
       .toEqual([`${failed} · ${SessionResets.time()}`, null]);
   });
 
-  it("keeps an opened summary open when the line is created again for the same message", async () => {
+  it.each(["{Enter}", " "])("opens and closes its summary with the keyboard's %j", async key => {
+    const toggle = PartReads.one(root, ".nol-teamrun-session-compacted-toggle");
+    const details = PartReads.one(root, ".nol-teamrun-session-compacted-summary");
+    const seen: boolean[] = [];
+    toggle.focus();
+    for (let round = 0; round < 2; round++) {
+      await userEvent.keyboard(key);
+      await fixture.whenStable();
+      seen.push(details.hasAttribute("open"));
+    }
+
+    expect(seen).toEqual([true, false]);
+  });
+
+  it.each([
+    ["after", true], ["before", false]
+  ])("keeps a summary open, and closed again, when the line is created again for the same message %s the click is drawn", async (_, isDrawn) => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.conversation(message.chatId)?.id).toBe(message.chatId));
     await store.selectConversation(message.chatId);
     await Wait.until(() => expect(store.historyOf(message.chatId)?.find(message.id)?.id).toBe(message.id));
-    const details = PartReads.one(root, ".nol-teamrun-session-compacted-summary");
-    const toggled = new Promise<void>(resolve => details.addEventListener("toggle", () => resolve(), { once: true }));
-    PartReads.one(root, ".nol-teamrun-session-compacted-toggle").click();
-    await toggled;
-    await fixture.whenStable();
     const note = fixture.componentRef.instance.note();
-    fixture.destroy();
+    const seen: (string | boolean | undefined)[][] = [];
+    for (let round = 0; round < 2; round++) {
+      PartReads.one(root, ".nol-teamrun-session-compacted-toggle").click();
+      if (isDrawn)
+        await fixture.whenStable();
+      fixture.destroy();
+      fixture = TestBed.createComponent(SessionCompactedLineComponent);
+      fixture.componentRef.setInput("note", note);
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      root = PartReads.elementOf(fixture.nativeElement);
+      const details = PartReads.one(root, ".nol-teamrun-session-compacted-summary");
+      seen.push([details.hasAttribute("open"), PartReads.text(root, ".nol-teamrun-session-compacted-chevron"),
+        store.messageControlsOf(message.chatId, message.id)?.summaryOpen() ?? false]);
+    }
 
-    fixture = TestBed.createComponent(SessionCompactedLineComponent);
-    fixture.componentRef.setInput("note", note);
-    fixture.autoDetectChanges();
-    await fixture.whenStable();
-    root = PartReads.elementOf(fixture.nativeElement);
-
-    expect([PartReads.one(root, ".nol-teamrun-session-compacted-summary").hasAttribute("open"), PartReads.text(root, ".nol-teamrun-session-compacted-chevron"),
-      store.messageControlsOf(message.chatId, message.id)?.summaryOpen()]).toEqual([true, "keyboard_arrow_down", true]);
+    expect(seen).toEqual([[true, "keyboard_arrow_down", true], [false, "chevron_right", false]]);
   });
 });

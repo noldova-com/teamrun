@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   (submit)="submit($event)" (paste)="paste($event)" (dragover)="dragOver($event)" (dragleave)="dragLeave()" (drop)="drop($event)">
   <nol-teamrun-person-flags [chatId]="isFanOut() ? null : conversationId()" (answer)="answerFlag($event)" (ended)="box.focus()" />
   <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="!restoring() && text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
-  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing()">
+  <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing()" [attr.data-send-holds]="sendHolds()">
     <input #filePicker type="file" multiple hidden (change)="pickFiles(filePicker)">
     @if (attachments().length > 0) {
       <ul class="nol-teamrun-composer-attachments" [attr.aria-label]="resources.attachmentsLabel">

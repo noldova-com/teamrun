@@ -890,11 +890,16 @@ export class HistoryMessageComponent implements OnInit {
       const isBlank = this.isBlank();
       untracked(() => this.groupActivity?.markBlank(id, isBlank));
     });
-    effect(() => {
-      const id = this.message().id;
+    effect(onCleanup => {
+      const { id, chatId } = this.message();
       const state = this.state();
       state.hasChanges;
-      untracked(() => this.store.rememberMessageControls(id, state, this.message().chatId));
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(id, state, chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => state.hasChanges))
+          remember();
+      });
     });
     effect(onCleanup => {
       const groupActivity = this.groupActivity;

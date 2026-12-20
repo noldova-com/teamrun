@@ -376,6 +376,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An edit whose message is gone, one whose save failed after its tab closed, and a changed one whose tab closes or moves to another chat, or whose window closes, are added to the draft; Escape and Cancel drop it.
   Files and Send wait for the draft.
   Until then Enter does nothing, the text stays, and nothing on the screen says so.
+  `SendHold` names each part that holds Send back, and the composer's card lists the ones that do in `data-send-holds`, which a failed app test attaches.
+  Each edit redraws the composer at once, so a message sent before the window's next redraw still clears the box.
   A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
   The window keeps one unsaved draft per chat, so a chat's draft that couldn't be saved stays pending while another chat's is typed and saved.
   While a message is sent its text is kept apart from the chat's draft, and a send that succeeds removes only that text, so a draft that reached the window meanwhile stays and shows in the box.

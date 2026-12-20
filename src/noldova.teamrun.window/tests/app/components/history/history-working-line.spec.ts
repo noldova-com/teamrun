@@ -321,30 +321,36 @@ describe("HistoryComponent's line of a group of replies", () => {
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
     });
 
-    it("keeps a run's steps open, and closed again, across leaving and showing the chat, while its first reply with the toggle has scrolled out of the list",
-      async () => {
-        const long = [WorkingGroup.woke, WorkingGroup.tested,
-          SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
-        feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", [...WorkingGroup.answered(3).slice(0, 2), ...long.slice(2)], ended, 0);
-        await feed.openAsync();
-        const seen: string[] = [];
-        for (let round = 0; round < 2; round++) {
-          for (let page = 0; page < 40 && !feed.messageIds().includes("m1"); page++)
-            await feed.scrollByAsync(-1_500);
+    it.each([
+      ["while its first reply with the toggle has scrolled out of the list", true], ["when the person leaves before the click is drawn", false]
+    ])("keeps a run's steps open, and closed again, across leaving and showing the chat, %s", async (_, scrollsOn) => {
+      const long = [WorkingGroup.woke, WorkingGroup.tested,
+        SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
+      feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", [...WorkingGroup.answered(3).slice(0, 2), ...long.slice(2)], ended, 0);
+      await feed.openAsync();
+      const seen: string[] = [];
+      for (let round = 0; round < 2; round++) {
+        for (let page = 0; page < 40 && !feed.messageIds().includes("m1"); page++)
+          await feed.scrollByAsync(-1_500);
+        await feed.readAsync("[data-message-id=m1] .activity-toggle", 0, -100);
+        if (scrollsOn) {
           await feed.clickAsync("[data-message-id=m1] .activity-toggle");
           await feed.scrollToEndAsync();
           await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
-          await feed.reopenAsync();
-          await feed.scrollToEndAsync();
-          await Wait.until(() => expect(feed.messageIds()).toContain("m3"));
-          const last = feed.all("[data-message-id=m3] .run-toggle").length;
-          for (let page = 0; page < 40 && !feed.messageIds().includes(round === 0 ? "m2" : "m1"); page++)
-            await feed.scrollByAsync(-1_500);
-          seen.push(`${feed.messageIds().includes("m2") ? "m2 shows" : "m2 is folded"}, m3 ${last}`);
         }
+        else
+          Required.of(feed.all("[data-message-id=m1] .activity-toggle")[0]).click();
+        await feed.reopenAsync();
+        await feed.scrollToEndAsync();
+        await Wait.until(() => expect(feed.messageIds()).toContain("m3"));
+        const last = feed.all("[data-message-id=m3] .run-toggle").length;
+        for (let page = 0; page < 40 && !feed.messageIds().includes(round === 0 ? "m2" : "m1"); page++)
+          await feed.scrollByAsync(-1_500);
+        seen.push(`${feed.messageIds().includes("m2") ? "m2 shows" : "m2 is folded"}, m3 ${last}`);
+      }
 
-        expect(seen).toEqual(["m2 shows, m3 1", "m2 is folded, m3 0"]);
-      });
+      expect(seen).toEqual(["m2 shows, m3 1", "m2 is folded, m3 0"]);
+    });
 
     it("keeps a run's steps open as the next reply joins, starts and ends, and opens the new reply's steps with them", async () => {
       const group = new WorkingGroup(feed, [ended, ended], [], 1, true);

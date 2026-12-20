@@ -41,6 +41,10 @@ export class Resources {
   public static readonly foldersField: string = "folders";
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
+  public static readonly headingSelector: string = ".sent-toggle";
+  public static readonly headingWordsSelector: string = ".work-fixed";
+  public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
   public static readonly markdownCellSelector: string = "td, th";
@@ -2993,7 +2997,7 @@ export class Resources {
   }
 
   public static formatGroupedCount(count: number): string {
-    return `${count} ${count === 1 ? "message" : "messages"} from `;
+    return `${count} ${count === 1 ? "message" : "messages"}`;
   }
 
   public static formatGroupedSent(sentCount: number): string {

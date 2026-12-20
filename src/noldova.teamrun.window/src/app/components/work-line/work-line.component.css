@@ -179,7 +179,7 @@
 
 .work-last {
   display: flex;
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
   flex-wrap: wrap;
   min-width: 0;
   height: var(--nol-line-label);
@@ -197,7 +197,11 @@
 }
 
 .work-cut.cuts-first {
-  flex-shrink: 100000000;
+  flex-shrink: 10000000000;
+}
+
+.sent-toggle[data-names-left-out] :is(.cuts-first, .work-from) {
+  display: none;
 }
 
 .work-cut:not([data-least=""])::before {
@@ -290,7 +294,7 @@
     --nol-teamrun-words-room: max(4ch, 100cqw - 14rem * var(--nol-type-scale));
   }
 
-  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) .cuts-first {
+  :host(:not(.has-work)) > .work-head.has-check:has(+ .work-live) :is(.cuts-first, .work-from) {
     display: none;
   }
 

@@ -404,6 +404,16 @@ describe("WakeLineComponent", () => {
       part.store.messageControlsOf("c1", SampleData.userMessage.id)?.wakeChoice()]).toEqual(["true", ["Done with the review."], true]);
   });
 
+  it("keeps a line open that is created again before the click that opened it is drawn", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await part.holdHistoryAsync();
+    PartReads.one(part.root, ".wake-toggle").click();
+
+    part = await part.createdAgainAsync();
+
+    expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text")]).toEqual(["true", ["Done with the review."]]);
+  });
+
   it("opens with Messages from other chats set to Open, follows the setting, and keeps a choice made by hand while its chat is open", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     ChatDetails.register(part.context);
