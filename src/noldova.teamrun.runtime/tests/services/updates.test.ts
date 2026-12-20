@@ -24,7 +24,7 @@ import { UpdateDataMaker } from "../fixtures/updates/update-data-maker.fixture.j
 export class UpdatesTests {
   private static readonly LOSSES: ReadonlyMap<string, string> = new Map([
     ["a chat's project", "UPDATE chats SET projectId = NULL, json = json_set(json, '$.projectId', NULL) WHERE json_extract(json, '$.title') = 'Release notes'"],
-    ["a reply's link", "UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE status = 'Running'"],
+    ["a reply's link", "UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE status = 'Cancelled'"],
     ["a message's mentions", "UPDATE messages SET json = json_remove(json, '$.mentions') WHERE json_type(json, '$.mentions') = 'array'"],
     ["a reply's teammate", "UPDATE messages SET json = json_remove(json, '$.teammateId', '$.teammateName') WHERE json_type(json, '$.teammateId') = 'text'"],
     ["a reply's provider", "UPDATE messages SET json = json_set(json, '$.provenance.providerId', NULL) WHERE json_type(json, '$.provenance') = 'object'"],

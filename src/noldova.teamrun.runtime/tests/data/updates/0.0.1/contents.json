@@ -1,26 +1,29 @@
 {
-  "root": "/tmp/teamrun-update-data-eF35HS/data",
+  "root": "/tmp/teamrun-update-data-fnbRNo/data",
   "settings": {
     "teamrun.chainHopLimit": 7,
     "teamrun.idleCompaction": false,
     "teamrun.imageOpenMode": "Tab",
     "teamrun.newTerminals": "Chat",
+    "teamrun.outsidePort": 47392,
+    "teamrun.outsideSessions": false,
     "teamrun.runOpensIn": "Panel",
     "teamrun.sendKey": "ModEnter",
+    "teamrun.titleModel": "claude/sample-large",
     "teamrun.whileReplying": "Queue"
   },
   "providers": [
     {
       "kind": "claude",
       "label": "Work",
-      "profileDir": "/tmp/teamrun-update-data-eF35HS/data/profiles/work",
+      "profileDir": "/tmp/teamrun-update-data-fnbRNo/data/profiles/work",
       "enabled": false,
       "ownMcpServers": true
     },
     {
       "kind": "codex",
       "label": "Spare",
-      "profileDir": "/tmp/teamrun-update-data-eF35HS/data/profiles/spare",
+      "profileDir": "/tmp/teamrun-update-data-fnbRNo/data/profiles/spare",
       "enabled": true,
       "ownMcpServers": true
     }
@@ -56,11 +59,11 @@
   "projects": [
     {
       "name": "handbook",
-      "rootPath": "/tmp/teamrun-update-data-eF35HS/data/projects/handbook"
+      "rootPath": "/tmp/teamrun-update-data-fnbRNo/data/projects/handbook"
     },
     {
       "name": "website",
-      "rootPath": "/tmp/teamrun-update-data-eF35HS/data/projects/website"
+      "rootPath": "/tmp/teamrun-update-data-fnbRNo/data/projects/website"
     }
   ],
   "projectsLayout": {
@@ -87,7 +90,11 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -101,8 +108,28 @@
           "sequence": 1,
           "author": "Provider",
           "status": "Completed",
-          "inReplyTo": "message 0",
+          "inReplyTo": "Ideas message 0",
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-1",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Text",
@@ -117,7 +144,11 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -131,8 +162,28 @@
           "sequence": 3,
           "author": "Provider",
           "status": "Cancelled",
-          "inReplyTo": "message 2",
+          "inReplyTo": "Ideas message 2",
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-2",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Text",
@@ -180,7 +231,16 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [
+            {
+              "teammateId": "Alice",
+              "name": "Alice"
+            }
+          ],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -203,8 +263,28 @@
           "sequence": 1,
           "author": "Provider",
           "status": "Completed",
-          "inReplyTo": "message 0",
+          "inReplyTo": "Launch page message 0",
+          "teammateId": "Alice",
           "teammateName": "Alice",
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-1",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Note",
@@ -251,7 +331,16 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [
+            {
+              "teammateId": "Alice",
+              "name": "Alice"
+            }
+          ],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -265,8 +354,28 @@
           "sequence": 3,
           "author": "Provider",
           "status": "Completed",
-          "inReplyTo": "message 2",
+          "inReplyTo": "Launch page message 2",
+          "teammateId": "Alice",
           "teammateName": "Alice",
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-2",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Note",
@@ -288,7 +397,11 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -302,8 +415,28 @@
           "sequence": 5,
           "author": "Provider",
           "status": "Failed",
-          "inReplyTo": "message 4",
+          "inReplyTo": "Launch page message 4",
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-3",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Note",
@@ -328,7 +461,7 @@
       ],
       "approvals": [
         {
-          "messageId": "message 3",
+          "messageId": "Launch page message 3",
           "kind": "Command",
           "summary": "npm publish",
           "payload": {
@@ -366,7 +499,11 @@
           "author": "User",
           "status": "Completed",
           "inReplyTo": null,
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
           "details": [
             {
               "kind": "Text",
@@ -380,8 +517,28 @@
           "sequence": 1,
           "author": "Provider",
           "status": "Running",
-          "inReplyTo": "message 0",
+          "inReplyTo": "Release notes message 0",
+          "teammateId": null,
           "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-3",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
           "details": [
             {
               "kind": "Text",
@@ -398,7 +555,16 @@
         {
           "delivery": "Queue",
           "text": "Keep them short",
-          "providerId": "Spare"
+          "providerId": "Spare",
+          "mentionedTeammateIds": [],
+          "responderTeammateId": null,
+          "requested": {
+            "kind": "codex",
+            "model": "sample-large",
+            "effort": "high",
+            "speed": null,
+            "mode": null
+          }
         }
       ]
     }
@@ -406,11 +572,13 @@
   "readingPositions": [
     {
       "chatId": "Ideas",
+      "messageId": "Ideas message 0",
       "sequence": 0,
       "distance": 12
     },
     {
       "chatId": "Launch page",
+      "messageId": "Launch page message 0",
       "sequence": 0,
       "distance": 12
     }
