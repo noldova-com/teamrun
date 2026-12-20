@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
-  MessagePageParams, MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
+  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -124,6 +124,11 @@ export class OtherChatsFeed {
 
   public measured(inputTokens: number, outputTokens: number): this {
     this.messages.push(...this.messages.splice(-1).map(t => t.withProvenance(SampleData.provenance.withUsage(new ReplyUsage(inputTokens, outputTokens, null, null)))));
+    return this;
+  }
+
+  public lasted(seconds: number): this {
+    this.messages.push(...this.messages.splice(-1).map(t => t.withStatus(t.status, new Date(Date.parse(t.createdAt) + seconds * 1_000).toISOString())));
     return this;
   }
 
@@ -499,6 +504,15 @@ export class OtherChatsFeed {
   public async clickAsync(selector: string, index: number = 0): Promise<void> {
     Required.of(this.all(selector)[index]).click();
     await this.view.settleAsync();
+  }
+
+  public clear(): this {
+    this.messages.length = 0;
+    return this;
+  }
+
+  public showAll(): void {
+    Required.of(this.view.store().historyOf("c1")).refresh(new MessagePage(this.messages, false, false, this.messages.length));
   }
 
   public messageAt(index: number): Message {

@@ -179,11 +179,11 @@ export class WakeTurns {
         now, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false, source.isChatStarted);
       let isAwaited = false;
       if (!wake.precedesReply)
-        isAwaited = await this.followLeadsAsync(source, created, now, transaction);
+        isAwaited = await this.followLeadsAsync(source, created, wake.compaction, now, transaction);
       else
         for (const id of this.owedWakes.ownersOf(source.chatId, wake.taskId)) {
           const owner = await this.messages.findAsync(id, transaction);
-          if (!Object.isNull(owner) && await this.followLeadsAsync(owner, created, now, transaction))
+          if (!Object.isNull(owner) && await this.followLeadsAsync(owner, created, wake.compaction, now, transaction))
             isAwaited = true;
         }
       const stored = isAwaited ? created.withAwaited() : created;
@@ -262,7 +262,7 @@ export class WakeTurns {
     }
   }
 
-  private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<boolean> {
+  private async followLeadsAsync(source: Message, reply: Message, compaction: boolean, now: string, transaction: SqlTransaction): Promise<boolean> {
     let isAwaited = false;
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
@@ -273,6 +273,10 @@ export class WakeTurns {
     for (const wake of newest.values()) {
       if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
         continue;
+      if (compaction) {
+        await this.wakes.updateAsync(wake.compactedAfter(source.id, reply.id), transaction);
+        continue;
+      }
       await (wake.state === ChatWakeState.Waiting
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
