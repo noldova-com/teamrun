@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, QuestionAsk, Resources, TaskStart, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, QuestionAsk, Resources, TaskStart, TurnWake } from "@noldova/teamrun.core";
 import {
-  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, type Chat, ChatIdParams, CommandStartParams, EventName, Harness,
-  type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, QuestionAnswer, QuestionOption,
+  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, type Chat, ChatIdParams, CommandStartParams, EventName,
+  Harness, type Message, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, QuestionAnswer, QuestionOption,
   RequestedSettings, SenderEnvironment, SubAgentStartParams, type Teammate, TeammateCreateParams, WaitingMessageAddParams, WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
@@ -52,6 +52,79 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  public async endsAReplyThatACommandWokeAsThePersonWouldAndResumeStartsItNoMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (host.commands.started.length === 0 && !Object.isNull(token))
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
+    };
+    await AgentStopsTests.askAsync(host, chat, "Go");
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = true;
+    Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(2);
+    const woken = Listed.at(await AgentStopsTests.chatAsync(host, chat), -1);
+
+    await AgentStopsTests.stopAndResumeAsync(host);
+
+    Assert.areEqual(MessageStatus.Cancelled, await AgentStopsTests.statusesAsync(host, [woken]));
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(String.empty, await AgentStopsTests.noticesAsync(host, chat));
+  }
+
+  @TestMethod
+  public async endsAReplyThatAnotherChatWokeAsThePersonWouldAndResumeStartsItNoMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    const [alice, bob] = await AgentStopsTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    host.adapter.turnTexts = [["Asked."], ["Fixed."]];
+    const crossed: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        crossed.push(host.engine.sendAsync(new MessageSendParams(second.id, "@Bob fix it", null, null, [], [bob.id], null,
+          SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment), true)));
+      await Promise.allSettled(crossed);
+    };
+    host.adapter.holdTurn = async (_request, signal) => {
+      if (host.adapter.requests.length === 3 && !signal.aborted)
+        await new Promise(resolve => signal.addEventListener("abort", resolve));
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(3);
+    const woken = Listed.at(await AgentStopsTests.chatAsync(host, first), -1);
+
+    await AgentStopsTests.stopAndResumeAsync(host);
+
+    Assert.areEqual(alice.id, woken.teammateId);
+    Assert.areEqual(MessageStatus.Cancelled, await AgentStopsTests.statusesAsync(host, [woken]));
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual(String.empty, await AgentStopsTests.noticesAsync(host, first));
+  }
+
+  @TestMethod
+  public async endsAReplyWaitingForAnAnswerAsThePersonWouldWithdrawsTheQuestionAndResumeStartsItNoMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.questionAsk = new QuestionAsk("msg-1", "request_user_input",
+      [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Desktop", ""), new QuestionOption("Web", "")], false, true, false)]);
+    const asking = Listed.at((await AgentStopsTests.askAsync(host, chat, "Ask me")).replies, 0);
+    await host.until("the question", async () => (await host.approvals.listPendingAsync(asking.id)).length === 1, host.runs());
+    host.adapter.questionAsk = null;
+
+    await AgentStopsTests.stopAndResumeAsync(host);
+
+    Assert.areEqual(MessageStatus.Cancelled, await AgentStopsTests.statusesAsync(host, [asking]));
+    Assert.areEqual(0, (await host.approvals.listPendingAsync(asking.id)).length);
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async keepsAQueuedMessageWaitingUntilResumeAndSendsTheOneThePersonSendsNow(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -78,6 +151,57 @@ export class AgentStopsTests {
     Assert.areEqual("3,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Second in the queue"));
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes("First in the queue"));
+  }
+
+  @TestMethod
+  @TestData(false, false, false)
+  @TestData(true, false, false)
+  @TestData(false, true, false)
+  @TestData(true, true, false)
+  @TestData(false, false, true)
+  @TestData(true, false, true)
+  @TestData(false, true, true)
+  @TestData(true, true, true)
+  public async sendsAWaitingMessageNowWhileAgentsAreStoppedOnlyWhenTheWindowAsksWhoeverQueuedIt(theirs: boolean, fromOutside: boolean,
+    active: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const waited = await AgentStopsTests.waitAsync(host, chat, "Waited", theirs);
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+    host.adapter.holdTurn = async (_request, signal) => {
+      if (host.adapter.requests.length === 2 && active && !signal.aborted)
+        await new Promise(resolve => signal.addEventListener("abort", resolve));
+    };
+    const running = active ? Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0) : null;
+    await host.adapter.requested(active ? 2 : 1);
+    if (!Object.isNull(running))
+      await host.until("my running reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Running);
+    const asked = host.adapter.requests.length;
+
+    await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(waited), fromOutside);
+    if (!fromOutside) {
+      await host.adapter.requested(asked + 1);
+      await host.engine.waitForIdle();
+    }
+    const left = await AgentStopsTests.waitingAsync(host, chat);
+    const requests = host.adapter.requests.length;
+    const mine = Object.isNull(running) ? String.empty : await AgentStopsTests.statusesAsync(host, [running]);
+    const last = Listed.at(await AgentStopsTests.chatAsync(host, chat), -1).status;
+    if (active && fromOutside)
+      await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual(fromOutside ? "Waited" : String.empty, left);
+    Assert.areEqual(fromOutside ? asked : asked + 1, requests);
+    Assert.areEqual(!active ? String.empty : fromOutside ? MessageStatus.Running : MessageStatus.Cancelled, mine);
+    if (!fromOutside)
+      Assert.areEqual(MessageStatus.Completed, last);
   }
 
   @TestMethod
@@ -159,22 +283,28 @@ export class AgentStopsTests {
     const woken = [await listener?.onWakeAsync(new TurnWake("agent-1", "Explore")),
       await listener?.onWakeAsync(new TurnWake(null, null, true)),
       await listener?.onWakeAsync(new TurnWake("task-1", "npm test\nnpm run lint")),
-      await listener?.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["agent-1", "task-2"]))];
+      await listener?.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["agent-1", "task-2"])),
+      await listener?.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-3", "task-4"])),
+      await listener?.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["agent-1"]))];
     const notices = await AgentStopsTests.noticesAsync(host, chat);
     const published = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).at(-1);
     const held = host.adapter.requests.length;
+    const kept = await AgentStopsTests.keptTaskIdsAsync(host);
     await host.engine.resumeAgentsAsync();
-    await host.adapter.requested(3);
+    await host.until("the delivered wakes", async () => await AgentStopsTests.wakesAsync(host) === "Delivered,Delivered,Delivered,Delivered");
     await host.engine.waitForIdle();
+    const prompts = host.adapter.requests.slice(1).map(t => t.prompt).join("\n");
 
     Assert.areEqual("agent-1", stopped.join());
     Assert.isTrue(woken.every(t => t === null));
-    Assert.areEqual("Command npm test|Command Background work", notices);
-    Assert.areEqual(2, WaitingMessagesPayload.fromJson(published?.payload).notices.length);
+    Assert.areEqual("Command npm test|Command Background work|Command Background work|Command Background work", notices);
+    Assert.areEqual(4, WaitingMessagesPayload.fromJson(published?.payload).notices.length);
     Assert.areEqual(1, held);
-    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt
-      .includes('Your background command "npm test" (task-1) ended while agents were stopped.'), host.adapter.requests[1]?.prompt);
-    Assert.areEqual("Delivered,Delivered", await AgentStopsTests.wakesAsync(host));
+    Assert.areEqual("task-1,task-2,task-3,task-4", kept);
+    Assert.isTrue(prompts.includes('Your background command "npm test" (task-1) ended while agents were stopped.'), prompts);
+    for (const id of ["task-2", "task-3", "task-4"])
+      Assert.isTrue(prompts.includes(`"Background work" (${id}) ended while agents were stopped.`), prompts);
+    Assert.isFalse(prompts.includes("agent-1"), prompts);
     Assert.areEqual(String.empty, await AgentStopsTests.noticesAsync(host, chat));
   }
 
@@ -220,6 +350,32 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  @TestData(MessageDelivery.Queue)
+  @TestData(MessageDelivery.Steer)
+  public async startsThePersonsMessageAtOnceInAChatWhoseReplyFromOutsideWaitsForResume(delivery: MessageDelivery): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    const requested = new RequestedSettings("fake", null, null);
+    const providerId = (await host.providerOfAsync()).id;
+    await host.engine.stopAgentsAsync();
+    const held = await host.engine.sendAsync(new MessageSendParams(chat.id, "From the command line", requested, providerId), undefined, true);
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "Mine", requested, providerId), delivery));
+    await host.adapter.requested(1);
+    await host.until("my reply", async () => (await AgentStopsTests.chatAsync(host, chat)).some(t => t.status === MessageStatus.Completed));
+    const before = [await AgentStopsTests.statusesAsync(host, held.replies), await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Pending,", before);
+    Assert.isTrue(Listed.at(host.adapter.requests, 0).prompt.includes("Mine"));
+    Assert.areEqual(MessageStatus.Completed, await AgentStopsTests.statusesAsync(host, held.replies));
+  }
+
+  @TestMethod
   public async answersAMessageThePersonSendsWhileAgentsAreStoppedWithItsHandOffAndItsOwnLaterTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -240,15 +396,22 @@ export class AgentStopsTests {
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener;
-    const compaction = await listener?.onWakeAsync(new TurnWake(null, null, true));
-    const wake = await listener?.onWakeAsync(new TurnWake("task-1", "npm test"));
-    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    const woken = [await listener?.onWakeAsync(new TurnWake(null, null, true)), await listener?.onWakeAsync(new TurnWake("task-1", "npm test"))];
     await host.engine.waitForIdle();
+    const held = [host.adapter.requests.length, await AgentStopsTests.noticesAsync(host, chat)].join();
+    const statuses = (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join();
+    host.adapter.turnTexts = [];
+    await host.engine.resumeAgentsAsync();
+    await host.until("the delivered wake", async () => await AgentStopsTests.wakesAsync(host) === "Delivered");
+    await host.engine.waitForIdle();
+    const prompts = host.adapter.requests.slice(3).map(t => t.prompt).join("\n");
 
-    Assert.isNull(compaction);
-    Assert.areEqual("Completed,Completed,Completed,Completed", (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join());
-    Assert.areEqual("Waited", await AgentStopsTests.waitingAsync(host, chat));
-    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual("[null,null]", JSON.stringify(woken));
+    Assert.areEqual("Completed,Completed,Completed", statuses);
+    Assert.areEqual("3,Command npm test", held);
+    Assert.isTrue(prompts.includes('"npm test" (task-1) ended while agents were stopped.'), prompts);
+    Assert.isTrue(prompts.includes("Waited"), prompts);
+    Assert.areEqual("Delivered", await AgentStopsTests.wakesAsync(host));
   }
 
   @TestMethod
@@ -427,13 +590,21 @@ export class AgentStopsTests {
     Assert.isTrue(host.log.lines.some(t => t.startsWith("A stopped reply couldn't be ended cleanly: ")), host.log.lines.join("\n"));
   }
 
+  private static async stopAndResumeAsync(host: CoreHost): Promise<void> {
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+    await host.engine.resumeAgentsAsync();
+    await host.engine.waitForIdle();
+  }
+
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
     return host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
   }
 
-  private static async waitAsync(host: CoreHost, chat: Chat, text: string): Promise<string> {
+  private static async waitAsync(host: CoreHost, chat: Chat, text: string, fromOutside: boolean = false): Promise<string> {
     const message = new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
-    return (await host.engine.addWaitingAsync(new WaitingMessageAddParams(message, MessageDelivery.Queue))).id;
+    return (await host.engine.addWaitingAsync(new WaitingMessageAddParams(message, MessageDelivery.Queue), fromOutside)).id;
   }
 
   private static async waitingAsync(host: CoreHost, chat: Chat): Promise<string> {
@@ -462,6 +633,11 @@ export class AgentStopsTests {
 
   private static async statusesAsync(host: CoreHost, replies: readonly Message[]): Promise<string> {
     return (await Promise.all(replies.map(t => host.messages.findAsync(t.id)))).map(t => t?.status ?? String.empty).join();
+  }
+
+  private static async keptTaskIdsAsync(host: CoreHost): Promise<string> {
+    const query = new SqlQuery("SELECT watched.value AS id FROM chatWakes, json_each(chatWakes.json, '$.watchedIds') AS watched ORDER BY id");
+    return (await host.context.database.connection.queryAsync(query)).map(t => t.readString("id")).join();
   }
 
   private static async wakesAsync(host: CoreHost): Promise<string> {

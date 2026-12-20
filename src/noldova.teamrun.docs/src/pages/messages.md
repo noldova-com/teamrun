@@ -352,6 +352,24 @@ When you choose Stop before Claude Code got your message, the message isn't sent
 It stays in the chat, and its reply says **Cancelled**, so you can send it again.
 Claude Code sees it only as part of the chat so far, when you send your next message.
 
+### Stop agents
+
+**Stop agents**, Ctrl+Shift+. from any app while an agent works, ends every running reply in every chat, as if you chose each one's **Stop**.
+A reply that waits for your answer ends too, and its question goes away.
+A command that's part of a stopped reply ends with it; only a background command goes on.
+The stopped replies don't start again.
+
+Until you choose **Resume**, nothing starts by itself:
+
+- A message you send starts its reply, and its hand-offs run, but its teammate can't use TeamRun's tools yet.
+- Waiting messages stay where they are.
+  **Send now** sends one at once, whoever queued it; a program that asks for it from outside TeamRun's window leaves it waiting.
+- A background command or sub-agent that ends, and a message from another chat, wait above the message box, each on a line that says **Waits for Resume**.
+
+On **Resume**, the waiting messages go in their order, and each teammate hears what ended while agents were stopped, with each command's id.
+
+![Three lines above a waiting message, each with a pause sign: a background command, a sub-agent and the work in another chat ended, each Waits for Resume](/screenshots/messages-stop-agents.png)
+
 ## A reply's name row
 
 A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply, as [When a reply ends](approving.md#when-a-reply-ends) tells.

@@ -70,7 +70,7 @@ import {
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
-  WaitingMessageEditParams } from "@noldova/teamrun.protocol";
+  WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -503,6 +503,15 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
   }
 
+  private static noSend(): null {
+    return null;
+  }
+
+  private static async sendWaitingNowOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const sent = await engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageSendNow, request.payload, sent.toJson());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -517,6 +526,8 @@ export class RuntimePart implements IRuntimePart {
         t => RuntimePart.addWaitingOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
         t => RuntimePart.editWaitingOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageSendNow ? new RequestedModeMethod(dispatched, engine, RuntimePart.noSend,
+        t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

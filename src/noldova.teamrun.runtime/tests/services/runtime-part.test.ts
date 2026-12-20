@@ -162,6 +162,7 @@ import {
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
+  WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessTerminator } from "@noldova/teamrun.providers";
@@ -2246,6 +2247,34 @@ export class RuntimePartTests {
     Assert.isTrue(stopped.includes(`"status":"${MessageStatus.Cancelled}"`), stopped);
     Assert.areEqual(2, listening);
     Assert.areEqual(0, context.tools.stopListeners);
+  }
+
+  @TestMethod
+  public async leavesAWaitingMessageWaitingForResumeWhenAClientOutsideTheWindowSendsItNowWhileAgentsAreStopped(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new ChangingAdapter(context));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.tools.stopAll("The person stopped agents.");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const send = new MessageSendParams(chat.id, "Later", new RequestedSettings(ChangingAdapter.id, null, null), providerId);
+    const added = WaitingMessage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd",
+      new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson(), ShellClients.commandLine));
+    const list = { chatId: chat.id, afterId: null };
+
+    await RuntimePartTests.callAsync(context, "teamrun.waitingMessageSendNow", new WaitingMessageIdParams(added.id).toJson(), ShellClients.commandLine);
+    const outside = WaitingMessagesPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.waitingMessageList", list)).messages;
+    const replies = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
+    await part.deactivateAsync();
+
+    Assert.areEqual(`${added.id} ${MessageDelivery.StopAndSend}`, outside.map(t => `${t.id} ${t.delivery}`).join());
+    Assert.isFalse(replies.includes("Later"), replies);
   }
 
   @TestMethod

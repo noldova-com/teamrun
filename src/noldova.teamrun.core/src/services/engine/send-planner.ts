@@ -167,8 +167,8 @@ export class SendPlanner {
     signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
     revoked: AbortSignal | null = null, waitingId: string | null = null, place: GroupPlace | null = null): Promise<MessageSendResult> {
     const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
-    const isAsked = this.state.agentStops.isStopped && Object.isNull(params.senderToken) && Object.isNull(marked)
-      && (Object.isNull(waitingId) || this.state.agentStops.lets(waitingId));
+    const isAsked = this.state.agentStops.isStopped && Object.isNull(params.senderToken)
+      && (Object.isNull(waitingId) ? Object.isNull(marked) : this.state.agentStops.lets(waitingId));
     if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
       this.requireTurn(params.senderToken);
       await this.refuseUnrestrictedAsync(params.requested, params.requested.mode, params.providerId);

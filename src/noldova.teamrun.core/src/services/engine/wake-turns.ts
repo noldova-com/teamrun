@@ -124,10 +124,10 @@ export class WakeTurns {
     this.runningTasksAsync = callbacks.runningTasksAsync;
   }
 
-  public async startWakeAsync(source: Message, wake: TurnWake, isOfStopped: boolean): Promise<WakeTurn | null> {
+  public async startWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<WakeTurn | null> {
     const agentStops = this.state.agentStops;
-    if (!agentStops.hasStarted(source.id) || (wake.compaction && agentStops.isStopped)) {
-      await this.keepForResumeAsync(source, wake, isOfStopped);
+    if (agentStops.isStopped) {
+      await this.keepForResumeAsync(source, wake, stoppedTaskIds);
       return null;
     }
     const chat = await this.chats.findAsync(source.chatId);
@@ -176,7 +176,7 @@ export class WakeTurns {
       finally {
         release();
       }
-      return this.startWakeAsync(source, wake, isOfStopped);
+      return this.startWakeAsync(source, wake, stoppedTaskIds);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
@@ -207,16 +207,15 @@ export class WakeTurns {
       await this.interruptUnstartedAsync(reply);
       throw error;
     });
-    if (Object.isNull(reply) || this.state.closing || !agentStops.hasStarted(source.id) || !Object.isNull(refused)) {
+    if (Object.isNull(reply) || this.state.closing || agentStops.isStopped || !Object.isNull(refused)) {
       activity.leave(lease);
       if (!Object.isNull(reply))
         await this.interruptUnstartedAsync(reply);
-      if (!Object.isNull(reply) && Object.isNull(refused) && !agentStops.hasStarted(source.id))
-        await this.keepForResumeAsync(source, wake, isOfStopped);
+      if (!Object.isNull(reply) && Object.isNull(refused) && agentStops.isStopped)
+        await this.keepForResumeAsync(source, wake, stoppedTaskIds);
       return null;
     }
     const item = new ReplyWork(reply, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
-    agentStops.start([item]);
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
@@ -274,21 +273,22 @@ export class WakeTurns {
     }
   }
 
-  private async keepForResumeAsync(source: Message, wake: TurnWake, isOfStopped: boolean): Promise<void> {
+  private async keepForResumeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<void> {
     const step = this.replyHops.get(source.chatId)?.get(source.id);
-    if (wake.compaction || isOfStopped || this.state.closing || Object.isUndefined(step))
+    const taskIds = wake.endedTaskIds.length === 0 ? [Guid.createVersion7().toString()] : wake.endedTaskIds.filter(t => !stoppedTaskIds.has(t));
+    if (wake.compaction || taskIds.length === 0 || this.state.closing || Object.isUndefined(step))
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
       const name = Resources.formatWakeName(wake.description, wake.command);
-      const id = Guid.createVersion7().toString();
-      const taskId = wake.taskId ?? id;
-      const text = Resources.formatStoppedTaskWake(name, taskId, await this.context.instructionEdits.readTextsAsync());
+      const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
-        const kept = new ChatWake(id, ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId], ChatWakeState.Waiting, null, step.hop,
-          new Date().toISOString());
-        await this.wakes.addAsync(kept, transaction);
-        await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, text, step.hop, step.turns,
-          ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, Resources.stoppedTaskEnding, null)), transaction);
+        for (const taskId of taskIds) {
+          const kept = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
+            ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
+          await this.wakes.addAsync(kept, transaction);
+          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits), step.hop, step.turns,
+            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, Resources.stoppedTaskEnding, null)), transaction);
+        }
       });
       await this.sendWakesAsync(source.chatId);
     });

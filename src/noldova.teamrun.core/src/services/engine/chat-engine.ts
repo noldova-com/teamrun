@@ -562,8 +562,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.waitingSends.removeWaitingAsync(params);
   }
 
-  public sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage> {
-    return this.waitingSends.sendWaitingNowAsync(params);
+  public sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean = false): Promise<WaitingMessage> {
+    return this.waitingSends.sendWaitingNowAsync(params, fromOutside);
   }
 
   public async describeSendAsync(params: MessageSendParams): Promise<SendAsk | null> {
@@ -1476,7 +1476,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async joinEarlierAsync(work: ReplyWork[], next: ReplyWork | null, busy: ReadonlySet<string | null>): Promise<boolean> {
     const chatId = work[0]?.message.chatId;
-    if (this.state.closing || Object.isUndefined(chatId) || (!Object.isNull(next) && ReplyOrder.staysNext(next)))
+    if (this.state.closing || Object.isUndefined(chatId) || (!Object.isNull(next) && ReplyOrder.staysNext(next) && !this.state.agentStops.waits(next)))
       return false;
     const place = new GroupPlace(work, next);
     try {
@@ -1642,7 +1642,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
         provenance.roleApplied, provenance.usage);
     const run = new ReplyRun(message, started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
-      this.chats, this.log, this.tasks, this.planUsage, (source, wake, isOfStopped) => this.wakeTurns.startWakeAsync(source, wake, isOfStopped),
+      this.chats, this.log, this.tasks, this.planUsage, (source, wake, stoppedTaskIds) => this.wakeTurns.startWakeAsync(source, wake, stoppedTaskIds),
       this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,

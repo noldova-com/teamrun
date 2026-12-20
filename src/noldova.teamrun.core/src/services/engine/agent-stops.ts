@@ -55,12 +55,16 @@ export class AgentStops {
         this.started.add(item.message.id);
   }
 
+  public waits(item: ReplyWork): boolean {
+    return !item.isEnded && !item.run.isCancelled && !this.hasStarted(item.message.id) && !this.hasStarted(item.chain)
+      && !this.hasStarted(item.trigger.id);
+  }
+
   public holds(item: ReplyWork): boolean {
-    if (item.isEnded || item.run.isCancelled || this.hasStarted(item.message.id))
-      return false;
-    if (!this.hasStarted(item.chain) && !this.hasStarted(item.trigger.id))
+    if (this.waits(item))
       return true;
-    this.started.add(item.message.id);
+    if (!item.isEnded && !item.run.isCancelled && !this.hasStarted(item.message.id))
+      this.started.add(item.message.id);
     return false;
   }
 }

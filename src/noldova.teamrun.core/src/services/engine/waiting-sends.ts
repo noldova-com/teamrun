@@ -147,7 +147,7 @@ export class WaitingSends {
     this.track(current.chatId, this.sendWaitingAsync(current.chatId));
   }
 
-  public async sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage> {
+  public async sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
     const now = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireWaitingAsync(params.id, transaction);
@@ -155,7 +155,8 @@ export class WaitingSends {
       await this.waiting.updateAsync(changed, transaction);
       return changed;
     });
-    this.state.agentStops.ask(now.id);
+    if (!fromOutside)
+      this.state.agentStops.ask(now.id);
     this.untaken.delete(now.chatId);
     await this.publishWaitingAsync(now.chatId);
     await this.deliverStoredAsync(now);
@@ -391,7 +392,7 @@ export class WaitingSends {
 
   private async deliverWaitingAsync(message: WaitingMessage): Promise<void> {
     const group = this.findGroup(message.chatId);
-    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group))
+    if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.lets(message.id))
       for (const item of group)
         await this.stopAsync(item);
     else
