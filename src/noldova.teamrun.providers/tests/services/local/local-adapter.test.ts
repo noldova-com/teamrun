@@ -1408,6 +1408,20 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async replacesTheSummaryOfASessionSavedBeforeItsStartWasMarkedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Answer." });
+    const folder = join(turn.models.path, "local-sessions");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "earlier.json"), JSON.stringify([{ role: "system", content: `Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nOld work.` }]));
+
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, "earlier", turn.directory.path, "All the work.", 0),
+      new AbortController().signal);
+    await turn.runAsync({ resume: "earlier" });
+
+    Assert.areEqual(`Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work.`, turn.server.messages(0)[0]?.["content"]);
+  }
+
+  @TestMethod
   public async keepsTheSystemMessageAndPutsTheSummaryInItInPlaceOfAnEarlierOneWhenItCompactsASessionAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
     const first = await turn.runAsync({ prompt: "First question.", instructions: "Be brief." });
