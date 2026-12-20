@@ -26,6 +26,7 @@ import type { LocalModel } from "./local-model.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalSession } from "./local-session.js";
 import { LocalSources } from "./local-sources.js";
+import type { LocalThinking } from "./local-thinking.js";
 import { LocalTurn } from "./local-turn.js";
 import { ModelServer } from "./model-server.js";
 
@@ -41,6 +42,7 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean = true;
   private readonly sources: LocalSources;
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
+  private readonly fileThinkings: Map<string, LocalThinking> = new Map<string, LocalThinking>();
   private server: LlamaServerProcess | null = null;
   private starting: Promise<LlamaServerProcess> | null = null;
   private using: number = 0;
@@ -74,8 +76,11 @@ export class LocalAdapter implements IProviderAdapter {
     catch {
       return new ProviderModelList([], null, false, null, false, this.modes, this.defaultMode, false, null, true);
     }
-    const models = listed.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, t.facts.images,
-      LocalResources.thinkingOff, LocalResources.thinkingNames, [], null, LocalAdapter.windowsOf(t)));
+    const models = listed.map((t, index) => {
+      const thinking = this.thinkingOf(t);
+      return new ProviderModel(t.id, t.name, t.description, thinking.levels, index === 0, null, t.facts.images, thinking.recommended, thinking.names, [], null,
+        LocalAdapter.windowsOf(t), null, thinking.initial);
+    });
     return new ProviderModelList(models, true, models.length === 0, null, false, this.modes, this.defaultMode);
   }
 
@@ -102,20 +107,27 @@ export class LocalAdapter implements IProviderAdapter {
 
   private async runSessionAsync(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, sessionId: string): Promise<TurnResult> {
     const resumed = !Object.isNull(request.resumeNativeSessionId);
-    const effort = request.requested.effort === LocalResources.thinkingOn ? LocalResources.thinkingOn : LocalResources.thinkingOff;
-    let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, effort, null);
+    const wanted = request.requested.effort;
+    let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, wanted, null);
     let leased = false;
     try {
       const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
       const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
-      observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
+      observed = LocalAdapter.observedOf(model, this.thinkingOf(model), wanted);
       await listener.onStartedAsync(new TurnStart(sessionId, resumed));
       await listener.onObservedAsync(observed);
       const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
       leased = Object.isNull(model.address);
+      const thinking = this.thinkingOf(model);
+      const run = LocalAdapter.observedOf(model, thinking, wanted);
+      if (run.effort !== observed.effort) {
+        observed = run;
+        await listener.onObservedAsync(observed);
+      }
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
-      const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window, this.sources, file);
+      const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
+        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
@@ -158,6 +170,14 @@ export class LocalAdapter implements IProviderAdapter {
     const server = this.server;
     this.server = null;
     return Object.isNull(server) ? Promise.resolve() : server.stopAsync();
+  }
+
+  private thinkingOf(model: LocalModel): LocalThinking {
+    return this.fileThinkings.get(model.file) ?? model.facts.thinking;
+  }
+
+  private static observedOf(model: LocalModel, thinking: LocalThinking, wanted: string | null): ObservedSettings {
+    return new ObservedSettings(LocalResources.kindId, model.id, thinking.settle(wanted) ?? thinking.recommended, null);
   }
 
   private static windowsOf(model: LocalModel): ProviderContextWindows {
@@ -208,6 +228,7 @@ export class LocalAdapter implements IProviderAdapter {
     this.starting = starting;
     try {
       this.server = await starting;
+      this.fileThinkings.set(file, this.server.thinking);
       this.using += 1;
       return this.server.endpoint;
     }

@@ -34,6 +34,7 @@ export class LocalAdapterTests {
   private static readonly MADE: string = "made.txt";
   private static readonly OWN_MODULES: string = "$env:PSModulePath = \"$PSHOME\\Modules\"; ";
   private static readonly MAKE: string = LocalAdapterTests.shell(`echo made > ${LocalAdapterTests.MADE}`, `echo made > ${LocalAdapterTests.MADE}`);
+  private static readonly SWITCH: readonly unknown[] = [["off", "on"], null, "off", { off: "Thinking off", on: "Thinking on" }];
   private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
@@ -406,6 +407,151 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify(["Thinking it over.", "Answer."]),
       JSON.stringify(turn.listener.details.filter(t => t.kind === DetailKind.Reasoning || t.kind === DetailKind.Text).map(t => t.text)));
     Assert.isTrue(turn.listener.thinking > 0);
+  }
+
+  @TestMethod
+  public async offersExactlyTheLevelsALlamaServerNamesAndMarksNoneAsRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    turn.server.tellLevels("low", "medium", "high", "xhigh", "max");
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "same", false: "same" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "thinks", false: "answers" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "thinks" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.tell("POST", "/apply-template", {});
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.tellLevels("none", "low", "low", " ", 5, "high");
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+
+    const names = { xhigh: "Extra high" };
+    const five = [["low", "medium", "high", "xhigh", "max"], null, null, names];
+    Assert.areEqual(JSON.stringify([five, five, [["off", "low", "medium", "high", "xhigh", "max"], null, null, { off: "Thinking off", ...names }], five, five,
+      [["off", "low", "high"], null, null, { off: "Thinking off" }]]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersThinkingOnAndOffWithOffChosenWhenAServerNamesNoLevelsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    for (const capabilities of [{}, { reasoning_effort_levels: [] }, { reasoning_effort_levels: "low" }, null, ["low"], "low"]) {
+      turn.server.tell("GET", "/props", { default_generation_settings: {}, chat_template_caps: capabilities });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+
+    Assert.areEqual(JSON.stringify(Array.from({ length: 7 }, () => LocalAdapterTests.SWITCH)), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersTheLevelsOllamaNamesWithItsDefaultRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    for (const thinking of [{ values: ["low", "medium", "high"], default: "medium" }, { values: [false, "low", "high"], default: false },
+      { values: [true, false], default: true }, { values: [false], default: false }, { values: [true] }, { values: ["low", "high"], default: "gone" },
+      { values: [] }, { values: [5] }, { values: "low" }, {}, "low"]) {
+      turn.server.tell("POST", "/api/show", { capabilities: ["completion", "thinking"], thinking });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+
+    const off = { off: "Thinking off" };
+    Assert.areEqual(JSON.stringify([[["low", "medium", "high"], "medium", null, {}], [["off", "low", "high"], "off", null, off],
+      LocalAdapterTests.SWITCH, [["off"], null, "off", off], [["on"], null, null, { on: "Thinking on" }], [["low", "high"], null, null, {}],
+      ...Array.from({ length: 5 }, () => LocalAdapterTests.SWITCH)]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersTheLevelsLmStudioNamesWithItsDefaultRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.tell("GET", "/api/v0/models/fake-model", { type: "llm" });
+    const listed: unknown[] = [];
+
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    for (const model of [{ key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["off", "low", "high"], default: "low" } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["off", "on"], default: "on" } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["low", "high"] } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: [] } } }, { key: LocalChatServer.MODEL, capabilities: { reasoning: {} } },
+      { key: LocalChatServer.MODEL, capabilities: {} }, { key: LocalChatServer.MODEL },
+      { key: "other", capabilities: { reasoning: { allowed_options: ["low"] } } }, {}]) {
+      turn.server.tell("GET", "/api/v1/models", { models: [model] });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+    turn.server.tell("GET", "/api/v1/models", {});
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+
+    Assert.areEqual(JSON.stringify([LocalAdapterTests.SWITCH, [["off", "low", "high"], "low", null, { off: "Thinking off" }], LocalAdapterTests.SWITCH,
+      [["low", "high"], null, null, {}], ...Array.from({ length: 7 }, () => LocalAdapterTests.SWITCH)]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async sendsTheChosenLevelToALlamaServerThatNamesItAndNothingWhenNoneIsChosenAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.tellLevels("low", "medium", "high", "xhigh", "max");
+
+    for (const effort of ["max", "low", undefined, "off", "on", "minimal"])
+      await turn.runAsync(Object.isUndefined(effort) ? {} : { effort });
+
+    Assert.areEqual(JSON.stringify([["max"], ["low"], [], ["low"], [], []]), JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["max", "low", null, "low", null, null]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async turnsThinkingOffTheWayTheServerTakesItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+
+    turn.server.rendered = { true: "thinks", false: "answers" };
+    turn.server.tellLevels("low", "high");
+    await turn.runAsync({ effort: "off" });
+    turn.server.tellLevels("none", "high");
+    await turn.runAsync({ effort: "off" });
+    turn.server.tellLevels("custom");
+    turn.server.rendered = null;
+    await turn.runAsync({ effort: "off" });
+    turn.server.facts.clear();
+    turn.server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [true, false] } });
+    await turn.runAsync({ effort: "off" });
+    await turn.runAsync({ effort: "on" });
+    await turn.runAsync({ effort: "high" });
+    turn.server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: ["low", "high"], default: "high" } });
+    await turn.runAsync({});
+
+    Assert.areEqual(JSON.stringify([[{ enable_thinking: false }], ["none"], [], ["none"], ["medium"], ["medium"], []]),
+      JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["off", "off", null, "off", "on", "on", "high"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async asksAModelWithoutNamedLevelsToThinkOnlyWhenALevelOtherThanOffIsChosenAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+
+    await turn.runAsync({});
+    await turn.runAsync({ effort: "off" });
+    await turn.runAsync({ effort: "high" });
+
+    Assert.areEqual(JSON.stringify([[{ enable_thinking: false }], [{ enable_thinking: false }], [{ enable_thinking: true }]]),
+      JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["off", "off", "on"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async offersTheLevelsOfAModelItsOwnServerRanOnceThatServerNamedThemAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync();
+    LocalAdapterTests.download(turn);
+    turn.server.tellLevels("low", "high");
+
+    const before = await LocalAdapterTests.levelsOfAsync(turn, turn.managedProvider);
+    const outcome = (await turn.runAsync({ managed: true, effort: "high" })).outcome;
+    const after = await LocalAdapterTests.levelsOfAsync(turn, turn.managedProvider);
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(JSON.stringify([LocalAdapterTests.SWITCH, [["low", "high"], null, null, {}]]), JSON.stringify([before, after]));
+    Assert.areEqual(JSON.stringify([["high"]]), JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["on", "high"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
   }
 
   @TestMethod
@@ -1355,6 +1501,15 @@ export class LocalAdapterTests {
 
     const outputs = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
     Assert.areEqual(JSON.stringify(["There's no tool terminal_write."]), JSON.stringify(outputs));
+  }
+
+  private static async levelsOfAsync(turn: LocalTurn, provider: Provider = turn.provider): Promise<readonly unknown[]> {
+    const [model] = (await turn.adapter.listModels(provider)).models;
+    return Object.isUndefined(model) ? [] : [model.effortLevels, model.defaultEffort, model.configuredEffort, model.effortNames];
+  }
+
+  private static askedOf(turn: LocalTurn): readonly (readonly unknown[])[] {
+    return turn.server.bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {

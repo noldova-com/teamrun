@@ -5987,6 +5987,54 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async offersAndSendsTheLevelsItsModelServerNamesAndNothingWhenNoneIsChosenAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const sent: unknown[] = [];
+    server.tellLevels("none", "low", "high", "xhigh", "custom");
+    try {
+      const [model] = (await adapter.listModels(provider)).models;
+      for (const effort of ["none", "xhigh", "medium", null]) {
+        const listener = new RecordingTurnListener();
+        await adapter.runTurn(host.createRequest("echo", provider, null, null, effort), listener, new AbortController().signal);
+        const config = JsonReader.parse(String(listener.texts[0])).readObject("thread").readObject("config");
+        sent.push(config.hasField("model_reasoning_effort") ? config.readString("model_reasoning_effort") : null);
+      }
+      server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false, "low", "high"], default: false } });
+      const [told] = (await adapter.listModels(provider)).models;
+
+      Assert.areEqual(JSON.stringify([["none", "low", "high", "xhigh"], null, null, { none: "Thinking off", xhigh: "Extra high" }]),
+        JSON.stringify([model?.effortLevels, model?.defaultEffort, model?.configuredEffort, model?.effortNames]));
+      Assert.areEqual(JSON.stringify([["none", "low", "high"], "none", null]), JSON.stringify([told?.effortLevels, told?.defaultEffort, told?.configuredEffort]));
+      Assert.areEqual(JSON.stringify(["none", "xhigh", null, null]), JSON.stringify(sent));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async passesTheChosenLevelToTheModelServerInARealCodexTurnAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    await using model = await ScriptedResponsesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
+      ProviderTimings.createDefault());
+    try {
+      const result = await adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"), new RecordingTurnListener(),
+        AbortSignal.timeout(20_000));
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
+      Assert.areEqual(JSON.stringify(["max"]), JSON.stringify(model.efforts));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const gone = await LocalChatServer.start();

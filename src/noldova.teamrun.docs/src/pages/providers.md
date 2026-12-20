@@ -174,6 +174,7 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
+  A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**.
   When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
   Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
 
@@ -221,6 +222,7 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
   Leave it empty to use your Codex sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
+  A model whose server names thinking levels of its own offers them, with **Thinking off** when the server takes it as a level; with none chosen, the model thinks at its own default.
   If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
 ![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
@@ -359,7 +361,11 @@ With no server, it runs model files on this computer with llama-server.
   It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
 - **Context:** a server's model runs with the context the server set for it.
   When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
-- **Thinking:** each model offers **Thinking off**, the default, and **Thinking on** as its effort.
+- **Thinking:** a model whose server names its thinking levels offers exactly those as its effort, such as **Low**, **Medium**, **High** and **Extra high**, and the chosen one goes with each request.
+  llama-server, Ollama and LM Studio name them.
+  **Thinking off** is among them only when the model can turn its thinking off.
+  With no level chosen, such a model thinks at its own default, marked **recommended** when the server names it, as Ollama and LM Studio can.
+  A model whose server names no levels offers **Thinking off**, the default, and **Thinking on**.
 - **Unencrypted addresses:** for an `http://` address that isn't on this computer, such as one on your network, the dialog and the provider's row warn: "This address isn't on this computer and isn't https://, so chats go over the network unencrypted."
   An address on this computer is `localhost`, one starting `127.` or `[::1]`.
 
@@ -375,6 +381,7 @@ Leave **Server address** empty to run GGUF model files with llama-server, which 
 
 TeamRun starts llama-server itself, reachable from this computer only, and each model shows as **On this PC**, with its size and "started by TeamRun".
 A model file runs with the context you choose in the teammate's **Context window**, from 2,048 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
+Its thinking levels show once llama-server has run it, and until then it offers **Thinking off** and **Thinking on**.
 With no file in the folder, a turn says no local model was found, and asks for a GGUF file in the models folder or a server's address on the provider.
 
 ### What a Local models teammate does

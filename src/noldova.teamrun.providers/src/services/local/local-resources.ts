@@ -65,7 +65,19 @@ export class LocalResources {
   public static readonly effortModels: RegExp = /gpt-oss/iu;
   public static readonly thinkingOn: string = "on";
   public static readonly thinkingLevels: readonly string[] = ["off", "on"];
-  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on" };
+  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on", none: "Thinking off",
+    xhigh: "Extra high" };
+  public static readonly noneEffort: string = "none";
+  public static readonly switchLevels: readonly string[] = ["none", "off", "on"];
+  public static readonly effortOrder: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly claudeEfforts: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+  public static readonly codexEfforts: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly highEffort: string = "high";
+  public static readonly templateCapabilitiesField: string = "chat_template_caps";
+  public static readonly templateLevelsField: string = "reasoning_effort_levels";
+  public static readonly applyTemplatePath: string = "/apply-template";
+  public static readonly templatePromptField: string = "prompt";
+  public static readonly templateCheckText: string = "Hello";
   public static readonly helperFilePattern: RegExp = /^(mmproj|mtp|dflash)-/iu;
   public static readonly projectorFilePattern: RegExp = /^mmproj-/iu;
   public static readonly quantSuffix: RegExp = /-(Q\d[\w]*|IQ\d[\w]*|BF16|F16|F32|MXFP4)$/iu;
@@ -88,6 +100,9 @@ export class LocalResources {
   public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
   public static readonly studioModelsPath: string = "/api/v0/models";
+  public static readonly studioListPath: string = "/api/v1/models";
+  public static readonly studioKeyField: string = "key";
+  public static readonly studioOptionsField: string = "allowed_options";
   public static readonly studioTypeField: string = "type";
   public static readonly studioVisionType: string = "vlm";
   public static readonly studioStateField: string = "state";
@@ -96,6 +111,9 @@ export class LocalResources {
   public static readonly ollamaShowPath: string = "/api/show";
   public static readonly ollamaRunningPath: string = "/api/ps";
   public static readonly ollamaCapabilitiesField: string = "capabilities";
+  public static readonly ollamaThinkingField: string = "thinking";
+  public static readonly ollamaValuesField: string = "values";
+  public static readonly ollamaDefaultField: string = "default";
   public static readonly ollamaVisionCapability: string = "vision";
   public static readonly ollamaModelsField: string = "models";
   public static readonly ollamaNameField: string = "name";
