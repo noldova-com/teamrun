@@ -5,6 +5,36 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.32
+
+*December 19, 2026*
+
+A chat that's easier to read: one answer under each name, steps that say what they did, and lines that open the same way everywhere.
+
+- **One answer under a name.**
+  With **Show only a reply's last text** on, everything under one name shows its last text alone.
+  The rest folds under the name row, such as "Worked for 21s · 8 background commands", and opening it shows the reply as it happened, with its texts and steps in their places.
+- **Steps say what they did.**
+  A single step shows its own title, such as "Run the tests", instead of "Ran 1 command", and opens straight to its input and output.
+  A step you open stays open, and one you close stays closed.
+- **Running work keeps its place.**
+  The green dot looks the same everywhere, and the count of running work, such as **1 task running**, stays at the end of its row and opens the panel that lists it.
+- **Lines open the same way.**
+  The output of a background command, a sub-agent's answer and a step share one look, and you can click a line's words, not only its arrow.
+- **The files card is easier to read.**
+  The lines added and removed stand in columns, and a picture or a moved file says only **Added** or **Moved**.
+- **Screenshots at their real size.**
+  A screenshot from a high-resolution display no longer shows twice as large.
+- **Antigravity's models and limits.**
+  Its models are listed as soon as you sign in, and its row shows the five-hour and weekly limits.
+  A used-up limit now says so, with its reset time.
+- **A new key for Stop agents.**
+  It's now **Ctrl+Shift+Period** on every system, so showing hidden files in Finder no longer takes TeamRun's tools away from your agents.
+- **Messages to a busy Claude Code teammate.**
+  One sent while it handles a background command no longer shows as failed when Claude Code has it.
+- **Scrolling stays where you put it.**
+  A jump in a long chat is no longer undone, and a jump to an older message shows it sooner.
+
 ## 0.0.31
 
 *December 18, 2026*
