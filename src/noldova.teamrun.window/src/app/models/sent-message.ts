@@ -72,7 +72,7 @@ export class SentMessage {
 
   public redoes(failed: SentMessage, roster: StepRoster): boolean {
     if (this.sequence <= failed.sequence || this.isReport !== failed.isReport
-      || !Object.isNull(failed.organizationId) && failed.organizationId !== this.organizationId)
+      || this.isReport && (Object.isNull(failed.organizationId) || failed.organizationId !== this.organizationId))
       return false;
     if (!Object.isNull(failed.target))
       return failed.target === this.target;

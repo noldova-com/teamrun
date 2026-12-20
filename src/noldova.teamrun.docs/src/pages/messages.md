@@ -135,6 +135,7 @@ Several messages sent in a row share one row, such as **Sent 2 messages to Bob a
 A send that hasn't finished shows as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
 A finished reply also shows **Couldn't send a message to Bob** above its text, unless a later step in the same reply sent a message to the same chat or report.
 When the failed step named no chat or teammate, a later message has to reach the teammates its text was addressed to, by the same tool and in the same organization.
+A failed report whose organization isn't known keeps its error, since no later report can be shown to reach the same place.
 The failed step stays in the steps either way.
 
 ![A finished reply with its steps open: a send to Theo that failed, then a send that reached Theo, and no error above the reply's text](/screenshots/messages-send-fixed.png)

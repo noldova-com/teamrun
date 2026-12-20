@@ -127,21 +127,24 @@ describe("SentMessage", () => {
   });
 
   it.each([
-    { case: "a report to the teammate a report call without one led with", failed: { text: "@Bob take the release" }, done: { teammate_id: "bob" },
-      redone: true },
-    { case: "a report to Bob after a report call without a teammate led with Bob Smith", failed: { text: "@Bob Smith take the release" },
+    { case: "a report to the teammate a report call without one led with", failed: { organization_id: "o1", text: "@Bob take the release" },
+      done: { teammate_id: "bob" }, redone: true },
+    { case: "a report to Bob after a report call without a teammate led with Bob Smith", failed: { organization_id: "o1", text: "@Bob Smith take the release" },
       done: { teammate_id: "bob" }, redone: false },
     { case: "a report in another organization than the failed one named", failed: { teammate_id: "bob", organization_id: "o1", text: "Take the release" },
       done: { teammate_id: "bob", organization_id: "o2" }, opened: "o2", redone: false },
     { case: "a report without an organization that opens the failed one's organization", failed: { teammate_id: "bob", organization_id: "o1",
       text: "Take the release" }, done: { teammate_id: "bob" }, redone: true },
-    { case: "a report without an organization after a failed one without one either", failed: { teammate_id: "bob", text: "Take the release" },
-      done: { teammate_id: "bob" }, redone: true },
+    { case: "a report after a failed one whose organization isn't known", failed: { teammate_id: "bob", text: "Take the release" },
+      done: { teammate_id: "bob" }, redone: false },
+    { case: "a report whose result names no organization after a failed one in o1", failed: { teammate_id: "bob", organization_id: "o1",
+      text: "Take the release" }, done: { teammate_id: "bob" }, opened: null, redone: false },
     { case: "a report in another organization after a failed one without a teammate", failed: { organization_id: "o2", text: "@Bob take the release" },
       done: { teammate_id: "bob" }, redone: false }
   ])("counts $case as redoing a failed report: $redone", ({ failed, done, opened = "o1", redone }) => {
     const given = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", failed), SendSteps.answer(1, 0, "Bad input.")));
-    const result = JSON.stringify({ organizationId: opened, chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() });
+    const result = JSON.stringify({ ...Object.isNull(opened) ? {} : { organizationId: opened }, chatId: "c-org",
+      sent: SendSteps.result("c-org", [], ["Bob"]).toJson() });
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", { ...done, text: "Take the release" }), SendSteps.answer(3, 2, result)));
 
     expect(given !== null && sent !== null && sent.redoes(given, roster)).toBe(redone);
@@ -155,8 +158,9 @@ describe("SentMessage", () => {
       ? JSON.stringify({ organizationId: "o1", chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() })
       : JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(4, tool, done), SendSteps.answer(5, 4, answer)));
-    const both = SentMessage.of(new ActivityEntry(SendSteps.call(0, tool, { text: "@Carol and @Bob\n@Bob, take it" }), SendSteps.answer(1, 0, "Bad input.")));
-    const self = SentMessage.of(new ActivityEntry(SendSteps.call(2, tool, { text: "@Carol take it" }), SendSteps.answer(3, 2, "Bad input.")));
+    const both = SentMessage.of(new ActivityEntry(SendSteps.call(0, tool, { organization_id: "o1", text: "@Carol and @Bob\n@Bob, take it" }),
+      SendSteps.answer(1, 0, "Bad input.")));
+    const self = SentMessage.of(new ActivityEntry(SendSteps.call(2, tool, { organization_id: "o1", text: "@Carol take it" }), SendSteps.answer(3, 2, "Bad input.")));
     const fromCarol = new StepRoster(team, "carol");
 
     expect(both !== null && self !== null && [sent?.redoes(both, fromCarol), sent?.redoes(both, roster), sent?.redoes(self, fromCarol)])
@@ -165,13 +169,14 @@ describe("SentMessage", () => {
 
   it("keeps a send and a report apart, though neither knows its target and both lead with the same teammate and text", () => {
     const send = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", { text: "@Bob take the release" }), SendSteps.answer(1, 0, "Bad input.")));
-    const report = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", { text: "@Bob take the release" }), SendSteps.answer(3, 2, "Bad input.")));
+    const report = SentMessage.of(new ActivityEntry(SendSteps.call(2, "teamrun_message_report", { organization_id: "o1", text: "@Bob take the release" }),
+      SendSteps.answer(3, 2, "Bad input.")));
     const reported = SentMessage.of(new ActivityEntry(SendSteps.call(4, "teamrun_message_report", { teammate_id: "bob", text: "Take the release" }),
       SendSteps.answer(5, 4, JSON.stringify({ organizationId: "o1", chatId: "c-org", sent: SendSteps.result("c-org", [], ["Bob"]).toJson() }))));
     const sentAgain = SentMessage.of(new ActivityEntry(SendSteps.call(6, "teamrun_send_message", { chat_id: "c1", text: "@Bob take the release" }),
       SendSteps.answer(7, 6, JSON.stringify(SendSteps.result("c1", ["Bob"], ["Bob"]).toJson()))));
 
-    expect([send?.destination, report?.destination, reported?.destination]).toEqual(["chat:", "report::", "report:bob:o1"]);
+    expect([send?.destination, report?.destination, reported?.destination]).toEqual(["chat:", "report::o1", "report:bob:o1"]);
     expect(send !== null && report !== null && [send.isSameAs(report), reported?.redoes(send, roster), sentAgain?.redoes(report, roster),
       reported?.redoes(report, roster), sentAgain?.redoes(send, roster)]).toEqual([false, false, false, true, true]);
   });
