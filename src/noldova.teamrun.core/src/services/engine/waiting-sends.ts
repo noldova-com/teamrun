@@ -12,7 +12,8 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment, MessageAuthor,
   MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
-  type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
+  type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
+  WaitingNoticeKind } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -20,6 +21,8 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
+import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { SteerOutcome } from "../../enums/steer-outcome.js";
 import { Guid } from "../../models/guid.js";
 import type { GroupPlace } from "../../models/group-place.js";
@@ -32,6 +35,7 @@ import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { AttachmentStore } from "./attachment-store.js";
+import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
 import { ReplyOrder } from "./reply-order.js";
@@ -58,6 +62,7 @@ export class WaitingSends {
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
+  private readonly wakes: ChatWakes;
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly stopAsync: IEngineCallbacks["stopAsync"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
@@ -66,7 +71,7 @@ export class WaitingSends {
   private readonly track: IEngineCallbacks["track"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks) {
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, wakes: ChatWakes) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -76,6 +81,7 @@ export class WaitingSends {
     this.attachments = services.attachments;
     this.state = state;
     this.waiting = new WaitingMessages(services.context, services.log);
+    this.wakes = wakes;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
@@ -105,7 +111,7 @@ export class WaitingSends {
 
   public async listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {
     const chat = await this.requireChatAsync(params.chatId);
-    return new WaitingMessagesPayload(chat.id, await this.listShownAsync(chat.id));
+    return this.shownOfAsync(chat.id);
   }
 
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
@@ -346,7 +352,7 @@ export class WaitingSends {
     return found;
   }
 
-  private showWaitingAsync(chatId: string): Promise<boolean> {
+  public showWaitingAsync(chatId: string): Promise<boolean> {
     return this.publishWaitingAsync(chatId).then(() => true, (error: unknown) => {
       this.log?.write(Resources.formatWaitingMessagesNotShown(chatId, Resources.formatFailureKind(error)));
       return false;
@@ -354,7 +360,24 @@ export class WaitingSends {
   }
 
   private async publishWaitingAsync(chatId: string): Promise<void> {
-    this.events.publish(new Event(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(chatId, await this.listShownAsync(chatId)).toJson()));
+    this.events.publish(new Event(EventName.WaitingMessagesChanged, (await this.shownOfAsync(chatId)).toJson()));
+  }
+
+  private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
+    return new WaitingMessagesPayload(chatId, await this.listShownAsync(chatId), false, await this.listNoticesAsync(chatId));
+  }
+
+  private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
+    if (!this.state.agentStops.isStopped)
+      return [];
+    const ready = (await this.wakes.listAsync(ChatWakeState.Ready)).filter(t => t.chatId === chatId);
+    return Promise.all(ready.map(async t => {
+      if (t.kind === ChatWakeKind.Reply)
+        return new WaitingNotice(t.id, WaitingNoticeKind.Chat, (await this.chats.findAsync(t.watchedChatId))?.title ?? null);
+      const name = t.view?.[ProtocolResources.nameField];
+      return new WaitingNotice(t.id, t.kind === ChatWakeKind.Command ? WaitingNoticeKind.Command : WaitingNoticeKind.SubAgent,
+        Object.isString(name) ? name : null);
+    }));
   }
 
   private async deliverStoredAsync(message: WaitingMessage): Promise<void> {

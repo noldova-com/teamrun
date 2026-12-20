@@ -35,6 +35,16 @@
   }
 }
 
+.nol-teamrun-waiting-notices {
+  box-sizing: border-box;
+  max-width: var(--nol-teamrun-column-width);
+  max-height: 20vh;
+  margin: 0 auto var(--nol-message-block-gap);
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+}
+
 .nol-teamrun-waiting-list {
   margin: 0;
   padding: 0;

@@ -10431,9 +10431,14 @@ export declare class TurnWake {
    * chat's open replies to end. Any other turn is already running, so its reply starts at once beside them and shows each step as it happens.
    */
   public readonly waitsItsTurn: boolean;
+  /**
+   * The provider's ids of every background task whose end started the turn: `taskId` alone by default, and several when they ended together,
+   * where `taskId` is `null`.
+   */
+  public readonly endedTaskIds: readonly string[];
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[]);
 }
 
 /**

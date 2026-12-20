@@ -2615,6 +2615,8 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   **Stop agents**, Noldova Desktop's stop of every agent, reaches the runtime part as `context.tools.onStopped`, and its Resume as `onResumed`; both listeners are disposed as the part deactivates, and a part that activates while `context.tools.isStopped` starts stopped.
   `ChatEngine.stopAgentsAsync` cancels every reply of every chat that hasn't ended as the person's own Stop does, one that waits for a permission, an answer or its turn included, and stops the sub-agents and compactions that outlive a reply; a shell command an earlier reply left running goes on.
   `AgentStops` holds the stop until `ChatEngine.resumeAgentsAsync`: a wake stays Ready, a waiting message or answer stays in its queue, a message from another chat, the command line or another app is stored with its reply Pending, and a turn a provider starts on its own is declined.
+  A declined turn that a background command's end started is kept as a Ready wake of its chat, so it starts a turn after Resume; one that only a stopped sub-agent's end started isn't.
+  While agents are stopped, `WaitingMessagesPayload.notices` names each Ready wake of the chat, and the window lists them above the waiting messages with "Waits for Resume".
   A message the person sends, or sends now, while agents are stopped starts its reply, with the replies that reply hands on to and the turns its provider starts for it, and Noldova Desktop refuses their tool calls until Resume.
   Resume starts no stopped reply again; it sends each chat's waiting answers, messages and wakes in their usual order.
   The stop isn't stored, so after a restart what waited goes as at any start.

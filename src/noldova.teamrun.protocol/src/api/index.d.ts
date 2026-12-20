@@ -16751,6 +16751,35 @@ export declare class WaitingMessage {
   public toJson(): JsonObject;
 }
 
+/** What ended while the person had agents stopped, whose notice waits for Resume. */
+export declare enum WaitingNoticeKind {
+  /** A background command of the chat. */
+  Command = "Command",
+  /** A sub-agent of the chat. */
+  SubAgent = "SubAgent",
+  /** The replies the chat waited for in another chat. */
+  Chat = "Chat"
+}
+
+/** One thing that ended while the person had agents stopped: its notice starts the chat's next turn after Resume. */
+export declare class WaitingNotice {
+  /** The notice's id. */
+  public readonly id: string;
+  /** What ended. */
+  public readonly kind: WaitingNoticeKind;
+  /** The command's or sub-agent's description or the other chat's title, or `null` when there is none. */
+  public readonly name: string | null;
+  /**
+   * Initializes the notice.
+   * @throws ArgumentException when `id` is blank.
+   */
+  public constructor(id: string, kind: WaitingNoticeKind, name: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): WaitingNotice;
+  /** Returns the wire representation, with `id`, `kind` and `name`. */
+  public toJson(): JsonObject;
+}
+
 /** The payload of `WaitingMessagesChanged` and the result of `WaitingMessageList`: a chat's waiting messages in the order they go. */
 export declare class WaitingMessagesPayload {
   /** The `Chat` id. */
@@ -16762,20 +16791,23 @@ export declare class WaitingMessagesPayload {
    * with `WaitingMessageList` and `WaitingListParams` after the last id it holds.
    */
   public readonly hasLater: boolean;
+  /** The notices that wait for Resume while the person has agents stopped, in the order they go; none otherwise. */
+  public readonly notices: readonly WaitingNotice[];
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
+   * @param notices The notices that wait for Resume; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` has none. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` or `notices` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages` and `hasLater` when it is true. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` when it is true and `notices` when any. */
   public toJson(): JsonObject;
 }
 

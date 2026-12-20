@@ -1155,6 +1155,8 @@ export class Resources {
   public static readonly chatIdRowTables: readonly string[] = [Resources.draftsTable, Resources.readingPositionsTable];
   public static readonly chatLayoutNamesMigrationId: string = "20261025230000_ChatLayoutNames";
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
+  public static readonly unnamedTask: string = "Background work";
+  public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -3160,6 +3162,16 @@ export class Resources {
 
   private static firstLineOf(text: string): string {
     return text.trim().split(Resources.lineSeparator, 1).join().trim();
+  }
+
+  public static formatWakeName(description: string | null, command: string | null): string {
+    const told = [description, command].find(t => !Object.isNull(t) && !String.isNullOrWhitespace(t));
+    return Object.isNullOrUndefined(told) ? Resources.unnamedTask : Resources.firstLineOf(told);
+  }
+
+  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
+    return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
   }
 
   public static formatWakeReceived(title: string | null): string {

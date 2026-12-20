@@ -409,7 +409,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.wakes, sustain, this.completions, this.followed, readHopLimit, readTurnLimit);
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
-    this.waitingSends = new WaitingSends(services, this.state, callbacks);
+    this.waitingSends = new WaitingSends(services, this.state, callbacks, this.wakes);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
@@ -1078,11 +1078,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const stop of ended)
       if (stop.status === "rejected")
         this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(stop.reason)));
+    for (const chatId of new Set((await this.wakes.listAsync(ChatWakeState.Ready)).map(t => t.chatId)))
+      await this.waitingSends.showWaitingAsync(chatId);
   }
 
   public async resumeAgentsAsync(): Promise<void> {
     this.state.agentStops.resume();
     const ready = (await this.wakes.listAsync(ChatWakeState.Ready)).map(t => t.chatId);
+    for (const chatId of new Set(ready))
+      await this.waitingSends.showWaitingAsync(chatId);
     for (const chatId of new Set([...this.permissions.answerChatIds, ...await this.waitingSends.chatIdsAsync(), ...ready]))
       if (!this.resumingChats.has(chatId))
         this.track(chatId, this.resumeSendingAsync(chatId));
@@ -1638,7 +1642,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
         provenance.roleApplied, provenance.usage);
     const run = new ReplyRun(message, started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
-      this.chats, this.log, this.tasks, this.planUsage, (source, wake) => this.wakeTurns.startWakeAsync(source, wake), this.checkpoints, folder,
+      this.chats, this.log, this.tasks, this.planUsage, (source, wake, isOfStopped) => this.wakeTurns.startWakeAsync(source, wake, isOfStopped),
+      this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
@@ -1861,6 +1866,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async sendWakesAsync(chatId: string): Promise<void> {
+    if (this.state.agentStops.isStopped)
+      await this.waitingSends.showWaitingAsync(chatId);
     while (!this.state.closing && !this.state.agentStops.isStopped && await this.isIdleAsync(chatId, undefined, true)) {
       if (this.sendingChats.has(chatId)) {
         this.refusedSends.add(chatId);

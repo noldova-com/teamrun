@@ -8,7 +8,7 @@
 
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 import "@noldova/context.core";
-import { MessageDelivery, ProviderAbility, type WaitingMessage } from "@noldova/teamrun.protocol";
+import { MessageDelivery, ProviderAbility, type WaitingMessage, type WaitingNotice } from "@noldova/teamrun.protocol";
 import {
   IconButtonComponent,
   MenuComponent,
@@ -36,7 +36,7 @@ import { Resources } from "../../../resources";
   selector: "nol-teamrun-waiting-messages",
   imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, MessageComponent, TooltipDirective],
   templateUrl: "./waiting-messages.component.html",
-  styleUrls: ["../gutter-inset.css", "./waiting-messages.component.css"]
+  styleUrls: ["../gutter-inset.css", "../note-line.css", "./waiting-messages.component.css"]
 })
 export class WaitingMessagesComponent {
   public readonly chatId: InputSignal<string | null> = input.required<string | null>();
@@ -47,6 +47,7 @@ export class WaitingMessagesComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
   protected readonly messages: Signal<readonly WaitingMessage[]> = computed(() => this.store.waitingOf(this.chatId()));
+  protected readonly notices: Signal<readonly WaitingNotice[]> = computed(() => this.store.noticesOf(this.chatId()));
   protected readonly steerRefusal: Signal<string | null> = computed(() => {
     const reply = this.store.runningReplyOf(this.chatId());
     return Object.isNull(reply) ? null : AbilityRefusal.of(this.store.kinds().find(t => t.id === reply.provenance?.requested.kind), ProviderAbility.SteerTurn,

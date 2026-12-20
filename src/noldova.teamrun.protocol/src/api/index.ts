@@ -38,6 +38,8 @@ export { TypedSummary } from "../models/typed-summary.js";
 export { ApprovalQuestion } from "../models/approval-question.js";
 export { BackgroundTask } from "../models/background-task.js";
 export { WaitingMessage } from "../models/waiting-message.js";
+export { WaitingNotice } from "../models/waiting-notice.js";
+export { WaitingNoticeKind } from "../enums/waiting-notice-kind.js";
 export { BackgroundTaskIdParams } from "../models/methods/background-task-id-params.js";
 export { BackgroundTaskListParams } from "../models/methods/background-task-list-params.js";
 export { BackgroundTaskPage } from "../models/methods/background-task-page.js";

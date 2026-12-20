@@ -13,7 +13,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -1053,6 +1053,9 @@ export class Resources {
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
+  public static readonly waitingNoticeIcon: IconName = "pause_circle";
+  public static readonly waitingNoticesLabel: string = "Waiting for Resume";
+  public static readonly waitingNoticeState: string = " · Waits for Resume";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
   public static readonly runningCommandLabel: string = "Running a command";
@@ -2925,6 +2928,14 @@ export class Resources {
     const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
     const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
     return words.length === 0 ? work : `${work}${Resources.workSeparator}${words}`;
+  }
+
+  public static formatWaitingNotice(notice: WaitingNotice): string {
+    const { kind, name } = notice;
+    if (kind === WaitingNoticeKind.Chat)
+      return Object.isNull(name) ? "The work in another chat ended" : `The work in "${name}" ended`;
+    const work = kind === WaitingNoticeKind.Command ? "Background command" : "Sub-agent";
+    return Object.isNull(name) ? `${work} ended` : `${work} "${name}" ended`;
   }
 
   public static formatWorkEnding(ending: string | null): string {

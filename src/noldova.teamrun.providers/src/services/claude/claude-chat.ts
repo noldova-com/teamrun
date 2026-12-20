@@ -819,8 +819,9 @@ export class ClaudeChat {
   }
 
   private async openStartedWake(query: IClaudeQuery): Promise<void> {
-    const cause = (this.ended.length === 1 ? this.ended.at(0)?.wake : undefined) ?? new TurnWake(null, null);
-    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true);
+    const cause = ClaudeChat.causeOf(this.ended);
+    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true,
+      false, cause.endedTaskIds);
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
@@ -842,6 +843,12 @@ export class ClaudeChat {
       this.endUnstartedWake(null);
   }
 
+  private static causeOf(ended: readonly EndedClaudeTask[]): TurnWake {
+    const [first, ...others] = ended;
+    return !Object.isUndefined(first) && others.length === 0 ? first.wake
+      : new TurnWake(null, null, false, null, false, false, ended.map(t => t.notification.task_id));
+  }
+
   private dropEnded(): void {
     for (const ended of this.ended.splice(0))
       this.listener?.onWakeDropped?.(ended.wake.taskId);
@@ -849,10 +856,9 @@ export class ClaudeChat {
 
   private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
-    const only = ended.length === 1 ? ended.at(0)?.wake : undefined;
     let wake: WakeTurn | null;
     try {
-      wake = await this.listener?.onWakeAsync(only ?? new TurnWake(null, null)) ?? null;
+      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended)) ?? null;
     }
     catch (error) {
       this.failEndedWake(error);
