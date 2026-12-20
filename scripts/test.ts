@@ -41,6 +41,7 @@ import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
 import { TestWaitCheck } from "./checks/test-wait-check.ts";
 import { TypeCheck } from "./checks/type-check.ts";
+import { UpdateDataCheck } from "./checks/update-data-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
 import { PackageBuild } from "./packages/package-build.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
@@ -298,7 +299,8 @@ export class Test {
       new DependencyPinCheck(this.root, files),
       new OnPushCheck(this.root, async () => await files.listAsync()),
       new PreInstallImportCheck(this.root),
-      new VersionFileCheck(this.root)
+      new VersionFileCheck(this.root),
+      new UpdateDataCheck(this.root)
     ];
   }
 }
