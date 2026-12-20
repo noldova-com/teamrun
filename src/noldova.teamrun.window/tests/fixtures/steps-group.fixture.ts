@@ -160,9 +160,9 @@ export class StepsGroup {
       wrong.push(...StepsGroup.difference(part.owner, `${owner.time}, ${owner.work}`, `${StepsWork.clock(part.start)} PM, ${part.workTextAt(StepsGroup.now)}`));
     const copyable = owned.filter(t => t.part.isCopyable);
     const copied = clipboard.texts.length;
-    await pointer.clickAllAsync(copyable.map(t => t.owner.button(".nol-message-copy, .work-copy")));
-    await Wait.until(() => expect(clipboard.texts).toHaveLength(copied + copyable.length));
     for (const [index, { part, owner }] of copyable.entries()) {
+      await pointer.clickAsync(owner.button(".nol-message-copy, .work-copy"));
+      await Wait.until(() => expect(clipboard.texts).toHaveLength(copied + index + 1));
       wrong.push(...StepsGroup.difference(part.owner, Required.of(clipboard.texts[copied + index]), part.textWith(Resources.paragraphSeparator)));
       await pointer.clickAsync(owner.button(".stats-button, .work-stats"));
       await Wait.until(() => expect(document.querySelectorAll("nol-teamrun-reply-stats")).toHaveLength(1));
@@ -171,6 +171,7 @@ export class StepsGroup {
       wrong.push(...StepsGroup.difference(part.owner, stats.join(", "), StepsWork.statsOf(part.workers).join(", ")));
       await pointer.closeAsync("nol-teamrun-reply-stats");
     }
+    expect(clipboard.texts).toHaveLength(copied + copyable.length);
     return wrong;
   }
 

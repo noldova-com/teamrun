@@ -27,6 +27,7 @@ export class StepsTable {
     const size = [window.innerWidth, window.innerHeight] as const;
     const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index);
     let feed: OtherChatsFeed;
+    let pointer: StepsPointer;
 
     beforeAll(async () => {
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
@@ -40,11 +41,18 @@ export class StepsTable {
 
     beforeEach(() => {
       feed = new OtherChatsFeed();
+      pointer = new StepsPointer(feed.view);
       feed.view.element().style.height = `${StepsTable.height}px`;
       feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
     });
 
-    afterEach(() => feed.release());
+    afterEach(async () => {
+      try {
+        await pointer.confirmAsync();
+      } finally {
+        feed.release();
+      }
+    });
 
     it.each([true, false].flatMap(isLastTextOnly => pages.map(index => ({ isLastTextOnly, index, first: index * StepsTable.pageSize + 1 }))))(
       "draws the speaking row of each part from group $first on, with its words, Copy, stats and Stop, and opens every step, last text only: $isLastTextOnly",
@@ -56,7 +64,6 @@ export class StepsTable {
         feed.context.answer(MethodName.ApprovalList, () => groups.flatMap(t => t.approvals).map(t => t.toJson()));
         await feed.openAsync();
         await feed.passAsync(StepsGroup.now * 60_000);
-        const pointer = new StepsPointer(feed.view);
         const wrong = groups.flatMap(t => t.differencesIn(feed, groups, isLastTextOnly));
         expect(wrong).toEqual([]);
         for (const group of groups)
@@ -65,7 +72,6 @@ export class StepsTable {
         const unreached = groups.flatMap(t => t.unreachedIn(feed, groups));
         for (const group of groups)
           wrong.push(...await group.stopsDifferAsync(feed, groups, isLastTextOnly, pointer));
-        await pointer.confirmAsync();
 
         expect(wrong).toEqual([]);
         expect(unreached).toEqual([]);

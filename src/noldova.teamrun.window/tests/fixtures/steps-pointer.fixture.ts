@@ -16,6 +16,7 @@ import { Wait } from "./wait.fixture";
 export class StepsPointer {
   private static readonly seen: CheckVisibilityOptions = { visibilityProperty: true, opacityProperty: true };
   private readonly confirmations: Promise<unknown>[] = [];
+  private readonly refusals: unknown[] = [];
 
   public constructor(private readonly view: HistoryView) {
   }
@@ -44,9 +45,7 @@ export class StepsPointer {
     };
     document.addEventListener("click", note, true);
     try {
-      const confirmed = Promise.all(buttons.flatMap(t => StepsPointer.send(t)));
-      this.confirmations.push(confirmed);
-      await Promise.race([arrived.promise, confirmed]);
+      await Promise.race([arrived.promise, Promise.all(buttons.map(t => this.press(t)))]);
       await this.view.settleAsync();
       expect(hits).toEqual(buttons.map(() => "its own control"));
     }
@@ -56,21 +55,28 @@ export class StepsPointer {
   }
 
   public async closeAsync(selector: string): Promise<void> {
-    this.confirmations.push(...(["keyDown", "keyUp"] as const)
-      .map(type => cdp().send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })));
+    for (const type of ["keyDown", "keyUp"] as const)
+      void this.follow(cdp().send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }));
     await Wait.until(() => expect(document.querySelectorAll(selector)).toHaveLength(0));
   }
 
   public async confirmAsync(): Promise<void> {
     await Promise.all(this.confirmations.splice(0));
+    expect(this.refusals.splice(0)).toEqual([]);
   }
 
-  private static send(button: HTMLElement): readonly Promise<unknown>[] {
+  private follow(command: Promise<unknown>): Promise<unknown> {
+    const followed = command.catch((error: unknown) => this.refusals.push(error));
+    this.confirmations.push(followed);
+    return followed;
+  }
+
+  private press(button: HTMLElement): Promise<unknown> {
     const place = button.getBoundingClientRect();
     const frame = window.frameElement?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
     const scale = frame.width / window.innerWidth;
     const at = { x: frame.left + (place.left + place.width / 2) * scale, y: frame.top + (place.top + place.height / 2) * scale };
-    return (["mouseMoved", "mousePressed", "mouseReleased"] as const)
-      .map(type => cdp().send("Input.dispatchMouseEvent", { ...at, type, ...type === "mouseMoved" ? {} : { button: "left", clickCount: 1 } }));
+    return Promise.all((["mouseMoved", "mousePressed", "mouseReleased"] as const)
+      .map(type => this.follow(cdp().send("Input.dispatchMouseEvent", { ...at, type, ...type === "mouseMoved" ? {} : { button: "left", clickCount: 1 } }))));
   }
 }
