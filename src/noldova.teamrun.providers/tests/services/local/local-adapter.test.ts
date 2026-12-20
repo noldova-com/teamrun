@@ -261,6 +261,20 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData(["none", "low", "high"], null, "none")
+  @TestData(["low", "high"], null, "low")
+  @TestData(["low", "high"], "high", "high")
+  public async asksAnIsolatedQuestionAtTheModelsLowestThinkingUnlessALevelIsChosenAsync(levels: readonly string[], effort: string | null, sent: string):
+    Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "A title." });
+    turn.server.tellLevels(...levels);
+
+    await turn.askIsolatedAsync({ isolated: true, effort });
+
+    Assert.areEqual(sent, turn.server.bodies[0]?.["reasoning_effort"]);
+  }
+
+  @TestMethod
   public async stopsAReplyThatKeepsCallingToolsAfterItsStepsAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync(...Array.from({ length: 30 }, () => ({ calls: [{ name: "list_files", arguments: { path: "." } }] })));
 

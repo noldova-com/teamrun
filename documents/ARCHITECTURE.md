@@ -2396,7 +2396,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `llama-server` starts with only `PATH`, the system and temporary folders, the home folder, the language, `LD_LIBRARY_PATH` and the GPU choice (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES`).
   A model server's list is read for at most 200 models, four at a time; an answer must end with `[DONE]` or a finish reason, or the turn fails as cut off, and an answer line over 16 MB or more than 64 tool calls fails it too.
   Each turn's user message is stored with the turn's id, never sent to the model, so a fork keeps the conversation up to the end of the turn it forks at; a turn the session doesn't hold can't be forked.
-  An isolated question gets one answer: tool calls in it aren't run.
+  An isolated question, such as a chat's title, gets one answer: tool calls in it aren't run, and without a chosen level it's asked with thinking off, or at the lowest level when the model can't turn it off.
   Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
   `ToolThinking` keeps, of the levels the server names, those the tool sends: `output_config.effort` from low to max for Claude Code, and `reasoning.effort` from `none` to max for Codex.
@@ -3312,7 +3312,7 @@ This table shows a platform's own answer after the shared one, as `macOS: Can't`
 | Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
 | Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Not built yet | Works, outside ACP | Can't | Works, outside ACP | Not checked yet |
 | Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't | Can't |
-| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't | Can't |
+| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Works, outside ACP | Can't |
 | Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
 | Choose an effort | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
 | Choose a fast speed | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't | Can't |
