@@ -53,7 +53,7 @@ export class LocalTurn {
   private readonly sees: boolean;
   private readonly sources: LocalSources;
   private readonly file: string;
-  private readonly thinking: boolean;
+  private readonly thinking: JsonObject;
   private readonly host: IMcpToolHost | null;
   private readonly stream: DeltaStream;
   private readonly usage: LocalTurnUsage;
@@ -66,7 +66,7 @@ export class LocalTurn {
   private toolsAsText: boolean = false;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
-    window: number | null, sources: LocalSources, file: string) {
+    window: number | null, thinking: JsonObject, sources: LocalSources, file: string) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
@@ -75,7 +75,7 @@ export class LocalTurn {
     this.sees = sees;
     this.sources = sources;
     this.file = file;
-    this.thinking = request.requested.effort === LocalResources.thinkingOn;
+    this.thinking = thinking;
     this.host = Object.isNull(request.tools) ? null : request.tools.host;
     this.stream = new DeltaStream(listener, LocalResources.streamInterval);
     this.usage = new LocalTurnUsage(window);

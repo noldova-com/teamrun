@@ -1696,6 +1696,29 @@ describe("TeammateDialogComponent", () => {
     expect(stored().effort).toBeNull();
   });
 
+  it("tags no level of a local model, starts it at Thinking off, and tags another provider's default", async () => {
+    const erin = new Teammate("erin", "Erin", null, SampleData.provider.id, Harness.Provider, null, null, "t", "t");
+    await create(erin, t => {
+      data.teammates.push(erin);
+      t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+        new ProviderModel("gemma", "Gemma", "", ["off", "on"], true, null, true, null, { off: "Thinking off", on: "Thinking on" }, [], null, null, null, "off"),
+        new ProviderModel("muse", "Muse", "", ["low", "xhigh"], false, null, true, null, { xhigh: "Extra high" }),
+        new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], false, null, true, "high")]));
+    });
+    const seen = [[select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]];
+
+    for (const model of ["muse", "gpt-5"]) {
+      await choose("model", model);
+      seen.push([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]);
+    }
+
+    expect(seen).toEqual([["off", ["Thinking off", "Thinking on"], [null, null]],
+      [Resources.modelDefaultEffort, ["Low", "Extra high"], [null, null]],
+      ["high", ["Low", "High"], [null, Resources.recommendedEffortTag]]]);
+    await submit();
+    expect(stored().effort).toBeNull();
+  });
+
   it("starts a teammate with no effort at the one the provider's configuration sets, unlisted when the model doesn't list it, tags the model's default, and saves none", async () => {
     const erin = new Teammate("erin", "Erin", null, SampleData.provider.id, Harness.Provider, null, null, "t", "t");
     await create(erin, t => {

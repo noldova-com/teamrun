@@ -105,6 +105,7 @@ import { ProcessTree } from "../process/process-tree.js";
 import { AppServerClient } from "./app-server-client.js";
 import { CodexActivity } from "./codex-activity.js";
 import { ModelServer } from "../local/model-server.js";
+import { ToolThinking } from "../local/tool-thinking.js";
 import { CodexAppServerProgram } from "./codex-app-server-program.js";
 import { CodexCommand } from "./codex-command.js";
 import { CodexCompactionReader } from "./codex-compaction.reader.js";
@@ -281,7 +282,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
+      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode, ToolThinking.codex);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
@@ -385,7 +386,7 @@ export class CodexAdapter implements IProviderAdapter {
     let request: TurnRequest;
     try {
       this.delivery.check(ticket);
-      request = await ModelServer.withModelAsync(asked, signal);
+      request = await ModelServer.withModelAsync(asked, ToolThinking.codex, signal);
     }
     catch (error) {
       return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(asked.provider, error), null);

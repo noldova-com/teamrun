@@ -22,6 +22,7 @@ export class LocalChatServer implements AsyncDisposable {
   public readonly facts: Map<string, string> = new Map();
   public models: readonly string[] = [LocalChatServer.MODEL];
   public movedTo: string | null = null;
+  public rendered: Readonly<Record<string, unknown>> | null = null;
 
   private constructor() {
     this.server = createServer((request, response) => {
@@ -65,6 +66,10 @@ export class LocalChatServer implements AsyncDisposable {
     return this;
   }
 
+  public tellLevels(...levels: readonly unknown[]): this {
+    return this.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, chat_template_caps: { reasoning_effort_levels: levels } });
+  }
+
   public messages(index: number): readonly Record<string, unknown>[] {
     const messages = this.bodies[index]?.["messages"];
     return Array.isArray(messages) ? messages as Record<string, unknown>[] : [];
@@ -83,12 +88,15 @@ export class LocalChatServer implements AsyncDisposable {
     const fact = this.facts.get(`${String(request.method)} ${String(request.url)}`);
     if (!Object.isUndefined(fact))
       return [200, "application/json", fact];
-    if (request.url !== "/v1/chat/completions")
-      return [404, "text/plain", "missing"];
     const chunks: Buffer[] = [];
     for await (const chunk of request)
       chunks.push(chunk as Buffer);
-    this.bodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
+    const text = Buffer.concat(chunks).toString("utf8");
+    if (request.url === "/apply-template" && !Object.isNull(this.rendered))
+      return [200, "application/json", JSON.stringify({ prompt: this.rendered[String(text.includes("\"enable_thinking\":true"))] })];
+    if (request.url !== "/v1/chat/completions")
+      return [404, "text/plain", "missing"];
+    this.bodies.push(JSON.parse(text) as Record<string, unknown>);
     const answer = this.answers.shift() ?? { text: "Done." };
     if (!Object.isUndefined(answer.error))
       return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
