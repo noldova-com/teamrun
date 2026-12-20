@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
@@ -1838,6 +1840,77 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async wakesTheLeadOnceWhenItsReportsChatCompactsWhileIdleAfterTheLeadWasWoken(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await ChatWakesTests.leadWokenOnceAsync(host);
+
+    await ChatWakesTests.compactAsync(lead.bobs);
+    await host.engine.waitForIdle();
+
+    const compaction = Listed.at(await ChatWakesTests.repliesAsync(host, lead.second.id), -1);
+    Assert.areEqual(Resources.idleCompactionNote, compaction.details[0]?.text);
+    Assert.isFalse(compaction.isAwaited);
+    Assert.areEqual(1, (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t)).length);
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async wakesTheLeadWithALaterReplyTheReportsProviderStartsAfterTwoIdleCompactions(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await ChatWakesTests.leadWokenOnceAsync(host);
+
+    const compaction = await ChatWakesTests.compactAsync(await ChatWakesTests.compactAsync(lead.bobs));
+    await host.engine.waitForIdle();
+    const wake = await ChatWakesTests.wakeAsync(compaction, new TurnWake("task-1", "npm run dev"));
+    await wake.onStartedAsync(new TurnStart("native-1", true, null));
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server is up.", null, "w-1"));
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", null, null, null), null));
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+
+    const later = Listed.at(await ChatWakesTests.repliesAsync(host, lead.second.id), -1);
+    const wakes = (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(2, wakes.length);
+    Assert.isTrue(wakes[1]?.details[0]?.text.includes(`@Bob replied (message ${later.id}):\nThe server is up.`) ?? false, wakes[1]?.details[0]?.text);
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async wakesTheSenderOnceWithTheLastTextOfAChainWhoseMiddleChatCompactsWhileItsOwnReportWorks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chain = await ChatWakesTests.chainAsync(host);
+    host.adapter.turnTexts = [["Passed to Ann."], ["Sent to Rex."], ["Rex: tests pass."], ["Done: tests pass."], ["Thanks."]];
+    const asked: Promise<MessageSendResult>[] = [];
+    const listeners: (ITurnListener | null)[] = [];
+    host.adapter.afterDetails = async () => {
+      const index = host.adapter.requests.length;
+      const request = Listed.at(host.adapter.requests, index - 1);
+      if (index === 1)
+        asked.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.annChat, "@Ann please ship the release", [chain.ann])));
+      if (index === 2) {
+        listeners.push(host.adapter.lastListener);
+        asked.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rexChat, "@Rex please run the tests", [chain.rex])));
+      }
+      if (index === 3)
+        await ChatWakesTests.compactOnceIdleAsync(Listed.at(listeners, 0));
+      await Promise.allSettled(asked);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chain.topChat, "Ship the release", null, null, [], [], chain.tom.id));
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["Sent to Rex.", String.empty, "Done: tests pass."]), JSON.stringify((await ChatWakesTests.repliesAsync(host, chain.annChat))
+      .map(t => ChatWakesTests.lastTextOf(t))));
+    const wakes = (await ChatWakesTests.chatAsync(host, chain.topChat)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(5, host.adapter.requests.length);
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes("Done: tests pass.") ?? false, wakes[0]?.details[0]?.text);
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async wakesTheLeadOnlyByTheSendOfALaterReplyThatTheReportsOwnBackgroundTaskStartsAndThatMessagesTheLead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const lead = await ChatWakesTests.leadWokenOnceAsync(host);
@@ -2122,6 +2195,26 @@ export class ChatWakesTests {
 
   private static agent(status: SubAgentStatus, id: string = "agent-1"): TurnDetail {
     return new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent(id, null, "Explore", null, status, true).toJson(), id);
+  }
+
+  private static async compactAsync(listener: ITurnListener | null): Promise<WakeTurn> {
+    return await ChatWakesTests.endCompactionAsync(await ChatWakesTests.wakeAsync(listener, new TurnWake(null, null, true)));
+  }
+
+  private static async compactOnceIdleAsync(listener: ITurnListener | null): Promise<WakeTurn> {
+    Assert.isNotNull(listener);
+    let compaction = await listener.onWakeAsync(new TurnWake(null, null, true));
+    while (Object.isNull(compaction)) {
+      await setImmediate();
+      compaction = await listener.onWakeAsync(new TurnWake(null, null, true));
+    }
+    return await ChatWakesTests.endCompactionAsync(compaction);
+  }
+
+  private static async endCompactionAsync(compaction: WakeTurn): Promise<WakeTurn> {
+    await compaction.onStartedAsync(new TurnStart("native-compaction", true, null));
+    compaction.end(new TurnResult(TurnOutcome.Completed, "native-compaction", new ObservedSettings("fake", null, null, null), null));
+    return compaction;
   }
 
   private static async wakeAsync(listener: ITurnListener | null, wake: TurnWake): Promise<WakeTurn> {
