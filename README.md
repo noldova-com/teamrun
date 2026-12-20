@@ -410,6 +410,7 @@ That data can't exist before the release's commit does, so the Update data check
    The command takes the one commit that the version's release in noldova-com/downloads names in its "Built from" line, as "Deploy" does, so a commit that only names the same version is never used.
    It fetches that commit into a temporary folder, puts this checkout's `UpdateDataMaker` into its tests, builds it and lets it fill a sample with a fake provider, so every release makes its own data with its own code.
    Only once the whole sample is packed does it replace the version's folder.
+   One run at a time makes a version: if a run is stopped midway, the next one says where the old folder is and what to delete.
 2. Commit the folder it writes, `src/noldova.teamrun.runtime/tests/data/updates/<version>/`, with the database packed as `teamrun.sqlite.gz`, the version and its commit in `release.json` and, in `contents.json`, everything that release itself read back from it.
    Keep the folders of 0.0.1, 0.0.10, 0.0.20 and the last two releases, since the check asks for the first three always and for the second of the last two until the next version pull request, and delete the folder of the release before them.
 3. Run `npm run build`, since the new files make the build stale, then `npm test -- --filter UpdatesTests`: what the newest version reads from the data must be what `contents.json` says, and a second start must change nothing more.

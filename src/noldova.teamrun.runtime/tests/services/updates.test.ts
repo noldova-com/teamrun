@@ -22,6 +22,8 @@ import { UpdateDataMaker } from "../fixtures/updates/update-data-maker.fixture.j
 
 @TestClass
 export class UpdatesTests {
+  private static readonly USED_TIME: number = 19_800;
+  private static readonly RUNNER_LIMIT: number = 30_000;
   private static readonly LOSSES: ReadonlyMap<string, string> = new Map([
     ["a chat's project", "UPDATE chats SET projectId = NULL, json = json_set(json, '$.projectId', NULL) WHERE json_extract(json, '$.title') = 'Release notes'"],
     ["a reply's link", "UPDATE messages SET json = json_set(json, '$.inReplyTo', NULL) WHERE status = 'Cancelled'"],
@@ -35,15 +37,16 @@ export class UpdatesTests {
 
   @TestMethod
   public async keepsEverythingAnEarlierVersionSavedAndChangesNothingMoreAtTheNextStart(): Promise<void> {
+    const started = Date.now();
     const versions = UpdateData.versions();
     for (const version of versions) {
       using directory = new TemporaryDirectory();
       const data = UpdateData.copy(version, directory.path);
 
-      const updated = await UpdatesTests.readAsync(version, data);
+      const updated = await UpdatesTests.readAsync(version, data, started);
       const rows = data.readRows();
       const files = data.readFiles();
-      const again = await UpdatesTests.readAsync(version, data);
+      const again = await UpdatesTests.readAsync(version, data, started);
 
       for (const [name, held] of Object.entries(ResumedContents.of(data.contents)))
         Assert.areEqual(JSON.stringify(held, null, 1), JSON.stringify(updated[name], null, 1), `${name} of ${version}`);
@@ -56,13 +59,14 @@ export class UpdatesTests {
 
   @TestMethod
   public async seesEachLinkAnUpdateCouldLose(): Promise<void> {
+    const started = Date.now();
     const version = UpdatesTests.newestOf(UpdateData.versions());
     for (const [link, loss] of UpdatesTests.LOSSES) {
       using directory = new TemporaryDirectory();
       const data = UpdateData.copy(version, directory.path);
       Assert.isTrue(data.run(loss) > 0, link);
 
-      const updated = await UpdatesTests.readAsync(version, data);
+      const updated = await UpdatesTests.readAsync(version, data, started);
 
       const held = ResumedContents.of(data.contents);
       Assert.isTrue(Object.keys(held).some(t => JSON.stringify(held[t]) !== JSON.stringify(updated[t])), link);
@@ -84,29 +88,38 @@ export class UpdatesTests {
   }
 
   @TestMethod
-  public async endsTheWaitForAnEmptyChatAndNamesAnUnfinishedMessageNothingWorksOn(): Promise<void> {
+  public async endsTheWaitForAnEmptyChatAndNamesTheReleaseAndChatOfAnUnfinishedMessageInTheTestsTimeThoughOtherWorkKeepsEnding(): Promise<void> {
     using directory = new TemporaryDirectory();
     await using run = await SampleRun.startAsync(directory.path.replaceAll("\\", "/"));
     const chatId = (await run.methods.readAsync("chatCreate", { projectId: null, title: "Empty" })).readString("id");
     await run.methods.settleAsync(chatId);
 
     run.context.methods.set("teamrun.messageList", { handleAsync: () => Promise.resolve([{ status: "Running", endedAt: null }]) });
-    const failure = await Assert.throwsAsync(() => new SampleMethods(run.context, 1).settleAsync(chatId), Error);
+    const testStarted = Date.now() - UpdatesTests.USED_TIME;
+    const endings = setInterval(() => run.context.beginWork("other work")[Symbol.dispose](), 5);
+    const failure = await Assert.throwsAsync(() => UpdatesTests.settleAsync("0.0.1", new SampleMethods(run.context, testStarted)), Error)
+      .finally(() => clearInterval(endings));
 
-    Assert.areEqual(`Chat ${chatId} didn't settle within 1 ms: its last message is Running, and the open work is none.`, failure.message);
+    Assert.areEqual(`Empty of 0.0.1: Error: Chat ${chatId} didn't settle within 20000 ms of the test: its last message is Running, and the open work is none.`,
+      failure.message);
+    Assert.isTrue(Date.now() - testStarted < UpdatesTests.RUNNER_LIMIT);
   }
 
-  private static async readAsync(version: string, data: UpdateData): Promise<JsonObject> {
+  private static async readAsync(version: string, data: UpdateData, testStarted: number): Promise<JsonObject> {
     const saved = UpdatesTests.settingsOf(data.contents);
     const settings = SavedSettings.loadOf(saved);
-    await using run = await SampleRun.startAsync(data.root, settings);
-    for (const project of [null, ...(await run.methods.listAsync("projectList")).map(t => t.readObject("project").readString("id"))])
-      for (const chat of await run.methods.listAsync("chatList", { projectId: project }))
-        await run.methods.settleAsync(chat.readString("id")).catch((error: unknown) => {
-          throw new Error(`${chat.readString("title")} of ${version}: ${String(error)}`);
-        });
+    await using run = await SampleRun.startAsync(data.root, settings, testStarted);
+    await UpdatesTests.settleAsync(version, run.methods);
     Assert.areEqual(String.empty, SavedSettings.changedOf(saved, settings).join(), `settings of ${version} after the start`);
     return await new SampleContents(run.methods).readAsync();
+  }
+
+  private static async settleAsync(version: string, methods: SampleMethods): Promise<void> {
+    for (const project of [null, ...(await methods.listAsync("projectList")).map(t => t.readObject("project").readString("id"))])
+      for (const chat of await methods.listAsync("chatList", { projectId: project }))
+        await methods.settleAsync(chat.readString("id")).catch((error: unknown) => {
+          throw new Error(`${chat.readString("title")} of ${version}: ${String(error)}`);
+        });
   }
 
   private static settingsOf(contents: JsonObject): JsonObject {

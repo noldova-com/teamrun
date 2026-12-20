@@ -15,6 +15,7 @@ import { MessageListParams } from "@noldova/teamrun.protocol";
 import type { RecordingPartContext } from "../recording-part-context.fixture.js";
 
 export class SampleMethods {
+  private static readonly BUDGET: number = 20_000;
   private static readonly RENAMED: ReadonlyMap<string, string> = new Map([
     ["chatAddMember", "conversationAddMember"], ["chatCreate", "conversationCreate"], ["chatList", "conversationList"],
     ["chatListMembers", "conversationListMembers"], ["chatRename", "conversationRename"]
@@ -23,9 +24,9 @@ export class SampleMethods {
   private readonly context: RecordingPartContext;
   private readonly deadline: number;
 
-  public constructor(context: RecordingPartContext, deadline: number = 60_000) {
+  public constructor(context: RecordingPartContext, testStarted: number = Date.now()) {
     this.context = context;
-    this.deadline = deadline;
+    this.deadline = testStarted + SampleMethods.BUDGET;
   }
 
   public has(method: string): boolean {
@@ -61,15 +62,18 @@ export class SampleMethods {
       if (this.context.openWork.size === 0 && isEnded)
         return;
       if (!await this.isInTimeAsync(ended))
-        throw new Error(`Chat ${chatId} didn't settle within ${this.deadline} ms: its last message is ${last?.readString("status") ?? "missing"}, `
-          + `and the open work is ${[...this.context.openWork].join(", ") || "none"}.`);
+        throw new Error(`Chat ${chatId} didn't settle within ${SampleMethods.BUDGET} ms of the test: its last message is `
+          + `${last?.readString("status") ?? "missing"}, and the open work is ${[...this.context.openWork].join(", ") || "none"}.`);
     }
   }
 
   private async isInTimeAsync(ended: Promise<void>): Promise<boolean> {
+    const left = this.deadline - Date.now();
+    if (left <= 0)
+      return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<boolean>(resolve => {
-      timer = setTimeout(() => resolve(false), this.deadline);
+      timer = setTimeout(() => resolve(false), left);
     });
     try {
       return await Promise.race([ended.then(() => true), late]);

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { gzipSync } from "node:zlib";
@@ -14,6 +14,8 @@ import { gzipSync } from "node:zlib";
 import "@noldova/context.core";
 
 import { UpdateDataCheck } from "./checks/update-data-check.ts";
+import { FolderMover } from "./processes/folder-mover.ts";
+import { FolderSwap } from "./processes/folder-swap.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
 import { ProcessException } from "./processes/process.exception.ts";
 import { TemporaryFolder } from "./processes/temporary-folder.ts";
@@ -50,14 +52,16 @@ export class UpdateDataCommand {
   private readonly runner: ProcessRunner;
   private readonly repository: string;
   private readonly releases: string;
+  private readonly mover: FolderMover;
 
   public constructor(root: string, output: Writable, runner: ProcessRunner, repository: string = UpdateDataCommand.REPOSITORY,
-    releases: string = UpdateDataCommand.RELEASES) {
+    releases: string = UpdateDataCommand.RELEASES, mover: FolderMover = new FolderMover()) {
     this.root = root;
     this.output = output;
     this.runner = runner;
     this.repository = repository;
     this.releases = releases;
+    this.mover = mover;
   }
 
   public async runAsync(args: readonly string[]): Promise<number> {
@@ -66,7 +70,22 @@ export class UpdateDataCommand {
       this.output.write(UpdateDataCommand.USAGE);
       return UpdateDataCommand.USAGE_EXIT_CODE;
     }
-    const commit = UpdateDataCommand.UNPUBLISHED.get(version) ?? await this.readCommitAsync(version);
+    const folder = path.join(this.root, UpdateDataCheck.FOLDER, version);
+    const swap = new FolderSwap(folder, path.join(this.root, UpdateDataCommand.STAGE, version), this.mover);
+    await swap.claimAsync();
+    try {
+      const commit = UpdateDataCommand.UNPUBLISHED.get(version) ?? await this.readCommitAsync(version);
+      await this.generateAsync(version, commit, swap.next);
+      await swap.swapAsync();
+      this.output.write(`The data TeamRun ${version} saved, built from ${commit}, is in ${path.relative(this.root, folder)}.\n`);
+      return 0;
+    }
+    finally {
+      await swap.releaseAsync();
+    }
+  }
+
+  private async generateAsync(version: string, commit: string, packed: string): Promise<void> {
     const folders = new TemporaryFolder();
     const work = await folders.createAsync(process.platform, "teamrun-update-data-");
     try {
@@ -74,10 +93,7 @@ export class UpdateDataCommand {
       const data = path.join(work, "data");
       await this.checkOutAsync(commit, release);
       await this.makeAsync(release, data);
-      const folder = path.join(this.root, UpdateDataCheck.FOLDER, version);
-      await this.replaceAsync(data, folder, version, commit);
-      this.output.write(`The data TeamRun ${version} saved, built from ${commit}, is in ${path.relative(this.root, folder)}.\n`);
-      return 0;
+      await UpdateDataCommand.packAsync(data, packed, version, commit);
     }
     finally {
       await folders.removeAsync(work);
@@ -114,29 +130,6 @@ export class UpdateDataCommand {
     }
   }
 
-  private async replaceAsync(data: string, folder: string, version: string, commit: string): Promise<void> {
-    const stage = path.join(this.root, UpdateDataCommand.STAGE);
-    const packed = path.join(stage, "new");
-    const held = path.join(stage, "old");
-    await rm(stage, { recursive: true, force: true });
-    try {
-      await UpdateDataCommand.packAsync(data, packed, version, commit);
-      await mkdir(path.dirname(folder), { recursive: true });
-      const isHeld = await UpdateDataCommand.moveAsync(folder, held);
-      try {
-        await rename(packed, folder);
-      }
-      catch (error) {
-        if (isHeld)
-          await rename(held, folder);
-        throw error;
-      }
-    }
-    finally {
-      await rm(stage, { recursive: true, force: true });
-    }
-  }
-
   private static async packAsync(data: string, packed: string, version: string, commit: string): Promise<void> {
     await cp(data, packed, { recursive: true, filter: t => path.basename(t) !== UpdateDataCommand.GIT_FOLDER });
     const database = path.join(packed, UpdateDataCommand.DATABASE);
@@ -148,18 +141,6 @@ export class UpdateDataCommand {
     await writeFile(path.join(packed, UpdateDataCheck.DATABASE_FILE), gzipSync(bytes, { level: 9 }));
     await rm(database);
     await writeFile(path.join(packed, UpdateDataCommand.RELEASE_FILE), `${JSON.stringify({ version, commit }, null, 2)}\n`);
-  }
-
-  private static async moveAsync(from: string, to: string): Promise<boolean> {
-    try {
-      await rename(from, to);
-      return true;
-    }
-    catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return false;
-      throw error;
-    }
   }
 }
 

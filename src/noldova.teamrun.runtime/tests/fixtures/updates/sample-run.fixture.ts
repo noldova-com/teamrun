@@ -28,21 +28,23 @@ export class SampleRun implements AsyncDisposable {
   private readonly checkpoints: CheckpointsModule;
   private readonly part: RuntimePart;
 
-  private constructor(folder: string, database: ModuleDatabase, checkpoints: CheckpointsModule, settings: IModuleSettings) {
+  private constructor(folder: string, database: ModuleDatabase, checkpoints: CheckpointsModule, settings: IModuleSettings,
+    testStarted: number) {
     this.claude = new SampleAdapter("claude", "Claude");
     this.codex = new SampleAdapter("codex", "Codex");
     this.context = new RecordingPartContext(folder, database, folder, checkpoints.services);
     this.context.settings = settings;
-    this.methods = new SampleMethods(this.context);
+    this.methods = new SampleMethods(this.context, testStarted);
     this.database = database;
     this.checkpoints = checkpoints;
     this.part = new RuntimePart(SampleAdapter.registriesOf([this.claude, this.codex]), "1.2.3");
   }
 
-  public static async startAsync(root: string, settings: IModuleSettings = new DeclaredSettings()): Promise<SampleRun> {
+  public static async startAsync(root: string, settings: IModuleSettings = new DeclaredSettings(), testStarted: number = Date.now()): Promise<SampleRun> {
     const directory = new DataDirectory(root);
     const database = await ModuleDatabase.openAsync(directory, SampleRun.moduleId, HostedMigrations.all, new Date(), new RecordingOutput());
-    const run = new SampleRun(directory.locateModuleFolder(SampleRun.moduleId), database, await CheckpointsModule.startAsync(), settings);
+    const folder = directory.locateModuleFolder(SampleRun.moduleId);
+    const run = new SampleRun(folder, database, await CheckpointsModule.startAsync(), settings, testStarted);
     await run.part.activateAsync(run.context);
     return run;
   }
