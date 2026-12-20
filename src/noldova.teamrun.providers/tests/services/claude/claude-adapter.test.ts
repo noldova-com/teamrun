@@ -6815,17 +6815,22 @@ export class ClaudeAdapterTests {
     server.tellLevels("medium", "low");
     await list();
     await run(null);
+    server.tellLevels("none", "minimal");
+    await run("high");
     server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } });
     await list();
     await run(null);
     server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [true, false], default: true } });
     await list();
+    await run("high");
+    server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false] } });
+    await run("high");
     await adapter.shutdown();
 
     const none = [[], null, null, {}];
     Assert.areEqual(JSON.stringify([none, [["low", "high", "xhigh"], null, "high", { xhigh: "Extra high" }], [["medium", "low"], null, "low", {}],
       [["low", "medium", "high"], "medium", null, {}], none]), JSON.stringify(listed));
-    Assert.areEqual(JSON.stringify(["xhigh", "xhigh", "high", "high", "low", "medium"]), JSON.stringify(sent));
+    Assert.areEqual(JSON.stringify(["xhigh", "xhigh", "high", "high", "low", null, "medium", null, null]), JSON.stringify(sent));
   }
 
   @TestMethod

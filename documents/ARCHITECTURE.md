@@ -2398,9 +2398,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each turn's user message is stored with the turn's id, never sent to the model, so a fork keeps the conversation up to the end of the turn it forks at; a turn the session doesn't hold can't be forked.
   An isolated question gets one answer: tool calls in it aren't run.
   A turn has no limit of steps: it ends when the model answers without a tool call, or when the same calls give the same results five steps in a row, which its note names.
+  `LocalRepeats` compares what a tool got, whatever the order or spacing of its arguments, and its whole result, not the part that went to the model.
   Before each request `LocalRoom` compares what the session holds with the limit compaction after a turn uses, `SessionCompaction.limitOf`: the server's prompt count for the last step, plus an estimate of what was added since, corrected by how far the last estimate was off.
   A full session is shortened mid-turn: the model summarizes the dropped messages in a request of its own, with no tools, and the session then holds the instructions, the summary, the message being answered and the newest steps that fit.
-  A server that refuses a request for its size gets it once more after the same shortening, which also sets the window TeamRun counts with when the server named none; a turn that still doesn't fit, or gets no summary, ends with a note, its session kept.
+  A server that refuses a request for its size gets it once more after the same shortening, which also sets the window TeamRun counts with when the server named none; a turn that still doesn't fit, or gets no summary, ends with a note, which its session keeps with the message, so the chat goes on and can be forked there.
+  A summary request the server refuses for its size is sent again with half the transcript, down to an eighth.
+  The session marks where the summary starts in its first message, so the next one takes its place however the person edits its heading.
   A tool's result goes to the model cut in the middle to at most a quarter of the window, while the chat shows it whole; an image counts as 1,600 tokens.
   A local model has no tool of its own that speaks MCP, so TeamRun is the client of its shared MCP servers, `LocalMcpServers`, with the MCP SDK's `Client`.
   A chat's servers connect together at its first turn that has them, within 30 seconds, and stay for its next turns, so a server keeps its state; they close after the idle limit of the other providers' sessions, when the chat's session closes and when TeamRun quits.
@@ -2414,7 +2417,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
   `ToolThinking` keeps, of the levels the server names, those the tool sends: `output_config.effort` from low to max for Claude Code, and `reasoning.effort` from `none` to max for Codex.
   Claude Code sends high when no level is chosen, so TeamRun sends the server's default, else high, else the lowest level, and shows it as chosen; Codex sends none, so the model keeps its own default.
-  A model whose server names no levels of its own offers none in either tool, as before.
+  A model whose server names no levels of its own offers none in either tool, as before, and a level a teammate saved is sent as it is.
+  When the server names levels but none the tool sends, the tool offers none either, and a saved level is left out of the request.
   Empty keeps the provider's own sign-in; with an address the provider reads no plan limits, a turn that names no model runs the first model the server lists, and one that names no context window takes the context the server reports for its model, which Codex gets as `model_context_window`.
   A server that lists no model fails such a turn before either tool starts, "The model server at … has no models.", so neither falls back to its own default provider; the turn's stop cancels that lookup, and Codex's `/rename`, `/archive` and `/fork` run without it.
   A provider with an address has no account: its check also needs the tool's program, it offers no sign-in or sign-out, which the providers service refuses too, and neither Sustain nor a usage hand-off takes it, as its usage limits aren't read.
