@@ -60,6 +60,9 @@ export class Resources {
   public static readonly workWordsShown: number = 220;
   public static readonly workDurationPattern: RegExp = / for (.+)$/u;
   public static readonly sentRowSelector: string = "[data-sent]";
+  public static readonly secondClickMilliseconds: number = 250;
+  public static readonly resizesRowSelector: string = "[data-nol-resizes-row]";
+  public static readonly textControlSelector: string = "a, button, input, pre, summary, [role=button], .nol-markdown-mention, nol-code-block";
   public static readonly rawOutputSelector: string = ".nol-tool-call-output";
   public static readonly cutNamesMark: string = "…";
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;

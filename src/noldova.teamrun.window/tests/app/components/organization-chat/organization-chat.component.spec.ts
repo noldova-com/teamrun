@@ -179,7 +179,7 @@ describe("OrganizationChatComponent", () => {
     element().style.width = width;
     const edges = (selector: string): DOMRect => Required.of(element().querySelector(selector)).getBoundingClientRect();
     await Wait.until(() => expect(texts("nol-teamrun-person-flags .line")).toEqual(["Which logo?"]));
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message .activity-line .dot")).toHaveLength(1));
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message .activity-line .running-dot")).toHaveLength(1));
 
     await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .flags").left,
       edges("nol-teamrun-history-message .nol-message-content").left));

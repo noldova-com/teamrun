@@ -17,6 +17,7 @@ LICENSE file in the root directory of this source tree.
         {{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}
       </span>
     </summary>
-    <p class="nol-teamrun-session-compacted-summary-text">{{ summary }}</p>
+    <nol-markdown-view class="nol-teamrun-session-compacted-summary-text call-thought" [text]="linked(summary)" [linkSchemes]="chatLinkSchemes"
+      (linkOpen)="openLink($event)" />
   </details>
 }

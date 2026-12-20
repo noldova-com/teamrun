@@ -50,7 +50,7 @@ describe("the messages page's docs shot of joined replies' one time on their nam
     SampleData.provenance, FooterTimeShot.at(0), FooterTimeShot.at(0), FooterTimeShot.at(9), [], "builder", "Builder");
   const joined = new Message("r2", "c1", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed,
     [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, FooterTimeShot.at(312)),
-      SampleData.detail(1, DetailKind.Text, "I pointed the link to the new page. All 48 pages pass now.")],
+      SampleData.detail(1, DetailKind.Text, "I pointed the link to [the new page](https://example.com/changelog). All 48 pages pass now.")],
     SampleData.provenance, FooterTimeShot.at(312), FooterTimeShot.at(312), FooterTimeShot.at(325), [], "builder", "Builder");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -93,7 +93,7 @@ describe("the messages page's docs shot of joined replies' one time on their nam
     AppearanceFixture.reset();
   });
 
-  it("shows one time for both replies, the first one's, on their name row beside the work of both, and no time for the second without any focus, in light and dark", async () => {
+  it("shows the first reply's time on the name row of both, and the second one's on its left while the focus is in it, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -113,6 +113,12 @@ describe("the messages page's docs shot of joined replies' one time on their nam
     const name = Required.of(shot.row().querySelector(".name-work")).getBoundingClientRect();
     const time = shot.time().getBoundingClientRect();
     expect(Math.abs(time.top + time.height / 2 - (name.top + name.height / 2))).toBeLessThan(1);
+    const second = Required.of(shot.rows().find(t => t.getAttribute("data-message-id") === "r2"));
+    await Wait.until(() => expect(second.querySelectorAll(".nol-markdown-paragraph a")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(second.querySelector<HTMLElement>(".nol-markdown-paragraph a")).focus({ preventScroll: true });
+    const own = Required.of(second.querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    await Wait.until(() => expect([getComputedStyle(own).opacity, getComputedStyle(own).visibility]).toEqual(["1", "visible"]));
+    expect(own.getBoundingClientRect().right).toBeLessThan(Required.of(second.querySelector(".run-toggle")).getBoundingClientRect().left);
     await DocsShot.takeAsync("messages-footer-time", Required.of(DocsShot.rowOf(shot.row()).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 });

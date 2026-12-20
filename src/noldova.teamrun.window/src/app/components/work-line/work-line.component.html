@@ -47,7 +47,7 @@ LICENSE file in the root directory of this source tree.
 }
 @if (working().length > 0 || waiting().length > 0) {
   <nol-teamrun-line-work class="work-live" [replies]="working()" [waiting]="waiting().length" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
-    (waitingToggled)="lines().toggleWaiting(waiting())" />
+    [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())" />
 }
 @if (shown().length > 0) {
   <ol class="work-entries" #entries>
@@ -55,10 +55,10 @@ LICENSE file in the root directory of this source tree.
       @let queued = queuedOf(entry);
       @let opens = needsOpening(entry);
       @let opened = opens && isEntryOpen(entry);
-      <li class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
+      <li #row class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
         <ng-template #words>
           <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
-          <span class="work-mark" [class.running]="entry.isRunning" aria-hidden="true"></span>
+          <span class="work-mark" [class.running]="isRunning(entry)" aria-hidden="true">@if (isRunning(entry)) {<span class="running-dot"></span>}</span>
           <span class="work-said"><span class="work-text" [attr.data-entry]="entry.key"><span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
           @if (opens) {<span class="work-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
         </ng-template>
@@ -82,7 +82,8 @@ LICENSE file in the root directory of this source tree.
           <div class="work-body" role="region" [attr.aria-label]="entry.lead">
             @if (entry.text; as text) {
               <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
-                [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
+                [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
+                [nolTeamrunTextClick]="isNote(entry) ? row : null" [selectable]="true" />
             }
             @if (clipOf(entry); as clip) {
               <p class="clipped-note nol-teamrun-note-line" role="status">
@@ -99,7 +100,7 @@ LICENSE file in the root directory of this source tree.
             @if (entry.files.length > 0) {
               <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
             }
-            @if (entry.steps.length > 0) {
+            @if (entry.steps.length > 0 && !entry.isThought) {
               <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="entry.message" [entries]="entry.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
                 [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
             }

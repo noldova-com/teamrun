@@ -7,10 +7,10 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (live() !== null && !isListed() && !stopping()) {
-  <nol-teamrun-teammate-status class="work-dot" aria-hidden="true" [status]="working()" [labelled]="false" />
+  <span class="running-dot work-dot" [class.waiting]="isAsking()" [nolTeamrunTextClick]="line()" aria-hidden="true"></span>
 }
 @if (words(); as text) {
-  <span class="work-words" [class.written]="written() !== null">{{ text }}</span>
+  <span class="work-words" [class.written]="written() !== null"><span [nolTeamrunTextClick]="line()">{{ text }}</span></span>
 }
 @if (waiting() > 0) {
   <button type="button" class="work-waiting" data-nol-resizes-row [attr.aria-expanded]="isWaitingOpen()" (click)="waitingToggled.emit()">{{ resources.formatTurnsWaiting(waiting()) }}</button>

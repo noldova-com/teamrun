@@ -100,6 +100,7 @@ import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
 import { CutReplyCase } from "../../../fixtures/cut-reply-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { DotGap } from "../../../fixtures/dot-gap.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
@@ -1385,14 +1386,13 @@ describe("HistoryMessageComponent", () => {
       expect(line()).toBeNull();
     });
 
-    it("sets the icon at its content's start edge, 1rem wide, centred on its title, with the Working line's dot on its name row, and the step inside its content, in rem", async () => {
+    it("sets the icon at its content's start edge, 1rem wide, centred on its title, after its name row's dot, and the step inside, in rem", async () => {
       render(running(ls));
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const icon = box(".activity-step-glyph");
       const spinner = box(".activity-line .activity-dot");
 
       expect(icon.left).toBeCloseTo(box(".nol-message-content").left, 1);
-      expect(icon.width).toBeCloseTo(spinner.width, 1);
       expect(spinner.bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
       expect(box(".activity-step-title").left).toBeGreaterThanOrEqual(icon.right - 0.5);
       expect(box(".activity-step").bottom).toBeLessThanOrEqual(Math.min(box(".nol-message-content").bottom, box(".nol-message-footer").top) + 0.5);
@@ -1414,16 +1414,31 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("starts a working reply's line with a dot in the spinner's 1rem box, working while it runs and waiting while it asks the person, hidden from assistive technology", async () => {
+  it("starts a working reply's line with the dot of running work, amber while it asks the person, hidden from assistive technology", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
-    const working = [one(".activity-line .activity-dot .dot").classList.contains("working"), one(".activity-dot").getAttribute("aria-hidden"),
+    const working = [one(".activity-line .activity-dot").matches(".running-dot:not(.waiting)"), one(".activity-dot").getAttribute("aria-hidden"),
       one(".activity-dot").getBoundingClientRect().width, one(".activity-dot").getBoundingClientRect().height];
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, steps.slice(0, 1)));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-    expect(working).toEqual([true, "true", rem, rem]);
-    expect(one(".activity-line .activity-dot .dot").classList.contains("waiting")).toBe(true);
+    expect(working).toEqual([true, "true", rem * 0.375, rem * 0.375]);
+    expect(one(".activity-line .activity-dot").matches(".running-dot.waiting")).toBe(true);
+  });
+
+  it.each([true, false])("starts the words of a reply's own line at one place while it works and once it ends, with only the last text shown %s",
+    async isLastTextOnly => {
+    context.changeSetting(Resources.showLastTextOnlySetting, isLastTextOnly);
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2)));
+    fixture.componentRef.setInput("replyRow", 0);
+    await fixture.whenStable();
+    const words = (): HTMLElement => one(".activity-line:not(.name-work) :is(.activity-text, .activity-label)");
+    const started = words().getBoundingClientRect().left;
+    const gap = DotGap.ofRem(one(".activity-line:not(.name-work) .running-dot"), started);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
+
+    expect([element().querySelectorAll(".running-dot").length, words().getBoundingClientRect().left]).toEqual([0, started]);
+    expect(gap).toBeCloseTo(DotGap.rems, 2);
   });
 
   it("keeps a working reply's line, with its working dot, on its name row, shows its time once, shows its only step on its live line while it runs and closed until asked after it ends, and runs its clock until it ends", async () => {
@@ -1899,7 +1914,7 @@ describe("HistoryMessageComponent", () => {
 
     expect([one(".name-work").lastElementChild?.classList.contains("cancel"), element().querySelectorAll(".nol-message-footer-end > *").length]).toEqual([true, 0]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
-    expect(box(".name-work nol-teamrun-teammate-status").right).toBeLessThanOrEqual(box(".name-work .cancel").left + 0.5);
+    expect(box(".name-work .running-dot").right).toBeLessThanOrEqual(box(".name-work .cancel").left + 0.5);
     expect([textOf(".name-work .cancel"), one(".name-work .cancel").getAttribute("aria-label")]).toEqual([Resources.stopGlyph, Resources.cancelReplyLabel]);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
@@ -2244,12 +2259,12 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
 
     const spinner = (): DOMRect => box(".activity-line .activity-dot");
-    const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
     expect([Object.isNull(one(".activity-label").closest(".nol-message-header")), one(".activity-label").closest(".nol-message-footer")]).toEqual([false, null]);
     expect(element().querySelector(".run-toggle")).toBeNull();
-    expect(spinner().left).toBeGreaterThanOrEqual(box(".name-work .name-dot").right - 0.5);
-    expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
+    expect(spinner().left).toBeGreaterThanOrEqual(box(".nol-message-author").right - 0.5);
+    expect(element().querySelector(".name-dot")).toBeNull();
+    expect(DotGap.ofRem(one(".activity-dot"), box(".activity-label").left)).toBeCloseTo(DotGap.rems, 2);
     expect(Math.abs(middleOf(spinner()) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
     const before = [box(".activity-line"), box(".activity-label")];
     clock.advance(2_000);
@@ -2267,7 +2282,7 @@ describe("HistoryMessageComponent", () => {
     }
     expect(box(".activity-line").bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
     expect(box(".activity-step").top).toBeGreaterThanOrEqual(box(".nol-message-content").top - 0.5);
-    expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
+    expect(DotGap.ofRem(one(".activity-dot"), box(".activity-label").left)).toBeCloseTo(DotGap.rems, 2);
 
     context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
     await fixture.whenStable();
@@ -6387,12 +6402,11 @@ describe("HistoryMessageComponent", () => {
       const header = box(".nol-message-header");
       const content = box(".nol-message-content");
       const start = line();
-      const gap = Number.parseFloat(getComputedStyle(one(".activity-line")).columnGap);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect([start.top >= header.top - 0.5, start.bottom <= content.top + 0.5]).toEqual([true, true]);
       expect(box(".activity-line .activity-dot").left).toBeGreaterThanOrEqual(box(".nol-message-author").right - 0.5);
-      AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line .activity-dot").right, gap);
+      expect(DotGap.ofRem(one(".activity-line .activity-dot"), box(".activity-toggle").left)).toBeCloseTo(DotGap.rems, 2);
       const dotOffset = Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-toggle")));
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom);
 
@@ -6432,7 +6446,7 @@ describe("HistoryMessageComponent", () => {
       expect([Object.isNull(one(".activity-line").closest(".nol-message-header")), one(".activity-line").closest(".nol-message-footer")]).toEqual([false, null]);
       expect(start.bottom).toBeLessThanOrEqual(run.top + 0.5);
       expect(box(".activity-line .activity-dot").left).toBeGreaterThanOrEqual(box(".nol-message-author").right - 0.5);
-      AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line .activity-dot").right, Number.parseFloat(getComputedStyle(one(".activity-line")).columnGap));
+      expect(DotGap.ofRem(one(".activity-line .activity-dot"), box(".activity-label").left)).toBeCloseTo(DotGap.rems, 2);
       expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
@@ -6679,7 +6693,8 @@ describe("HistoryMessageComponent", () => {
 
       await click(one(".wake-toggle"));
       await Wait.until(() => expect(element().querySelector(".wake-replies")).not.toBeNull());
-      expect([one(".wake-replies").getAttribute("aria-label"), one(".wake-reply-text").textContent]).toEqual([label, text]);
+      expect([one(".wake-replies").getAttribute("aria-label"), one(".wake-replies :is(.wake-reply-text, .nol-tool-call-output)").textContent?.trim()])
+        .toEqual([label, text]);
       expect(rect(".wake-replies").right).toBeLessThanOrEqual(right + 0.5);
     });
 

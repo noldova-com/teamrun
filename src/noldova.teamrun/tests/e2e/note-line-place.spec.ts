@@ -109,7 +109,7 @@ class NoteLinePlace {
   }
 
   private static async expectRowsInLineAsync(page: Page, rows: number, when: string): Promise<void> {
-    const reply = page.locator("nol-teamrun-history-message").filter({ has: page.locator(".activity-line .dot") });
+    const reply = page.locator("nol-teamrun-history-message").filter({ has: page.locator(".activity-line .running-dot") });
     const notes = page.locator("nol-teamrun-person-flags .row");
     await expect(notes).toHaveCount(rows);
     const edge = (await ElementBox.ofAsync(reply.locator(".nol-message-content"))).left;
@@ -155,7 +155,7 @@ test("a note's blue dot stands at a running reply's text edge with its text afte
   const notes = page.locator("nol-teamrun-person-flags");
   const more = notes.getByRole("button", { name: "1 more", exact: true });
   await expect(notes.locator(".line")).toHaveText([NoteLinePlace.NEWER], { timeout: 60_000 });
-  await expect(page.locator("nol-teamrun-history-message .activity-line .dot")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("nol-teamrun-history-message .activity-line .running-dot")).toBeVisible({ timeout: 60_000 });
 
   for (const size of NoteLinePlace.SIZES) {
     await NoteLinePlace.chooseSizeAsync(page, size);
