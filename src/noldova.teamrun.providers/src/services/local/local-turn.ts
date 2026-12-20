@@ -99,16 +99,16 @@ export class LocalTurn {
       this.save();
       if (answer.toolCalls.length === 0 || this.request.isolated)
         return;
-      const images: LocalContentPart[] = [];
-      const answered = this.history.length;
+      const results: LocalToolResult[] = [];
       for (const call of answer.toolCalls)
-        images.push(...await this.callAsync(call));
-      const times = this.repeats.add(answer.toolCalls, this.history.slice(answered).map(t => t.plainText), images);
+        results.push(await this.callAsync(call));
+      const times = this.repeats.add(answer.toolCalls, results);
+      const images = results.flatMap(t => t.images);
       if (images.length > 0)
         this.history.push(LocalChatMessage.user(LocalResources.toolImagesIntro, images));
       this.save();
       if (times >= LocalResources.maxRepeats) {
-        await this.noteAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
+        await this.endAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
         return;
       }
     }
@@ -170,7 +170,7 @@ export class LocalTurn {
       if (!Object.isNull(second))
         return second;
     }
-    await this.noteAsync(LocalResources.noRoom);
+    await this.endAsync(LocalResources.noRoom);
     return null;
   }
 
@@ -188,21 +188,23 @@ export class LocalTurn {
 
   private async makeRoomAsync(cut: LocalHistoryCut): Promise<boolean> {
     const edits = this.request.instructionEdits;
-    const prompt = LocalChatMessage.user(CoreResources.formatOwnSummaryPrompt(cut.transcript, edits));
-    const limited = AbortSignal.any([this.signal, AbortSignal.timeout(CoreResources.ownSummaryTimeout)]);
-    let summary: LocalChatAnswer;
+    let summary: LocalChatAnswer | null;
     try {
-      summary = await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), limited, this.thinking);
+      summary = await this.summarizeAsync(cut, edits);
     }
     catch (error) {
       this.signal.throwIfAborted();
-      await this.noteAsync(LocalResources.formatSummaryFailed(FailureDescriber.describe(error)));
+      await this.endAsync(LocalResources.formatSummaryFailed(FailureDescriber.describe(error)));
+      return false;
+    }
+    if (Object.isNull(summary)) {
+      await this.endAsync(LocalResources.noRoom);
       return false;
     }
     this.usage.addSummary(summary.promptTokens, summary.completionTokens);
     const text = summary.content.trim();
     if (text.length === 0) {
-      await this.noteAsync(LocalResources.noSummary);
+      await this.endAsync(LocalResources.noSummary);
       return false;
     }
     this.history.splice(0, this.history.length, ...cut.shortened(text, edits, CoreResources.formatInstruction(InstructionKey.LocalSummary, edits)));
@@ -210,6 +212,26 @@ export class LocalTurn {
     this.save();
     await this.noteAsync(LocalResources.roomMade);
     return true;
+  }
+
+  private async summarizeAsync(cut: LocalHistoryCut, edits: ReadonlyMap<string, string>): Promise<LocalChatAnswer | null> {
+    const limited = AbortSignal.any([this.signal, AbortSignal.timeout(CoreResources.ownSummaryTimeout)]);
+    for (const share of LocalResources.transcriptShares)
+      try {
+        const prompt = LocalChatMessage.user(CoreResources.formatOwnSummaryPrompt(cut.transcriptOf(share), edits));
+        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), limited, this.thinking);
+      }
+      catch (error) {
+        if (!LocalRoom.isRefusal(error))
+          throw error;
+      }
+    return null;
+  }
+
+  private async endAsync(text: string): Promise<void> {
+    await this.noteAsync(text);
+    this.history.push(LocalChatMessage.assistant(text, []));
+    this.save();
   }
 
   private async noteAsync(text: string): Promise<void> {
@@ -248,7 +270,7 @@ export class LocalTurn {
     return LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
   }
 
-  private async callAsync(call: LocalToolCall): Promise<readonly LocalContentPart[]> {
+  private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {
     const input = call.input;
     const typed = TypedCallReader.read(input, call.name);
     const shown = typed.input ?? {};
@@ -281,7 +303,7 @@ export class LocalTurn {
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
         isError: result.isError, ...denied }, itemId, null, typed.text));
     this.history.push(LocalChatMessage.tool(call.id, this.room.fit(result.output, this.history, this.id)));
-    return result.images;
+    return result;
   }
 
   private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null,

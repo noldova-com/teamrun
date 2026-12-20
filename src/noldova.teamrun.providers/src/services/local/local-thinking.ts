@@ -15,7 +15,7 @@ export class LocalThinking {
 
   public readonly levels: readonly string[];
   public readonly recommended: string | null;
-  private readonly isNamed: boolean;
+  public readonly isNamed: boolean;
   private readonly offIsEffort: boolean;
 
   private constructor(levels: readonly string[], recommended: string | null, isNamed: boolean, offIsEffort: boolean) {

@@ -59,6 +59,7 @@ export class LocalResources {
   public static readonly resultShare: number = 3;
   public static readonly transcriptShare: number = 2;
   public static readonly transcriptParts: number = 8;
+  public static readonly transcriptShares: readonly number[] = [1, 2, 4, 8];
   public static readonly leastSummary: number = 256;
   public static readonly refusedWindowShare: number = 0.75;
   public static readonly contextRefusalPattern: RegExp =
@@ -180,6 +181,7 @@ export class LocalResources {
   public static readonly filesField: string = "teamrun_files";
   public static readonly mostBytesPerCharacter: number = 4;
   public static readonly unknownWindowCharacters: number = 32_000;
+  public static readonly summaryStartField: string = "teamrun_summary_start";
   public static readonly typeField: string = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";

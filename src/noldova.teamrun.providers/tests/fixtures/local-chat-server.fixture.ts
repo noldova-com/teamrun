@@ -25,6 +25,7 @@ export class LocalChatServer implements AsyncDisposable {
   public readonly summaries: string[] = [];
   public summary: ILocalChatServerAnswer = { text: "Summary of the work." };
   public beforeSummary: () => void = () => undefined;
+  public refusedSummaries: number = 0;
   public contextSize: number | null = null;
   public countTokens: (request: string) => number | null = () => 10;
   public rendered: Readonly<Record<string, unknown>> | null = null;
@@ -108,7 +109,9 @@ export class LocalChatServer implements AsyncDisposable {
     }
     else
       this.bodies.push(JSON.parse(text) as Record<string, unknown>);
-    if (!isSummary && !Object.isNull(this.contextSize) && (this.countTokens(text) ?? text.length / 2) > this.contextSize)
+    const isTooLong = isSummary ? this.refusedSummaries-- > 0
+      : !Object.isNull(this.contextSize) && (this.countTokens(text) ?? text.length / 2) > this.contextSize;
+    if (isTooLong)
       return [400, "application/json", JSON.stringify({ error: { code: 400, message: "the request exceeds the available context size, try increasing it",
         type: "exceed_context_size_error", n_ctx: this.contextSize } })];
     const answer = isSummary ? this.summary : this.answers.shift() ?? { text: "Done." };

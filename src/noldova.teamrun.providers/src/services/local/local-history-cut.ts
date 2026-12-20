@@ -9,13 +9,13 @@
 import "@noldova/context.core";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 
-import { LocalChatMessage } from "../../models/local-chat-message.js";
+import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalSession } from "./local-session.js";
 
 export class LocalHistoryCut {
   public readonly dropped: readonly LocalChatMessage[];
-  private readonly instructions: string;
+  private readonly system: LocalChatMessage | null;
   private readonly current: readonly LocalChatMessage[];
   private readonly steps: readonly LocalChatMessage[];
   private readonly kept: readonly LocalChatMessage[];
@@ -27,7 +27,7 @@ export class LocalHistoryCut {
     const at = history.findIndex(t => t.turnId === turnId);
     const steps = history.slice(at + 1);
     const start = LocalHistoryCut.startOf(steps, keptTokens, newestTokens);
-    this.instructions = history.filter(t => t.role === LocalResources.systemRole).map(t => t.plainText).join(String.empty);
+    this.system = history.find(t => t.role === LocalResources.systemRole) ?? null;
     this.current = history.slice(at, at + 1);
     this.steps = steps.slice(0, start);
     this.kept = steps.slice(start);
@@ -36,12 +36,13 @@ export class LocalHistoryCut {
     this.summaryLength = summaryTokens * LocalResources.charactersPerToken;
   }
 
-  public get transcript(): string {
-    const part = Math.floor(this.transcriptLength / LocalResources.transcriptParts);
-    const summaryAt = this.instructions.indexOf(CoreResources.localSummaryHeading);
-    const before = summaryAt < 0 ? [] : [LocalResources.shorten(this.instructions.slice(summaryAt), part)];
+  public transcriptOf(share: number): string {
+    const length = Math.floor(this.transcriptLength / share);
+    const part = Math.floor(length / LocalResources.transcriptParts);
+    const earlier = LocalSession.summaryOf(this.system);
+    const before = earlier.length === 0 ? [] : [LocalResources.shorten(earlier, part)];
     const current = this.current.map(t => LocalResources.shorten(LocalResources.formatCurrentMessage(t.plainText), part));
-    let left = this.transcriptLength - [...before, ...current].reduce((total, text) => total + text.length, 0);
+    let left = length - [...before, ...current].reduce((total, text) => total + text.length, 0);
     const told: string[] = [];
     for (const message of this.dropped.toReversed()) {
       const text = LocalResources.shorten(LocalHistoryCut.textOf(message), part);
@@ -57,7 +58,7 @@ export class LocalHistoryCut {
 
   public shortened(summary: string, edits: ReadonlyMap<string, string>, heading: string): readonly LocalChatMessage[] {
     const text = CoreResources.formatOwnCompactionSummary(LocalResources.shorten(summary, this.summaryLength), edits);
-    return [LocalChatMessage.system(LocalSession.withSummary(this.instructions, text, heading)), ...this.current, ...this.kept];
+    return [LocalSession.withSummary(this.system, text, heading), ...this.current, ...this.kept];
   }
 
   private static startOf(steps: readonly LocalChatMessage[], keptTokens: number, newestTokens: number): number {
