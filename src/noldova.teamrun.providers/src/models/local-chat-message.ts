@@ -63,6 +63,12 @@ export class LocalChatMessage {
     return Object.isNull(this.text) ? this.parts.map(t => Object.isNull(t.text) ? String.empty : t.text).join(String.empty) : this.text;
   }
 
+  public get estimatedTokens(): number {
+    const images = this.parts.filter(t => !Object.isNull(t.imageUrl));
+    const seen = images.length === 0 ? this : new LocalChatMessage(this.role, this.plainText, [], this.toolCalls, this.toolCallId);
+    return Math.ceil(JSON.stringify(seen.toJson()).length / LocalResources.charactersPerToken) + images.length * LocalResources.imageTokens;
+  }
+
   public toJson(): JsonObject {
     return {
       [LocalResources.roleField]: this.role,

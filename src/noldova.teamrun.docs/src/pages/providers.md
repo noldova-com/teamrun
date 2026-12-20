@@ -388,7 +388,11 @@ With no file in the folder, a turn says no local model was found, and asks for a
 
 - **Modes:** **Ask**, the default, asks before it changes a file or runs a command; **Read only** reads files only; **Allow all** changes files and runs commands without asking.
 - **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools, but no shared MCP servers.
-- **Limits:** a reply stops after 24 tool steps, and a command after 120 seconds.
+- **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
+  When the same tool calls give the same results five times in a row, the reply stops and says which call it was.
+  When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary, and a line in the reply says so.
+  A tool result too large for the context is cut in the middle for the model, and you still see it whole.
+- **Limits:** a command stops after 120 seconds.
 - **Not offered:** plan mode, sub-agents, background commands, its own commands, and chat titles.
 - **Compaction:** TeamRun compacts its session: see [Sessions TeamRun compacts](#sessions-teamrun-compacts).
 

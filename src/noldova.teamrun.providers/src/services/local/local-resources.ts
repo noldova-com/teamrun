@@ -52,7 +52,22 @@ export class LocalResources {
   public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
-  public static readonly maxSteps: number = 24;
+  public static readonly maxRepeats: number = 5;
+  public static readonly imageTokens: number = 1600;
+  public static readonly windowShare: number = 4;
+  public static readonly keptShare: number = 2;
+  public static readonly resultShare: number = 3;
+  public static readonly transcriptShare: number = 2;
+  public static readonly transcriptParts: number = 8;
+  public static readonly leastSummary: number = 256;
+  public static readonly refusedWindowShare: number = 0.75;
+  public static readonly contextRefusalPattern: RegExp =
+    /exceed_context_size|exceeds? (?:the |this model's )?(?:available |maximum )?context|maximum context length|context length exceeded|context the overflows|greater than the context length|context_length_exceeded/iu;
+  public static readonly transcriptOmitted: string = "[Earlier messages are left out here.]";
+  public static readonly roomMade: string =
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
+  public static readonly noRoom: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
+  public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.";
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
   public static readonly toolTextNote: string =
@@ -314,8 +329,31 @@ export class LocalResources {
     return `On this PC · ${size} · started by TeamRun`;
   }
 
-  public static formatTooManySteps(steps: number): string {
-    return `Stopped after ${String(steps)} tool steps in one reply.`;
+  public static formatRepeated(names: readonly string[], times: number): string {
+    return `Stopped: the model called ${[...new Set(names)].join(", ")} ${String(times)} times in a row and got the same result each time.`;
+  }
+
+  public static formatSummaryFailed(reason: string): string {
+    return `Stopped: this reply filled the model's context, and asking the model for a summary failed: ${reason}`;
+  }
+
+  public static formatCurrentMessage(text: string): string {
+    return `The message being answered:\n${text}`;
+  }
+
+  public static formatTranscriptPart(role: string, text: string): string {
+    return `${role}:\n${text}`;
+  }
+
+  public static formatCall(name: string, args: string): string {
+    return `Called ${name} with ${args}`;
+  }
+
+  public static shorten(text: string, length: number): string {
+    if (text.length <= length)
+      return text;
+    const half = Math.floor(length / 2);
+    return `${text.slice(0, half)}\n[${String(text.length - half - half)} characters are left out here.]\n${text.slice(text.length - half)}`;
   }
 
   public static formatAttachmentsDropped(count: number): string {

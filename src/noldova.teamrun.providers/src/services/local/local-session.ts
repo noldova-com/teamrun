@@ -47,7 +47,7 @@ export class LocalSession {
     let tokens = 0;
     for (const [offset, message] of turns.toReversed().entries()) {
       const index = turns.length - 1 - offset;
-      tokens += LocalSession.tokensOf(message);
+      tokens += message.estimatedTokens;
       if (tokens > keptTokens)
         break;
       if (LocalSession.startsTurn(message, turns[index - 1]))
@@ -56,7 +56,7 @@ export class LocalSession {
     LocalSession.save(file, [LocalChatMessage.system(LocalSession.withSummary(system?.text ?? String.empty, summary, heading)), ...turns.slice(start)]);
   }
 
-  private static withSummary(instructions: string, summary: string, heading: string): string {
+  public static withSummary(instructions: string, summary: string, heading: string): string {
     const at = instructions.indexOf(CoreResources.localSummaryHeading);
     const base = (at < 0 ? instructions : instructions.slice(0, at)).trimEnd();
     const added = `${heading}\n\n${summary}`;
@@ -65,9 +65,5 @@ export class LocalSession {
 
   private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {
     return message.role === LocalResources.userRole && (Object.isUndefined(before) || before.role !== LocalResources.toolRole);
-  }
-
-  private static tokensOf(message: LocalChatMessage): number {
-    return Math.ceil(JSON.stringify(message.toJson()).length / LocalResources.charactersPerToken);
   }
 }

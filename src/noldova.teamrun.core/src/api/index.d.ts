@@ -9954,6 +9954,20 @@ export declare class SessionCompaction {
    */
   public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number,
     instructionEdits?: ReadonlyMap<string, string>);
+
+  /**
+   * Returns how many tokens a session may hold before TeamRun compacts it, so the next message and its answer still fit.
+   * @param windowTokens The context window, in tokens.
+   * @returns The window without its headroom: 15% of it, or a quarter of it up to 16,000 tokens when that's more.
+   */
+  public static limitOf(windowTokens: number): number;
+
+  /**
+   * Returns how many tokens of the newest work stay whole after a summary.
+   * @param windowTokens The context window, in tokens.
+   * @returns A quarter of the window, 20,000 tokens at most.
+   */
+  public static keptOf(windowTokens: number): number;
 }
 
 /**
