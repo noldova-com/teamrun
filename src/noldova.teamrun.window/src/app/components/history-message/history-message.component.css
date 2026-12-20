@@ -27,9 +27,11 @@
 }
 
 .activity-line {
+  --nol-teamrun-row-gap: var(--nol-space-2);
+
   display: flex;
   align-items: center;
-  gap: var(--nol-space-2);
+  gap: var(--nol-teamrun-row-gap);
 }
 
 .cancel-on-line {
@@ -77,13 +79,8 @@
   color: var(--nol-text-faint);
 }
 
-.activity-dot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--nol-spinner);
-  height: var(--nol-spinner);
+.activity-line:not(.name-work) > .activity-dot {
+  margin-inline-start: calc((var(--nol-teamrun-running-dot) + var(--nol-teamrun-running-dot-gap)) * -1);
 }
 
 .end-notes {
@@ -155,8 +152,9 @@
 }
 
 .name-work.activity-line {
+  --nol-teamrun-row-gap: var(--nol-space-1);
+
   flex: 1 1 0;
-  gap: var(--nol-space-1);
   min-width: min-content;
   max-width: max-content;
   margin-inline: calc(var(--nol-space-1) - var(--nol-space-2)) var(--nol-teamrun-tools-room, 0);
@@ -164,9 +162,9 @@
 }
 
 .name-dot {
-  flex: none;
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
 }
 
 .name-fit {
@@ -185,6 +183,18 @@
 
 .name-work.activity-line > .activity-toggle {
   align-self: center;
+}
+
+.name-work.activity-line > .running-dot {
+  display: flex;
+  align-items: center;
+}
+
+.name-work.activity-line > .running-dot::before {
+  visibility: hidden;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-panel);
+  content: "·";
 }
 
 .name-work.activity-line :is(.name-dot, .name-fit, .name-text, .activity-toggle, .line-waiting) {
@@ -690,17 +700,14 @@ span.sender-place {
   cursor: pointer;
 }
 
-.step-live-toggle:hover {
+.step-live-toggle:hover,
+.activity-dot.opens:hover + .activity-toggle {
   color: var(--nol-text);
 }
 
 .step-live-waiting {
   color: var(--nol-text-muted);
   white-space: nowrap;
-}
-
-.activity-line:not(.footer-work) > .activity-dot {
-  margin-block: calc((var(--nol-line-label) - var(--nol-spinner)) / 2);
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) {
@@ -833,11 +840,21 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
-  anchor-scope: --nol-teamrun-first-text, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
+  anchor-scope: --nol-teamrun-first-line, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-run:not(.nol-message-part-run ~ *) {
-  anchor-name: --nol-teamrun-first-text;
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
+  .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *):not(:has(:is(
+  .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
+  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row))) {
+  anchor-name: --nol-teamrun-first-line;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
+  .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *) :is(
+  .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
+  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
+  anchor-name: --nol-teamrun-first-line;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-footer > :is(.nol-message-actions, .nol-message-footer-end) > * {
@@ -849,15 +866,28 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter {
-  position-anchor: --nol-teamrun-first-text;
-  position-try-fallbacks: --nol-teamrun-time-in-footer, --nol-teamrun-time-hidden;
+  position-anchor: --nol-teamrun-first-line;
+  position-try-fallbacks: --nol-teamrun-time-close, --nol-teamrun-time-in-footer, --nol-teamrun-time-hidden;
   top: anchor(top, var(--nol-message-block-gap));
   inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-3));
   justify-self: end;
   justify-content: flex-end;
-  width: max-content;
+  width: fit-content;
   height: 1cap;
   container-type: anchored;
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:has(
+  .nol-message-content > .nol-message-part:not(:empty):not(.nol-message-part:not(:empty) ~ *) :is(
+  .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
+  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row)) > .nol-message-gutter {
+  bottom: anchor(bottom);
+  justify-content: center;
+  height: auto;
+}
+
+@position-try --nol-teamrun-time-close {
+  inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-1));
 }
 
 @position-try --nol-teamrun-time-in-footer {
@@ -867,6 +897,7 @@ span.sender-place {
   inset-inline: calc(anchor(end, 100%) + var(--nol-space-2)) anchor(--nol-teamrun-footer-stop start, 0);
   align-self: center;
   justify-self: start;
+  width: max-content;
   height: max-content;
 }
 
@@ -878,11 +909,22 @@ span.sender-place {
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation > .nol-message-gutter > .nol-message-time {
   flex: none;
+  height: 1cap;
+  overflow: visible;
+  line-height: var(--nol-line-label);
+  text-align: end;
   text-box: trim-both cap alphabetic;
+  white-space: normal;
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
+:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:hover:not(.nol-virtual-list-scrolling *) > .nol-message-gutter > .nol-message-time {
+    opacity: 1;
+  }
 }
 
 @container anchored(fallback: --nol-teamrun-time-in-footer) {
@@ -890,7 +932,9 @@ span.sender-place {
     color: var(--nol-text-faint);
     font-size: var(--nol-text-label);
     line-height: var(--nol-line-label);
+    height: auto;
     text-box: normal;
+    white-space: nowrap;
   }
 }
 

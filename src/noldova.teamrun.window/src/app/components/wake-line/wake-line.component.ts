@@ -10,11 +10,15 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
+import {
+  type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind,
+    ToolCallStatus, ToolCallViews
+} from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
+import { OutputStartDirective } from "../output-start.directive";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
@@ -31,10 +35,10 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, MarkdownViewComponent],
+  imports: [FileMenuComponent, MarkdownViewComponent, OutputStartDirective, ToolCallComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
-  styleUrls: ["../column.css", "../fold-line.css", "./wake-line.component.css"],
+  styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()", "[class.nol-teamrun-column]": "alone()" }
 })
 export class WakeLineComponent {
@@ -65,7 +69,13 @@ export class WakeLineComponent {
     return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.replyChatId(), rootPath);
   });
   protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
-  protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
+  protected readonly commandOutput: Signal<ToolCall | null> = computed(() => {
+    const task = this.received().task;
+    return Object.isNull(task) || task.kind !== ProtocolResources.wakeCommandTask || Object.isNull(task.text) ? null
+      : new ToolCall(this.message().id, this.label(), ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: task.text });
+  });
+  protected readonly hasFailed: Signal<boolean> = computed(() =>
+    Resources.formatWorkEnding(this.received().task?.ending ?? null).startsWith(Resources.workFailedWord));
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
@@ -115,7 +125,7 @@ export class WakeLineComponent {
   });
   protected readonly expandable: Signal<boolean> = computed(() => {
     const { chats, replies, task } = this.received();
-    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || !Object.isNull(task?.text ?? null);
+    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || !String.isNullOrWhitespace(task?.text);
   });
   protected readonly notes: Signal<readonly string[]> = computed(() => {
     const message = this.message();
@@ -155,6 +165,10 @@ export class WakeLineComponent {
 
   protected open(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected viewsOf(call: ToolCall): ToolCallViews {
+    return ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
   }
 
   protected linked(text: string): string {

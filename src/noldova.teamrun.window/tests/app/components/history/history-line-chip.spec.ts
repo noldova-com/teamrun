@@ -92,7 +92,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
           expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
           expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
           expect(feed.all("nol-teamrun-line-work .work-words").filter(t => getComputedStyle(t).display === "none").length)
-            .toBe(status === MessageStatus.Running && width === "18rem" && !isOpen ? 1 : 0);
+            .toBe(status === MessageStatus.Running && width === "18rem" && !(isOpen && label.includes("agent")) ? 1 : 0);
           expect(feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent)).not.toContain(label);
         });
     });

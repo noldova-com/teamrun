@@ -159,17 +159,8 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 
 .call-mark {
   position: absolute;
-  --call-mark: calc(6px * var(--nol-type-scale));
-
-  inset-block-start: calc(50% - var(--call-mark) / 2);
-  inset-inline-start: calc(var(--nol-space-3) * -1 - var(--call-mark) / 2);
-  width: var(--call-mark);
-  height: var(--call-mark);
-  border-radius: 50%;
-}
-
-.call-mark.running {
-  background: var(--nol-status-ok);
+  inset-block-start: calc(50% - var(--nol-teamrun-running-dot) / 2);
+  inset-inline-end: 100%;
 }
 
 .call-glyph {
@@ -239,22 +230,8 @@ button.call-row:hover :is(.call-sent, .call-ending) {
   min-width: 0;
 }
 
-.call-thought {
-  margin-block: calc(var(--nol-space-1) + (var(--nol-pointer-target) - 1cap) / 2) calc((var(--nol-pointer-target) - 1cap) / 2);
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-label);
-  line-height: var(--nol-line-message);
-  overflow-wrap: anywhere;
-}
-
 .call-whole {
   grid-column: 1 / -1;
-}
-
-@media (forced-colors: active) {
-  .call-mark.running {
-    background: CanvasText;
-  }
 }
 
 .step-text {

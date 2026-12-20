@@ -181,7 +181,7 @@ describe("WakeLineComponent", () => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed")));
     await part.toggleAsync();
 
-    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-command-text")])
+    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-command .nol-tool-call-output").map(t => t.trim())])
       .toEqual([Resources.wakeCommandOutputLabel, ["All passed"]]);
   });
 
@@ -218,7 +218,8 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect(part.root.querySelector(".wake-replies strong")).not.toBeNull(), MarkdownWait.coldImport);
 
     expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-replies strong"),
-      part.texts(".wake-command-text")]).toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
+      part.texts(".wake-command .nol-tool-call-output").map(t => t.trim())])
+        .toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
@@ -271,10 +272,9 @@ describe("WakeLineComponent", () => {
       await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Done with the review.", "Tests pass."]), MarkdownWait.coldImport);
       const [first, second] = [...part.root.querySelectorAll(".wake-reply-heading")].map(t => t.getBoundingClientRect());
       const text = PartReads.one(part.root, ".wake-reply-text").getBoundingClientRect();
-      const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
-      const below = AppearanceFixture.measureLook("space-2") - AppearanceFixture.measureLook("space-1");
+      const line = PartReads.one(part.root, ".wake-line").getBoundingClientRect();
 
-      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - region.top, below);
+      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - line.bottom, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels((second?.top ?? Number.NaN) - text.bottom, AppearanceFixture.measureLook("space-2"));
     });
 

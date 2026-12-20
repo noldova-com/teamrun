@@ -7,10 +7,12 @@
  */
 
 :host {
+  --nol-teamrun-row-gap: var(--nol-space-2);
+
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: var(--nol-space-2);
+  gap: var(--nol-teamrun-row-gap);
   min-width: min-content;
   height: var(--nol-line-label);
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
@@ -19,12 +21,7 @@
 }
 
 .work-dot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--nol-spinner);
-  height: var(--nol-spinner);
+  margin-inline-start: calc((var(--nol-spinner) - var(--nol-teamrun-running-dot)) / 2);
 }
 
 .work-words {
@@ -41,6 +38,14 @@
 :host(:has(> .work-running.several)) > .work-words {
   min-width: 4ch;
   max-width: min(50cqw, max(4ch, 100cqw - 26rem * var(--nol-type-scale)));
+}
+
+.work-words > .opens {
+  cursor: pointer;
+}
+
+:is(.work-words > .opens:hover, .work-dot.opens:hover + .work-words) {
+  color: var(--nol-text);
 }
 
 .work-words.written {
