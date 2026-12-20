@@ -27,6 +27,6 @@ export class LocalRepeats {
       return value.map(t => LocalRepeats.sorted(t));
     if (typeof value !== "object" || Object.isNull(value))
       return value;
-    return Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, t]) => [key, LocalRepeats.sorted(t)]);
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, t]) => [key, LocalRepeats.sorted(t)]));
   }
 }
