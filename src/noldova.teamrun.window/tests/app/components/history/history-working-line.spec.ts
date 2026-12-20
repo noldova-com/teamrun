@@ -62,7 +62,9 @@ describe("HistoryComponent's line of a group of replies", () => {
           const isJoined = index + 1 < shown.length && isUnderLine[index + 1] === false;
           runs[index] = shown[index] !== ended || isUnderLine[index] ? 0 : 1 + (isJoined ? Required.of(runs[index + 1]) : 0);
         }
-        const folded = (from: number): number => shown.slice(from).reduce((sum, t, index) => sum + (t === ended ? 1 : 0) + Required.of(between[from + index]), 0);
+        const inRunningLine = shown.map((t, index) => t === running || shown[index + 1] === running);
+        const folded = (from: number): number => shown.slice(from)
+          .reduce((sum, t, index) => sum + (t === ended ? 1 : 0) + (inRunningLine[from + index] === true ? 0 : Required.of(between[from + index])), 0);
         const opens = shown.map((t, index) => t === ended && !isUnderLine[index] && shown[index - 1] !== ended);
 
         expect(group.endedRows.map(t => feed.shownTexts(`[data-message-id=${t}] .name-text`))).toEqual(shown.flatMap((t, index) => t === ended
