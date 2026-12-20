@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { statSync } from "node:fs";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
@@ -15,6 +14,7 @@ import type { IDelays } from "../angular/interfaces/i-delays.ts";
 import { NodeDelays } from "../angular/node-delays.ts";
 import type { IWatchTools } from "./interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "./interfaces/i-watched-shell.ts";
+import { WatchRecord } from "./watch-record.ts";
 import { WatchText } from "./watch-text.ts";
 import { WindowsWatchTools } from "./windows-watch-tools.ts";
 
@@ -24,32 +24,29 @@ export class PowershellWatch {
   private static readonly PLATFORM: string = "win32";
   private static readonly HOSTED: string = "github-hosted";
   private static readonly ARCHITECTURE: string = "X64";
-  private static readonly NO_STACKS: string = "Its stacks couldn't be read.";
 
   private readonly tools: IWatchTools;
   private readonly delays: IDelays;
-  private readonly output: Writable;
   private readonly now: () => number;
-  private readonly jobStarted: number | null;
+  private hasRecorded: boolean = false;
 
-  public constructor(tools: IWatchTools, delays: IDelays, output: Writable, now: () => number, jobStarted: number | null) {
+  public constructor(tools: IWatchTools, delays: IDelays, now: () => number) {
     this.tools = tools;
     this.delays = delays;
-    this.output = output;
     this.now = now;
-    this.jobStarted = jobStarted;
   }
 
-  public static createHosted(platform: string, environment: NodeJS.ProcessEnv, output: Writable): PowershellWatch | null {
-    const isHosted = platform === PowershellWatch.PLATFORM && environment["RUNNER_ENVIRONMENT"] === PowershellWatch.HOSTED && environment["RUNNER_ARCH"] === PowershellWatch.ARCHITECTURE;
-    const event = environment["GITHUB_EVENT_PATH"];
-    const started = Object.isUndefined(event) ? undefined : statSync(event, { throwIfNoEntry: false })?.mtimeMs;
-    return isHosted ? new PowershellWatch(new WindowsWatchTools(environment), new NodeDelays(), output, Date.now, started ?? null) : null;
+  public static createHosted(platform: string, environment: NodeJS.ProcessEnv): PowershellWatch | null {
+    if (platform !== PowershellWatch.PLATFORM || environment["RUNNER_ENVIRONMENT"] !== PowershellWatch.HOSTED || environment["RUNNER_ARCH"] !== PowershellWatch.ARCHITECTURE)
+      return null;
+    return new PowershellWatch(new WindowsWatchTools(environment), new NodeDelays(), Date.now);
   }
 
-  public async watchAsync<T>(runAsync: () => Promise<T>): Promise<T> {
+  public async watchAsync<T>(runAsync: () => Promise<T>, output: Writable): Promise<T> {
+    if (this.hasRecorded)
+      return runAsync();
     const ending = new AbortController();
-    const watching = this.followAsync(ending.signal).catch(() => undefined);
+    const watching = this.followAsync(this.now(), output, ending.signal).catch(() => undefined);
     try {
       return await runAsync();
     }
@@ -59,12 +56,12 @@ export class PowershellWatch {
     }
   }
 
-  private async followAsync(signal: AbortSignal): Promise<void> {
+  private async followAsync(testsStarted: number, output: Writable, signal: AbortSignal): Promise<void> {
     const ended = new Promise<null>(resolve => signal.addEventListener("abort", () => resolve(null), { once: true }));
     while (!signal.aborted) {
       const shell = this.tools.startShell();
       try {
-        if (await this.recordStandingAsync(shell, ended, signal))
+        if (await this.recordStandingAsync(shell, testsStarted, output, ended, signal))
           return;
       }
       finally {
@@ -74,7 +71,7 @@ export class PowershellWatch {
     }
   }
 
-  private async recordStandingAsync(shell: IWatchedShell, ended: Promise<null>, signal: AbortSignal): Promise<boolean> {
+  private async recordStandingAsync(shell: IWatchedShell, testsStarted: number, output: Writable, ended: Promise<null>, signal: AbortSignal): Promise<boolean> {
     const started = this.now();
     const waited = new AbortController();
     const isStanding = await Promise.race([shell.readyAsync.then(() => false), ended.then(() => false),
@@ -82,18 +79,24 @@ export class PowershellWatch {
     waited.abort();
     if (!isStanding || Object.isUndefined(shell.pid))
       return false;
-    const job = Object.isNull(this.jobStarted) ? "" : `, ${this.secondsSince(this.jobStarted)} s after the job started`;
-    const title = `A new PowerShell isn't ready after ${this.secondsSince(started)} s${job} (#1385)`;
-    const back = shell.readyAsync.then(t => t ? `The PowerShell came back after ${this.secondsSince(started)} s` : `The PowerShell ended without an answer after ${this.secondsSince(started)} s`);
+    this.hasRecorded = true;
+    const title = `A new PowerShell isn't ready after ${this.secondsSince(started)} s, ${this.secondsSince(testsStarted)} s after these tests started, at ${new Date(this.now()).toISOString()} (#1385)`;
+    const answered = Promise.race([shell.readyAsync, ended]).then(ready => this.answerOf(ready, started, signal));
     const load = await this.readLoadAsync(signal);
-    const stacks = WatchText.stacksOf(await this.tools.readStacksAsync(shell.pid, signal));
-    this.write(title, [...load, ...stacks.length === 0 ? [PowershellWatch.NO_STACKS] : stacks]);
-    const answer = await Promise.race([back, ended]);
-    if (Object.isNull(answer))
-      this.write(`The PowerShell still wasn't ready when the tests ended, after ${this.secondsSince(started)} s (#1385)`, []);
-    else
-      this.write(`${answer} (#1385)`, await this.readLoadAsync(signal));
+    const stacks = await this.tools.readStacksAsync(shell.pid, signal);
+    const lines = WatchText.stacksOf(stacks.text);
+    this.write(output, title, [...load, ...lines.length === 0 ? [WatchText.noStacksOf(stacks)] : lines]);
+    const answer = await answered;
+    this.write(output, answer.title, await answer.linesAsync);
     return true;
+  }
+
+  private answerOf(ready: boolean | null, started: number, signal: AbortSignal): WatchRecord {
+    const seconds = this.secondsSince(started);
+    if (Object.isNull(ready))
+      return new WatchRecord(`The PowerShell still wasn't ready when the tests ended, after ${seconds} s (#1385)`, Promise.resolve([]));
+    const title = ready ? `The PowerShell came back after ${seconds} s (#1385)` : `The PowerShell ended without an answer after ${seconds} s (#1385)`;
+    return new WatchRecord(title, signal.aborted ? Promise.resolve([]) : this.readLoadAsync(signal));
   }
 
   private async readLoadAsync(signal: AbortSignal): Promise<readonly string[]> {
@@ -109,7 +112,7 @@ export class PowershellWatch {
     return ((this.now() - moment) / 1000).toFixed(1);
   }
 
-  private write(title: string, lines: readonly string[]): void {
-    this.output.write(lines.length === 0 ? `${title}\n` : `::group::${title}\n${lines.join("\n")}\n::endgroup::\n`);
+  private write(output: Writable, title: string, lines: readonly string[]): void {
+    output.write(lines.length === 0 ? `${title}\n` : `::group::${title}\n${lines.join("\n")}\n::endgroup::\n`);
   }
 }

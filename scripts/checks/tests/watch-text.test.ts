@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { ToolReading } from "../tool-reading.ts";
 import { WatchText } from "../watch-text.ts";
 
 const debuggerText = String.raw`
@@ -45,11 +46,11 @@ PEB at 0000005914547000
 000001f2\`a1b20040  41 00 42 00 43 00 3d 00-61 00 62 00 63 00 31 00  A.B.C.=.a.b.c.1.
 quit:`.replaceAll("\\`", "`");
 
-const load = (...values: readonly number[]): string => String.raw`
+const load = (...values: readonly (number | string)[]): ToolReading => new ToolReading(String.raw`
 "(PDH-CSV 4.0)","\\SECRETHOST\Process(node)\% Processor Time","\\SECRETHOST\Process(node#1)\% Processor Time","\\SECRETHOST\Process(MsMpEng)\% Processor Time","\\SECRETHOST\Process(_Total)\% Processor Time","\\SECRETHOST\Process(MsMpEng)\IO Data Bytes/sec"
 "12/20/2026 19:00:00.000",${values.map(t => `"${t}"`).join(",")}
 Exiting, please wait...
-The command completed successfully.`;
+The command completed successfully.`, true);
 
 describe("WatchText", () => {
   it("keeps only threads, functions and the versions of the modules they're in, and no path, command line, value or address", () => {
@@ -71,24 +72,43 @@ describe("WatchText", () => {
     assert.deepEqual(WatchText.stacksOf("Access is denied. C:\\Users\\someone"), []);
   });
 
+  it("says why no stack was read, without the debugger's own words", () => {
+    assert.deepEqual([new ToolReading("Access is denied.", true), new ToolReading("Access is denied.", false), new ToolReading("", false, true), new ToolReading("", false, false, true)]
+      .map(t => WatchText.noStacksOf(t)), ["Its stacks couldn't be read.", "Its stacks couldn't be read: the debugger failed.",
+      "Its stacks couldn't be read: the debugger didn't finish within 60 s.", "Its stacks couldn't be read: the tests ended before the debugger finished."]);
+  });
+
   it("adds up the processes of one name, leaves out the total and the machine's name, and says what Defender uses", () => {
     assert.deepEqual(WatchText.loadOf(load(150, 60.4, 99, 400, 5_242_880)), ["Most processor, 100% is one core: node 210%, MsMpEng 99%", "Most read and written: MsMpEng 5.0 MB/s",
-      "Defender's own process: 99%, 5.0 MB/s"]);
-    assert.deepEqual(WatchText.loadOf(load(0, 0, 0, 0, 0)), ["Most processor, 100% is one core: none", "Most read and written: none", "Defender's own process: 0%, 0.0 MB/s"]);
-    assert.deepEqual(WatchText.loadOf("Error: No valid counters."), ["The processes' load couldn't be read."]);
+      "Defender's own process: processor 99%, disk 5.0 MB/s"]);
+    assert.deepEqual(WatchText.loadOf(load(0, 0, 0, 0, 0)), ["Most processor, 100% is one core: none", "Most read and written: none", "Defender's own process: processor 0%, disk 0.0 MB/s"]);
+    assert.deepEqual(WatchText.loadOf(new ToolReading("Error: No valid counters.", true)), ["The processes' load couldn't be read."]);
+  });
+
+  it("tells a counter it couldn't read from one that read zero, and a reader that failed from one that read", () => {
+    assert.deepEqual(WatchText.loadOf(load(150, 60.4, 99, 400, "")), ["Most processor, 100% is one core: node 210%, MsMpEng 99%", "Most read and written: not read",
+      "Defender's own process: processor 99%, disk not read"]);
+    assert.deepEqual(WatchText.loadOf(load(0, " ", -1, 0, 0)), ["Most processor, 100% is one core: none", "Most read and written: none", "Defender's own process: processor not read, disk 0.0 MB/s"]);
+    assert.deepEqual(WatchText.loadOf(load("", "", "", "", "")), ["Most processor, 100% is one core: not read", "Most read and written: not read",
+      "Defender's own process: processor not read, disk not read"]);
+    assert.deepEqual([new ToolReading("Error: secret detail", false), new ToolReading("", false, true)].map(t => WatchText.loadOf(t)),
+      [["The processes' load couldn't be read: typeperf failed."], ["The processes' load couldn't be read: typeperf didn't finish within 60 s."]]);
   });
 
   it("leaves the watch's own debugger and readers out of the busiest processes", () => {
     const own = String.raw`"(PDH-CSV 4.0)","\\HOST\Process(cdb)\% Processor Time","\\HOST\Process(typeperf)\% Processor Time","\\HOST\Process(wevtutil)\% Processor Time","\\HOST\Process(git)\% Processor Time","\\HOST\Process(cdb)\IO Data Bytes/sec"
 "12/20/2026 19:00:00.000","14","2","1","3","629145"`;
 
-    assert.deepEqual(WatchText.loadOf(own), ["Most processor, 100% is one core: git 3%", "Most read and written: none", "Defender's own process: 0%, 0.0 MB/s"]);
+    assert.deepEqual(WatchText.loadOf(new ToolReading(own, true)), ["Most processor, 100% is one core: git 3%", "Most read and written: none",
+      "Defender's own process: processor not read, disk not read"]);
   });
 
   it("says whether Defender is scanning, from the last scan its log names", () => {
     const event = (id: number): string => `Event[0]:\n  Date: 2026-12-20T19:00:00.1230000Z\n  Event ID: ${id}\n  User Name: someone\n`;
 
-    assert.deepEqual([event(1000), event(1001), event(1002), ""].map(t => WatchText.scanOf(t)), ["Defender is scanning since 2026-12-20T19:00:00.1230000Z.",
+    assert.deepEqual([event(1000), event(1001), event(1002), ""].map(t => WatchText.scanOf(new ToolReading(t, true))), ["Defender is scanning since 2026-12-20T19:00:00.1230000Z.",
       "Defender isn't scanning; its last scan ended at 2026-12-20T19:00:00.1230000Z.", "Defender isn't scanning; its last scan ended at 2026-12-20T19:00:00.1230000Z.", "Defender's log names no scan."]);
+    assert.deepEqual([new ToolReading("Failed to read the log: access denied", false), new ToolReading("", false, true)].map(t => WatchText.scanOf(t)),
+      ["Defender's log couldn't be read: wevtutil failed.", "Defender's log couldn't be read: wevtutil didn't finish within 60 s."]);
   });
 });

@@ -76,6 +76,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly flaky: FlakyRecord | null;
   private readonly skipsTestDetails: boolean;
   private readonly coverage: PackageCoverage;
+  private readonly watch: PowershellWatch | null;
   private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
@@ -88,6 +89,7 @@ export class PackageTestCheck implements ISelectableCheck {
     this.flaky = flaky;
     this.skipsTestDetails = options.skipsTestDetails;
     this.coverage = new PackageCoverage(options.skipsCoverageDetails);
+    this.watch = PowershellWatch.createHosted(process.platform, environment);
   }
 
   public async runAsync(output: Writable): Promise<boolean> {
@@ -285,8 +287,7 @@ export class PackageTestCheck implements ISelectableCheck {
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
     const runLanesAsync = (): Promise<PromiseSettledResult<boolean>[]> =>
       Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
-    const watch = PowershellWatch.createHosted(process.platform, this.environment, output);
-    const ends = await (Object.isNull(watch) ? runLanesAsync() : watch.watchAsync(runLanesAsync));
+    const ends = await (Object.isNull(this.watch) ? runLanesAsync() : this.watch.watchAsync(runLanesAsync, output));
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;

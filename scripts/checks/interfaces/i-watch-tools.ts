@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ToolReading } from "../tool-reading.ts";
 import type { IWatchedShell } from "./i-watched-shell.ts";
 
 export interface IWatchTools {
   startShell(): IWatchedShell;
-  readStacksAsync(pid: number, signal: AbortSignal): Promise<string>;
-  readLoadAsync(signal: AbortSignal): Promise<string>;
-  readScansAsync(signal: AbortSignal): Promise<string>;
+  readStacksAsync(pid: number, signal: AbortSignal): Promise<ToolReading>;
+  readLoadAsync(signal: AbortSignal): Promise<ToolReading>;
+  readScansAsync(signal: AbortSignal): Promise<ToolReading>;
 }

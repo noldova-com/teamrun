@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import type { IWatchTools } from "./interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "./interfaces/i-watched-shell.ts";
+import { ToolReading } from "./tool-reading.ts";
 import { WatchEnvironment } from "./watch-environment.ts";
 import { WatchedShell } from "./watched-shell.ts";
 
@@ -45,25 +46,28 @@ export class WindowsWatchTools implements IWatchTools {
     return new WatchedShell(child.pid, readyAsync, () => void child.kill());
   }
 
-  public readStacksAsync(pid: number, signal: AbortSignal): Promise<string> {
+  public readStacksAsync(pid: number, signal: AbortSignal): Promise<ToolReading> {
     return this.readAsync(WindowsWatchTools.DEBUGGER, ["-pvr", "-p", String(pid), "-sins", "-y", this.system, "-c", WindowsWatchTools.DEBUGGER_COMMANDS], signal);
   }
 
-  public readLoadAsync(signal: AbortSignal): Promise<string> {
+  public readLoadAsync(signal: AbortSignal): Promise<ToolReading> {
     return this.readAsync(path.join(this.system, "typeperf.exe"), [...WindowsWatchTools.COUNTERS, "-sc", "1", "-si", "1"], signal);
   }
 
-  public readScansAsync(signal: AbortSignal): Promise<string> {
+  public readScansAsync(signal: AbortSignal): Promise<ToolReading> {
     return this.readAsync(path.join(this.system, "wevtutil.exe"), ["qe", WindowsWatchTools.DEFENDER_LOG, WindowsWatchTools.SCANS, "/c:1", "/rd:true", "/f:text"], signal);
   }
 
-  private readAsync(file: string, commandArguments: readonly string[], signal: AbortSignal): Promise<string> {
-    const limit = AbortSignal.any([signal, AbortSignal.timeout(WindowsWatchTools.LIMIT_MILLISECONDS)]);
+  private readAsync(file: string, commandArguments: readonly string[], signal: AbortSignal): Promise<ToolReading> {
+    const timeout = AbortSignal.timeout(WindowsWatchTools.LIMIT_MILLISECONDS);
+    const limit = AbortSignal.any([signal, timeout]);
     return new Promise(resolve => {
       let text = "";
-      const child = execFile(file, [...commandArguments], { env: this.environment, maxBuffer: WindowsWatchTools.OUTPUT_LIMIT, signal: limit, windowsHide: true }, () => resolve(text));
+      const end = (isRead: boolean): void => resolve(new ToolReading(text, isRead, timeout.aborted && !signal.aborted, signal.aborted && !isRead));
+      const child = execFile(file, [...commandArguments], { env: this.environment, maxBuffer: WindowsWatchTools.OUTPUT_LIMIT, signal: limit, windowsHide: true },
+        error => end(Object.isNull(error)));
       child.stdout?.on("data", (chunk: string) => text += chunk);
-      limit.addEventListener("abort", () => resolve(text), { once: true });
+      limit.addEventListener("abort", () => end(false), { once: true });
     });
   }
 }
