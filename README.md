@@ -409,6 +409,7 @@ That data can't exist before the release's commit does, so the Update data check
 1. On a Linux machine, run `npm run update-data -- <released commit>`, with the full commit, in a checkout where `npm ci` ran.
    The command takes that commit from GitHub into a temporary folder, puts this checkout's `UpdateDataMaker` into its tests, builds it and lets it fill a sample with a fake provider, so every release makes its own data with its own code.
 2. Commit the folder it writes, `src/noldova.teamrun.runtime/tests/data/updates/<version>/`, with the database packed as `teamrun.sqlite.gz` and, in `contents.json`, everything that release itself read back from it.
+   Keep the folders of 0.0.1, 0.0.10, 0.0.20 and the last two releases, since the check asks for the second of those until the next version pull request, and delete the folder of the release before them.
 3. Run `npm run build`, since the new files make the build stale, then `npm test -- --filter UpdatesTests`: what the newest version reads from the data must be what `contents.json` says, and a second start must change nothing more.
 
 The sample holds made-up names alone.
