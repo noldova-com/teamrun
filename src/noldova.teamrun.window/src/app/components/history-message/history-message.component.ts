@@ -9,6 +9,7 @@
 import { NgTemplateOutlet } from "@angular/common";
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   DestroyRef,
@@ -76,6 +77,7 @@ import {
   ShellRunOutputDirective,
   type ShellRunState,
   SpinnerComponent,
+  type ToolCall,
   ToolCallOutputState,
   ToolCallStatus,
   TooltipDirective,
@@ -84,6 +86,7 @@ import {
 
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
+import { RunChoice } from "../../enums/run-choice";
 import { SegmentKind } from "../../enums/segment-kind";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
@@ -102,6 +105,7 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { PendingMoves } from "../../models/pending-moves";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { ChatIds } from "../../models/chat-ids";
 import { ChatLinks } from "../../models/chat-links";
@@ -122,6 +126,7 @@ import { OpenFilePart } from "../../models/open-file-part";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import { SentMessage } from "../../models/sent-message";
+import { SingleStep } from "../../models/single-step";
 import type { SourceRows } from "../../models/source-rows";
 import type { StepRoster } from "../../models/step-roster";
 import type { SustainHandover } from "../../models/sustain-handover";
@@ -130,6 +135,7 @@ import { TitleReveal } from "../../models/title-reveal";
 import type { WaitingEntry } from "../../models/waiting-entry";
 import { WaitingNote } from "../../models/waiting-note";
 import type { WakeReceived } from "../../models/wake-received";
+import { WorkLines } from "../../models/work-lines";
 
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
@@ -166,6 +172,7 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { RunningWorkComponent } from "../running-work/running-work.component";
+import { RowWords } from "../row-words";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { StatsWidthDirective } from "../stats-width.directive";
 import { TextClickDirective } from "../text-click.directive";
@@ -337,18 +344,24 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly stepEntries: Signal<readonly ActivityEntry[]> = computed(() => this.segments().flatMap(t =>
     t.kind === SegmentKind.Activity ? t.entries : t.key !== this.returned()?.sequence && this.fold().foldedKeys.has(t.key)
       ? [new ActivityEntry(t.requiredDetail, null)] : []));
-  protected readonly wholeNotes: Signal<ReadonlySet<number>> = computed(() =>
-    new Set(this.activitySegments().filter(t => this.isWholeNote(t)).map(t => t.key)));
+  private readonly singleSteps: Signal<ReadonlyMap<number, SingleStep>> = computed(() => new Map(this.activitySegments().flatMap(t =>
+    this.singleStepsOf(t).map(single => [t.key, single] as const))));
+  private readonly wholeRuns: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) => single.opensWhenCut && !single.opens ? [key] : []),
+    { equal: (a, b) => a.join() === b.join() });
+  private readonly cutRuns: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly isLiveTitleCut: WritableSignal<boolean> = signal(false);
+  private readonly resizes: WritableSignal<number> = signal(0);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
-    return last?.kind === SegmentKind.Activity && this.isRunOpen(last.key);
+    return last?.kind === SegmentKind.Activity && last.entries.length > 1 && this.state().isRunOpen(last.key, ChatDetails.openFailedSteps());
   });
-  private readonly hasLiveLine: Signal<boolean> = computed(() => {
+  private readonly allowsLiveLine: Signal<boolean> = computed(() => {
     const running = this.runningMember();
-    return !this.isInLine() && !Object.isNull(running) && this.activeRows().includes(running) && ChatDetails.liveStep()
-      && (this.isFolded() || !(running === this.message() && this.isLiveRunOpen()));
+    return !this.isInLine() && !Object.isNull(running) && this.activeRows().includes(running) && ChatDetails.liveStep();
   });
+  private readonly hasLiveLine: Signal<boolean> = computed(() => this.allowsLiveLine()
+    && (this.isFolded() || !(this.runningMember() === this.message() && this.isLiveRunOpen())));
   private readonly runningEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || running === this.message())
@@ -421,6 +434,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
   });
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => HistoryMessageComponent.cardOf(this.onlyLinkRead()));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -638,30 +652,56 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly);
 
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
-  private readonly liveOwnStep: Signal<number | null> = computed(() => {
-    const step = this.latestStep();
-    if (Object.isNull(step) || this.runningMember() !== this.message())
+  private readonly liveOwnStep: Signal<ActivityEntry | null> = computed(() => {
+    const message = this.message();
+    if (!this.allowsLiveLine() || this.runningMember() !== message)
       return null;
-    const entry = this.stepEntries().find(t => t.detail.sequence === step.sequence);
-    return !Object.isUndefined(entry) && this.formatter.isStepRunning(this.message(), entry) ? step.sequence : null;
+    const sequence = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false)?.sequence;
+    return this.stepEntries().find(t => t.detail.sequence === sequence) ?? null;
   });
   protected readonly liveCardEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const sequence = this.latestStep()?.sequence;
     return this.runningEntries().filter(t => t.detail.sequence === sequence);
   });
-  private readonly liveStatus: Signal<ToolCallStatus | undefined> = computed(() => {
-    return this.formatter.callsOf(this.liveCardMessage(), this.liveCardEntries(), this.rootPath(), false, this.isLiveAsking(), this.liveAskers(),
-      this.catalog(), this.liveAsked()).at(0)?.status;
+  private readonly isLiveStepListed: Signal<boolean> = computed(() => {
+    const sequence = this.latestStep()?.sequence;
+    if (this.isFolded())
+      return false;
+    if (this.isLiveOwn())
+      return this.activitySegments().some(t => this.stepsIn(t).some(u => u.detail.sequence === sequence)
+        && (!Object.isNull(this.singleStepIn(t.key)) || this.isRunOpen(t.key)));
+    const live = this.liveCardMessage();
+    return this.formatter.segments(live).filter(t => t.entries.some(u => u.detail.sequence === sequence)).some(({ key, entries }) => entries.length > 1
+      ? this.liveControls().isRunOpen(key, ChatDetails.openFailedSteps()) : !entries.some(t => this.formatter.isStepRunning(live, t)));
+  });
+  private readonly liveControls: Signal<MessageControlState> = computed(() => {
+    const { chatId, id } = this.liveCardMessage();
+    return this.isLiveOwn() ? this.state() : this.store.messageControlsOf(chatId, id) ?? new MessageControlState();
+  });
+  private readonly liveCall: Signal<ToolCall | undefined> = computed(() =>
+    this.formatter.callsOf(this.liveCardMessage(), this.liveCardEntries(), this.rootPath(), false, this.isLiveAsking(), this.liveAskers(),
+      this.catalog(), this.liveAsked()).at(0));
+  private readonly liveStatus: Signal<ToolCallStatus | undefined> = computed(() => this.liveCall()?.status);
+  protected readonly liveOpens: Signal<boolean> = computed(() => {
+    const call = this.liveCall();
+    return !Object.isUndefined(call) && !this.isLiveStepListed() && (this.isLiveWhole() ? this.isLiveTitleCut() || this.isLiveStepChosen()
+      : FormatterService.hasBody(call) || this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning)
+        || this.formatter.sentOf(this.liveCardMessage(), this.liveCardEntries()).length > 0);
   });
   protected readonly liveWaiting: Signal<string | null> = computed(() => {
     const status = this.liveStatus();
     return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
   });
-  private readonly openedLiveStep: WritableSignal<number | null> = linkedSignal<string, number | null>({
-    source: () => this.liveCardMessage().id,
-    computation: (id, previous) => previous?.source === id ? previous.value : null
+  private readonly isLiveWhole: Signal<boolean> = computed(() => {
+    const title = this.latestStep()?.title ?? String.empty;
+    return this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning && this.rowBody().isWholeThought(t.detail.text, title));
   });
-  protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveCardEntries().length > 0 && this.openedLiveStep() === this.latestStep()?.sequence);
+  private readonly isLiveStepChosen: Signal<boolean> = computed(() => {
+    const sequence = this.latestStep()?.sequence;
+    const controls = this.liveControls();
+    return !Object.isUndefined(sequence) && controls.liveStep() === sequence && controls.expansion.activity().has(sequence);
+  });
+  protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveOpens() && this.isLiveStepChosen());
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
   protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
@@ -717,8 +757,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();
-    const emptyText = this.emptyText();
-    if (this.isActive() || this.tools.answersOf(message).length > 0 || this.formatter.endsWithSent(message, this.stepEntries()) || !Object.isNull(emptyText) && this.endsWithThought())
+    if (this.isActive() || this.tools.answersOf(message).length > 0 || this.formatter.endsWithSent(message, this.stepEntries()))
       return null;
     const title = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false, this.rosterOf(message))?.title ?? null;
     return String.isNullOrWhitespace(title) ? null : title;
@@ -948,11 +987,66 @@ export class HistoryMessageComponent implements OnInit {
       }
       const runs = this.segments().filter(t => t.key <= step).slice(-1).filter(t => t.kind === SegmentKind.Activity).map(t => t.key);
       const isFolded = this.fold().isLastTextOnly && (runs.length > 0 || this.fold().foldedKeys.has(step));
+      const opening = runs.filter(t => this.opensRun(t));
+      const isWhole = this.stepEntries().some(t => t.detail.sequence === step && t.detail.kind === DetailKind.Reasoning
+        && this.rowBody().isWholeThought(t.detail.text, this.formatter.title(t.detail)));
+      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveTitleCut();
       untracked(() => {
         if (isFolded)
           this.chooseActivity(true);
-        state.openRuns.update(t => runs.every(u => t.has(u)) ? t : new Set([...t, ...runs]));
-        state.expansion.activity.update(t => t.has(step) ? t : new Set([...t, step]));
+        opening.forEach(t => state.chooseRun(t, RunChoice.Opened));
+        if (!opensStep)
+          return;
+        if (this.liveOwnStep()?.detail.sequence === step)
+          state.liveStep.set(step);
+        state.chooseStep(step, true);
+      });
+    });
+    effect(onCleanup => {
+      const step = this.revealedStep();
+      if (Object.isNull(step) || Object.isNull(this.flashStart()))
+        return;
+      const render = untracked(() => afterNextRender(() => this.host.querySelectorAll(Resources.formatRunNoteSelector(step))
+        .forEach(t => this.rowReveal?.revealPart(this.message().sequence, t)), { injector: this.injector }));
+      onCleanup(() => render.destroy());
+    });
+    effect(onCleanup => {
+      if (this.wholeRuns().length === 0 && !this.isLiveWhole())
+        return;
+      const sizes = new ResizeObserver(() => this.resizes.update(t => t + 1));
+      sizes.observe(this.host);
+      onCleanup(() => sizes.disconnect());
+    });
+    afterRenderEffect(() => {
+      this.resizes();
+      this.stepFrame();
+      this.singleSteps();
+      const runs = this.areSlotsShown() && !this.isFolded() ? this.wholeRuns() : [];
+      const isLiveShown = this.isLiveWhole() && this.areSlotsShown();
+      const open = new Set(runs.filter(t => this.isShownOpen(t)));
+      untracked(() => {
+        this.cutRuns.set(runs.length === 0 ? new Set() : new Set([...open, ...this.cutRunsIn(runs)]));
+        this.isLiveTitleCut.set(isLiveShown && [...this.host.querySelectorAll(Resources.liveStepTitleSelector)].some(t => t.scrollWidth > t.clientWidth));
+      });
+    });
+    effect(() => {
+      if (this.isFolded() || !ChatDetails.openFailedSteps())
+        return;
+      const failed = [...this.singleSteps()].filter(([, single]) => single.isFailed && single.opens).map(([key]) => key);
+      untracked(() => failed.filter(t => !this.state().runs().has(t)).forEach(t => this.state().chooseRun(t, RunChoice.OpenedItself)));
+    });
+    effect(() => {
+      const state = this.state();
+      const step = state.liveStep();
+      const isOnLine = this.liveOwnStep()?.detail.sequence === step;
+      if (Object.isNull(step) || this.isFolded() || isOnLine && !this.isLiveStepListed())
+        return;
+      const runs = this.activitySegments().filter(t => t.entries.some(u => u.detail.sequence === step)).map(t => t.key);
+      untracked(() => {
+        if (!isOnLine)
+          state.liveStep.set(null);
+        if (state.expansion.activity().has(step))
+          runs.forEach(t => state.chooseRun(t, RunChoice.Opened));
       });
     });
     effect(() => {
@@ -1143,7 +1237,14 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected toggleLiveStep(sequence: number): void {
-    this.openedLiveStep.set(this.isLiveStepOpen() ? null : sequence);
+    const isOpen = !this.isLiveStepOpen();
+    const controls = this.liveControls();
+    controls.liveStep.set(isOpen ? sequence : null);
+    controls.chooseStep(sequence, isOpen);
+    if (!isOpen && this.formatter.segments(this.liveCardMessage()).some(t => t.entries.length === 1 && t.key === sequence))
+      controls.chooseRun(sequence, RunChoice.Closed);
+    if (!this.isLiveOwn())
+      this.store.rememberMessageControls(this.liveCardMessage().id, controls, this.liveCardMessage().chatId);
   }
 
   protected isHandoverOpen(sequence: number): boolean {
@@ -1166,11 +1267,24 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected isRunOpen(key: number): boolean {
-    return this.state().openRuns().has(key) && !this.wholeNotes().has(key);
+    return this.opensRun(key) && this.isShownOpen(key);
+  }
+
+  protected opensRun(key: number): boolean {
+    const single = this.singleStepIn(key);
+    return Object.isNull(single) || single.opens || this.cutRuns().has(key) || single.opensWhenCut && this.isShownOpen(key);
   }
 
   protected toggleRun(key: number): void {
-    this.state().openRuns.update(t => t.has(key) ? new Set([...t].filter(u => u !== key)) : new Set([...t, key]));
+    const isOpen = !this.isRunOpen(key);
+    const single = this.singleStepIn(key);
+    this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
+    if (!Object.isNull(single))
+      this.state().chooseStep(single.sequence, isOpen);
+  }
+
+  protected singleStepIn(key: number): SingleStep | null {
+    return this.singleSteps().get(key) ?? null;
   }
 
   protected isLiveRun(key: number): boolean {
@@ -1182,33 +1296,57 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected stepsIn(segment: ReplySegment): readonly ActivityEntry[] {
-    return segment.entries;
+    return this.isLiveRun(segment.key) && !this.isLiveRunOpen() ? this.entriesAboveLiveLine(segment) : segment.entries;
   }
 
   protected runSummaryOf(segment: ReplySegment): string {
-    const entries = this.finishedEntriesOf(segment);
-    const sent = this.formatter.sentOf(this.message(), entries);
-    const only = sent.length === 0 && entries.length === 1 && this.activitySegments().length === 1 ? this.lastStepTitle() : null;
-    return only ?? this.formatter.activitySummary(entries, null, sent, this.store.teammates());
+    const entries = this.stepsIn(segment);
+    return this.singleStepIn(segment.key)?.textOf(this.isRunOpen(segment.key))
+      ?? this.formatter.activitySummary(entries, null, this.formatter.sentOf(this.message(), entries), this.store.teammates());
   }
 
-  private isWholeNote(segment: ReplySegment): boolean {
-    const [entry, ...others] = segment.entries;
-    if (Object.isUndefined(entry) || others.length > 0 || !this.formatter.isWrittenNote(entry.detail))
-      return false;
-    const call = this.formatter.callOf(entry, false, this.rootPath());
-    return this.runSummaryOf(segment) === call.title && !FormatterService.hasBody(call);
+  private singleStepsOf(segment: ReplySegment): readonly SingleStep[] {
+    const [entry, ...others] = this.stepsIn(segment);
+    if (Object.isUndefined(entry) || others.length > 0)
+      return [];
+    const { sequence, text, kind, isUnreadable } = entry.detail;
+    if (isUnreadable)
+      return [new SingleStep(sequence, text, String.empty, ToolCallStatus.Succeeded, String.empty, false, false, true)];
+    const message = this.message();
+    const [sent] = this.formatter.sentOf(message, [entry]);
+    if (!Object.isUndefined(sent))
+      return [new SingleStep(sequence, Resources.formatSentNames(sent.recipientsIn(this.store.teammates())), WorkLines.firstWords(sent.text), ToolCallStatus.Succeeded,
+        String.empty, !this.rowBody().isWholeMessage(sent.text), true, false)];
+    const isGrowing = this.areStepsGrowing() && this.isLiveRun(segment.key);
+    const roster = this.rosterOf(message);
+    const calls = this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, this.isAsking(), this.askers(), this.catalog(), this.asked(), null, roster);
+    return this.formatter.callsOf(message, [entry], this.rootPath(), isGrowing, false, null, undefined, [], null, roster).flatMap(({ title }) => calls
+      .map(t => new SingleStep(sequence, Object.isNull(t.note) ? title : `${title}${Resources.workSeparator}${t.note}`, String.empty, t.status, Resources.formatStepEnding(t.status, t.error),
+        kind === DetailKind.Reasoning ? !this.rowBody().isWholeThought(text, title) : FormatterService.hasBody(t), kind === DetailKind.Reasoning,
+        this.formatter.isWrittenNote(entry.detail))));
+  }
+
+  private entriesAboveLiveLine(segment: ReplySegment): readonly ActivityEntry[] {
+    const live = this.liveOwnStep();
+    const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
+      || segment.entries.length === 1 && this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
+    return isOnLine ? segment.entries.filter(t => t !== live) : segment.entries;
+  }
+
+  private isShownOpen(key: number): boolean {
+    const state = this.state();
+    const single = this.singleStepIn(key);
+    return state.isRunOpen(key, ChatDetails.openFailedSteps()) && (Object.isNull(single) || !state.expansion.activityClosed().has(single.sequence));
+  }
+
+  private cutRunsIn(runs: readonly number[]): readonly number[] {
+    return [...this.host.querySelectorAll<HTMLElement>(Resources.singleRunSelector)]
+      .filter(t => RowWords.areCut(t, Resources.runRoomSelector, Resources.runArrowSelector)).map(t => Number(t.dataset["run"])).filter(t => runs.includes(t));
   }
 
   private outsidePathOf(source: string): string | null {
     const rootPath = this.rootPath();
     return Object.isNull(rootPath) ? null : new WrittenImageReader().outsideMarkdownImagePathOf(source, rootPath, this.otherFolders());
-  }
-
-  private finishedEntriesOf(segment: ReplySegment): readonly ActivityEntry[] {
-    const live = this.isLiveRun(segment.key) ? this.liveOwnStep() : null;
-    const steps = this.stepsIn(segment);
-    return Object.isNull(live) ? steps : steps.filter(t => t.detail.sequence !== live);
   }
 
   protected runShell(run: ShellRun, site: string = Resources.runBodySite, message: Message = this.message()): void {

@@ -1141,7 +1141,8 @@ describe("HistoryComponent", () => {
 
         expect(feed.fromEnd()).toBeLessThanOrEqual(1);
         expect(cutting.views()).toBe(2);
-        expect(feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN).toBeLessThan(height - 8);
+        const row = Required.of(feed.slotOf(11)?.querySelector("nol-teamrun-activity-block .call-row")).getBoundingClientRect().height;
+        expect(feed.slotOf(11)?.getBoundingClientRect().height ?? Number.NaN).toBeLessThan(height + row - 8);
       });
 
       it("keeps a reader reading above the emptied text where they were", async () => {
@@ -1798,18 +1799,18 @@ describe("HistoryComponent", () => {
         null, SampleData.timestamp, null, SampleData.timestamp);
       const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
       const question = new QuestionRowFixture(() => feed.store(), () => shown() ?? undefined, "c1", "m5000", "q1");
-      const openAsync = async (): Promise<void> => {
+      const toggleAsync = async (): Promise<HTMLElement> => {
         await Wait.until(() => expect(shown()?.querySelector(".nol-teamrun-answer-toggle") ?? null).not.toBeNull(),
           { timeout: HistoryView.revealLimit });
-        shown()!.querySelector<HTMLElement>(".nol-teamrun-answer-toggle")!.click();
-        await Wait.until(() => expect(question.card()).not.toBeNull());
+        return Required.of(shown()?.querySelector<HTMLElement>(".nol-teamrun-answer-toggle"));
       };
       await feed.openAsync("c1");
       await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
       arrived.push(line);
       context.emit(EventName.MessageCreated, line.toJson());
       context.emit(EventName.ApprovalCreated, asking.toJson());
-      await openAsync();
+      (await toggleAsync()).click();
+      await Wait.until(() => expect(question.card()).not.toBeNull());
 
       question.field(".nol-choice-row input").click();
       Object.assign(question.field(".nol-teamrun-question-other"), { value: "Atlas" }).dispatchEvent(new Event("input"));
@@ -1817,7 +1818,7 @@ describe("HistoryComponent", () => {
       await trip.farAwayAsync(5_000);
       await Wait.until(() => expect(shown()).toBeNull());
       feed.list().reveal(5_000, VirtualListAlign.Start);
-      await openAsync();
+      expect((await toggleAsync()).getAttribute("aria-expanded")).toBe("true");
       expect([question.field(".nol-choice-row input").checked, question.field(".nol-teamrun-question-other").value]).toEqual([true, "Atlas"]);
 
       await trip.farAwayAsync(5_000);
@@ -2480,13 +2481,13 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       const row = (id: string): HTMLElement => Required.of(feed.element().querySelector<HTMLElement>(`nol-teamrun-history-message[data-message-id="${id}"]`));
-      await Wait.until(() => expect([row("r1").querySelectorAll(".run-toggle").length, row("r1").querySelectorAll(".reply-note-line").length, row("q3")])
+      await Wait.until(() => expect([row("r1").querySelectorAll(".run-note").length, row("r1").querySelectorAll(".reply-note-line").length, row("q3")])
         .toEqual([1, 1, expect.anything()]), MarkdownWait.coldImport);
       await feed.settleAsync();
       const line = Required.of(row("r1").querySelector(".reply-note-line"));
       const footer = Required.of(row("r1").querySelector(".nol-message-footer"));
 
-      expect(SteeredMessage.isAbove(row("r1").querySelector(".run-toggle"), line)).toBe(true);
+      expect(SteeredMessage.isAbove(row("r1").querySelector(".run-note"), line)).toBe(true);
       expect(SteeredMessage.isAbove(line, footer)).toBe(true);
       expect(SteeredMessage.isAbove(footer, row("q3"))).toBe(true);
     });

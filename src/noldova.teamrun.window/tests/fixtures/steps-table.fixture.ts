@@ -21,7 +21,7 @@ import { StepsPointer } from "./steps-pointer.fixture";
 
 export class StepsTable {
   private static readonly pageSize: number = 3;
-  private static readonly height: number = 3_000;
+  private static readonly height: number = 4_200;
 
   public static check(mixes: readonly (readonly StepsMember[])[]): void {
     const size = [window.innerWidth, window.innerHeight] as const;

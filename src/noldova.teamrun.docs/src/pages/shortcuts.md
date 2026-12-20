@@ -10,6 +10,7 @@ On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, excep
 | Ctrl+O | Open folder |
 | Ctrl+L | Go to the message box |
 | Ctrl+. | Stop the running reply |
+| Ctrl+Shift+. | Stop agents' use of TeamRun's tools, such as the browser, the computer and the terminal, from any app while one works. Their replies go on, without those tools until you choose **Resume**. Ctrl on macOS too. |
 | Alt+↑ / Alt+↓ | Previous / next of your five most recent chats |
 | Ctrl+Alt+\` | New chat terminal, in the chat's folder |
 

@@ -38,7 +38,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const cases: readonly (readonly [string, ClippedCase])[] = [
     ["a long message", new ClippedCase(cutText, whole, [], ".clipped-note", ".clipped-retry", "[data-message-id=m17] .nol-markdown-view",
       "Paragraph 39 of the answer.")],
-    ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle", ".calls > li > button.call-row"], ".nol-tool-call-loading",
+    ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle"], ".nol-tool-call-loading",
       ".nol-tool-call-load-failed button", ".nol-tool-call-output", "more.txt")],
     ["a picture", new ClippedCase(drawn, picture, [], ".clipped-note", ".clipped-retry", ".nol-teamrun-image-preview", Resources.generatedImageName)],
     ["a diff", new ClippedCase(changed, diff, [], ".clipped-note", ".clipped-retry", "nol-teamrun-edited-files .header", "+2")]

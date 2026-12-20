@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, linkedSignal, type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, linkedSignal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
   type BackgroundTask, DetailKind, type FileEdit, type Message, MessageAuthor, type MessageDetail, MessageStatus, Resources as ProtocolResources
@@ -14,6 +14,7 @@ import {
 import { type ToolCall, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { RunChoice } from "../enums/run-choice";
 import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
@@ -21,9 +22,12 @@ import { FormatterService } from "../services/formatter.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
+import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
+import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
 import { SentMessage } from "./sent-message";
+import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
 import { WaitingNote } from "./waiting-note";
 import type { WakeReceived } from "./wake-received";
@@ -35,9 +39,7 @@ export class WorkLines {
     ChatDetails.emptyReplies();
     return new WeakMap();
   });
-  private readonly openRuns: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private readonly heads: Set<string> = new Set();
-  private readonly openEntries: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly found: Signal<FoundRuns> = computed(() => {
     this.source.revision();
     const elsewhere = new Map<string, boolean>();
@@ -121,16 +123,18 @@ export class WorkLines {
   private readonly waitingAfter: Signal<readonly WaitingEntry[]> = computed(() => this.waitingRuns().filter(t => this.isAfterDirect(t)).flatMap(t => t.waiting));
   private readonly openWaiting: WritableSignal<ReadonlySet<string>> = linkedSignal<readonly (readonly WaitingEntry[])[], ReadonlySet<string>>({
     source: () => [this.waitingAfter(), ...this.waitingRuns().filter(t => !this.isAfterDirect(t)).map(t => t.waiting)],
-    computation: (groups, previous) => Object.isUndefined(previous) ? new Set()
-      : new Set(groups.filter(t => t.some(u => previous.value.has(u.reply.id))).flat().map(t => t.reply.id)),
+    computation: (groups, previous) => {
+      const open = new Set([...previous?.value ?? [], ...untracked(() => this.choices.waiting())]);
+      return new Set(groups.filter(t => t.some(u => open.has(u.reply.id))).flat().map(t => t.reply.id));
+    },
     equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
   });
 
   public readonly shape: Signal<string> = computed(() =>
     [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
 
-  public constructor(private readonly source: ConversationHistorySource, private readonly store: ChatStoreService, private readonly formatter: FormatterService,
-    private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
+  public constructor(private readonly source: ConversationHistorySource, public readonly choices: SourceChoices, private readonly store: ChatStoreService,
+    private readonly formatter: FormatterService, private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
     private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesOn: (messages: readonly Message[]) => readonly Message[]) {
   }
@@ -222,7 +226,8 @@ export class WorkLines {
   public toggleWaiting(waiting: readonly WaitingEntry[]): void {
     const ids = waiting.map(t => t.reply.id);
     const isOpen = this.isWaitingOpen(waiting);
-    this.openWaiting.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
+    for (const open of [this.choices.waiting, this.openWaiting])
+      open.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
   }
 
   public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
@@ -239,7 +244,7 @@ export class WorkLines {
   }
 
   public isOpen(run: WorkRun): boolean {
-    const choices = this.openRuns();
+    const choices = this.choices.runs();
     return run.messages.flatMap(t => choices.get(t.id) ?? (this.heads.has(t.id) ? ChatDetails.otherChatsOpen() : [])).includes(true);
   }
 
@@ -248,15 +253,20 @@ export class WorkLines {
   }
 
   public setOpen(run: WorkRun, isOpen: boolean): void {
-    this.openRuns.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
+    this.choices.runs.update(t => new Map([...t, ...run.messages.map((u): [string, boolean] => [u.id, isOpen])]));
   }
 
   public isEntryOpen(entry: WorkEntry): boolean {
-    return this.openEntries().has(entry.key);
+    return this.choices.entries().has(entry.key);
   }
 
-  public toggleEntry(entry: WorkEntry): void {
-    this.openEntries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
+  public toggleEntry(entry: WorkEntry, entries: readonly WorkEntry[]): void {
+    this.choices.entries.update(t => t.has(entry.key) ? new Set([...t].filter(u => u !== entry.key)) : new Set([...t, entry.key]));
+    this.keepChoice(entry, entries);
+  }
+
+  public expansionOf(entry: WorkEntry): ReplyExpansion | null {
+    return Object.isNull(entry.step) ? null : this.store.messageControlsOf(entry.message.chatId, entry.message.id)?.expansion ?? null;
   }
 
   public show(message: Message): void {
@@ -264,8 +274,23 @@ export class WorkLines {
     if (Object.isNull(run))
       return;
     this.setOpen(run, true);
-    const keys = run.entries.filter(t => t.message.id === message.id).map(t => t.key);
-    this.openEntries.update(t => new Set([...t, ...keys]));
+    const entries = run.entries.filter(t => t.message.id === message.id);
+    this.choices.entries.update(t => new Set([...t, ...entries.map(u => u.key)]));
+    entries.forEach(t => this.keepChoice(t, entries));
+  }
+
+  private keepChoice(entry: WorkEntry, entries: readonly WorkEntry[]): void {
+    const { message, step } = entry;
+    const segment = this.formatter.segments(message).find(t => t.entries.some(u => u.detail.sequence === step));
+    if (Object.isNull(step) || Object.isUndefined(segment))
+      return;
+    const steps = new Set(segment.entries.map(t => t.detail.sequence));
+    const isRunOpen = entries.some(t => t.message.id === message.id && !Object.isNull(t.step) && steps.has(t.step) && this.isEntryOpen(t));
+    const controls = this.store.messageControlsOf(message.chatId, message.id) ?? new MessageControlState();
+    controls.chooseRun(segment.key, isRunOpen ? RunChoice.Opened : RunChoice.Closed);
+    if (entry.steps.length < 2)
+      controls.chooseStep(step, this.isEntryOpen(entry));
+    this.store.rememberMessageControls(message.id, controls, message.chatId);
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {
@@ -469,7 +494,7 @@ export class WorkLines {
     const thought = steps.length === 1 && step.detail.kind === DetailKind.Reasoning ? this.formatter.title(step.detail) : String.empty;
     if (!String.isNullOrWhitespace(thought))
       return [new WorkEntry(key, WorkEntryKind.Command, reply, step.detail.createdAt, thought, String.empty, step.detail.text, null, steps, [], false,
-        Object.isNull(this.formatter.body(step.detail)), [], null, source)];
+        FormatterService.isWholeThought(step.detail.text, thought), [], null, source)];
     const call = calls.findLast(t => t.status === ToolCallStatus.Running) ?? calls[0];
     const isRunning = call?.status === ToolCallStatus.Running;
     const isLone = steps.length === 1 && !Object.isUndefined(call);
@@ -487,7 +512,7 @@ export class WorkLines {
     const names = sent.recipientsIn(this.store.teammates());
     const lead = this.hasTeam(reply.chatId) ? Resources.formatNamesTo(this.nameOf(reply), names) : Resources.formatSentNames(names);
     return new WorkEntry(`${reply.id}:to:${sent.sequence}`, WorkEntryKind.To, reply, time, lead, WorkLines.firstWords(sent.text), sent.text, null, [], names, false,
-      WorkLines.isWhole(sent.text));
+      WorkLines.isWhole(sent.text), [], null, undefined, null, sent.sequence);
   }
 
   private noteEntry(message: Message, text: string, time: string, key: string, kind: WorkEntryKind = WorkEntryKind.Notice): WorkEntry {

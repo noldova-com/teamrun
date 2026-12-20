@@ -105,10 +105,11 @@ describe("the messages page's docs shot of a message sent to another chat and th
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
-    await Wait.until(() => expect([texts(".run-toggle .run-text"), texts(".sent-toggle")]).toEqual([["Sent 1 message to Bob"], ["Reply to Bob"]]),
+    await Wait.until(() => expect([texts(".run-toggle .run-text, .run-note").length, texts(".sent-toggle")]).toEqual([1, ["Reply to Bob"]]),
       MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations"]), MarkdownWait.coldImport);
-    expect(reply()?.querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    expect(texts(".run-toggle .run-text, .run-note")[0]).toMatch(/^To Bob · /u);
+    expect(reply()?.querySelector("nol-teamrun-activity-block")).toBeNull();
     expect(reply()?.querySelector(".sent-text")).toBeNull();
     const framed = reply();
     expect(framed).toBeDefined();

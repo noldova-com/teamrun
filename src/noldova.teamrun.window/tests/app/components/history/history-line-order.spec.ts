@@ -145,7 +145,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       await feed.clickAsync(".work-open", feed.all(".work-open").length - 1);
       const rows = (): readonly string[] => feed.all("[data-message-id=m3] :is(.run-text, .nol-markdown-paragraph)").map(t => t.textContent.trim());
 
-      await Wait.until(() => expect(rows()).toEqual(["Ran 1 command", "The list is right.", "Ran 2 commands", "One link is old."]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(rows()).toEqual(["Check the list", "The list is right.", "Ran 2 commands", "One link is old."]), MarkdownWait.coldImport);
       expect(entries().at(-1)).toBe("12:03 PM | From Alice · Are the links right?");
     });
 

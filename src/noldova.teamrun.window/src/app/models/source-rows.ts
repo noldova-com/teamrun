@@ -70,7 +70,7 @@ export class SourceRows {
     private readonly receivedOf: (message: Message) => WakeReceived | null,
     runningOf: (chatId: string) => readonly BackgroundTask[], canJoin: (message: Message) => boolean) {
     this.reasons = new ReplyReasons(store, formatter);
-    this.work = new WorkLines(source, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.emptyRepliesOn(t));
+    this.work = new WorkLines(source, this.choices, store, formatter, this.reasons, isTurnHidden, receivedOf, runningOf, canJoin, t => this.emptyRepliesOn(t));
   }
 
   public leavesLine(message: Message): boolean {

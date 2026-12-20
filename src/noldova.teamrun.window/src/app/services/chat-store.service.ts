@@ -3598,7 +3598,8 @@ export class ChatStoreService {
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole, abort));
+      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole, abort),
+        () => source.isAskedIn(start, end));
     }
     finally {
       index.endRead(start, end);
@@ -3753,6 +3754,8 @@ export class ChatStoreService {
       for (const index of this.messageIndexes.values())
         index.find(approval.messageId)?.controls?.dropDraft(approval.id);
       this.waitingControls.dropDraft(approval.id);
+      for (const choices of this.sourceChoices.values())
+        choices.dropRequest(approval.id);
     }
   }
 

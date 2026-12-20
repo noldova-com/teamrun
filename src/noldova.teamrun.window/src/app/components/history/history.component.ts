@@ -285,10 +285,13 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
-    const shown = this.source()?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
+    const source = this.source();
+    const shown = source?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
     const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
     const run = Object.isNull(row) ? null : this.rows()?.work.runOf(row) ?? null;
-    list.reveal(run?.first.sequence ?? row?.sequence ?? focus.sequence, VirtualListAlign.Start, -Resources.jumpMarkRoom);
+    const sequence = run?.first.sequence ?? row?.sequence ?? focus.sequence;
+    source?.ask(sequence);
+    list.reveal(sequence, VirtualListAlign.Start, -Resources.jumpMarkRoom);
     this.endFlash();
     this.isAtReveal = true;
     this.flashId.set(focus.messageId);
