@@ -1403,12 +1403,13 @@ export class HistoryMessageComponent implements OnInit {
 
   private contentParts(): readonly MessageBlock[] {
     const blocks: MessageBlock[] = [];
+    const written = this.textsBeforeOpening();
     const latest = this.timedSegments().at(-1)?.key ?? -1;
     const unplaced = new Set(this.approvalGroups().map(t => t.key));
     const approvalsAfter = (key: number): readonly MessageBlock[] => key !== latest && unplaced.delete(key) ? [new MessageSlot(this.approvalsSlotOf(key))] : [];
     blocks.push(...this.attachmentBlocks(), ...approvalsAfter(-1));
     for (const segment of this.segments())
-      blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment), ...approvalsAfter(segment.key));
+      blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment, written), ...approvalsAfter(segment.key));
     blocks.push(...this.steersBefore(null), ...this.linkCardBlocks());
     if (this.pageCards().length > 0)
       blocks.push(new MessageSlot(Resources.pagesSlot));
@@ -1448,7 +1449,7 @@ export class HistoryMessageComponent implements OnInit {
     }, { injector: this.injector });
   }
 
-  private segmentBlocks(segment: ReplySegment): readonly MessageBlock[] {
+  private segmentBlocks(segment: ReplySegment, written: ReadonlySet<number>): readonly MessageBlock[] {
     if (segment.key === this.returned()?.sequence)
       return this.clippedBlocks(segment.requiredDetail);
     if (this.isFolded() && this.fold().foldedKeys.has(segment.key))
@@ -1459,7 +1460,7 @@ export class HistoryMessageComponent implements OnInit {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text), false, null, this.textsBeforeOpening().has(segment.key)),
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), false, null, written.has(segment.key)),
         ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);
