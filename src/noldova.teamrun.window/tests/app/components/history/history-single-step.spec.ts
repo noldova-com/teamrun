@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
 import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -24,8 +23,8 @@ describe("HistoryComponent with a row for one step in an opened line", () => {
     new MessageDetail(sequence + 1, DetailKind.Note, "", { toolUseId: "t1", isError: false }, OtherChatsFeed.at(minute))];
   const used = (tool: string, title: string): MessageDetail =>
     new MessageDetail(0, DetailKind.Note, `${tool}: list`, { tool, title, toolUseId: "b0" }, OtherChatsFeed.at(3));
-  const edited = (input: JsonValue): MessageDetail =>
-    new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts", toolUseId: "b0", input }, OtherChatsFeed.at(3));
+  const edited = new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts", { tool: "Edit", title: "Edited a.ts", toolUseId: "b0",
+    input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, OtherChatsFeed.at(3));
   const ended = (text: string = ""): MessageDetail => new MessageDetail(1, DetailKind.Note, text, { toolUseId: "b0", isError: false }, OtherChatsFeed.at(3));
   const short = "The merge waits for main.";
   const long = "The merge waits for main. Once main is green, I'll merge it and run the tests again.";
@@ -83,9 +82,9 @@ describe("HistoryComponent with a row for one step in an opened line", () => {
     ["a read with its text", [used("Read", "Read the list"), ended("- main")], MessageStatus.Completed, "Read the list", 1],
     ["a read with no text", [used("Read", "Read the list"), ended()], MessageStatus.Completed, "Read the list", 0],
     ["a running read", [used("Read", "Read the list")], MessageStatus.Running, "Read the list", 0],
-    ["an edit with its change", [edited({ file_path: "a.ts", old_string: "a", new_string: "b" }), ended()], MessageStatus.Completed, "Edited a.ts", 1],
-    ["an edit with no change to show", [edited(null), ended()], MessageStatus.Completed, "Edited a.ts", 0],
-    ["a running edit", [edited(null)], MessageStatus.Running, "Edited a.ts", 0],
+    ["an edit with its answer", [edited, ended("The file was updated.")], MessageStatus.Completed, "Edited a.ts", 1],
+    ["an edit with no answer", [edited, ended()], MessageStatus.Completed, "Edited a.ts", 0],
+    ["a running edit", [edited], MessageStatus.Running, "Edited a.ts", 0],
     ["another tool with its answer", [used("WebSearch", "Search the web"), ended("One page.")], MessageStatus.Completed, "Search the web", 1],
     ["a running tool with nothing to show", looked(0, 3).slice(0, 1), MessageStatus.Running, "Used ToolSearch", 0],
     ["a tool with nothing to show", looked(0, 3), MessageStatus.Completed, "Used ToolSearch", 0]

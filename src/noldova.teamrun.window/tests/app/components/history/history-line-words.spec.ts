@@ -129,11 +129,11 @@ describe("HistoryComponent with words that open and close their line", () => {
     });
 
     it.each([
-      ["a line", ".work-dot", ".work-open", true], ["a line", ".work-words > span", ".work-open", true],
+      ["a line", ".work-dot", ".work-open", true], ["a line", ".work-live .work-words > span", ".work-open", true],
       ["a reply's steps", ".name-work .activity-dot", ".name-work .activity-toggle", false],
       ["a reply's steps", ".step-live-words", ".name-work .activity-toggle", false]
     ] as const)("keeps the heading of %s in place as a click on %s opens it", async (_, clicked, heading, isLine) => {
-      const details = [...steps, ...OrderedSteps.ran(90, "Check the list", 9)];
+      const details = [...steps, new MessageDetail(90, DetailKind.Reasoning, "I compare the links.", null, OtherChatsFeed.at(9))];
       if (isLine)
         feed.from("Bob", "Are the links right?", 9);
       else
@@ -185,7 +185,7 @@ describe("HistoryComponent with words that open and close their line", () => {
         .put(1, "m0", [...running.slice(0, 2), said, ...OrderedSteps.ran(3, "Run it", 5)], MessageStatus.Completed, 3);
       await feed.openAsync();
       await feed.clickAsync(".work-open");
-      const row = (): HTMLElement => Required.of(feed.all(".work-entry")[2]);
+      const row = (): HTMLElement => kind === "text" ? Required.of(feed.all(".work-entry")[2]) : one(".work-entry.work-notice");
       await Wait.until(() => expect(row().querySelector("button.work-row")).not.toBeNull(), MarkdownWait.coldImport);
       PartReads.one(row(), "button.work-row").click();
       await Wait.until(() => expect(row().querySelector(".work-message .nol-markdown-paragraph")).not.toBeNull(), MarkdownWait.coldImport);
@@ -211,7 +211,7 @@ describe("HistoryComponent with words that open and close their line", () => {
       .put(1, "m0", [...running.slice(0, 2), said, ...OrderedSteps.ran(3, "Run it", 5)], MessageStatus.Completed, 3);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
-    const row = (): HTMLElement => Required.of(feed.all(".work-entry")[2]);
+    const row = (): HTMLElement => kind === "text" ? Required.of(feed.all(".work-entry")[2]) : one(".work-entry.work-notice");
     PartReads.one(row(), "button.work-row").click();
     const file = "a.nol-markdown-file-link";
     await Wait.until(() => expect([file, "pre", "nol-code-block button"].map(t => row().querySelectorAll(`.work-message ${t}`).length > 0))
