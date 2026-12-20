@@ -13,6 +13,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
 import { Resources } from "../../src/resources";
+import { EmulatedMediaFixture } from "./emulated-media.fixture";
 import { OtherChatsFeed } from "./other-chats-feed.fixture";
 import { StepsGroup } from "./steps-group.fixture";
 import type { StepsMember } from "./steps-member.fixture";
@@ -27,9 +28,15 @@ export class StepsTable {
     const pages = Array.from({ length: Math.ceil(mixes.length / StepsTable.pageSize) }, (_, index) => index);
     let feed: OtherChatsFeed;
 
-    beforeAll(() => page.viewport(1_000, StepsTable.height));
+    beforeAll(async () => {
+      await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
+      await page.viewport(1_000, StepsTable.height);
+    });
 
-    afterAll(() => page.viewport(...size));
+    afterAll(async () => {
+      await EmulatedMediaFixture.resetAsync();
+      await page.viewport(...size);
+    });
 
     beforeEach(() => {
       feed = new OtherChatsFeed();
@@ -58,6 +65,7 @@ export class StepsTable {
         const unreached = groups.flatMap(t => t.unreachedIn(feed, groups));
         for (const group of groups)
           wrong.push(...await group.stopsDifferAsync(feed, groups, isLastTextOnly, pointer));
+        await pointer.confirmAsync();
 
         expect(wrong).toEqual([]);
         expect(unreached).toEqual([]);

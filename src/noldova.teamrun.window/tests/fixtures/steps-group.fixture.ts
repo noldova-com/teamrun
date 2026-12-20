@@ -8,7 +8,6 @@
 
 import { Approval, ApprovalKind, ApprovalStatus, DetailKind, MessageDetail, MessageIdParams, MessageStatus } from "@noldova/teamrun.protocol";
 import type { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
-import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../src/resources";
 import { OtherChatsFeed } from "./other-chats-feed.fixture";
@@ -156,24 +155,21 @@ export class StepsGroup {
     clipboard: ClipboardWriterFixture): Promise<readonly string[]> {
     const wrong: string[] = [];
     const owners = this.ownersIn(feed, groups);
-    for (const [index, part] of this.parts(isLastTextOnly).entries()) {
-      const owner = Required.of(owners[index]);
-      if (!part.isLine)
-        wrong.push(...StepsGroup.difference(part.owner, `${owner.time}, ${owner.work}`,
-          `${StepsWork.clock(part.start)} PM, ${part.workTextAt(StepsGroup.now)}`));
-      if (!part.isCopyable)
-        continue;
-      const copied = clipboard.texts.length;
-      await pointer.clickAsync(owner.button(".nol-message-copy, .work-copy"));
-      await Wait.until(() => expect(clipboard.texts).toHaveLength(copied + 1));
-      wrong.push(...StepsGroup.difference(part.owner, Required.of(clipboard.texts.at(-1)), part.textWith(Resources.paragraphSeparator)));
+    const owned = this.parts(isLastTextOnly).map((part, index) => ({ part, owner: Required.of(owners[index]) }));
+    for (const { part, owner } of owned.filter(t => !t.part.isLine))
+      wrong.push(...StepsGroup.difference(part.owner, `${owner.time}, ${owner.work}`, `${StepsWork.clock(part.start)} PM, ${part.workTextAt(StepsGroup.now)}`));
+    const copyable = owned.filter(t => t.part.isCopyable);
+    const copied = clipboard.texts.length;
+    await pointer.clickAllAsync(copyable.map(t => t.owner.button(".nol-message-copy, .work-copy")));
+    await Wait.until(() => expect(clipboard.texts).toHaveLength(copied + copyable.length));
+    for (const [index, { part, owner }] of copyable.entries()) {
+      wrong.push(...StepsGroup.difference(part.owner, Required.of(clipboard.texts[copied + index]), part.textWith(Resources.paragraphSeparator)));
       await pointer.clickAsync(owner.button(".stats-button, .work-stats"));
       await Wait.until(() => expect(document.querySelectorAll("nol-teamrun-reply-stats")).toHaveLength(1));
       const stats = [...document.querySelectorAll("nol-teamrun-reply-stats .stats-row")]
         .map(t => [...t.children].map(u => u.textContent.replace("\u202f", " ").trim()).join(": "));
       wrong.push(...StepsGroup.difference(part.owner, stats.join(", "), StepsWork.statsOf(part.workers).join(", ")));
-      await userEvent.keyboard("{Escape}");
-      await Wait.until(() => expect(document.querySelectorAll("nol-teamrun-reply-stats")).toHaveLength(0));
+      await pointer.closeAsync("nol-teamrun-reply-stats");
     }
     return wrong;
   }
