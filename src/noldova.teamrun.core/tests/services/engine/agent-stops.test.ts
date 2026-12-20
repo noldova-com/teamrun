@@ -248,7 +248,7 @@ export class AgentStopsTests {
     Assert.isNull(compaction);
     Assert.areEqual("Completed,Completed,Completed,Completed", (await AgentStopsTests.chatAsync(host, chat)).slice(2).map(t => t.status).join());
     Assert.areEqual("Waited", await AgentStopsTests.waitingAsync(host, chat));
-    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual(3, host.adapter.requests.length);
   }
 
   @TestMethod

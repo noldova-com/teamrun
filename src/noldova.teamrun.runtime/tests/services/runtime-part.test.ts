@@ -2256,17 +2256,15 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
-    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Work" }));
-    database.run("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)", "wake-1", chat.id, "Ready", "[]",
-      "2026-12-20T00:00:00.000Z");
-    const stopped = RuntimeResources.formatStopFailed("JsonException");
-    const resumed = RuntimeResources.formatResumeFailed("JsonException");
+    database.run("ALTER TABLE chatWakes RENAME TO chatWakesAway");
+    const stopped = RuntimeResources.formatStopFailed("Error ERR_SQLITE_ERROR");
+    const resumed = RuntimeResources.formatResumeFailed("Error ERR_SQLITE_ERROR");
 
     context.tools.stopAll("The person stopped agents.");
     await context.whenLogged(stopped);
     context.tools.resumeAll();
     await context.whenLogged(resumed);
-    database.run("DELETE FROM chatWakes");
+    database.run("ALTER TABLE chatWakesAway RENAME TO chatWakes");
     await part.deactivateAsync();
 
     Assert.areEqual(1, context.lines.filter(t => t === stopped).length, context.lines.join("\n"));
