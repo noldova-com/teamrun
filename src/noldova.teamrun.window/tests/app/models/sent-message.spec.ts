@@ -221,6 +221,14 @@ describe("SentMessage", () => {
     expect(() => SentMessage.returnedBy(reply)).toThrow(RangeError);
   });
 
+  it("reads an answer that is JSON but no result as it reads a plain failure", () => {
+    const failed = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), SendSteps.answer(1, 0, "Bad input.")));
+    const unread = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput),
+      SendSteps.answer(1, 0, JSON.stringify({ error: "Bad input." }))));
+
+    expect(unread).toEqual(failed);
+  });
+
   it("passes on an error that isn't about the result's JSON", () => {
     vi.spyOn(MessageSendResult, "fromJson").mockImplementation(() => {
       throw new RangeError("The store failed.");
