@@ -2157,6 +2157,7 @@ export class CodexAdapterTests {
       await adapter.signIn(provider, new AbortController().signal, listener);
       const checked = await adapter.checkSignIn(provider);
       await early.signIn(provider, new AbortController().signal, listener);
+      await early.checkSignIn(provider);
       await signedIn.signIn(provider, new AbortController().signal, listener);
 
       Assert.areEqual(JSON.stringify(["https://auth.openai.com/oauth/authorize?state=fake", "https://auth.openai.com/oauth/authorize?state=fake"]), JSON.stringify(links));
@@ -2354,15 +2355,17 @@ export class CodexAdapterTests {
   public async cancelsTheLoginWhenItsSignInIsAborted(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "hold" });
+    const provider = host.createProvider();
     const links: string[] = [];
     const opened = Promise.withResolvers<void>();
     const listener = { openLink: (url: string): void => { links.push(url); opened.resolve(); } };
     const controller = new AbortController();
     try {
-      const signing = adapter.signIn(host.createProvider(), controller.signal, listener).then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
+      const signing = adapter.signIn(provider, controller.signal, listener).then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
       await Promise.race([opened.promise, signing]);
       controller.abort();
       const cancelled = await signing;
+      await adapter.checkSignIn(provider);
 
       Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
       Assert.areEqual("login-1", readFileSync(host.directory.resolve("profile", "login-cancelled"), "utf8"));
@@ -2426,16 +2429,18 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const timings = new ProviderTimings(5000, 5000, 5000, 60_000, 1000, 300, 500, 500, 200, 1, 20);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "holdIgnoringCancel" }, host.command, timings);
+    const provider = host.createProvider();
     const opened = Promise.withResolvers<void>();
     const controller = new AbortController();
     try {
-      const signing = adapter.signIn(host.createProvider(), controller.signal, { openLink: (): void => opened.resolve() })
+      const signing = adapter.signIn(provider, controller.signal, { openLink: (): void => opened.resolve() })
         .then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
       await Promise.race([opened.promise, signing]);
       const aborted = Date.now();
       controller.abort();
       const cancelled = await signing;
       const waited = Date.now() - aborted;
+      await adapter.checkSignIn(provider);
 
       Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
       Assert.areEqual("login-1", readFileSync(host.directory.resolve("profile", "login-cancelled"), "utf8"));
