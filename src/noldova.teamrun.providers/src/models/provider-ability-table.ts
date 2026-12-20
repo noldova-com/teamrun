@@ -296,7 +296,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.AutoCompact]: AbilityCell.works(AbilitySource.Acp, Resources.antigravityAutoCompactAbility),
     [ProviderAbility.Images]: AbilityCell.works(AbilitySource.Acp, Resources.opencodeImagesAbility),
     [ProviderAbility.Files]: AbilityCell.works(AbilitySource.Outside, Resources.claudeFilesAbility),
-    [ProviderAbility.ExtraFolders]: AbilityCell.notBuilt(Resources.antigravityExtraFoldersAbility),
+    [ProviderAbility.ExtraFolders]: AbilityCell.works(AbilitySource.Acp, Resources.antigravityExtraFoldersAbility),
     [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.acpSteerTurnAbility),
     [ProviderAbility.ChatTitle]: AbilityCell.works(AbilitySource.Acp),
     [ProviderAbility.ChooseModel]: AbilityCell.works(AbilitySource.Acp, Resources.opencodeChooseModelAbility),
