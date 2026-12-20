@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { setImmediate } from "node:timers/promises";
-
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
@@ -1879,6 +1877,36 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async wakesTheLeadWithALaterReplyAfterACompactionThatCameWhileTheFirstAnswerWasBeingDelivered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const find = host.chats.findAsync.bind(host.chats);
+    const compactions: WakeTurn[] = [];
+    let isHeld = false;
+    host.chats.findAsync = async (id, transaction) => {
+      const chat = await find(id, transaction);
+      if (chat?.title !== "Release plan" || !Object.isNullOrUndefined(transaction) || await ChatWakesTests.statesAsync(host) !== "Ready" || isHeld)
+        return chat;
+      isHeld = true;
+      compactions.push(await ChatWakesTests.compactAsync(host.adapter.lastListener));
+      return chat;
+    };
+    const lead = await ChatWakesTests.leadWokenOnceAsync(host);
+
+    const wake = await ChatWakesTests.wakeAsync(Listed.at(compactions, 0), new TurnWake("task-1", "npm run dev"));
+    await wake.onStartedAsync(new TurnStart("native-1", true, null));
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server is up.", null, "w-1"));
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", null, null, null), null));
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+
+    const texts = (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t)).map(t => t.details[0]?.text ?? String.empty);
+    Assert.areEqual(JSON.stringify([[true, false], [false, true]]),
+      JSON.stringify(texts.map(t => ["Starting the server.", "The server is up."].map(u => t.includes(u)))), texts.join("|"));
+    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async wakesTheSenderOnceWithTheLastTextOfAChainWhoseMiddleChatCompactsWhileItsOwnReportWorks(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chain = await ChatWakesTests.chainAsync(host);
@@ -1894,8 +1922,10 @@ export class ChatWakesTests {
         listeners.push(host.adapter.lastListener);
         asked.push(host.engine.sendAsync(ChatWakesTests.from(request, chain.rexChat, "@Rex please run the tests", [chain.rex])));
       }
-      if (index === 3)
-        await ChatWakesTests.compactOnceIdleAsync(Listed.at(listeners, 0));
+      if (index === 3) {
+        await host.until("only Rex's turn to run on", () => host.engine.activeRunCount === 1);
+        await ChatWakesTests.compactAsync(Listed.at(listeners, 0));
+      }
       await Promise.allSettled(asked);
     };
 
@@ -2200,20 +2230,7 @@ export class ChatWakesTests {
   }
 
   private static async compactAsync(listener: ITurnListener | null): Promise<WakeTurn> {
-    return await ChatWakesTests.endCompactionAsync(await ChatWakesTests.wakeAsync(listener, new TurnWake(null, null, true)));
-  }
-
-  private static async compactOnceIdleAsync(listener: ITurnListener | null): Promise<WakeTurn> {
-    Assert.isNotNull(listener);
-    let compaction = await listener.onWakeAsync(new TurnWake(null, null, true));
-    while (Object.isNull(compaction)) {
-      await setImmediate();
-      compaction = await listener.onWakeAsync(new TurnWake(null, null, true));
-    }
-    return await ChatWakesTests.endCompactionAsync(compaction);
-  }
-
-  private static async endCompactionAsync(compaction: WakeTurn): Promise<WakeTurn> {
+    const compaction = await ChatWakesTests.wakeAsync(listener, new TurnWake(null, null, true));
     await compaction.onStartedAsync(new TurnStart("native-compaction", true, null));
     compaction.end(new TurnResult(TurnOutcome.Completed, "native-compaction", new ObservedSettings("fake", null, null, null), null));
     return compaction;
