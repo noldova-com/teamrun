@@ -1775,6 +1775,20 @@ export declare class Resources {
   public static formatSessionStopFailed(kind: string): string;
 
   /**
+   * The log line for a stop of every agent that TeamRun couldn't carry out to its end.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatStopFailed(kind: string): string;
+
+  /**
+   * The log line for a resume of every agent that couldn't let each chat go on.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatResumeFailed(kind: string): string;
+
+  /**
    * The log line for an error the MCP endpoint's server raised once it listened.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line, which holds no token.
