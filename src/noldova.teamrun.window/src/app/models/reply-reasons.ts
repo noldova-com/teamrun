@@ -63,7 +63,7 @@ export class ReplyReasons {
 
   private showsSomething(reply: Message, segments: readonly ReplySegment[], isActive: boolean): boolean {
     return reply.attachments.length > 0 || !Object.isNull(this.formatter.planOf(reply)?.text ?? null)
-      || !isActive && this.formatter.unsentOf(reply, segments.flatMap(t => t.entries)).length > 0
+      || !isActive && this.formatter.unsentOf(reply, segments.flatMap(t => t.entries), this.store.teammates()).length > 0
       || segments.some(t => t.kind === SegmentKind.Image || t.kind === SegmentKind.Text && !ReplyReasons.isText(t))
       || this.formatter.callsOf(reply, segments.flatMap(t => t.entries)
         .filter(t => PageCardComponent.showsPage(t.detail.payload, t.detail.text, t.result?.text ?? null)), null)

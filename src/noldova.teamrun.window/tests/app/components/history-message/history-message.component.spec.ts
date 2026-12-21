@@ -3024,6 +3024,23 @@ describe("HistoryMessageComponent", () => {
     expect(errors).toEqual([[], ["Couldn't send a message to Bob"], []]);
   });
 
+  it.each([
+    { case: "fixed and sent to the same chat", chatId: "c9", errors: [] },
+    { case: "fixed and sent to another chat", chatId: "c8", errors: ["Couldn't send a message to Bob"] }
+  ])("shows a send whose input didn't fit, then $case, as $errors, and keeps the failed step", async ({ chatId, errors }) => {
+    const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c9", text: "@Bob check the release", wake: "yes" });
+    const failed = detail(2, DetailKind.Note, "Input didn't fit the tool's schema.", { toolUseId: "tu-1", isError: true });
+    const again = SendSteps.call(3, "teamrun_send_message", { chat_id: chatId, text: "@Bob please check the release" });
+    const sent = SendSteps.answer(4, 3, JSON.stringify(SendSteps.result(chatId, [], ["Bob"]).toJson()));
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Sending it on."), call, failed, again, sent]));
+    await Wait.until(() => expect(textOf(".run-toggle .run-text")).toContain("1 message to Bob"));
+    await click(one(".run-toggle"));
+    await Wait.until(() => expect([...element().querySelectorAll(".call-title")].map(t => t.textContent?.trim()).join(" | ")).toContain("Couldn't send a message"));
+
+    expect([...element().querySelectorAll(".reply-error-text")].map(t => t.textContent?.trim())).toEqual(errors);
+  });
+
   it("shows a message it couldn't send to one chat although the same text went to another, and one error for each chat it couldn't reach", async () => {
     const text = "@Bob check the release";
     const sent = [SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),

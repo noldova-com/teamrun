@@ -133,6 +133,12 @@ A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent is a step that says who got it and its first words, such as **To Bob · Please check it**, and opens to the whole message when the row can't show all of it.
 Several messages sent in a row share one row, such as **Sent 2 messages to Bob and Ana**, that opens to each of them.
 A send that hasn't finished shows as **Sending a message to Bob**, and one that was denied or failed shows **Couldn't send a message**, with the reason inside.
+A finished reply also shows **Couldn't send a message to Bob** above its text, unless a later step in the same reply sent a message to the same chat or report.
+When the failed step named no chat or teammate, a later message has to reach the teammates its text was addressed to, by the same tool and in the same organization.
+A failed report whose organization isn't known keeps its error, since no later report can be shown to reach the same place.
+The failed step stays in the steps either way.
+
+![A finished reply with its steps open: a send to Theo that failed, then a send that reached Theo, and no error above the reply's text](/screenshots/messages-send-fixed.png)
 The step names up to three teammates and counts the others.
 
 Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
