@@ -26,6 +26,8 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { OpenReply } from "../../fixtures/open-reply.fixture.js";
+import { ReplyReads } from "../../fixtures/reply-reads.fixture.js";
 
 @TestClass
 export class StoredValuesTests {
@@ -51,6 +53,32 @@ export class StoredValuesTests {
     Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify((await host.messages.findAsync("reply-1"))?.toJson()));
     const page = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10));
     Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify(page.messages.find(t => t.id === "reply-1")?.toJson()));
+  }
+
+  @TestMethod
+  public async everyReadGivesTheSameResultWithTheLongValuesKeptApartAsWithTheMessageWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const running = await OpenReply.createAsync(host);
+    const steps = Array.from({ length: 60 }, (_, i) => ({ text: `Step ${i} of a plan long enough to be kept apart`, status: i < 59 ? "Completed" : "InProgress",
+      activeText: null }));
+    const changes = Array.from({ length: 40 }, (_, i) => ({ path: `/work/part-${i}.txt`, kind: "update", diff: `-old ${i}\n+new ${i}\n`.repeat(20) }));
+    const reply = running.withDetails([new MessageDetail(0, DetailKind.Plan, "plan", { steps, explanation: null }, "t"),
+      ...running.details.filter(t => t.sequence === 1),
+      new MessageDetail(2, DetailKind.Command, "ls", { command: "ls", output: StoredValuesTests.OUTPUT, ratio: 0.5 }, "t"),
+      new MessageDetail(3, DetailKind.FileChange, "a.txt", { changes }, "t"),
+      ...running.details.filter(t => t.sequence === OpenReply.TEXT)]).withStatus(MessageStatus.Completed, "t");
+    await host.messages.updateAsync(reply);
+    const reads = new ReplyReads(host, reply);
+    const stored = await StoredValuesTests.readJsonAsync(host, reply.id);
+    const kept: string[] = [];
+    for (const name of ReplyReads.NAMES)
+      kept.push(await reads.readAsync(name));
+
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [JSON.stringify(reply.toJson()), reply.id]));
+
+    Assert.isTrue(StoredValues.isStored(stored) && stored.length < JSON.stringify(reply.toJson()).length / 2);
+    for (const [index, name] of ReplyReads.NAMES.entries())
+      Assert.areEqual(await reads.readAsync(name), kept[index], name);
   }
 
   @TestMethod
