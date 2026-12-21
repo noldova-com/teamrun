@@ -71,6 +71,7 @@ export class LocalTurn {
   private asks: boolean = false;
   private confined: boolean = false;
   private toolsAsText: boolean = false;
+  private withoutFiles: LocalChatMessage | null = null;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, thinking: JsonObject, sources: LocalSources, file: string) {
@@ -131,9 +132,11 @@ export class LocalTurn {
     if (unseen.length > 0)
       await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
-    const asks = [text, ...LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id))].join("\n\n");
-    this.history.push(LocalChatMessage.user(asks, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id,
-      request.attachments.map(t => t.path)));
+    const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
+    const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")));
+    const paths = request.attachments.map(t => t.path);
+    this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(text, pictures, this.id, paths);
+    this.history.push(LocalChatMessage.user([text, ...texts].join("\n\n"), pictures, this.id, paths));
   }
 
   private async listToolsAsync(): Promise<void> {
@@ -158,10 +161,9 @@ export class LocalTurn {
     const cut = this.room.cutOf(this.history, this.id);
     if (this.room.isFull(this.history) && cut.dropped.length > 0 && !await this.makeRoomAsync(cut))
       return null;
-    const first = await this.answerUnlessRefusedAsync(step);
+    const first = await this.answerUnlessRefusedAsync(step) ?? await this.answerWithoutFilesAsync(step);
     if (!Object.isNull(first))
       return first;
-    this.room.refuse(this.history);
     const smaller = this.room.cutOf(this.history, this.id);
     if (smaller.dropped.length > 0) {
       if (!await this.makeRoomAsync(smaller))
@@ -182,8 +184,20 @@ export class LocalTurn {
       if (!LocalRoom.isRefusal(error))
         throw error;
       await this.stream.flushAsync();
+      this.room.refuse(this.history);
       return null;
     }
+  }
+
+  private async answerWithoutFilesAsync(step: number): Promise<LocalChatAnswer | null> {
+    const message = this.withoutFiles;
+    if (Object.isNull(message))
+      return null;
+    this.withoutFiles = null;
+    this.history.splice(this.history.findIndex(t => t.turnId === this.id), 1, message);
+    this.room.restart();
+    await this.noteAsync(LocalResources.filesLeftOut);
+    return await this.answerUnlessRefusedAsync(step);
   }
 
   private async makeRoomAsync(cut: LocalHistoryCut): Promise<boolean> {

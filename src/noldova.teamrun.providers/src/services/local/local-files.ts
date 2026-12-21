@@ -7,8 +7,10 @@
  */
 
 import { isUtf8 } from "node:buffer";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import "@noldova/context.core";
+import { Resources as CoreResources } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { LocalResources } from "./local-resources.js";
@@ -22,7 +24,7 @@ export class LocalFiles {
       if (Object.isNull(text))
         continue;
       left -= text.length;
-      texts.push(LocalResources.formatFile(file.name, text));
+      texts.push(LocalResources.formatFile(file.name, text, randomBytes(CoreResources.outsideTagIdBytes).toString("base64url")));
     }
     return texts;
   }
