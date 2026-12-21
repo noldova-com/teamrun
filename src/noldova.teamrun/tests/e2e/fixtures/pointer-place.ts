@@ -50,11 +50,19 @@ export class PointerPlace {
     const place = await PointerPlace.readAsync(page);
     const result = await actAsync();
     const shield = await page.evaluateHandle(PointerPlace.SHIELD);
-    await page.mouse.move(place.x, place.y);
-    await shield.evaluate(t => {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(u => u !== t);
-    });
-    await shield.dispose();
+    try {
+      await page.mouse.move(place.x, place.y);
+    }
+    finally {
+      try {
+        await shield.evaluate(t => {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(u => u !== t);
+        });
+      }
+      finally {
+        await shield.dispose();
+      }
+    }
     return result;
   }
 }

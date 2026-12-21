@@ -99,6 +99,22 @@ test("a shot puts the pointer back over a web view whatever its page does, as th
     };
 
     const loaded = await placesAsync();
+    const hitAsync = (): Promise<readonly [string | undefined, number]> =>
+      page.evaluate(({ x, y }): [string | undefined, number] => [document.elementFromPoint(x, y)?.tagName, document.adoptedStyleSheets.length], place);
+    const [target, sheets] = await hitAsync();
+    let shielded: readonly [string | undefined, number] | null = null;
+    const moveAsync = page.mouse.move.bind(page.mouse);
+    page.mouse.move = async () => {
+      shielded = await hitAsync();
+      throw new Error("The move failed.");
+    };
+    try {
+      await expect(PointerPlace.keepAsync(page, async () => undefined)).rejects.toThrow("The move failed.");
+    }
+    finally {
+      page.mouse.move = moveAsync;
+    }
+    const restored = await hitAsync();
     const loads = held.loads;
     const holding = inside.evaluate(hold => {
       const request = new XMLHttpRequest();
@@ -120,6 +136,8 @@ test("a shot puts the pointer back over a web view whatever its page does, as th
     await view.evaluate(t => t.remove());
     const gone = await placesAsync();
 
+    expect([target, shielded, restored], "what is under the pointer, and how many sheets the window has, before, during and after a move that fails")
+      .toEqual(["WEBVIEW", [expect.not.stringMatching("WEBVIEW"), sheets + 1], ["WEBVIEW", sheets]]);
     const back = [corner, place];
     expect({ loaded, replaced, unanswered, gone }).toEqual({ loaded: back, replaced: back, unanswered: back, gone: back });
     expect(app.unexpectedFailures).toEqual([]);
