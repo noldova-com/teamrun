@@ -627,7 +627,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || !Object.isNull(this.nameWorking())
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly

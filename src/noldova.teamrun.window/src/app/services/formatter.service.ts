@@ -808,7 +808,10 @@ export class FormatterService {
       return Resources.waitingForTurnLabel;
     if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
-    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
+    const members = [message, ...followers];
+    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
+    const duration = Resources.formatDuration(Object.isNull(live) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
+      : Math.max(0, now - Math.min(...starts)));
     if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
