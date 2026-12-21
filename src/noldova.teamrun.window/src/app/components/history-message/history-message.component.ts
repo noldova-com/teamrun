@@ -638,7 +638,7 @@ export class HistoryMessageComponent implements OnInit {
     const worked = this.nameWorked();
     const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
     const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
-    const times = [worked, Resources.shortWorkOf(worked)];
+    const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
     const sent = this.fold().isLastTextOnly ? this.nameMembers().flatMap(t => this.formatter.sentOf(t, this.formatter.activity(t))) : [];

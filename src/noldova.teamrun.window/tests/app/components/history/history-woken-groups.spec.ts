@@ -47,7 +47,7 @@ describe("HistoryComponent with replies the person didn't start", () => {
     "shows one name and avatar for a teammate's replies woken by $kind, and their running tasks on their lines or the name row, with only a reply's last text shown $isLastTextOnly",
     async ({ kind, isLastTextOnly }) => {
       const wake = wakes[kind];
-      if (wake === undefined)
+      if (Object.isUndefined(wake))
         throw new TypeError(kind);
       feed = wake.build(new OtherChatsFeed()).set(Resources.showLastTextOnlySetting, isLastTextOnly);
       const tasks = wake.replies.map((t, index) => new BackgroundTask(`b${index}`, "c1", t, "codex", "npm test", BackgroundTaskStatus.Running, null,
@@ -61,7 +61,7 @@ describe("HistoryComponent with replies the person didn't start", () => {
         .toEqual([["Lead"], 1, wake.isOnLines && !isLastTextOnly ? ["1 task running", "1 task running"] : ["2 tasks running"]]);
     });
 
-  it.each(["260px", "320px", "426px", "480px"])("keeps the time worked whole on the name row beside its running tasks in a chat %s wide", async width => {
+  it("keeps the time worked whole on the name row beside its running tasks at every width, leaving out the count before it shortens the time", async () => {
     const ran = (minute: number, text: string): readonly MessageDetail[] => [new MessageDetail(0, DetailKind.Command, "> npm test\nPassed.",
       { tool: "Bash", toolUseId: `b${minute}` }, OtherChatsFeed.at(minute)), SampleData.detail(1, DetailKind.Text, text)];
     feed = new OtherChatsFeed().own("Check the release.", 0).put(1, "m0", ran(0, "Asked the team."), MessageStatus.Completed, 0)
@@ -70,20 +70,36 @@ describe("HistoryComponent with replies the person didn't start", () => {
     const tasks = ["m3", "m5"].map((t, index) => new BackgroundTask(`b${index}`, "c1", t, "codex", "npm test", BackgroundTaskStatus.Running, null,
       SampleData.timestamp, null, ""));
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
-    feed.view.element().style.width = width;
     await feed.openAsync();
     await Wait.until(() => expect(shownWork().length).toBeGreaterThan(0), MarkdownWait.coldImport);
-    await feed.view.settleAsync();
-    const text = Required.of(feed.all("[data-message-id=m1] .nol-message-header .name-text")[0]);
-    const worked = text.closest(".name-fit")?.getAttribute("data-worked") ?? String.empty;
+    const header = (): HTMLElement => Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);
+    const text = (): HTMLElement => Required.of(header().querySelector<HTMLElement>(".name-text"));
+    const chip = (): HTMLElement => Required.of(header().querySelector<HTMLElement>("nol-teamrun-running-work"));
+    const apart = (a: DOMRect, b: DOMRect): boolean => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+    const inside = (a: DOMRect, b: DOMRect): boolean => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+    const labels = new Set<string>();
+    const places = new Set<string>();
+    const wrong: string[] = [];
+    for (let width = 640; width >= 220; width -= 6) {
+      feed.view.element().style.width = `${width}px`;
+      await feed.view.settleAsync();
+      const label = text().getBoundingClientRect();
+      const box = chip().getBoundingClientRect();
+      const worked = text().closest(".name-fit")?.getAttribute("data-worked") ?? String.empty;
+      const shown = text().textContent.trim();
+      labels.add(shown === worked ? "time" : shown.startsWith(`${worked}${Resources.workSeparator}`) ? "time and count" : shown);
+      places.add(box.top >= label.bottom - 0.5 ? "wrapped" : "beside");
+      if (!worked.startsWith(Resources.formatWorkedFor(String.empty)) || text().scrollWidth > text().clientWidth || !apart(label, box)
+        || !inside(box, header().getBoundingClientRect()) || feed.all("nol-teamrun-running-work").length !== 1)
+        wrong.push(`${width}px: ${shown}`);
+    }
 
-    expect([text.textContent?.startsWith(worked), worked.startsWith(Resources.formatWorkedFor(String.empty)), text.scrollWidth <= text.clientWidth, shownWork()])
-      .toEqual([true, true, true, ["2 tasks running"]]);
+    expect([[...labels], [...places].sort(), wrong]).toEqual([["time and count", "time"], ["beside", "wrapped"], []]);
   });
 
   it.each(Object.keys(ends))("starts a new name and avatar after %s", async kind => {
     const build = ends[kind];
-    if (build === undefined)
+    if (Object.isUndefined(build))
       throw new TypeError(kind);
     feed = build(new OtherChatsFeed());
     await feed.openAsync();

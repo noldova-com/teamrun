@@ -448,6 +448,7 @@ With **Show only a reply's last text** on, under **Settings › TeamRun › Chat
 The last text shows, and the rest folds under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, and the one before it shows.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
+While its replies' background work runs beside it, it keeps **Worked for** whole and leaves out the count first.
 
 ![A request, then Builder's name row, which says how long it worked and counts three background commands, over its answer to the request and its last text](/screenshots/messages-last-text-closed.png)
 
