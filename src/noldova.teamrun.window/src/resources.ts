@@ -1367,6 +1367,8 @@ export class Resources {
   public static readonly powerShellEncodingLine: RegExp =
     /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
   public static readonly folderSeparator: RegExp = /^[\\/]$/u;
+  public static readonly answerLineSpace: string = " ";
+  public static readonly answerLineSpaces: RegExp = /( )/u;
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
@@ -1382,9 +1384,6 @@ export class Resources {
   };
   public static readonly answerLineCut: string = "Part of it can't be shown";
   public static readonly answerLineRefused: string = "Answered before yours arrived";
-  public static readonly answerLineAllowedGlyph: IconName = "check_circle";
-  public static readonly answerLineDeniedGlyph: IconName = "block";
-  public static readonly answerLineWithdrawnGlyph: IconName = "undo";
   public static readonly answerLineWithdrawn: string = "Withdrawn";
   public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
@@ -1392,14 +1391,15 @@ export class Resources {
   };
   public static readonly answeredAllowed: string = "Allowed";
   public static readonly answeredDenied: string = "Denied";
-  public static readonly answeredRequests: readonly [string, string] = ["request", "requests"];
-  public static readonly answeredNouns: Readonly<Record<ApprovalKind, readonly [string, string]>> = {
-    [ApprovalKind.Command]: ["command", "commands"],
-    [ApprovalKind.FileChange]: ["file change", "file changes"],
-    [ApprovalKind.Tool]: ["tool call", "tool calls"],
-    [ApprovalKind.Question]: Resources.answeredRequests,
-    [ApprovalKind.Permission]: Resources.answeredRequests
+  public static readonly answeredRequest: string = "request";
+  public static readonly answeredNouns: Readonly<Record<ApprovalKind, string>> = {
+    [ApprovalKind.Command]: "command",
+    [ApprovalKind.FileChange]: "file change",
+    [ApprovalKind.Tool]: "tool call",
+    [ApprovalKind.Question]: Resources.answeredRequest,
+    [ApprovalKind.Permission]: Resources.answeredRequest
   };
+  public static readonly answeredByYou: string = " by you";
   public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
     [ApprovalStatus.Pending]: "Asked",
     [ApprovalStatus.Approved]: "Answered",
@@ -3122,10 +3122,6 @@ export class Resources {
     return `${risk} risk`;
   }
 
-  public static formatAnsweredBy(outcome: string): string {
-    return `${outcome} by you`;
-  }
-
   public static formatAnsweredWith(label: string): string {
     return `You chose "${label}"`;
   }
@@ -3134,8 +3130,8 @@ export class Resources {
     return `in ${folder}`;
   }
 
-  public static formatAnsweredRun(count: number, noun: readonly [string, string], outcomes: ReadonlyMap<string, number>): string {
-    const counted = `${count} ${noun[count === 1 ? 0 : 1]}`;
+  public static formatAnsweredRun(count: number, noun: string, outcomes: ReadonlyMap<string, number>): string {
+    const counted = `${count} ${noun}s`;
     const [only, ...others] = outcomes.keys();
     return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
   }

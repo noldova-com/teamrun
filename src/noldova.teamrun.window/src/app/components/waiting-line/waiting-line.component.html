@@ -44,7 +44,7 @@ LICENSE file in the root directory of this source tree.
               @if (answered.folder !== null && answered.folder !== group.folder) {
                 <span class="nol-teamrun-answer-where">{{ resources.titleSeparator }}{{ resources.formatAnsweredFolder(answered.folder) }}</span>
               }
-              <span class="nol-teamrun-answer-outcome" [class.nol-teamrun-answer-denied]="row.isDenied">{{ resources.titleSeparator }}{{ answered.answer }}</span>
+              <span class="nol-teamrun-answer-outcome" [class.nol-teamrun-answer-denied]="row.isDenied">{{ resources.titleSeparator }}{{ answered.answer }}@if (answered.isByYou) {<span class="nol-teamrun-answer-by">{{ resources.answeredByYou }}</span>}</span>
               <span class="nol-teamrun-answer-chevron material-symbols-rounded"
                 aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
             </span>
@@ -61,7 +61,9 @@ LICENSE file in the root directory of this source tree.
                 }
               }
               @if (row.isQuestion || !isOpen(row)) {
-                <span class="nol-teamrun-answer-words" [class.whole]="isOpen(row)" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
+                @if (!hasOwnLines(row)) {
+                  <span class="nol-teamrun-answer-words" [class.whole]="isOpen(row)" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">{{ row.words }}</span>
+                }
                 @if (row.risk; as risk) {
                   <span class="nol-teamrun-answer-risk" [class.nol-teamrun-answer-high]="row.isHighRisk">
                     <span class="nol-teamrun-answer-risk-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineRiskGlyphs[risk] }}</span>
@@ -75,6 +77,10 @@ LICENSE file in the root directory of this source tree.
               <span class="nol-teamrun-answer-chevron material-symbols-rounded"
                 aria-hidden="true">{{ isOpen(row) ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
             </span>
+            @if (hasOwnLines(row)) {
+              <span class="nol-teamrun-answer-words nol-teamrun-answer-lines" [class.nol-teamrun-answer-code]="row.isCode" [id]="wordsId(row)">@for (piece of row.pieces; track $index) {<span
+                [class.nol-teamrun-answer-word]="piece !== resources.answerLineSpace">{{ piece }}</span>}</span>
+            }
             @if (shownFolderOf(row); as folder) {
               <span class="nol-teamrun-answer-folder">
                 <span class="nol-teamrun-answer-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineFolderGlyph }}</span>

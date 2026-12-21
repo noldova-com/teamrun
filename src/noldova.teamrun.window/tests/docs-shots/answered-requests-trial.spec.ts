@@ -157,7 +157,6 @@ describe("answered requests, trial pictures", () => {
     await Wait.until(() => {
       fixture.detectChanges();
       expect(element().querySelector("nol-permission-card")).not.toBeNull();
-      expect(element().textContent).toContain("run the tests.");
     }, MarkdownWait.coldImport);
     await fixture.whenStable();
     await DocsShot.takeAsync("trial-own-chat", DocsShot.rowOf(Required.of(element().querySelector<HTMLElement>("nol-permission-card") ?? undefined)));

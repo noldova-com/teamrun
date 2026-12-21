@@ -57,7 +57,7 @@ export class AnswerLineGroup {
   private static labelOf(rows: readonly AnswerLineRow[]): string {
     const kinds = new Set(rows.map(t => t.approval.kind));
     const [kind] = kinds;
-    const noun = kinds.size > 1 || Object.isUndefined(kind) ? Resources.answeredRequests : Resources.answeredNouns[kind];
+    const noun = kinds.size > 1 || Object.isUndefined(kind) ? Resources.answeredRequest : Resources.answeredNouns[kind];
     const counts = new Map<string, number>();
     for (const { answered } of rows)
       if (!Object.isNull(answered))

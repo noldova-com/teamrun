@@ -9,13 +9,11 @@
 import "@noldova/context.core";
 import { type Approval, ApprovalKind, type ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, PermissionPayload, PermissionRisk }
   from "@noldova/teamrun.protocol";
-import type { IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { AnsweredRequest } from "./answered-request";
 import { ApprovalPermission } from "./approval-permission";
 import { HiddenKeys } from "./hidden-keys";
-import { UnseenCharacters } from "./unseen-characters";
 
 export class AnswerLineRow {
   private static readonly UNNAMED: () => null = () => null;
@@ -67,6 +65,10 @@ export class AnswerLineRow {
     return this.approval.options.find(t => t.id === this.approval.decision) ?? null;
   }
 
+  public get pieces(): readonly string[] {
+    return this.words.split(Resources.answerLineSpaces).filter(t => t.length > 0);
+  }
+
   public get isHighRisk(): boolean {
     return this.risk === PermissionRisk.High;
   }
@@ -77,22 +79,6 @@ export class AnswerLineRow {
 
   public get isDenied(): boolean {
     return this.approval.status === ApprovalStatus.Denied;
-  }
-
-  public get outcome(): string | null {
-    if (this.isPending)
-      return null;
-    if (this.isQuestion)
-      return Resources.answerLineQuestionOutcomes[this.approval.status];
-    const chosen = this.chosen;
-    return Object.isNull(chosen) ? Resources.answerLineWithdrawn
-      : Resources.answerLineOutcomes[chosen.outcome][chosen.scope] ?? UnseenCharacters.escape(chosen.label);
-  }
-
-  public get outcomeGlyph(): IconName {
-    if (this.isAllowed)
-      return Resources.answerLineAllowedGlyph;
-    return this.isDenied ? Resources.answerLineDeniedGlyph : Resources.answerLineWithdrawnGlyph;
   }
 
   public static of(approvals: readonly Approval[], chatFolder: string | null,
