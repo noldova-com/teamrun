@@ -24,13 +24,12 @@ export class AnsweredRequest {
 
   public constructor(approval: Approval, words: string, hiddenKeys: string | null, folder: string | null, chatFolder: string | null) {
     const chosen = approval.options.find(t => t.id === approval.decision);
-    const isWithdrawn = approval.status === ApprovalStatus.Cancelled || Object.isUndefined(chosen) && approval.kind !== ApprovalKind.Question;
     this.words = hiddenKeys ?? AnsweredRequest.wordsOf(approval, words);
     this.folder = Object.isNull(folder) ? null : AnsweredRequest.within(folder, chatFolder);
-    if (isWithdrawn || Object.isUndefined(chosen) || approval.kind === ApprovalKind.Question) {
-      this.outcome = (isWithdrawn ? Resources.answerLineWithdrawn : Resources.answerLineQuestionOutcomes[approval.status]).toLowerCase();
-      this.answer = isWithdrawn ? Resources.answerLineWithdrawn : Resources.answerLineQuestionOutcomes[approval.status];
-      this.isByYou = !isWithdrawn;
+    if (Object.isUndefined(chosen) || approval.kind === ApprovalKind.Question) {
+      this.answer = Resources.answerLineQuestionOutcomes[approval.status];
+      this.outcome = this.answer.toLowerCase();
+      this.isByYou = approval.status !== ApprovalStatus.Cancelled;
       return;
     }
     const said = Resources.answerLineOutcomes[chosen.outcome][chosen.scope];

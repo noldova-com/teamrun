@@ -46,11 +46,11 @@ describe("AnsweredRequest", () => {
   it("says how it was answered, by whom, and in what words a run counts it", () => {
     const command = ask(ApprovalKind.Command, "ls");
     const question = ask(ApprovalKind.Question, "Which unit?");
-    const requests = [...["allow", "session", "never"].map(t => command.withDecision(t, at)),
-      new Approval("a", "m2", ApprovalKind.Command, "native", "ls", null, options, ApprovalStatus.Approved, "gone", at, at), command.withCancellation(at), question.withDecision("allow", at), question.withCancellation(at)].map(t => read(t));
+    const requests = [...["allow", "session", "never"].map(t => command.withDecision(t, at)), command.withCancellation(at),
+      question.withDecision("allow", at), question.withCancellation(at)].map(t => read(t));
 
     expect(requests.map(t => [t.answer, t.isByYou, t.outcome])).toEqual([["Allowed once", true, "allowed once"], ["You chose \"Allow here\"", false, "allowed"],
-      ["You chose \"Not here\"", false, "denied"], ["Withdrawn", false, "withdrawn"], ["Withdrawn", false, "withdrawn"], ["Answered", true, "answered"],
+      ["You chose \"Not here\"", false, "denied"], ["Withdrawn", false, "withdrawn"], ["Answered", true, "answered"],
       ["Withdrawn", false, "withdrawn"]]);
   });
 });

@@ -59,9 +59,8 @@ export class AnswerLineGroup {
     const [kind] = kinds;
     const noun = kinds.size > 1 || Object.isUndefined(kind) ? Resources.answeredRequest : Resources.answeredNouns[kind];
     const counts = new Map<string, number>();
-    for (const { answered } of rows)
-      if (!Object.isNull(answered))
-        counts.set(answered.outcome, (counts.get(answered.outcome) ?? 0) + 1);
+    for (const { outcome } of rows.map(t => t.answered).filter(t => !Object.isNull(t)))
+      counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
     return Resources.formatAnsweredRun(rows.length, noun, counts);
   }
 }

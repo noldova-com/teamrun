@@ -1384,7 +1384,6 @@ export class Resources {
   };
   public static readonly answerLineCut: string = "Part of it can't be shown";
   public static readonly answerLineRefused: string = "Answered before yours arrived";
-  public static readonly answerLineWithdrawn: string = "Withdrawn";
   public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
