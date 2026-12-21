@@ -259,5 +259,6 @@ export class PushLogReaderTests {
 
     Assert.isTrue(error.message.includes("null bytes"), error.message);
     await Assert.throwsAsync(() => new PushLogReader().placesUnderAsync("app\0"), TypeError);
+    await Assert.throwsAsync(() => new PushLogReader().placeOfAsync("app\0"), TypeError);
   }
 }
