@@ -406,9 +406,23 @@ describe("TeamRun's window part", () => {
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
         || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
-      .toEqual([[true, false, false, false, false], [false, false, false, false, false], [false, true, true, true, true],
-        [true, false, false, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
+      .toEqual([[true, false, true, false, false], [false, false, true, false, false], [false, true, true, true, true],
+        [true, false, true, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
   });
+
+  it.each([[undefined, true], [false, false], [true, true]])(
+    "shows only a reply's last text when the person never stored a choice, and keeps a stored choice of %s as %s", async (stored, shown) => {
+      const context = SampleData.createContext();
+      if (!Object.isUndefined(stored))
+        context.changeSetting(Resources.showLastTextOnlySetting, stored);
+      const part = createPart();
+
+      await part.activateAsync(context);
+      const active = ChatDetails.lastTextOnly();
+      await part.deactivateAsync();
+
+      expect([active, ChatDetails.lastTextOnly()]).toEqual([shown, true]);
+    });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
     const context = new FakeWindowPartContext().answer(MethodName.MessageListOpen, () => []);

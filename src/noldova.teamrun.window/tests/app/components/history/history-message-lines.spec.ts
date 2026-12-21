@@ -62,7 +62,9 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     const test = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
     const lint = new MessageDetail(2, DetailKind.Command, "> npm run lint", { tool: "Bash" }, SampleData.timestamp);
     const passed = SampleData.detail(3, DetailKind.Text, "Both pass.");
-    feed = new OtherChatsFeed().own("Draw it and test it.", 0).replyWith([test, image, lint, passed], 1, MessageStatus.Running);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Draw it and test it.", 0).replyWith([test, image, lint, passed], 1, MessageStatus.Running);
     await feed.openAsync();
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const closed = LineActions.gapBetween(feed, ".run-toggle");

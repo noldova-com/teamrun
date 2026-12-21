@@ -50,6 +50,8 @@ export class TeamRunApp {
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
   private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
+  private static readonly LAST_TEXT_SETTING: string = "teamrun.showLastTextOnly";
+  private static readonly LAST_TEXT_SWITCH: RegExp = /^Shows one answer under each name/u;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
   private static readonly APP_ROOT: string = path.join(TeamRunApp.ROOT, "app");
   private static readonly MAIN: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.electron", "main.js");
@@ -238,6 +240,19 @@ export class TeamRunApp {
     } else
       await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
     await expect(item).toHaveAttribute("aria-selected", "true");
+  }
+
+  public static async showEveryTextAsync(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search settings", exact: true }).fill(TeamRunApp.LAST_TEXT_SETTING);
+    const setting = page.getByRole("checkbox", { name: TeamRunApp.LAST_TEXT_SWITCH });
+    await expect(setting).toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    await setting.click();
+    await expect(setting).not.toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    const settings = page.getByRole("tab", { name: "Settings", exact: true });
+    await settings.hover();
+    await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
+    await expect(settings).toHaveCount(0);
   }
 
   public static homeVariablesOf(platform: NodeJS.Platform, home: string): Readonly<Record<string, string>> {
