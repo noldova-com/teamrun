@@ -230,6 +230,10 @@
   content: attr(data-shortest);
 }
 
+.name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-fit::before {
+  content: attr(data-worked);
+}
+
 .name-work.activity-line > .activity-toggle {
   align-self: center;
 }

@@ -554,7 +554,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
-    this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
+    this.isPerson() || this.continued() ? [] : [...new Set([this.message(), ...this.followers(), ...this.namesPart() && ChatDetails.lastTextOnly() ? this.workers() : []])]);
   protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
@@ -630,9 +630,12 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
-  protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
+  protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
-    const worked = this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+    return this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+  });
+  protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
+    const worked = this.nameWorked();
     const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
     const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
     const times = [worked, Resources.shortWorkOf(worked)];

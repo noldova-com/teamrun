@@ -228,6 +228,7 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
+A reply that a message from another chat or a task's end woke stays under the name too, also while its background tasks run: the line above it counts them, or with **Show only a reply's last text** on, the name row counts them for all the replies under it.
 
 **Messages from other chats** also sets whether groups start folded or open.
 

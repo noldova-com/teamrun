@@ -126,12 +126,13 @@ export class HeaderGroups {
     if (Object.isNull(before))
       return null;
     const joins = !before.details.some(t => this.formatter.isHandOffNote(t)) && !HeaderGroups.endsAlone(before) && !this.headers.keepsName(before, message)
-      && !this.hasRunningWork(message);
+      && !this.showsOwnRunningWork(message);
     return joins ? before : null;
   }
 
-  private hasRunningWork(message: Message): boolean {
-    return message.author !== MessageAuthor.User && this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]).length > 0;
+  private showsOwnRunningWork(message: Message): boolean {
+    return !ChatDetails.lastTextOnly() && !this.rows.work.isUnderLine(message) && message.author !== MessageAuthor.User
+      && this.headers.runningWorkOf([message, ...this.groups.followersOf(message)]).length > 0;
   }
 
   private static endsAlone(message: Message): boolean {
