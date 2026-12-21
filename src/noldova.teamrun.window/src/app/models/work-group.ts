@@ -19,15 +19,17 @@ export class WorkGroup {
   public readonly items: readonly ChatPullRequest[];
   public readonly numbered: readonly NumberedPullRequest[];
   public readonly unread: readonly SourceFailure[];
+  public readonly isPending: boolean;
 
   public constructor(key: string, name: string, teammate: Teammate | null, items: readonly ChatPullRequest[],
-    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[]) {
+    numbered: readonly NumberedPullRequest[], unread: readonly SourceFailure[], isPending: boolean) {
     this.key = key;
     this.name = name;
     this.teammate = teammate;
     this.items = [...items];
     this.numbered = [...numbered];
     this.unread = [...unread];
+    this.isPending = isPending;
   }
 
   public get total(): number {

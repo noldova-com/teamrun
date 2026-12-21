@@ -18,6 +18,7 @@ import { TeammatePullRequestsComponent } from "../../../../src/app/components/te
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
@@ -209,6 +210,22 @@ describe("TeammatePullRequestsComponent", () => {
     expect([(label?.scrollWidth ?? 0) > (label?.clientWidth ?? 0), PartReads.text(card, ".numbered .number")]).toEqual([true, "#1"]);
     expect(number?.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
     expect(card.scrollWidth).toBe(card.clientWidth);
+  });
+
+  it("shows no numbers until every pull request is read", async () => {
+    put(1, [CheckState.Succeeded]);
+    put(2, [CheckState.Failed]);
+    const last = new DeferredResponse();
+    context.answerModule("git-github.readBranchPullRequest", t => {
+      const { branch } = BranchQuery.fromJson(t);
+      return branch === "b1" ? last.promise : (answers.get(branch) ?? new BranchPullRequest(null, [])).toJson();
+    });
+    await showAsync();
+    await Wait.until(() => expect(page.element.querySelector(".counts")).not.toBeNull());
+    expect([button().getAttribute("aria-label"), page.element.querySelectorAll(".count").length]).toEqual(["Builder", 0]);
+
+    last.resolve((answers.get("b1") ?? new BranchPullRequest(null, [])).toJson());
+    await Wait.until(() => expect(button().getAttribute("aria-label")).toBe("Builder: 2 pull requests, 1 failing"));
   });
 
   it("opens the Changes view and closes", async () => {

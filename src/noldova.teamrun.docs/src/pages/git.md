@@ -89,7 +89,11 @@ In **All chats** a group stays folded with its counts, unless one of its pull re
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
 Changes without counted lines, such as only pictures, show no line numbers.
 Without the Git or GitHub module, or signed out of GitHub, the view says so.
-When a read fails, it says which, under the pull requests it could read, with **Try again**.
+When a read fails, it says which, beside the pull requests it could read, with **Try again**, which reads only that again.
+A folded group shows its counts once all of its pull requests are read.
+The view reads nothing while it is hidden, and after you sign in with another account it shows only what that account can read.
+
+![The Work view with All chats chosen: Builder's group is open with a failing pull request first, Reviewer's is folded with its count, a chat's own group is folded too, and one repository has uncommitted files](/screenshots/git-work-view.png)
 
 Each teammate above the chat has a count of its open pull requests, whichever chat they came from.
 Beside it stands how many have a failing check or, when none does, how many have checks running; a teammate with no open pull request has no count.

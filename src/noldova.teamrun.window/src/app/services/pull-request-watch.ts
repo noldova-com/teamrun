@@ -12,8 +12,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostItem, HostSignIn, ReferenceState,
-  SignInState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostItem, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -22,6 +21,7 @@ import { ChatPullRequest } from "../models/chat-pull-request";
 import type { PullRequestBranch } from "../models/pull-request-branch";
 import { PullRequestRead } from "../models/pull-request-read";
 import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
+import { GitHubAccount } from "./github-account";
 import { PullRequestTimer } from "./pull-request-timer";
 
 export class PullRequestWatch {
@@ -40,7 +40,7 @@ export class PullRequestWatch {
     this.context = context;
     this.timer = timer;
     this.releases = [
-      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state))
+      GitHubAccount.of(context).onSignIn(t => this.onSignIn(t))
     ];
   }
 
@@ -61,7 +61,8 @@ export class PullRequestWatch {
   }
 
   public follow(branch: PullRequestBranch, number: number | null = null): Signal<PullRequestRead | null> {
-    const known = this.entries.get(branch.key);
+    const kept = this.entries.get(branch.key);
+    const known = Object.isUndefined(kept) || this.isLapsed(kept) ? undefined : kept;
     const entry = known ?? new PullRequestWatchEntry(branch);
     entry.holders++;
     if (!Object.isNull(number))
@@ -70,12 +71,14 @@ export class PullRequestWatch {
       this.entries.set(branch.key, entry);
     if (Object.isUndefined(known) || PullRequestWatch.isMissing(entry, number))
       void this.readAsync(entry);
+    else if (entry.holders === 1)
+      this.wait(entry, entry.dueAt - this.timer.now());
     return entry.read.asReadonly();
   }
 
   public unfollow(branch: PullRequestBranch, number: number | null = null): void {
     const entry = this.entries.get(branch.key);
-    if (Object.isUndefined(entry))
+    if (Object.isUndefined(entry) || entry.holders === 0)
       return;
     if (!Object.isNull(number)) {
       const holders = (entry.numbers.get(number) ?? 0) - 1;
@@ -86,20 +89,25 @@ export class PullRequestWatch {
     }
     if (--entry.holders > 0)
       return;
+    if (Object.isNull(entry.cancel))
+      this.entries.delete(branch.key);
     PullRequestWatch.cancel(entry);
     entry.reading++;
-    this.entries.delete(branch.key);
+    for (const [key, kept] of this.entries)
+      if (this.isLapsed(kept))
+        this.entries.delete(key);
   }
 
   public readAgain(branch: PullRequestBranch): void {
     const entry = this.entries.get(branch.key);
-    if (!Object.isUndefined(entry))
+    if (!Object.isUndefined(entry) && entry.holders > 0)
       void this.readAsync(entry);
   }
 
   public readAll(): void {
     for (const entry of this.entries.values())
-      void this.readAsync(entry);
+      if (entry.holders > 0)
+        void this.readAsync(entry);
   }
 
   public stop(): void {
@@ -112,9 +120,24 @@ export class PullRequestWatch {
     this.entries.clear();
   }
 
-  private onSignIn(state: SignInState): void {
-    if (state !== SignInState.Waiting)
-      this.readAll();
+  private onSignIn(isSame: boolean): void {
+    if (!isSame)
+      this.forgetAnswers();
+    this.readAll();
+  }
+
+  private forgetAnswers(): void {
+    for (const [key, entry] of this.entries)
+      if (entry.holders === 0)
+        this.entries.delete(key);
+      else {
+        entry.read.set(null);
+        entry.failures = 0;
+      }
+  }
+
+  private isLapsed(entry: PullRequestWatchEntry): boolean {
+    return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
   private async readAsync(entry: PullRequestWatchEntry): Promise<void> {
@@ -214,6 +237,7 @@ export class PullRequestWatch {
   }
 
   private wait(entry: PullRequestWatchEntry, delay: number): void {
+    entry.dueAt = this.timer.now() + delay;
     entry.cancel = this.timer.after(delay, () => {
       entry.cancel = null;
       void this.readAsync(entry);

@@ -11,16 +11,16 @@ LICENSE file in the root directory of this source tree.
     [nolPopoverAlignment]="alignment" (opened)="isOpen.set(false)" #trigger="nolPopoverTrigger">
     <span class="group" data-count="open">
       <span class="icon" aria-hidden="true" [style.mask-image]="openLook.mask" [style.background-color]="openLook.color"></span>
-      @if (list().total > 0) {
+      @if (isCounted()) {
         <span class="count" aria-hidden="true">{{ list().total }}</span>
       }
     </span>
-    @if (failing().length > 0) {
+    @if (isCounted() && failing().length > 0) {
       <span class="group is-failing" data-count="failing">
         <span class="icon" aria-hidden="true" [style.mask-image]="failedMask"></span>
         <span class="count" aria-hidden="true">{{ failing().length }}</span>
       </span>
-    } @else if (running() > 0) {
+    } @else if (isCounted() && running() > 0) {
       <span class="group" data-count="running">
         <span class="dot" aria-hidden="true"></span>
         <span class="count" aria-hidden="true">{{ running() }}</span>
@@ -34,7 +34,7 @@ LICENSE file in the root directory of this source tree.
     <div class="card" nolPopover [label]="name()">
       <div class="head">
         <span class="name" data-truncates [nolTooltip]="name()" [nolTooltipTruncated]="true">{{ name() }}</span>
-        @if (list().total > 0) {
+        @if (isCounted()) {
           <span class="total">{{ resources.formatPullRequests(list().total) }}</span>
         }
         <button type="button" nol-icon-button class="changes" [icon]="resources.chatChangesViewIcon" [label]="resources.chatChangesTitle"

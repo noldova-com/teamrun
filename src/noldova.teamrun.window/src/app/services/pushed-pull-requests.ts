@@ -11,7 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostPullRequestCommitIds, type HostPullRequestHead, HostPullRequestHeads,
-  HostSignIn, PullRequestHeadsQuery, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
+  PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, Message, MethodName, ProtocolException, type PullRequestCommits, PullRequestsMatch, PullRequestsMatchParams, PushedRepository,
   PushedRepositoryList } from "@noldova/teamrun.protocol";
 
@@ -21,6 +21,7 @@ import { KnownCommits } from "../models/known-commits";
 import { OpenPullRequest } from "../models/open-pull-request";
 import { PushedRepositoryReads } from "../models/pushed-repository-reads";
 import { EngineResync } from "./engine-resync";
+import { GitHubAccount } from "./github-account";
 import { PullRequestTimer } from "./pull-request-timer";
 
 export class PushedPullRequests {
@@ -32,6 +33,7 @@ export class PushedPullRequests {
   private readonly repositories: Map<string, PushedRepositoryReads> = new Map();
   private readonly releases: readonly (() => void)[];
   private readonly listeners: Set<() => void> = new Set();
+  private readonly keepers: Set<(repository: PushedRepository) => boolean> = new Set();
   private limitedUntil: number = 0;
   private pushes: number = 0;
   private listing: number = 0;
@@ -45,7 +47,7 @@ export class PushedPullRequests {
       context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.onPushed(PushedRepository.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.onStateAsync()),
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
-      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
+      GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
       context.onDependencyChanged(t => this.onDependency(t)),
       EngineResync.on(context, () => void this.startAsync())
     ];
@@ -68,6 +70,11 @@ export class PushedPullRequests {
   public onRead(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public keepWhile(isKept: (repository: PushedRepository) => boolean): () => void {
+    this.keepers.add(isKept);
+    return () => this.keepers.delete(isKept);
   }
 
   public readsOf(repository: PushedRepository): PushedRepositoryReads {
@@ -114,7 +121,7 @@ export class PushedPullRequests {
         return;
       const listed = new Set(list.repositories.map(t => this.entryOf(t)));
       for (const [key, entry] of this.repositories)
-        if (!listed.has(entry) && entry.push <= pushes) {
+        if (!listed.has(entry) && entry.push <= pushes && ![...this.keepers].some(t => t(entry.repository))) {
           PushedPullRequests.forget(entry);
           this.repositories.delete(key);
         }
@@ -149,9 +156,25 @@ export class PushedPullRequests {
         this.wait(entry, Math.max(0, entry.readAt + PushedPullRequests.intervalOf(entry) - this.timer.now()));
   }
 
-  private onSignIn(state: SignInState): void {
-    if (state !== SignInState.Waiting)
-      this.readAll();
+  private onSignIn(isSame: boolean): void {
+    if (!isSame)
+      this.startOver();
+    this.readAll();
+  }
+
+  private startOver(): void {
+    for (const [key, entry] of [...this.repositories]) {
+      PushedPullRequests.forget(entry);
+      const next = new PushedRepositoryReads(entry.repository);
+      next.push = entry.push;
+      this.repositories.set(key, next);
+    }
+    this.tell();
+  }
+
+  private tell(): void {
+    for (const listener of this.listeners)
+      listener();
   }
 
   private onDependency(moduleId: string): void {
@@ -214,8 +237,7 @@ export class PushedPullRequests {
     }
     if (entry.isForgotten)
       return;
-    for (const listener of this.listeners)
-      listener();
+    this.tell();
     if (!Object.isNull(retry))
       this.wait(entry, retry);
     else if (entry.isOwed)
@@ -240,6 +262,7 @@ export class PushedPullRequests {
       rows.push(...listed.rows);
     } while (listed.hasMore && page < Resources.pullRequestHeadPages);
     entry.isLarge = page > 1;
+    entry.isWhole = !listed.hasMore;
     entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.commitReads = 0;
     const left = await this.sendAsync(entry, rows.flatMap(t => Object.isNull(t.headCommit) ? []

@@ -8,6 +8,7 @@
 
 import type { PushedRepository } from "@noldova/teamrun.protocol";
 
+import { PullRequestBranch } from "./pull-request-branch";
 import type { RecordedPullRequest } from "./recorded-pull-request";
 
 export class PullRequestRecord {
@@ -27,6 +28,14 @@ export class PullRequestRecord {
 
   public has(url: string): boolean {
     return this.pullRequests.some(t => t.head.url === url);
+  }
+
+  public names(repository: PushedRepository): boolean {
+    return [...this.repositories, ...this.pullRequests].some(t => t.host === repository.host && t.path === repository.path);
+  }
+
+  public on(branches: ReadonlySet<string>): PullRequestRecord {
+    return new PullRequestRecord(this.pullRequests.filter(t => branches.has(new PullRequestBranch(t.host, t.path, t.head.branch).key)), [], []);
   }
 
   public without(isLeftOut: (url: string) => boolean): PullRequestRecord {

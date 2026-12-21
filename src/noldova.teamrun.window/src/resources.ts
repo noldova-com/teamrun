@@ -546,9 +546,18 @@ export class Resources {
   public static readonly workNothingOpenText: string = "No open pull requests.";
   public static readonly workSignedOutText: string = "You're signed out of GitHub.";
   public static readonly workSignInLabel: string = "Sign in";
-  public static readonly gitAccountsSettingsPage: string = "git.accounts";
   public static readonly chatLinesUnreadText: string = "Couldn't read changes.";
-  public static readonly chatPullRequestFailureSeparator: string = "\n";
+  public static readonly everyChatKey: string = "*";
+  public static readonly accessFailureKey: string = "access";
+  public static readonly createdFailureKey: string = "created";
+  public static readonly teammateFailureSource: string = "teammate";
+  public static readonly repositoryFailureSource: string = "repository";
+  public static readonly branchFailureSource: string = "branch";
+  public static readonly numberFailureSource: string = "number";
+  public static readonly pushLogFailureSource: string = "pushLog";
+  public static readonly writtenFailureSource: string = "written";
+  public static readonly folderFailureSource: string = "folder";
+  public static readonly headFailureSource: string = "head";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -699,6 +708,7 @@ export class Resources {
   public static readonly followIgnoreFilesHint: string = "Leaves out build output and other ignored files, so the folder fits";
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
+  public static readonly gitAccountsSettingsPage: string = "git.accounts";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -2560,7 +2570,19 @@ export class Resources {
   public static formatTeammateCounts(name: string, pullRequests: number, failing: number, running: number, isUnread: boolean): string {
     const counts = [...pullRequests === 0 ? [] : [Resources.formatPullRequests(pullRequests)], ...failing === 0 ? [] : [`${failing} failing`],
       ...running === 0 ? [] : [`${running} running`], ...isUnread ? ["some pull requests couldn't be read"] : []];
-    return `${name}: ${counts.join(", ")}`;
+    return counts.length === 0 ? name : `${name}: ${counts.join(", ")}`;
+  }
+
+  public static formatFailureKey(source: string, id: string): string {
+    return `${source}:${id}`;
+  }
+
+  public static formatNamedFailure(name: string, failure: string): string {
+    return `${name}: ${failure}`;
+  }
+
+  public static formatTryAgain(source: string): string {
+    return `${Resources.tryAgainLabel}: ${source}`;
   }
 
   public static formatNumberedPullRequest(repository: string, number: number): string {

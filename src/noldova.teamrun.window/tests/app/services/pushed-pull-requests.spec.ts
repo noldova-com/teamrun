@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostReference,
   HostSignIn, PullRequestHeadsQuery, ReferenceState } from "@noldova/git.hosting.protocol";
 import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
@@ -356,6 +356,24 @@ describe("PushedPullRequests", () => {
     await Wait.until(() => expect(sent.length).toBe(2));
     EngineResync.request(context);
     await Wait.until(() => expect(sent.length).toBe(3));
+  });
+
+  it("forgets what the former account saw, a late answer too, when another account signs in", async () => {
+    await pushed.startAsync();
+    await Wait.until(() => expect(pushed.readsOf(app).open?.size).toBe(2));
+    const late = new DeferredResponse();
+    context.answerModule(heads, () => late.promise);
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.answerModule(heads, () => {
+      throw PullRequestSamples.failure("Not Found");
+    });
+    signIn(HostSignIn.signedIn(new HostAccount("bob", null, null, ["repo"])));
+    expect(pushed.readsOf(app).open).toBeNull();
+    const count = sent.length;
+    late.resolve(answer.toJson());
+
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("Not Found"));
+    expect([pushed.readsOf(app).open, sent.length]).toEqual([null, count]);
   });
 
   it("asks nothing without the GitHub module", async () => {

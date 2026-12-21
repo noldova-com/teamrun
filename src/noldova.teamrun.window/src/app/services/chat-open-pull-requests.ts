@@ -14,7 +14,7 @@ import { type IWindowPartContext, RuntimeRequestException } from "@noldova/deskt
 import { type CreatedPullRequest, CreatedPullRequestList, EventName, MethodName, ProtocolException, PullRequestHead } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
-import type { OpenPullRequestList } from "../models/open-pull-request-list";
+import { OpenPullRequestList } from "../models/open-pull-request-list";
 import { PullRequestRecord } from "../models/pull-request-record";
 import { PullRequestRecordEntry } from "../models/pull-request-record-entry";
 import { RecordedPullRequest } from "../models/recorded-pull-request";
@@ -33,7 +33,8 @@ export class ChatOpenPullRequests {
   private readonly readSignal: WritableSignal<boolean> = signal(false);
   private readonly failureSignal: WritableSignal<SourceFailure | null> = signal(null);
   private readonly releases: readonly (() => void)[];
-  private holders: number = 0;
+  private readonly holders: Map<string, number> = new Map();
+  private list: CreatedPullRequestList | null = null;
   private reading: number = 0;
 
   public readonly isRead: Signal<boolean> = this.readSignal.asReadonly();
@@ -63,14 +64,38 @@ export class ChatOpenPullRequests {
     ChatOpenPullRequests.lists.delete(context);
   }
 
-  public follow(): void {
-    if (this.holders++ === 0)
+  public follow(chatId: string): void {
+    const isFirst = this.holders.size === 0;
+    this.holders.set(chatId, (this.holders.get(chatId) ?? 0) + 1);
+    if (isFirst)
       void this.readAsync();
+    else
+      this.showKnown();
   }
 
-  public unfollow(): void {
-    if (--this.holders === 0)
+  public unfollow(chatId: string): void {
+    const holders = this.holders.get(chatId);
+    if (Object.isUndefined(holders))
+      return;
+    if (holders > 1)
+      this.holders.set(chatId, holders - 1);
+    else
+      this.holders.delete(chatId);
+    if (this.holders.size === 0)
       this.drop();
+    else
+      this.showKnown();
+  }
+
+  public readAgain(): void {
+    this.refresh();
+  }
+
+  public listOf(chatId: string): OpenPullRequestList {
+    const entry = this.entries().get(chatId);
+    if (!Object.isUndefined(entry))
+      return this.records.listOf(entry);
+    return this.isRead() ? OpenPullRequestList.none : OpenPullRequestList.reading;
   }
 
   public listsWithout(isLeftOut: (url: string) => boolean): ReadonlyMap<string, OpenPullRequestList> {
@@ -91,12 +116,13 @@ export class ChatOpenPullRequests {
   }
 
   private refresh(): void {
-    if (this.holders > 0)
+    if (this.holders.size > 0)
       void this.readAsync();
   }
 
   private drop(): void {
     this.reading++;
+    this.list = null;
     for (const entry of this.entries().values())
       this.records.drop(entry);
     this.entries.set(new Map());
@@ -119,18 +145,25 @@ export class ChatOpenPullRequests {
     }
     if (reading !== this.reading)
       return;
-    this.failureSignal.set(Object.isNull(failure) ? null : new SourceFailure(failure, () => void this.readAsync()));
+    this.failureSignal.set(Object.isNull(failure) ? null : new SourceFailure(Resources.createdFailureKey, failure, () => this.refresh()));
     if (Object.isNull(list))
       return;
+    this.list = list;
     this.show(list);
     this.readSignal.set(true);
+  }
+
+  private showKnown(): void {
+    if (!Object.isNull(this.list))
+      this.show(this.list);
   }
 
   private show(list: CreatedPullRequestList): void {
     const known = this.entries();
     const shown = new Map<string, PullRequestRecordEntry>();
     const groups = new Map<string, CreatedPullRequest[]>();
-    for (const created of list.pullRequests) {
+    const isEvery = this.holders.has(Resources.everyChatKey);
+    for (const created of list.pullRequests.filter(t => isEvery || this.holders.has(t.chatId))) {
       const group = groups.get(created.chatId);
       if (Object.isUndefined(group))
         groups.set(created.chatId, [created]);

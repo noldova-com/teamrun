@@ -8,7 +8,7 @@
 
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostReference, HostSignIn,
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, HostCheck, HostingNames, HostReference, HostSignIn,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
@@ -261,6 +261,56 @@ describe("PullRequestWatch", () => {
     expect(timer.pending).toBe(0);
     watch.readAll();
     expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("keeps a released branch's answer until its next read is due, and reads it again only then", async () => {
+    watch.follow(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000]));
+    watch.unfollow(feature);
+    watch.readAgain(feature);
+    watch.readAll();
+    timer.time += 60_000;
+    const read = watch.follow(feature);
+    expect([read()?.pullRequest?.item.title, timer.waits, timer.pending, context.requestCount(method)]).toEqual(["Change 7", [180_000, 120_000], 1, 1]);
+
+    watch.unfollow(feature);
+    timer.time += 120_000;
+    expect(watch.follow(feature)()).toBeNull();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 120_000, 180_000]));
+    watch.unfollow(feature);
+    timer.time += 180_000;
+    watch.follow(other);
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    watch.unfollow(other);
+    watch.follow(feature);
+    expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("forgets the former account's answers, late ones too, when another account signs in, and keeps them for the same one", async () => {
+    const signIn = (login: string): void => context.emitModule("git-github.signInChanged",
+      HostSignIn.signedIn(new HostAccount(login, null, null, ["repo"])).toJson());
+    signIn("ada");
+    const read = watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect([read()?.pullRequest?.item.title, timer.pending]).toEqual(["Change 7", 2]));
+    watch.unfollow(other);
+    failure = PullRequestSamples.failure("offline");
+    signIn("ada");
+    await Wait.until(() => expect(read()?.failure).toContain("offline"));
+    expect(read()?.pullRequest?.item.title).toBe("Change 7");
+
+    const late = new DeferredResponse();
+    context.answerModule(method, () => late.promise);
+    watch.readAgain(feature);
+    context.answerModule(method, () => {
+      throw PullRequestSamples.failure("Not Found");
+    });
+    signIn("bob");
+    expect(read()).toBeNull();
+    late.resolve(new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: Not Found"));
+    expect(read()?.pullRequest).toBeNull();
+    expect(watch.follow(other)()).toBeNull();
   });
 
   it("reads one branch again when asked, and none that nobody follows", async () => {

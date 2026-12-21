@@ -92,6 +92,11 @@ describe("TeammateOpenPullRequests", () => {
       .toEqual(["five", "four", "one", "six", "three", "two"]);
   });
 
+  it("knows nothing of a teammate it doesn't follow", () => {
+    expect([lists.isRecordRead("t9"), lists.hasRecorded("t9", "https://github.com/noldova-com/app/pull/1"), lists.failureOf("t9")]).toEqual([false, null, null]);
+    expect(lists.listOn("t9", new Set()).isPending).toBe(true);
+  });
+
   it("says nothing while it knows none yet, and shows those it knows while it still reads the rest", async () => {
     record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 2, "two"), PullRequestSamples.recorded("lib", 4, "four")], [app, lib], []);
     const [appHeads, libHeads, two] = [new DeferredResponse(), new DeferredResponse(), new DeferredResponse()];
@@ -179,6 +184,18 @@ describe("TeammateOpenPullRequests", () => {
       "Couldn't read the open pull requests of noldova-com/lib for the pushed branches: offline",
       "Couldn't read the pull request of noldova-com/app three: busy"]));
     await Wait.until(() => expect(names(list)).toEqual(["app 2"]));
+  });
+
+  it("reads a recorded pull request by itself when the repository has more open ones than it lists, and doesn't claim one it can't confirm", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 3, "three"), PullRequestSamples.recorded("app", 8, "eight"),
+      PullRequestSamples.recorded("app", 9, "nine")], [app], []);
+    context.answerModule(headsMethod, t => PullRequestSamples.heads("app",
+        Array.from({ length: 100 }, (_, index) => PullRequestHeadsQuery.fromJson(t).page * 1_000 + index), true).toJson())
+      .answerModule(referenceMethod, t => HostReference.fromJson(t).number === 9 ? PullRequestSamples.item("app", 9, ReferenceState.Merged).toJson() : null);
+    const list = lists.follow("t1");
+
+    await Wait.until(() => expect([names(list), list().isPending]).toEqual([["app 3"], false]));
+    expect([list().numbered, list().failures]).toEqual([[], []]);
   });
 
   it("shows two open pull requests of one branch, and the older one alone, until it is merged", async () => {

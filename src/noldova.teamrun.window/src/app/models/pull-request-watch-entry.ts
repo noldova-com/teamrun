@@ -18,6 +18,7 @@ export class PullRequestWatchEntry {
   public holders: number = 0;
   public failures: number = 0;
   public reading: number = 0;
+  public dueAt: number = 0;
   public cancel: (() => void) | null = null;
 
   public constructor(branch: PullRequestBranch) {

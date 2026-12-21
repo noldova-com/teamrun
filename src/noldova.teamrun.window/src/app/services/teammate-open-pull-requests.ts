@@ -15,7 +15,7 @@ import { EventName, MethodName, ProtocolException, TeammateIdParams, TeammatePul
 
 import { Resources } from "../../resources";
 import type { TeammateSourceState } from "../enums/teammate-source-state";
-import type { OpenPullRequestList } from "../models/open-pull-request-list";
+import { OpenPullRequestList } from "../models/open-pull-request-list";
 import { PullRequestRecord } from "../models/pull-request-record";
 import { PullRequestRecordEntry } from "../models/pull-request-record-entry";
 import { RecordedPullRequest } from "../models/recorded-pull-request";
@@ -65,6 +65,17 @@ export class TeammateOpenPullRequests {
     const entry = this.entryOf(teammateId);
     entry.holders++;
     return computed(() => this.records.listOf(entry));
+  }
+
+  public listOn(teammateId: string, branches: ReadonlySet<string>): OpenPullRequestList {
+    const entry = this.entries.get(teammateId);
+    const record = entry?.record() ?? null;
+    return Object.isUndefined(entry) ? OpenPullRequestList.reading : this.records.listOf(entry, Object.isNull(record) ? null : record.on(branches));
+  }
+
+  public isRecordRead(teammateId: string): boolean {
+    const record = this.entries.get(teammateId)?.record() ?? null;
+    return !Object.isNull(record) || !Object.isNull(this.failureOf(teammateId));
   }
 
   public hasRecorded(teammateId: string, url: string): boolean | null {
@@ -130,7 +141,8 @@ export class TeammateOpenPullRequests {
     }
     if (reading !== entry.reading)
       return;
-    entry.failure.set(Object.isNull(failure) ? null : new SourceFailure(failure, () => void this.readAsync(entry)));
+    entry.failure.set(Object.isNull(failure) ? null : new SourceFailure(
+      Resources.formatFailureKey(Resources.teammateFailureSource, entry.id), failure, () => void this.readAsync(entry)));
     if (Object.isNull(list))
       return;
     const pullRequests = list.pullRequests.map(t => new RecordedPullRequest(t.host, t.path, t.head, Date.parse(t.createdAt)));

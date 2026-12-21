@@ -2346,6 +2346,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
   The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.
   `WorkViewComponent` shows them in groups: **This chat** splits the shown chat's open ones among its teammates by their records, with the rest in a group of the chat, and **All chats** shows each teammate's list and, from `ChatOpenPullRequests`, each chat's own that no teammate's record has.
+  **This chat** joins the pull requests of the chat's branches with those the chat opened and those its teammates' records have on these branches, by address, so a branch's second one and one whose branch was renamed show in both scopes.
+  A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.
+  The view follows its lists, and `UncommittedLines` the Git module's changes, only while its tab is shown: these effects belong to the window's environment, since a hidden tab's own change detection is off.
+  `PullRequestWatch` keeps a branch's answer after its last follower leaves until the next read would have been due, so a change of scope or a return to the tab shows it and reads only what is due.
+  `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and drop those still on their way.
+  Each `SourceFailure` has its source's key, and its retry reads only that branch, number, repository, folder or list again.
   `OpenPullRequestRecords` turns a teammate's record and a chat's alike into a list, so both count and order the same; `WorkPanelState` keeps the scope and the folded groups for the window, and a group with a failing check opens once by itself.
   `PullRequestRowComponent` draws a row with its title, repository and number, checks, review and, in the view, the lines added and removed, on one line once the view is 60rem wide; it leaves the lines out when none were added or removed.
   `NumberedPullRequestRowComponent` draws one known only by its number, in the card too; under the rows each repository shows its uncommitted files and lines from `git.diffTotals`.
@@ -2355,6 +2361,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The engine gives a teammate's record with `TeammatePullRequestList`: its rows of `teammatePullRequests`, the repositories it pushed to and the clones whose push log couldn't be read, kept only while the app runs; `teamrun.teammatePullRequestsChanged` says to read it again.
   The record doesn't say which are open, so a pull request counts only when `PushedPullRequests` has it in its repository's list of open ones, and `PullRequestWatch` then reads its title, checks and review, the same read as the Explorer's and the Work view's.
   `PushedPullRequests` reads a repository's list of open ones a page of 100 at a time with `PullRequestHeadsQuery`, up to ten pages, and only past those asks by branch for the pushed branches it didn't find.
+  A recorded number missing from a list that goes on past those pages is read by itself, and shows only when that read finds it open.
+  It keeps a repository as long as a followed list names it, though no push does.
   What isn't known is never a zero: a missing module, a signed-out GitHub, a failed read and an unread push log each put a warning sign by the counts and a line in the card.
   The watch reads by branch, and a branch answers for its newest pull request only; every other recorded number on that branch is read with the GitHub module's `readReference` and shows as a row with its title and number, without checks or review.
   Each number is read on its own: a failed one keeps its last answer and adds its own line, and the others are still read unless GitHub's rate limit holds them.
