@@ -29,6 +29,6 @@ describe("HistoryComponent with an answered request", () => {
       await Wait.until(() => expect(feed.all(".nol-teamrun-answered")).toHaveLength(1));
       const parts = [".nol-teamrun-answer-words", ".nol-teamrun-answer-where", ".nol-teamrun-answer-outcome"].map(t => Required.of(feed.all(t)[0]));
 
-      expect(parts.map(t => t.innerText.trim()).filter(t => t.length > 0)).toEqual(shown);
+      expect(parts.filter(t => t.checkVisibility()).map(t => t.innerText.trim())).toEqual(shown);
     });
 });
