@@ -46,9 +46,9 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.263",
-    "@anthropic-ai/sdk": "0.127.0",
+    "@anthropic-ai/sdk": "1.24.0",
     "@csstools/css-tokenizer": "4.0.3",
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@noldova/checkpoints": "0.0.21",
     "@noldova/checkpoints.protocol": "0.0.21",
     "@noldova/context.collections": "0.0.20",
@@ -70,7 +70,7 @@
     "@noldova/computer-use.runtime": "0.0.6",
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@openai/codex": "0.177.4",
+    "@openai/codex": "0.179.0",
     "@types/node": "26.6.6",
     "typescript": "6.0.3"
   },
