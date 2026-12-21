@@ -19,7 +19,8 @@ export class OutsidePackagesCommand {
   public static readonly HOLDS: ReadonlyMap<string, string> = new Map([
     ["electron", "Noldova Desktop asks for exactly this version"],
     ["tslib", "Noldova Code Editor's packages ask for exactly this version"],
-    ["typescript", "Angular's compiler allows no newer one"]
+    ["typescript", "Angular's compiler allows no newer one"],
+    ["vite", "Angular's build package asks for exactly this version"]
   ]);
 
   private static readonly USAGE: string = "Usage: npm run outside-packages -- [<file for the list>]\n";
