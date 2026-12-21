@@ -17296,8 +17296,10 @@ export declare class PushLogFile {
   public readonly writtenAt: number;
   /** The file's size in bytes. */
   public readonly size: number;
-  public constructor(remote: string, branch: string, path: string, writtenAt: number, size: number);
-  /** Whether the file was neither written nor resized between two looks at it. */
+  /** What tells the file from another one at the same path. */
+  public readonly identity: string;
+  public constructor(remote: string, branch: string, path: string, writtenAt: number, size: number, identity: string);
+  /** Whether it is the same file, neither written nor resized between two looks at it. */
   public isSameAs(other: PushLogFile): boolean;
 }
 
@@ -17312,10 +17314,15 @@ export declare class PushLogLine {
 
 /** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
 export declare class KeptPushLogs {
-  /** @param limit The size in bytes of the files it keeps the pushes of, 16 MB by default. The ones read first go first. */
-  public constructor(limit?: number);
+  /**
+   * @param limit The size in bytes of the files it keeps the pushes of, 16 MB by default. The ones read first go first.
+   * @param countLimit How many files it keeps the pushes of, 50,000 by default.
+   */
+  public constructor(limit?: number, countLimit?: number);
   /** The size in bytes of the files whose pushes it keeps. */
   public get bytes(): number;
+  /** How many files it keeps the pushes of. An empty file isn't kept. */
+  public get count(): number;
   /** Gives a log's pushes, and reads its file only when it isn't kept or has changed since. */
   public readAsync(file: PushLogFile): Promise<readonly PushLogLine[]>;
 }

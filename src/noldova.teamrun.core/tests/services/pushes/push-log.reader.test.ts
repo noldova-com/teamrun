@@ -7,10 +7,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { GitPlace, KeptPushLogs, PushLogReader } from "@noldova/teamrun.core";
 
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
@@ -103,9 +103,11 @@ export class PushLogReaderTests {
 
     const missing = await reader.placesUnderAsync(project);
     new PushedClone(join(project, "app"));
+    utimesSync(project, 1_765_785_600, 1_765_785_600);
     const back = await reader.placesUnderAsync(project);
     renameSync(join(project, "app"), join(folder.path, "away"));
     new PushedClone(join(project, "web"));
+    utimesSync(project, 1_765_785_660, 1_765_785_660);
     const changed = await reader.placesUnderAsync(project);
 
     Assert.areEqual(0, missing.length);
@@ -131,6 +133,66 @@ export class PushLogReaderTests {
 
     Assert.areEqual("one:aaaaaa", first.entries.map(t => `${t.branch}:${t.commit}`).join());
     Assert.areEqual("two:bbbbbb", second.entries.map(t => `${t.branch}:${t.commit}`).join());
+  }
+
+  @TestMethod
+  public async readsTheLogOfARestoredCloneThatLooksJustLikeTheOneItRead(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const path = join(folder.path, "app");
+    const log = join(path, ".git", "logs", "refs", "remotes", "origin", "one");
+    const logs = new KeptPushLogs();
+    const read: string[] = [];
+
+    for (const commit of ["aaaaaa", "bbbbbb"]) {
+      new PushedClone(path).push("one", "2026-12-15T08:00:00Z", commit);
+      utimesSync(log, 1_765_785_600, 1_765_785_600);
+      const reader = new PushLogReader(logs);
+      read.push(...(await reader.readAsync(await reader.placesUnderAsync(path), 0)).entries.map(t => t.commit));
+      renameSync(path, join(folder.path, commit));
+    }
+
+    Assert.areEqual("aaaaaa,bbbbbb", read.join());
+  }
+
+  @TestMethod
+  @TestData("linked", "linked")
+  @TestData("linked", "own")
+  @TestData("own", "linked")
+  @TestData("none", "own")
+  @TestData("none", "linked")
+  public async findsTheCheckoutThatTookThePlaceOfTheOneAFolderWasIn(before: string, after: string): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const outer = new PushedClone(join(folder.path, "outer"));
+    const [first, second] = ["first", "second"].map(t => new PushedClone(join(folder.path, t)).path);
+    const tree = join(outer.path, "tree");
+    const inner = join(tree, "inner");
+    const own = join(tree, ".git");
+    const checkOut = (kind: string, target: string | undefined): void => {
+      if (kind === "own")
+        new PushedClone(tree);
+      if (kind === "linked")
+        writeFileSync(own, `gitdir: ${join(String(target), ".git", "worktrees", "tree")}\n`);
+    };
+    for (const target of [first, second]) {
+      mkdirSync(join(String(target), ".git", "worktrees", "tree"), { recursive: true });
+      writeFileSync(join(String(target), ".git", "worktrees", "tree", "commondir"), "../..\n");
+    }
+    mkdirSync(inner, { recursive: true });
+    checkOut(before, first);
+    const reader = new PushLogReader();
+    const look = async (): Promise<string> => {
+      const places = [await reader.placeOfAsync(inner), ...await reader.placesUnderAsync(tree), ...(await reader.placesUnderAsync(outer.path)).slice(1)];
+      return [...new Set(places.map(t => String(t?.gitFolder)))].join();
+    };
+    const gitFolderOf = (kind: string, target: string | undefined): string => kind === "own" ? own : join(kind === "none" ? outer.path : String(target), ".git");
+
+    const found = await look();
+    if (before !== "none")
+      renameSync(own, join(folder.path, "replaced"));
+    const gone = await look();
+    checkOut(after, second);
+
+    Assert.areEqual([gitFolderOf(before, first), gitFolderOf(before, first), gitFolderOf(after, second)].join(" "), [found, gone, await look()].join(" "));
   }
 
   @TestMethod

@@ -352,6 +352,7 @@ export class Resources {
   public static readonly owedPushesWait: number = 1_800_000;
   public static readonly unreadPushLogLimit: number = 86_400_000;
   public static readonly keptPushLogsLimit: number = 16_777_216;
+  public static readonly keptPushLogsCount: number = 50_000;
   public static readonly pushLogsLookInterval: number = 60_000;
   public static readonly pushLogFilesLimit: number = 50_000;
   public static readonly owePushes: string = "INSERT OR IGNORE INTO owedPushes (messageId) VALUES (?)";

@@ -17,15 +17,21 @@ import { Resources } from "../../resources.js";
 
 export class KeptPushLogs {
   private readonly limit: number;
+  private readonly countLimit: number;
   private readonly logs: Map<string, KeptPushLog> = new Map();
   private keptBytes: number = 0;
 
-  public constructor(limit: number = Resources.keptPushLogsLimit) {
+  public constructor(limit: number = Resources.keptPushLogsLimit, countLimit: number = Resources.keptPushLogsCount) {
     this.limit = limit;
+    this.countLimit = countLimit;
   }
 
   public get bytes(): number {
     return this.keptBytes;
+  }
+
+  public get count(): number {
+    return this.logs.size;
   }
 
   public async readAsync(file: PushLogFile): Promise<readonly PushLogLine[]> {
@@ -37,7 +43,7 @@ export class KeptPushLogs {
     }
     const bytes = await readFile(file.path);
     const read = new KeptPushLog(file, KeptPushLogs.linesOf(bytes.toString(Resources.utf8Encoding)));
-    if (bytes.length === file.size)
+    if (bytes.length === file.size && file.size > 0)
       this.keep(read);
     return read.lines;
   }
@@ -46,7 +52,7 @@ export class KeptPushLogs {
     this.logs.set(log.file.path, log);
     this.keptBytes += log.file.size;
     for (const oldest of this.logs.values()) {
-      if (this.keptBytes <= this.limit)
+      if (this.keptBytes <= this.limit && this.logs.size <= this.countLimit)
         return;
       this.forget(oldest);
     }

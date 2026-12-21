@@ -12,12 +12,13 @@ import { PushLogFile } from "@noldova/teamrun.core";
 @TestClass
 export class PushLogFileTests {
   @TestMethod
-  @TestData(5, 10, true)
-  @TestData(6, 10, false)
-  @TestData(5, 11, false)
-  public isTheSameWhenNeitherItsTimeNorItsSizeChanged(writtenAt: number, size: number, expected: boolean): void {
-    const file = new PushLogFile("origin", "one", "/a/one", 5, 10);
+  @TestData(5, 10, "1", true)
+  @TestData(6, 10, "1", false)
+  @TestData(5, 11, "1", false)
+  @TestData(5, 10, "2", false)
+  public isTheSameWhenItIsOneFileWhoseTimeAndSizeDidNotChange(writtenAt: number, size: number, identity: string, expected: boolean): void {
+    const file = new PushLogFile("origin", "one", "/a/one", 5, 10, "1");
 
-    Assert.areEqual(expected, file.isSameAs(new PushLogFile("origin", "one", "/a/one", writtenAt, size)));
+    Assert.areEqual(expected, file.isSameAs(new PushLogFile("origin", "one", "/a/one", writtenAt, size, identity)));
   }
 }

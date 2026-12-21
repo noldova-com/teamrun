@@ -22,7 +22,7 @@ export class KeptPushLogsTests {
     writeFileSync(path, commits.map(t => `0000000000 ${t} Somebody <somebody@example.com> 1765785600 +0000\tupdate by push\n`).join(""));
     utimesSync(path, KeptPushLogsTests.written, KeptPushLogsTests.written);
     const { mtimeMs, size } = statSync(path);
-    return new PushLogFile("origin", "one", path, mtimeMs, size);
+    return new PushLogFile("origin", "one", path, mtimeMs, size, "1");
   }
 
   private static async commitsAsync(logs: KeptPushLogs, file: PushLogFile): Promise<string> {
@@ -59,6 +59,21 @@ export class KeptPushLogsTests {
 
     Assert.areEqual("aaaaaa,bbbbbb", read);
     Assert.areEqual(0, logs.bytes);
+  }
+
+  @TestMethod
+  public async keepsNoEmptyLogAndNoMoreLogsThanItsCount(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const logs = new KeptPushLogs(undefined, 2);
+    const counts: number[] = [];
+
+    for (const name of ["one", "two", "three"]) {
+      await logs.readAsync(KeptPushLogsTests.write(join(folder.path, `${name}-empty`)));
+      await logs.readAsync(KeptPushLogsTests.write(join(folder.path, name), "aaaaaa"));
+      counts.push(logs.count);
+    }
+
+    Assert.areEqual("1,2,2", counts.join());
   }
 
   @TestMethod

@@ -44,35 +44,30 @@ export class PushLogReader {
   }
 
   public async placeOfAsync(folder: string): Promise<GitPlace | null> {
-    const known = this.places.get(folder);
-    if (!Object.isUndefined(known))
+    const known = this.places.get(folder) ?? null;
+    const found = await PushLogReader.placeAboveAsync(folder);
+    const wentAway = !Object.isNull(known) && (Object.isNull(found) || found.folder.length < known.folder.length);
+    if (wentAway || Object.isNull(found))
       return known;
-    const parent = dirname(folder);
-    const place = await PushLogReader.placeAtAsync(folder) ?? (parent === folder ? null : await this.placeOfAsync(parent));
-    if (!Object.isNull(place))
-      this.places.set(folder, place);
-    return place;
+    this.places.set(folder, found);
+    return found;
   }
 
   public async placesUnderAsync(folder: string): Promise<readonly GitPlace[]> {
-    const known = this.under.get(folder) ?? [];
+    const places = new Map((this.under.get(folder) ?? []).map(t => [t.folder, t]));
     const changedAt = await PushLogReader.changedAtAsync(folder);
-    if (this.underChangedAt.get(folder) === changedAt)
-      return known;
-    const own = await this.placeOfAsync(folder);
-    const places = new Map(known.map(t => [t.folder, t]));
-    for (const place of Object.isNull(own) ? [] : [own])
-      places.set(place.folder, place);
-    for (const name of await PushLogReader.foldersInAsync(folder)) {
-      const place = await PushLogReader.placeAtAsync(join(folder, name));
+    const names = this.underChangedAt.get(folder) === changedAt ? [] : await PushLogReader.foldersInAsync(folder);
+    for (const path of new Set([...places.keys(), ...names.map(t => join(folder, t))])) {
+      const place = await PushLogReader.placeAtAsync(path);
       if (!Object.isNull(place))
-        places.set(place.folder, place);
+        places.set(path, place);
     }
-    const found = [...places.values()];
-    this.under.set(folder, found);
+    const inside = [...places.values()];
+    this.under.set(folder, inside);
     if (!Object.isNull(changedAt))
       this.underChangedAt.set(folder, changedAt);
-    return found;
+    const own = await this.placeOfAsync(folder);
+    return Object.isNull(own) ? inside : [own, ...inside];
   }
 
   public async readAsync(places: readonly GitPlace[], since: number): Promise<PushLog> {
@@ -122,8 +117,8 @@ export class PushLogReader {
       for (const [branch, path] of branches) {
         if (usual.includes(branch))
           continue;
-        const { mtimeMs, size } = await stat(path);
-        files.push(new PushLogFile(remote, branch, path, mtimeMs, size));
+        const { mtimeMs, size, ino, ctimeMs } = await stat(path);
+        files.push(new PushLogFile(remote, branch, path, mtimeMs, size, `${ino}:${ctimeMs}`));
       }
     }
     this.files.set(gitFolder, files);
@@ -173,6 +168,11 @@ export class PushLogReader {
     const start = Math.min(...starts.values());
     const firsts = [...starts.keys()].filter(t => starts.get(t) === start);
     return firsts.length === 1 && firsts.every(t => pushed.has(t)) ? firsts : [];
+  }
+
+  private static async placeAboveAsync(folder: string): Promise<GitPlace | null> {
+    const parent = dirname(folder);
+    return await PushLogReader.placeAtAsync(folder) ?? (parent === folder ? null : await PushLogReader.placeAboveAsync(parent));
   }
 
   private static async placeAtAsync(folder: string): Promise<GitPlace | null> {

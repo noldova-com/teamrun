@@ -7,7 +7,7 @@
  */
 
 
-import { renameSync } from "node:fs";
+import { renameSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -138,8 +138,12 @@ export class EarlierPushesTests {
         () => clone.push(name, new Date().toISOString()));
     const away = join(project.rootPath, "..", "away");
     renameSync(folder, away);
+    utimesSync(project.rootPath, 1_765_785_600, 1_765_785_600);
     const remotes = new FakePushRemotes();
-    const rests = new FirstRest(() => renameSync(away, folder));
+    const rests = new FirstRest(() => {
+      renameSync(away, folder);
+      utimesSync(project.rootPath, 1_765_785_660, 1_765_785_660);
+    });
 
     await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, rests).runAsync(new AbortController().signal);
 
