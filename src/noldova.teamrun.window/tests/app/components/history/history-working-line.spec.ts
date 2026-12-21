@@ -62,7 +62,9 @@ describe("HistoryComponent's line of a group of replies", () => {
           const isJoined = index + 1 < shown.length && isUnderLine[index + 1] === false;
           runs[index] = shown[index] !== ended || isUnderLine[index] ? 0 : 1 + (isJoined ? Required.of(runs[index + 1]) : 0);
         }
-        const folded = (from: number): number => shown.slice(from).reduce((sum, t, index) => sum + (t === ended ? 1 : 0) + Required.of(between[from + index]), 0);
+        const inRunningLine = shown.map((t, index) => t === running || shown[index + 1] === running);
+        const folded = (from: number): number => shown.slice(from)
+          .reduce((sum, t, index) => sum + (t === ended ? 1 : 0) + (inRunningLine[from + index] === true ? 0 : Required.of(between[from + index])), 0);
         const opens = shown.map((t, index) => t === ended && !isUnderLine[index] && shown[index - 1] !== ended);
 
         expect(group.endedRows.map(t => feed.shownTexts(`[data-message-id=${t}] .name-text`))).toEqual(shown.flatMap((t, index) => t === ended
@@ -319,6 +321,57 @@ describe("HistoryComponent's line of a group of replies", () => {
 
       expect(counts).toEqual(["1 sub-agent", "2 sub-agents", "3 tasks"]);
       await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual([Resources.wakeTaskLostText, Resources.wakeCommandLostText]), MarkdownWait.coldImport);
+    });
+
+    it.each([["how many failed", [0, 1, 2], " · 2 failed"], ["nothing of failures when none failed", [0, 0], ""]])(
+      "says before the time of a line that starts with the messages it holds, of the background tasks in it, %s", async (_, codes, failed) => {
+        const tasks = codes.map((code, index) => ({ kind: "command", name: `Step ${index}`, ending: `exited with code ${code}`, text: "It ended." }));
+        await feed.from("Bob", "The notes are in.", 1).tasksEnded(tasks, 1, "m0", []).openAsync();
+
+        expect(feed.lines()[0]).toMatch(/^1 message from Bob.* · 12:01 PM$/u);
+        expect(/(?: · \d+ failed)?(?= · 12:01 PM$)/u.exec(feed.lines()[0] ?? "")?.[0]).toBe(failed);
+      });
+
+    it.each([["has no check when one of its tasks failed", 1, 0], ["has its check when none failed", 0, 1]])("%s, closed and opened", async (_, code, checks) => {
+      const tasks = [0, code].map((exit, index) => ({ kind: "command", name: `Step ${index}`, ending: `exited with code ${exit}`, text: "It ended." }));
+      await feed.tasksEnded(tasks, 1, "m0", []).openAsync();
+      const shown = (): readonly number[] => [feed.all("nol-teamrun-work-line .empty-reply").length, feed.all(".work-head.has-check").length];
+      const closed = shown();
+      await feed.clickAsync(".work-open");
+
+      expect([closed, shown()]).toEqual([[checks, checks], [checks, checks]]);
+      expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)", "Lead · Empty reply"]);
+    });
+
+    it.each([
+      ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 background tasks ended"],
+      ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 background tasks ended"],
+      ["a failure first", ["command 1", "subAgent", "command 0"], ["Step 0 · Failed (exit code 1)", "Step 1", "Step 2"], "3 background tasks ended · 1 failed"],
+      ["a failure later", ["subAgent", "command 0", "command 2"], ["Step 0", "Step 1", "Step 2 · Failed (exit code 2)"], "3 background tasks ended · 1 failed"]
+    ])("lists every task of a waiting turn of %s in order with one remove action for the whole turn, then its line once it starts", async (_, kinds, rows, group) => {
+      const tasks = kinds.map((kind, index) => ({ kind: kind.split(" ")[0] ?? kind, name: `Step ${index}`,
+        ending: kind.startsWith("command") ? `exited with code ${kind.slice(-1)}` : "ended as completed", text: "It ended." }));
+      await feed.tasksEnded(tasks, 1, "m0", [], MessageStatus.Pending).openAsync();
+      await feed.clickAsync(":is(.work-waiting, .line-waiting)");
+      const waiting = [feed.shownTexts(".work-text"), feed.all(".work-remove").map(t => t.getAttribute("aria-description"))];
+      await feed.putAsync(2, "m1", feed.messageAt(2).details, MessageStatus.Running, 1);
+
+      expect(waiting).toEqual([rows, [`${group}, 12:01 PM`]]);
+      expect([feed.all(":is(.work-waiting, .line-waiting)").length, feed.all(".work-remove").length]).toEqual([0, 0]);
+    });
+
+    it("shows the tasks that came in one turn as one line, with a row for each in their order once opened, each opening on its own", async () => {
+      await feed.tasksEnded([{ kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" },
+        { kind: "subAgent", name: "Search", ending: "ended as completed", text: "Nothing is old." },
+        { kind: "command", name: "Build", ending: "exited with code 1", text: "No entry." }], 1, "m0", []).openAsync();
+      const closed = [feed.lines()[0], feed.all(".work-entry").length];
+      await feed.clickAsync(".work-open");
+      const rows = feed.shownTexts(".work-text");
+      await feed.clickAsync(".work-entry:nth-child(2) .work-row");
+
+      expect(closed).toEqual(["3 tasks · 1 failed · 12:01 PM", 0]);
+      expect(rows).toEqual(["Run the tests", "Search", "Build · Failed (exit code 1)", "Lead · Empty reply"]);
+      await Wait.until(() => expect(feed.shownTexts(".work-body")).toEqual(["Nothing is old."]), MarkdownWait.coldImport);
     });
 
     it.each([

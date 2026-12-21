@@ -209,6 +209,7 @@ A message with a note under it, such as why a chat wasn't woken, always keeps it
 A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
 It doesn't matter whether it ran steps, thought or sent messages before that.
 A line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
+A line that counts a failed background task, such as **3 tasks · 1 failed**, has no check.
 A reply that failed, was stopped or still works doesn't count.
 Point at the check to see who answered, when and how long each took.
 Select it to open the group, where each empty reply has a row in its place, such as **Lead · Empty reply**, after its steps and what it thought; select the check or the line again to close the group.
@@ -262,6 +263,15 @@ Messages from other chats and finished background work wait until yours are answ
 A steered message that can't go into the running reply gets the same place.
 A reply to another of your messages that waits for its turn, such as a second teammate you named, still goes before your next message.
 While a reply waits for your answer, your message to another teammate goes ahead.
+
+Background commands and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **3 background tasks ended · 1 failed**.
+Open the line for a row for each of them, and open a row for what that one left.
+
+![Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
+
+![The same row opened, with a closed row for the unit tests, the sub-agent that checked the links and the build that failed](/screenshots/messages-notices-opened.png)
+
+![The failed build's row opened too, with the build's output under it](/screenshots/messages-notices-failed.png)
 
 Each one's menu, which shows when you point at the message, has:
 

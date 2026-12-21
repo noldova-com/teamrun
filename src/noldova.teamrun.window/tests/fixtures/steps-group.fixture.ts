@@ -147,6 +147,11 @@ export class StepsGroup {
     });
   }
 
+  public expectedCounts(isLastTextOnly: boolean): readonly string[] {
+    return this.parts(isLastTextOnly).filter(t => !t.isLine)
+      .map(t => `${t.owner}: ${t.received === 0 ? String.empty : `${String(t.received)} message${t.received === 1 ? String.empty : "s"} from Bob`}`);
+  }
+
   public get approvals(): readonly Approval[] {
     return this.asked;
   }
@@ -233,7 +238,7 @@ export class StepsGroup {
       const command = this.commands.get(index) ?? null;
       const isFolded = isLastTextOnly && !Object.isUndefined(before) && !member.staysInLine
         && (!member.keepsName(before) || member.isUnderCommand && !member.isLate && !before.isOther);
-      if (isLastTextOnly && member.isUnderChat && !Object.isUndefined(before) && !member.keepsName(before))
+      if (isLastTextOnly && member.isUnderChat && !member.staysInLine && !Object.isUndefined(before) && !member.keepsName(before))
         Required.of(parts.at(-1)).received++;
       if ((member.isUnderChat || member.isUnderCommand || member.staysInLine) && !isFolded)
         parts.push(new StepsPart(`line above ${member.staysInLine ? "the end" : id}`, minute, true, command));

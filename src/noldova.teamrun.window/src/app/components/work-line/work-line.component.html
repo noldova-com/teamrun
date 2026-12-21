@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="run().emptyReplies.length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null" [class.has-check]="checked().length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -15,15 +15,15 @@ LICENSE file in the root directory of this source tree.
           class="work-fixed">{{ count() }}@if (run().received > 0) {<span class="work-from">{{ resources.groupedFrom }}</span>}</span></span></span>
         <span class="work-cut cuts-first" [attr.data-least]="resources.leastCutOf(run().names.join())"><span class="work-room"><span class="work-names" [nolTeamrunCutNames]="names()" [beside]="besideNames()"></span></span></span>
         <span class="work-last">
-          <span class="work-cut" [attr.data-least]="resources.leastCutOf(sent() + worked())"><span class="work-room"><span class="work-fixed">{{ sent() }}{{ worked() }}</span></span></span>
+          <span class="work-cut" [attr.data-least]="resources.leastCutOf(sent() + worked() + failures())"><span class="work-room"><span class="work-fixed">{{ sent() }}{{ worked() }}{{ failures() }}</span></span></span>
         </span>
       </span>
       <span class="work-time">{{ time() }}</span>
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-  @if (run().emptyReplies.length > 0) {
-    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="run().emptyReplies" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
+  @if (checked().length > 0) {
+    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
   @if (part() !== null) {
     <span class="work-tools" [class.shown]="showsTools()">
@@ -76,7 +76,7 @@ LICENSE file in the root directory of this source tree.
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
-            [attr.aria-description]="describe(entry)" [attr.aria-disabled]="store.isCancelling(queued.id) ? 'true' : null" (click)="removeFromQueue(queued)"></button>
+            [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
         @if (opened) {
           <div class="work-body" role="region" [attr.aria-label]="entry.lead">
