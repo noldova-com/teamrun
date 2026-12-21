@@ -141,6 +141,7 @@ Commands you type in the composer starting with `/`.
 - No rewind yet: the Antigravity CLI can copy a session, but TeamRun doesn't use that yet.
 - It compacts on its own near the model's context limit, and `/compact` compacts at once.
 - No plan checklist: it writes its plan's steps as plain text.
+- Extra folders don't limit it: TeamRun passes them, but its tools read and write any folder without asking, so removing a folder from a chat takes no access away.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
 - The plan, but no account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
 - Two sets of plan limits, one for its Gemini models and one for its Claude and GPT models.
