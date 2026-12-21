@@ -3613,6 +3613,114 @@ describe("ComposerComponent", () => {
       expect([back, sent().map(t => t.text)]).toEqual([["hello", 0, ""], ["hello"]]);
     });
 
+    it("gives the message back when the account chosen before Enter lacks the chosen model, and sends it with its default at the next Enter", async () => {
+      const reading = new DeferredResponse();
+      const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a3" ? reading.promise : models());
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
+      await render();
+      await ready();
+      await chooseProvider();
+      await click(item("Personal · This computer"));
+      await type("hello");
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.resolve(SampleData.catalog([new ProviderModel("gpt-6", "GPT-6", "", ["high"], true, null, true)]));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length, holds()];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, back, sent()[0]?.requested?.model]).toEqual([[true, 0], ["hello", 0, ""], null]);
+    });
+
+    it("gives the message back when a list that failed before fails again during the wait, and sends it at the next Enter", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).fail(MethodName.ProviderModelCatalog, "offline");
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await ready();
+      context.answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await refreshModels();
+      await type("hello");
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length, holds()];
+      await key("Enter");
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, back, sent()[0]?.text]).toEqual([[true, 0], ["hello", 0, ""], "hello"]);
+    });
+
+    it("gives the message back when a teammate named again after a failed read can't be read again", async () => {
+      const reading = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      let isFailing = true;
+      data.teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"));
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => {
+          if (ProviderListModelsParams.fromJson(t).providerId !== "claude-1")
+            return models();
+          if (isFailing)
+            throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+          return reading.promise;
+        });
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      await type("@Zoe hello");
+      await ready();
+      await type("hello");
+      await ready();
+      isFailing = false;
+      await type("@Zoe hello");
+      await Wait.until(() => expect(holds()).toBe(SendHold.ReadsModels));
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([during, box().value, sent().length]).toEqual([[true, 0], "@Zoe hello", 0]);
+    });
+
+    it("sends once the lists it waits for are read, when another teammate's list had failed before", async () => {
+      const reading = new DeferredResponse();
+      const data = new TeammateFixture(context);
+      data.teammates.push(new Teammate("zoe", "Zoe", null, "claude-1", Harness.Provider, null, null, "t", "t"),
+        new Teammate("max", "Max", null, "a3", Harness.Provider, null, null, "t", "t"));
+      const personal = new Provider("a3", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+      context.answer(MethodName.MessageSend, answered)
+        .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson(), providerOf("claude").toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => {
+          const provider = ProviderListModelsParams.fromJson(t).providerId;
+          if (provider === "claude-1")
+            throw new RuntimeRequestException(FailureCode.Disconnected, "offline");
+          return provider === "a3" ? reading.promise : models();
+        });
+      await prepare();
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+      await type("@Zoe hello");
+      await ready();
+      await type("@Zoe @Max hello");
+      await Wait.until(() => expect(holds()).toBe(SendHold.ReadsModels));
+      await key("Enter");
+      const during = [box().readOnly, sent().length];
+
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([during, sent()[0]?.mentionedTeammateIds]).toEqual([[true, 0], ["zoe", "max"]]);
+    });
+
     it("gives the message back when another provider is chosen during the read, and sends it to that one at the next Enter", async () => {
       const reading = new DeferredResponse();
       context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()])

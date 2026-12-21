@@ -1674,7 +1674,7 @@ export class ComposerComponent {
   private async waitForModels(): Promise<boolean> {
     const conversationId = this.conversationId();
     const destination = this.destination();
-    const isFailed = this.isReadFailed();
+    let failed = this.failedLists();
     const warned = this.warnedRecipients();
     const isStopping = this.stopping();
     const stopped = this.stoppedReplies();
@@ -1682,6 +1682,9 @@ export class ComposerComponent {
     const isRead = await new Promise<boolean>(resolve => {
       const watching = effect(() => {
         const holds = this.sendHolds();
+        const failing = this.failedLists();
+        if (holds.includes(SendHold.ReadsModels))
+          failed = failed.filter(t => failing.includes(t));
         if (this.destination() !== destination || (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t)))
           resolve(false);
         else if (!holds.includes(SendHold.ReadsModels) && !holds.includes(SendHold.Acting))
@@ -1697,20 +1700,22 @@ export class ComposerComponent {
     for (const unwatch of watches)
       unwatch();
     return isRead && this.destination() === destination && this.sendHolds().every(t => t === SendHold.Preparing)
-      && (isFailed || !this.isReadFailed()) && this.warnedRecipients().every(t => warned.includes(t));
+      && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
   }
 
   private destination(): string {
     return JSON.stringify([this.conversationId(), this.kind(), this.ownProvider(), this.activeResponderId(), this.chosenProvider(),
-      this.addressed().map(t => [t.id, t.providerId])]);
+      this.addressed().map(t => [t.id, t.providerId]), this.model(), this.effort(), this.speed(), this.mode()]);
   }
 
   private stoppedReplies(): readonly string[] {
     return this.store.runningRepliesOf(this.conversationId()).map(t => t.id).filter(t => this.store.isCancelling(t));
   }
 
-  private isReadFailed(): boolean {
-    return [this.catalog(), ...this.addressed().map(t => this.catalogOf(t))].some(t => t?.failed === true);
+  private failedLists(): readonly (string | null)[] {
+    const isReading = this.modelsLoading();
+    const failed = this.addressed().filter(t => this.catalogOf(t)?.failed === true && !(isReading && t.providerId === this.chosenProvider())).map(t => t.id);
+    return this.catalog().failed && !isReading ? [null, ...failed] : failed;
   }
 
   private warnedRecipients(): readonly string[] {
