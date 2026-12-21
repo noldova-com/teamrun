@@ -404,6 +404,7 @@ A reply still being written has neither until it ends.
 Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
+While any of them works, asks for a permission or has a background command or task running, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
 **Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
