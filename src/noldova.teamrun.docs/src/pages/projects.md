@@ -72,9 +72,12 @@ For a chat with an attached folder, that button shows the folder's name, and "+2
 A chat in a project works in the project's folder, so its button shows just the glyph and "+2".
 Its menu lists:
 
-- **Main folder**, for a chat with an attached folder, with its full path, **Replace the folder…** and **Detach the folder**;
+- **Main folder**, the folder the chat's teammates start in, with its full path;
+  for an attached folder, **Replace the folder…** and **Detach the folder** are under it, and for a chat with no project and no attached folder, which shows "TeamRun's own folder for this chat", **Attach a folder…**;
 - **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
 - **Add a folder…**.
+
+![A chat's folder menu, with TeamRun's own folder for the chat as the main folder, Attach a folder… under it, and one extra folder](/screenshots/projects-folder-menu.png)
 
 A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
 A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.

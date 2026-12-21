@@ -22,6 +22,7 @@ import { Resources } from "../../../resources";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import { ComposerSettings } from "../../models/composer-settings";
+import { MainFolder } from "../../models/main-folder";
 import { ModelCatalog } from "../../models/model-catalog";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -30,6 +31,7 @@ import { ComposerChoicesService } from "../../services/composer-choices.service"
 import { ComposerDefaultService } from "../../services/composer-default.service";
 import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
@@ -57,6 +59,7 @@ export class ConversationMembersComponent {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, inject(DialogService));
+  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly folderIdPrefix: string = `nol-teamrun-folder-${ConversationMembersComponent.nextId++}`;
 
   public readonly conversationId: InputSignal<string> = input.required<string>();
@@ -70,11 +73,6 @@ export class ConversationMembersComponent {
   protected readonly missingFolders: WritableSignal<readonly string[]> = signal([]);
   private readonly extrasLabel: Signal<string | null> = computed(() => this.extraFolders().length === 0 ? null
     : Resources.formatExtraFoldersLabel(this.extraFolders().length, this.extraFolders().filter(t => this.isMissing(t)).length));
-  protected readonly isMainMissing: Signal<boolean> = computed(() => {
-    const conversation = this.store.conversation(this.conversationId());
-
-    return !Object.isNull(conversation) && this.store.isAttachedFolderMissing(conversation);
-  });
   protected readonly mainNameId: string = `${this.folderIdPrefix}-main-name`;
   protected readonly mainPathId: string = `${this.folderIdPrefix}-main-path`;
   protected readonly mainDescription: string = `${this.mainNameId} ${this.mainPathId}`;
@@ -160,6 +158,23 @@ export class ConversationMembersComponent {
         }
       });
     });
+  }
+
+  protected mainFolderOf(chat: Chat): MainFolder | null {
+    const path = chat.attachedFolder ?? this.organizationFolderOf(chat) ?? this.store.folderOf(chat.id);
+    if (Object.isNull(path))
+      return null;
+    const isOwn = Object.isNull(chat.projectId) && Object.isNull(chat.attachedFolder) && path === chat.folder;
+    const isMissing = Object.isNull(chat.attachedFolder) && !Object.isNull(chat.projectId) ? this.store.isFolderMissing(chat.projectId)
+      : this.store.isAttachedFolderMissing(chat);
+
+    return new MainFolder(path, isOwn ? Resources.ownFolderLabel : this.folderNameOf(path), isMissing);
+  }
+
+  private organizationFolderOf(chat: Chat): string | null {
+    const organizationId = chat.organizationChat?.organizationId ?? chat.place?.organizationId;
+    return !Object.isNull(chat.projectId) ? null
+      : this.organizations.organizations().find(t => t.id === organizationId)?.folder ?? null;
   }
 
   protected isMissing(folder: string): boolean {

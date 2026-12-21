@@ -698,6 +698,7 @@ export class Resources {
   public static readonly detachFolderIcon: IconName = "folder_off";
   public static readonly addFolderLabel: string = "Add a folder…";
   public static readonly mainFolderLabel: string = "Main folder";
+  public static readonly ownFolderLabel: string = "TeamRun's own folder for this chat";
   public static readonly extraFoldersLabel: string = "Extra folders";
   public static readonly addExtraFolderLabel: string = "Add an extra folder…";
   public static readonly extraFoldersIcon: IconName = "folder_copy";

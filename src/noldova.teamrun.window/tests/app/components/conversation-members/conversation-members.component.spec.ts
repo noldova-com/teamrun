@@ -13,8 +13,8 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
-  ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -25,6 +25,7 @@ import { CatalogReads } from "../../../../src/app/models/catalog-reads";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../../../src/app/services/composer-default.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
+import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ChatSettingsMenu } from "../../../fixtures/chat-settings-menu.fixture";
@@ -613,7 +614,8 @@ describe("ConversationMembersComponent", () => {
 
     expect(empty).toEqual([Resources.addFolderLabel, null]);
     expect(tooltip).toBe(`${Resources.formatExtraFoldersLabel(2, 1)}: api, gone (missing)`);
-    expect(offered).toEqual([FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
+    expect(offered).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("repo", "D:\\repo"), FolderMenuEntry.separator,
+      FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
       FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("api")), FolderMenuEntry.folder("gone (missing)", "/work/gone"),
       FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("gone")), FolderMenuEntry.separator, FolderMenuEntry.item(Resources.addFolderLabel)]);
     expect([folderChat.extraFolders.join(","), folders.button().getAttribute("aria-label"), folders.button().classList.contains("nol-teamrun-folders-missing")])
@@ -739,7 +741,7 @@ describe("ConversationMembersComponent", () => {
   });
 
   describe("with a main folder and extra folders", () => {
-    it("lists the main folder, then the extra folders, each with its close button, then Add a folder…, each folder with its path under its name, and starts with the extra folders, or only Add, without a main folder", async () => {
+    it("lists the main folder, then the extra folders, each with its close button, then Add a folder…, each folder with its path under its name, and shows the project's folder first, with no action of its own, without an attached one", async () => {
       await create(t => folderChat.answerOn(t));
       const none = FolderMenuEntry.listIn(await folders.openAsync());
       await folders.closeAsync();
@@ -753,8 +755,9 @@ describe("ConversationMembersComponent", () => {
 
       const extraSection = [FolderMenuEntry.caption(Resources.extraFoldersLabel), FolderMenuEntry.folder("api", "/work/api"),
         FolderMenuEntry.remove(Resources.formatRemoveFolderLabel("api")), FolderMenuEntry.separator];
-      expect(none).toEqual([FolderMenuEntry.item(Resources.addFolderLabel)]);
-      expect(extrasOnly).toEqual([...extraSection, FolderMenuEntry.item(Resources.addFolderLabel)]);
+      const projectSection = [FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("repo", "D:\\repo"), FolderMenuEntry.separator];
+      expect(none).toEqual([...projectSection, FolderMenuEntry.item(Resources.addFolderLabel)]);
+      expect(extrasOnly).toEqual([...projectSection, ...extraSection, FolderMenuEntry.item(Resources.addFolderLabel)]);
       expect(both).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("CONTEXT", "/work/CONTEXT"),
         FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel), FolderMenuEntry.separator, ...extraSection,
         FolderMenuEntry.item(Resources.addFolderLabel)]);
@@ -843,6 +846,77 @@ describe("ConversationMembersComponent", () => {
         Resources.addFolderLabel]);
       expect([opened, removing]).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api")]);
       expect(folders.requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
+    });
+  });
+
+  describe("for each main folder a chat can have", () => {
+    const own = "/data/chats/c1";
+    const attached = "/work/site";
+    const shared = "/work/company";
+    const extras = ["/work/api", "/work/web"];
+    const chatOf = (projectId: string | null, folder: string | null): Chat =>
+      new Chat(SampleData.conversation.id, projectId, "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, folder);
+    const listed = (context: FakeWindowPartContext, chat: Chat): FakeWindowPartContext => context.answer(MethodName.ChatList,
+      t => ChatListParams.fromJson(t).projectId === chat.projectId ? [chat.toJson()] : []).answer(MethodName.ChatFolderCheck,
+      () => new ChatMissingFolders(chat.id, []).toJson());
+    const attach = [FolderMenuEntry.item(Resources.attachFolderLabel)];
+    const replace = [FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel)];
+
+    it.each([
+      { chat: "with an attached folder", record: chatOf(null, attached).withAttachedFolder(attached, SampleData.timestamp), name: "site", path: attached, actions: replace },
+      { chat: "in a project", record: chatOf(SampleData.project.id, null), name: "repo", path: "D:\\repo", actions: [] },
+      { chat: "in TeamRun's own folder", record: chatOf(null, own), name: Resources.ownFolderLabel, path: own, actions: attach }
+    ].flatMap(t => [0, 1, 2].map(count => ({ ...t, count }))))("shows the main folder of a chat $chat first, and counts only its $count extra folders", async ({ record, name, path, actions, count }) => {
+      await create(t => listed(t, record.withExtraFolders(extras.slice(0, count), SampleData.timestamp)));
+      const entries = FolderMenuEntry.listIn(await folders.openAsync());
+
+      expect(entries.slice(0, entries.findIndex(t => t === FolderMenuEntry.separator)))
+        .toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder(name, path), ...actions]);
+      expect([entries.filter(t => t.text === Resources.extraFoldersLabel).length, folders.count()]).toEqual(count === 0 ? [0, null] : [1, `+${count}`]);
+    });
+
+    it("attaches a folder from under TeamRun's own folder, and describes Attach by that folder's line and path", async () => {
+      await create(t => listed(t, chatOf(null, own)).answer(MethodName.ChatFolderAttach,
+        () => chatOf(null, attached).withAttachedFolder(attached, SampleData.timestamp).toJson()));
+      context.chosenFolder = attached;
+      await folders.openAsync();
+      const described = FoldersMenu.describedTexts(menuItem(Resources.attachFolderLabel));
+      menuItem(Resources.attachFolderLabel).click();
+      await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.attachedFolder).toBe(attached));
+
+      expect([described, folders.requested(MethodName.ChatFolderAttach)]).toEqual([[Resources.ownFolderLabel, own], [attached]]);
+    });
+
+    it.each([
+      { chat: "a teammate's organization chat", record: new Chat("c1", null, "First", "t", "t", false, null, null, false, own, false, [], false, false, null, new OrganizationChat("my-organization", "bob")) },
+      { chat: "a chat placed in the organization", record: chatOf(null, own).withPlace(new ChatPlace("my-organization", OrganizationParent.department("d1")), SampleData.timestamp) }
+    ])("shows the organization's folder for $chat, and TeamRun's own once the organization has none", async ({ record }) => {
+      const organization = SampleData.organizationOf([], []);
+      const withFolder = (folder: string | null): Organization => new Organization(organization.id, organization.name, folder, 0, "t", "t", [], [], []);
+      await create(t => listed(t, record).answer(MethodName.OrganizationList, () => [withFolder(shared).toJson()]));
+      const catalog = OrganizationCatalog.of(context);
+      await Wait.until(() => expect(catalog.organizations().map(t => t.folder)).toEqual([shared]));
+      const first = FolderMenuEntry.listIn(await folders.openAsync());
+      await folders.closeAsync();
+      context.emit(EventName.OrganizationChanged, withFolder(null).toJson());
+      await Wait.until(() => expect(catalog.organizations().map(t => t.folder)).toEqual([null]));
+      await settle();
+
+      expect(first.slice(0, 3)).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("company", shared), ...attach]);
+      expect(FolderMenuEntry.listIn(await folders.openAsync())[1]).toEqual(FolderMenuEntry.folder(Resources.ownFolderLabel, own));
+    });
+
+    it("lists no main folder for a chat whose folder TeamRun doesn't know", async () => {
+      await create(t => listed(t, chatOf(null, null)));
+
+      expect(FolderMenuEntry.listIn(await folders.openAsync()).map(t => t.text)).toEqual([Resources.addFolderLabel]);
+    });
+
+    it("marks a project's missing folder", async () => {
+      await create(t => listed(t, chatOf(SampleData.project.id, null)).answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project, true)]));
+      await Wait.until(() => expect(store.isFolderMissing(SampleData.project.id)).toBe(true));
+
+      expect(FolderMenuEntry.listIn(await folders.openAsync())[1]).toEqual(FolderMenuEntry.folder("repo (missing)", "D:\\repo"));
     });
   });
 

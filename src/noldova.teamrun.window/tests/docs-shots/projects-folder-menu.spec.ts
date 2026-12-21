@@ -1,0 +1,79 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { Chat, ChatListParams, ChatMissingFolders, MethodName } from "@noldova/teamrun.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { DocsShot } from "../fixtures/docs-shot.fixture";
+import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { FolderMenuEntry } from "../fixtures/folder-menu-entry.fixture";
+import { FoldersMenu } from "../fixtures/folders-menu.fixture";
+import { SampleData } from "../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../fixtures/teammate.fixture";
+import { Wait } from "../fixtures/wait.fixture";
+import { ConversationMembersComponent } from "../../src/app/components/conversation-members/conversation-members.component";
+import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
+import { Resources } from "../../src/resources";
+
+describe("the projects page's docs shot of a chat's folder menu", () => {
+  const own = "/home/ada/.noldova/teamrun/chats/c1";
+  const extra = "/home/ada/work/clone";
+  const chat = new Chat("c1", null, "Trail notes", SampleData.timestamp, SampleData.timestamp, false, null, null, false, own)
+    .withExtraFolders([extra], SampleData.timestamp);
+  let context: FakeWindowPartContext;
+  let fixture: ComponentFixture<ConversationMembersComponent>;
+  let folders: FoldersMenu;
+  let frame: HTMLElement;
+
+  const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  beforeEach(() => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    context = SampleData.createContext().answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [chat.toJson()] : [])
+      .answer(MethodName.ChatFolderCheck, () => new ChatMissingFolders("c1", []).toJson());
+    new TeammateFixture(context);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    fixture = TestBed.createComponent(ConversationMembersComponent);
+    folders = new FoldersMenu(() => fixture, () => context);
+    fixture.componentRef.setInput("conversationId", "c1");
+    frame = document.createElement("div");
+    frame.style.boxSizing = "border-box";
+    frame.style.width = "560px";
+    frame.style.height = "290px";
+    frame.style.paddingInlineEnd = "130px";
+    frame.style.zoom = "2";
+    document.body.append(frame);
+    frame.append(element());
+    fixture.autoDetectChanges();
+  });
+
+  afterEach(() => {
+    ChatStoreService.release(context);
+    ComposerDefaultService.release(context);
+    AppearanceFixture.reset();
+    frame.remove();
+  });
+
+  it("shows TeamRun's own folder for the chat, Attach a folder… under it and one extra folder, in light and dark", async () => {
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(folders.count()).toBe("+1"));
+    const menu = await folders.openAsync();
+    menu.style.transformOrigin = "top right";
+    menu.style.transform = "scale(2)";
+    await DocsShot.takeAsync("projects-folder-menu", frame);
+
+    expect(FolderMenuEntry.listIn(menu).slice(0, 3)).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel),
+      FolderMenuEntry.folder(Resources.ownFolderLabel, own), FolderMenuEntry.item(Resources.attachFolderLabel)]);
+  });
+});
