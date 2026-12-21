@@ -13,17 +13,24 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { JsonReader } from "@noldova/context.json";
-import { ChatEngine, FolderState, Resources, WorkFolder } from "@noldova/teamrun.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import { ChangeEntity, ChatEngine, FolderState, Resources, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatCreateParams,
   ChatDeleteParams,
   ChatFolderAttachParams,
   ChatIdParams,
   ChatMoveParams,
+  ChatRenameParams,
+  ErrorCode,
+  Message,
+  MessageAuthor,
+  MessageStatus,
   MethodName,
   Request,
   type Response
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -151,17 +158,47 @@ export class FolderLeavesTests {
     const [first, second] = ["first", "second"].map(t => FolderLeavesTests.folder(host, t));
     const check = (path: string): Promise<FolderState> => host.projects.checkFolderAsync(path, null);
     await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);
-    const left: (string | null)[] = [];
+    const left: string[] = [];
+    const given: SqlTransaction[] = [];
+    const feed = host.context.database.changeFeed;
+    const appends = mock.method(feed, "appendAsync");
+    let detached: string | null;
+    try {
+      detached = (await host.chats.detachFolderAsync(new ChatIdParams(chat.id), async () => {
+        await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(second)), check);
+        await host.chats.renameAsync(new ChatRenameParams(chat.id, "Back again"));
+        await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);
+      }, async (t, transaction) => {
+        left.push(`${t.attachedFolder} ${t.title}`);
+        given.push(transaction);
+        await Promise.resolve();
+      })).attachedFolder;
+    }
+    finally {
+      appends.mock.restore();
+    }
+    const written = appends.mock.calls.filter(t => t.arguments[0] === ChangeEntity.Chat && t.arguments[1] === chat.id).at(-1)?.arguments[4];
 
-    const detached = await host.chats.detachFolderAsync(new ChatIdParams(chat.id), async () => {
-      await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(second)), check);
-      await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);
-    }, async t => {
-      left.push(t.attachedFolder);
-      await Promise.resolve();
-    });
+    Assert.areEqual(`${first} Back again null true`, `${left.join(",")} ${detached} ${given.length === 1 && given[0] === written}`);
+  }
 
-    Assert.areEqual(`${first} null`, `${left.join(",")} ${detached.attachedFolder}`);
+  @TestMethod
+  public async releasesNothingWhenTheDeleteIsRefusedAfterTheLeavingCall(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    await host.messages.insertAsync(new Message("open", chat.id, 0, MessageAuthor.User, null, MessageStatus.Running, [], null, "t", null, null));
+    const left: string[] = [];
+
+    const failure = await Assert.throwsAsync(() => host.engine.leaveFolderAsync(chat.id, leavingAsync =>
+      host.chats.deleteAsync(new ChatIdParams(chat.id), undefined, null, async (t, transaction) => {
+        left.push(t.id);
+        await leavingAsync(t, transaction);
+      })), ServiceException);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${chat.id} 0 true`,
+      `${failure.info.name} ${left.join(",")} ${host.checkpoints.releases.length} ${!Object.isNull(await host.chats.findAsync(chat.id))}`);
   }
 
   @TestMethod

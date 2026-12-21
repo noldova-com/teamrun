@@ -1785,9 +1785,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * until the move is recorded, which checks that the conversation is still where it was and otherwise starts the move again.
    * @param params The conversation id and the project id.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
-   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
-   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
-   *   refuses the change.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The moved conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation or the project does not exist, also when the project
    * is forgotten during the copy; `ErrorCode.Conflict` while a reply is open in the conversation, for a copy while the project or the
@@ -1808,9 +1809,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    *   project's root to end, holding them as a turn does in the same step until it is deleted; other conversations' turns there don't
    *   refuse it, and a conversation that moved meanwhile is deleted again from where it is. In a given transaction, which can't wait,
    *   such a rewind refuses it.
-   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
-   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
-   *   refuses the change. Unused with a given transaction.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change. Unused with a given transaction.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open,
    *   while its own folder has a turn or rewind, in a given transaction while a folder it works in is being rewound, while a rewind
    *   of one of its folders is held only for its late restore, or when the folder doesn't hold `expectedFiles` files.
@@ -1845,9 +1847,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The chat and the folder's absolute path, kept resolved.
    * @param check Checks the folder, as the projects service checks a project's folder.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
-   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
-   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
-   *   refuses the change.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the attached folder.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present,
    * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, while a
@@ -1863,9 +1866,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * there don't refuse it.
    * @param params The chat id.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
-   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
-   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
-   *   refuses the change.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
    * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
@@ -3209,9 +3213,10 @@ export interface IChatEngine {
 
   /**
    * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
-   * change is done. The change calls the leaving callback in the transaction that records it, given the conversation as that transaction
-   * found it, so the folder left is the one the conversation worked in when the change committed; an attempt that finds the conversation
-   * moved meanwhile, or a change with nothing to do, doesn't call it.
+   * change is done. The change calls the leaving callback in the transaction that records it, before it writes, given the conversation as
+   * that transaction found it, so the folder left is the one the conversation worked in when the change committed; an attempt that finds
+   * the conversation moved meanwhile, or a change with nothing to do, doesn't call it. The callback only notes the folder: a change that
+   * fails after calling it, such as a delete refused for an open reply, rolls back and releases nothing.
    * Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching that folder
    * when no conversation uses it any more; the folder's checkpoints stay. A change that never calls it releases nothing. The release
    * has no deadline, so one queued behind the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
