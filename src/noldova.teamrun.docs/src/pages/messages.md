@@ -169,11 +169,13 @@ A reply with something to read ends the group: the message it answers stays in t
 A reply to one of these messages stays in its line from its first moment.
 While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
+While any reply in the line works or asks for a permission, the line says **working for** and the time since the first one started, and shows no check; its range runs to the current minute.
+Only once all of them ended does it say **worked for** with the total time of the replies in the line, and the check; a reply that stays on a row of its own, such as one that asked for a permission, keeps its time there.
 While background tasks or sub-agents of its replies run, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
 The count stays there once the reply ended, for as long as the work runs.
 Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
-![A line of five messages from Bob and Carol with a check, that says Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
+![A line of five messages from Bob and Carol that says working for 1s and Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
 
 ![A line of two messages from Bob and Carol whose reply runs a command, with Stop and then 1 task running at its end](/screenshots/messages-grouped-task.png)
 
@@ -202,7 +204,7 @@ A message with a note under it, such as why a chat wasn't woken, always keeps it
 
 A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
 It doesn't matter whether it ran steps, thought or sent messages before that.
-A line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
+Once every reply in it ended, a line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background command.
 A line that counts a failed background task, such as **3 tasks · 1 failed**, has no check.
 A reply that failed, was stopped or still works doesn't count.
 Point at the check to see who answered, when and how long each took.

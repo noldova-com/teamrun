@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SettingType } from "@noldova/desktop.protocol";
+import { ProductInfo } from "@noldova/desktop.runtime";
 
+import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { ResumedContents } from "../fixtures/resumed-contents.fixture.js";
 import { SavedSettings } from "../fixtures/saved-settings.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -38,7 +42,9 @@ export class UpdatesTests {
 
   @TestMethod
   public async keepsEverythingAnEarlierVersionSavedAndChangesNothingMoreAtTheNextStart(): Promise<void> {
+    using _ = new ProductFile();
     const started = Date.now();
+    const launcher = join("command", ProductInfo.current.slug);
     const versions = UpdateData.versions();
     for (const version of versions) {
       using directory = new TemporaryDirectory();
@@ -54,6 +60,7 @@ export class UpdatesTests {
       Assert.areEqual(JSON.stringify(updated), JSON.stringify(again), `second start of ${version}`);
       Assert.areEqual(rows.join("\n"), data.readRows().join("\n"), `rows of ${version}`);
       Assert.areEqual(files.join("\n"), data.readFiles().join("\n"), `files of ${version}`);
+      Assert.isTrue(files.some(t => t.startsWith(`${launcher} `)), `launcher of ${version}`);
     }
     Assert.isTrue(versions.length > 0);
   }

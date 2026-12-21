@@ -122,7 +122,7 @@ export class StepsGroup {
   private expectedLines(isLastTextOnly: boolean): string {
     return this.parts(isLastTextOnly).filter(t => t.isLine).map(({ start, end: last, lineWorkers }) => {
       const end = lineWorkers.some(t => t.isLive) ? StepsGroup.now : last;
-      const worked = StepsWork.workedFor(lineWorkers);
+      const worked = StepsGroup.lineWorkedFor(lineWorkers);
       const until = end === start ? String.empty : `\u2013${StepsWork.clock(end)}`;
       return `${StepsWork.clock(start)}${until} PM${worked === String.empty ? worked : `, worked for ${worked}`}`;
     }).join("; ");
@@ -142,9 +142,14 @@ export class StepsGroup {
       const works = part.isLine ? part.lineWorkers : part.workers;
       return new StepsSpeaker(part.owner, own.map(t => t.id), works.filter(t => t.isLive).map(t => t.id),
         part.isCopyable ? part.textWith(Resources.paragraphSeparator) : null,
-        part.isCopyable ? StepsWork.statsOf(part.workers) : [], part.isLine ? StepsWork.workedFor(works) : null,
+        part.isCopyable ? StepsWork.statsOf(part.workers) : [], part.isLine ? StepsGroup.lineWorkedFor(works) : null,
         part.isLine ? works.filter(t => !t.isLive && t.hasSteps).map(t => t.endedAt) : []).text;
     });
+  }
+
+  public expectedCounts(isLastTextOnly: boolean): readonly string[] {
+    return this.parts(isLastTextOnly).filter(t => !t.isLine)
+      .map(t => `${t.owner}: ${t.received === 0 ? String.empty : `${String(t.received)} message${t.received === 1 ? String.empty : "s"} from Bob`}`);
   }
 
   public get approvals(): readonly Approval[] {
@@ -191,6 +196,10 @@ export class StepsGroup {
     return wrong;
   }
 
+  private static lineWorkedFor(works: readonly StepsWork[]): string {
+    return works.some(t => t.isLive) ? String.empty : StepsWork.workedFor(works);
+  }
+
   private static stoppedIn(feed: OtherChatsFeed): readonly string[] {
     return feed.context.requests.filter(t => t.method === "teamrun.messageCancel").map(t => MessageIdParams.fromJson(t.parameters).messageId);
   }
@@ -233,7 +242,7 @@ export class StepsGroup {
       const command = this.commands.get(index) ?? null;
       const isFolded = isLastTextOnly && !Object.isUndefined(before) && !member.staysInLine
         && (!member.keepsName(before) || member.isUnderCommand && !member.isLate && !before.isOther);
-      if (isLastTextOnly && member.isUnderChat && !Object.isUndefined(before) && !member.keepsName(before))
+      if (isLastTextOnly && member.isUnderChat && !member.staysInLine && !Object.isUndefined(before) && !member.keepsName(before))
         Required.of(parts.at(-1)).received++;
       if ((member.isUnderChat || member.isUnderCommand || member.staysInLine) && !isFolded)
         parts.push(new StepsPart(`line above ${member.staysInLine ? "the end" : id}`, minute, true, command));
