@@ -24,8 +24,8 @@ export class ShellCall {
     const script = powerShell ?? Resources.cmdShellCall.exec(command)?.[1];
     if (Object.isUndefined(script))
       return null;
-    const plain = Resources.shellQuotedWord.test(script) ? ShellCall.unquoted(script) : script;
-    return Object.isUndefined(powerShell) ? plain : plain.replace(ProtocolResources.powerShellEncodingLinePattern, String.empty);
+    const word = Resources.shellQuotedWord.test(script) ? ShellCall.unquoted(script) : null;
+    return Object.isUndefined(powerShell) ? word : (word ?? script).replace(ProtocolResources.powerShellEncodingLinePattern, String.empty);
   }
 
   private static unquoted(word: string): string {

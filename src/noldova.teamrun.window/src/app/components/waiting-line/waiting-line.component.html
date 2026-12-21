@@ -20,7 +20,7 @@ LICENSE file in the root directory of this source tree.
 @for (group of groups(); track group.key) {
   @if (group.label; as label) {
     <div class="nol-teamrun-answer-row nol-teamrun-answered">
-      <button type="button" class="nol-teamrun-answer-toggle nol-teamrun-answer-run" data-nol-resizes-row [id]="runId(group)" [attr.aria-expanded]="isRunOpen(group)"
+      <button type="button" class="nol-teamrun-answer-toggle nol-teamrun-answer-run" data-nol-resizes-row [attr.data-nol-teamrun-run]="group.key" [id]="runId(group)" [attr.aria-expanded]="isRunOpen(group)"
         (click)="toggleRun(group)">
         <span class="nol-teamrun-answer-line">
           <span class="nol-teamrun-answer-words">{{ label }}</span>

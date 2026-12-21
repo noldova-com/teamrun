@@ -898,6 +898,55 @@ describe("WaitingLineComponent", () => {
     expect(wordsOf(0)).toBe(`2 requests: 1 allowed once, 1 denied ${Resources.answerLineClosedGlyph}`);
   });
 
+  it("keeps a run open once the card that opened it closes, with the focus on its request", async () => {
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file, ask("a3", ApprovalKind.Command, "npm test")]);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    await part.showAsync(3);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    await part.passGuardAsync();
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual(["Allow", "Deny"]));
+    part.button(1, "Deny").click();
+    await part.showAsync(4);
+    const card = part.root.querySelectorAll("nol-permission-card").length;
+    const toggle = PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle");
+    toggle.focus();
+    toggle.click();
+    await part.fixture.whenStable();
+
+    expect([card, part.root.querySelectorAll("nol-permission-card").length, part.rows().length, toggle.isConnected, document.activeElement === toggle])
+      .toEqual([1, 0, 4, true, true]);
+  });
+
+  it("moves the focus from an answered request to the run it goes into, not to the next request, when another window answers the one after it", async () => {
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file, ask("a3", ApprovalKind.Command, "npm test")]);
+    await part.showAsync(3);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").focus();
+    part.emitApproval(file.withDecision("allow", later));
+    await part.showAsync(2);
+
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.root, ".nol-teamrun-answer-run")));
+  });
+
+  it.each([["the run's line", 1], ["a request in it", 3]])("keeps a run open, and the focus on %s, when an earlier request joins it", async (_name, index) => {
+    const answered = [ask("a2", ApprovalKind.Command, "npm test"), ask("a3", ApprovalKind.Command, "npm run lint")].map(t => t.withDecision("allow", later));
+    part = await WaitingLinePart.createAsync(note, [command, ...answered, ask("a4", ApprovalKind.Command, "npm run build")]);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    await part.showAsync(3);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(5);
+    const focused = PartReads.one(part.rows()[index]!, ".nol-teamrun-answer-toggle");
+    const words = wordsIn(PartReads.one(focused, ".nol-teamrun-answer-words"));
+    focused.focus();
+    part.emitApproval(command.withDecision("allow", later));
+    await Wait.until(() => expect(part.rows()[0]?.querySelector(".nol-teamrun-answer-run")).not.toBeNull());
+    await part.showAsync(5);
+
+    const target = index === 1 ? 0 : 3;
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.rows()[target]!, ".nol-teamrun-answer-toggle")));
+    expect([words, wordsIn(document.activeElement?.querySelector(".nol-teamrun-answer-words"))])
+      .toEqual(index === 1 ? ["2 commands allowed once", "3 commands allowed once"] : ["npm run lint", "npm run lint"]);
+  });
+
   it("opens an answered request's card with its outcome and no buttons", async () => {
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later)]);
     await part.showAsync(1);

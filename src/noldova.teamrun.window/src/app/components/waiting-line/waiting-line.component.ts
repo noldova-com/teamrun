@@ -231,6 +231,10 @@ export class WaitingLineComponent {
   }
 
   protected toggle(row: AnswerLineRow): void {
+    const opened = this.openId();
+    const left = this.groups().find(t => t.isFolded && t.holds(opened));
+    if (!Object.isUndefined(left))
+      this.choices().answered.update(t => new Set([...t, left.key]));
     this.openId.update(t => t === row.approval.id ? null : row.approval.id);
     this.choices().chooseRequest(this.noteId(), this.openId());
   }
@@ -240,12 +244,13 @@ export class WaitingLineComponent {
   }
 
   protected isRunOpen(group: AnswerLineGroup): boolean {
-    return !group.isFolded || this.choices().answered().has(group.key) || group.holds(this.openId());
+    const opened = this.choices().answered();
+    return !group.isFolded || group.holds(this.openId()) || group.rows.some(t => opened.has(t.approval.id));
   }
 
   protected toggleRun(group: AnswerLineGroup): void {
     const isOpen = this.isRunOpen(group);
-    this.choices().answered.update(t => new Set(isOpen ? [...t].filter(key => key !== group.key) : [...t, group.key]));
+    this.choices().answered.update(t => new Set(isOpen ? [...t].filter(id => !group.holds(id)) : [...t, group.key]));
     if (isOpen && group.holds(this.openId())) {
       this.openId.set(null);
       this.choices().chooseRequest(this.noteId(), null);
@@ -336,7 +341,8 @@ export class WaitingLineComponent {
       this.openId.set(null);
     const owner = this.host.ownerDocument;
     const focused = owner.activeElement;
-    const id = this.requestAt(focused);
+    const requestId = this.requestAt(focused);
+    const id = requestId ?? this.requestAt(focused, Resources.answeredRunAttribute);
     if (Object.isNull(focused) || Object.isNull(id))
       return;
     const isPending = rows.some(t => t.isPending && t.approval.id === id);
@@ -348,15 +354,15 @@ export class WaitingLineComponent {
         const inCard = isPending && openId === id ? this.host.querySelector<HTMLElement>(Resources.answerLineCardFocusSelector) : null;
         if (!Object.isNull(inCard))
           inCard.focus();
-        else if (isPending || !this.focusNext())
-          this.toggleOf(id)?.focus();
+        else if (isPending || !answered.includes(id) || !this.focusNext())
+          this.toggleOf(id, Object.isNull(requestId))?.focus();
       }
     }, { injector: this.injector });
   }
 
-  private toggleOf(approvalId: string): HTMLElement | null {
+  private toggleOf(approvalId: string, isRun: boolean): HTMLElement | null {
     const group = this.groups().find(t => t.holds(approvalId));
-    const id = Object.isUndefined(group) || this.isRunOpen(group) ? `${this.id}-${approvalId}` : this.runId(group);
+    const id = Object.isUndefined(group) || !isRun && this.isRunOpen(group) ? `${this.id}-${approvalId}` : this.runId(group);
     return this.host.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   }
 
@@ -375,9 +381,9 @@ export class WaitingLineComponent {
     return true;
   }
 
-  private requestAt(element: Element | null): string | null {
-    const holder = element?.closest(`[${Resources.approvalIdAttribute}]`);
-    return Object.isNullOrUndefined(holder) || !this.host.contains(holder) ? null : holder.getAttribute(Resources.approvalIdAttribute);
+  private requestAt(element: Element | null, attribute: string = Resources.approvalIdAttribute): string | null {
+    const holder = element?.closest(`[${attribute}]`);
+    return Object.isNullOrUndefined(holder) || !this.host.contains(holder) ? null : holder.getAttribute(attribute);
   }
 
   private wordsOf(row: AnswerLineRow): HTMLElement | null {
