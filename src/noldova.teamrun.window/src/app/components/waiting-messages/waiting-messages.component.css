@@ -8,9 +8,7 @@
 
 .nol-teamrun-waiting {
   box-sizing: border-box;
-  max-width: var(--nol-teamrun-column-width);
   max-height: 40vh;
-  margin-inline: auto;
   margin-block-end: var(--nol-message-block-gap);
   overflow: hidden auto;
   color: var(--nol-text);
@@ -37,10 +35,9 @@
 
 .nol-teamrun-waiting-notices {
   box-sizing: border-box;
-  max-width: var(--nol-teamrun-column-width);
   max-height: 20vh;
-  margin: 0 auto var(--nol-message-block-gap);
-  padding: 0;
+  margin-block: 0 var(--nol-message-block-gap);
+  padding-block: 0;
   overflow: hidden auto;
   list-style: none;
 }

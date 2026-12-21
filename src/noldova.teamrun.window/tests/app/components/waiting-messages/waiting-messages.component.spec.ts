@@ -184,7 +184,7 @@ describe("WaitingMessagesComponent", () => {
       const row = Waiting.present(list.rows[0]);
       const [bubble, foot, files, menu, state] = ["nol-message", ".nol-teamrun-waiting-foot", ".nol-teamrun-waiting-files", ".nol-teamrun-waiting-menu",
         ".nol-teamrun-waiting-state"].map(t => Waiting.box(row.querySelector(t)));
-      const box = Waiting.box(list.section);
+      const box = Waiting.box(list.section?.querySelector(".nol-teamrun-waiting-list"));
 
       AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(Resources.columnWidth)));
       AppearanceFixture.expectPixels(box.left - Waiting.box(list.root).left, (Waiting.box(list.root).width - box.width) / 2);

@@ -16,16 +16,20 @@
 }
 
 .nol-teamrun-composer {
+  --nol-teamrun-composer-side: var(--nol-teamrun-column-min-side);
+
   margin: 0;
-  padding: var(--nol-space-4) var(--nol-teamrun-column-min-side) var(--nol-space-6);
+  padding: var(--nol-space-4) var(--nol-teamrun-composer-side) var(--nol-space-6);
 }
 
 .nol-teamrun-composer-tight {
-  padding-inline: var(--nol-teamrun-avatar-gap);
+  --nol-teamrun-composer-side: var(--nol-teamrun-avatar-gap);
 }
 
 .nol-teamrun-composer-panel {
-  padding: var(--nol-space-4) var(--nol-teamrun-avatar-gap) var(--nol-space-3);
+  --nol-teamrun-composer-side: var(--nol-teamrun-avatar-gap);
+
+  padding-block-end: var(--nol-space-3);
 }
 
 .nol-teamrun-composer-tight,
