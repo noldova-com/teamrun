@@ -137,7 +137,7 @@ export class StoredValuesTests {
     Assert.isTrue(changes.every(t => json.includes(t.path) && !json.includes(t.diff)));
     Assert.areEqual(1, await StoredValuesTests.countContentsAsync(host));
     Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify((await host.messages.findAsync("reply-1"))?.toJson()));
-    Assert.areEqual(changes.map(t => t.path), panel.replies.flatMap(t => t.files.map(file => file.path)));
+    Assert.areEqual(changes.map(t => t.path).join(), panel.replies.flatMap(t => t.files.map(file => file.path)).join());
   }
 
   public static reply(chatId: string, id: string, sequence: number, status: MessageStatus): Message {

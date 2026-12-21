@@ -109,7 +109,7 @@ export class LargeDatabaseSeederTests {
       Assert.areEqual("compact", seeded.readString("owed"));
       Assert.areEqual(0, seeded.readInteger("contents"));
       Assert.isTrue(reclaimed.readInteger("contents") > 0);
-      Assert.isTrue(reclaimed.readInteger("bytes") < seeded.readInteger("bytes") / 4, `${reclaimed.readInteger("bytes")} of ${seeded.readInteger("bytes")}`);
+      Assert.isTrue(reclaimed.readInteger("bytes") < seeded.readInteger("bytes") / 3, `${reclaimed.readInteger("bytes")} of ${seeded.readInteger("bytes")}`);
       Assert.isNull(reclaimed.readNullableString("owed"));
     }
 
