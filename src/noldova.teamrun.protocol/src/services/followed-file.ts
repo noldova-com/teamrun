@@ -64,6 +64,7 @@ export class FollowedFile<T extends FileEdit | FileChangeSummary> {
     if (isKnown && isFirstComparison) {
       this.counted.clear();
       this.firstKind = change.kind;
+      this.current = isLeft ? this.current : change.startPath;
     }
     this.counted.add(order);
     this.isCompared ||= isFirstComparison;

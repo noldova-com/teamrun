@@ -358,10 +358,10 @@ export class MessagesService implements IMessagesService {
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {
     const files = new Map<string, boolean>();
-    for (const left of edits.flatMap(t => t.earlierPaths))
-      files.set(path.resolve(folder, left), false);
     for (const edit of edits)
       files.set(path.resolve(folder, edit.path), edit.kind !== Resources.deletedFileKind);
+    for (const left of edits.flatMap(t => t.earlierPaths).map(t => path.resolve(folder, t)))
+      files.set(left, files.get(left) ?? false);
     return files;
   }
 
