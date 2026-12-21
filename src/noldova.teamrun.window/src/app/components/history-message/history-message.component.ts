@@ -327,9 +327,9 @@ export class HistoryMessageComponent implements OnInit {
     const folds = this.nameFolds();
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
-  private readonly foldable: Signal<ReadonlySet<number>> = computed(() => this.formatter.foldedTextsIn(this.message(), this.segments()));
+  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
-    source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
+    source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
       || previous.source.fold.isLastTextOnly !== source.fold.isLastTextOnly ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)

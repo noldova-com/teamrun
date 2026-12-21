@@ -163,10 +163,11 @@ describe("HistoryComponent's steps that sent a message", () => {
     });
 
     it.each([
-      new SentStepsCase("a text that stays folded", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Sending it on."]),
+      new SentStepsCase("a text", [SampleData.detail(4, DetailKind.Text, "Sending it on.")], ["Sending it on."]),
       new SentStepsCase("an answer sent back to its chat", [new MessageDetail(4, DetailKind.Text, "Sending it on.",
         { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], [])
-    ])("joins a group's first reply that ended with $name while the reader was scrolled up with the next under one name row, which shows its folded text once it opens", async ({ details, work: folded }) => {
+    ])("joins a group's first reply that ended with $name while the reader was scrolled up with the next under one name row, which shows a last text it keeps "
+      + "as it ends and its folded text once it opens", async ({ details, work: folded }) => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       feed.put(17, "m16", sent, running, 0).put(18, "m17", [WorkingGroup.woke, ...sent], running, 0);
@@ -185,7 +186,7 @@ describe("HistoryComponent's steps that sent a message", () => {
 
       await Wait.until(() => expect(feed.shownTexts("[data-message-id=m17] .nol-markdown-view")).toEqual(folded),
         MarkdownWait.coldImport);
-      expect([row, work]).toEqual([["no name | no time | Go.", "Lead | 12:00 PM", "no name | no time | Second."],
+      expect([row, work]).toEqual([["no name | no time | Go.", ["Lead | 12:00 PM", ...folded].join(" | "), "no name | no time | Second."],
         [`${Resources.formatWorkedFor("2s")} · 2 messages to a teammate`]]);
     });
   });

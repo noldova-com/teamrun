@@ -881,7 +881,8 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect([shownTexts(), runs()]).toEqual([["Done."], []]));
     });
 
-    it("folds a text that comes while the reader is away from the feed's end at once, holds its folds through its end, shows its answer once they are back, and starts another reply folded, with only a reply's last text shown", async () => {
+    it("folds a text that comes while the reader is away from the feed's end at once, shows its answer as it ends while they are still away, "
+      + "and starts another reply folded, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(running(ls, narration));
       fixture.componentRef.setInput("isReaderAtEnd", false);
@@ -894,7 +895,7 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await fixture.whenStable();
       fixture.detectChanges();
-      expect([shownTexts(), element().querySelector(".activity-step")]).toEqual([[], null]);
+      await Wait.until(() => expect([shownTexts(), element().querySelector(".activity-step")]).toEqual([["Done."], null]), MarkdownWait.coldImport);
 
       fixture.componentRef.setInput("isReaderAtEnd", true);
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);

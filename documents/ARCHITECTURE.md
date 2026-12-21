@@ -2056,6 +2056,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While the reply works, its newest text shows in its place, as the answer does, until the reply's next step starts, and then folds; once the reply ends, the reply below the block starts at its text after the last step, and a stored reply shows the same way.
   A reply with no step shows all its text, and Copy message copies the text shown, never the in-between text.
   A fold never moves what the reader is looking at: while the history isn't following its end, a reply keeps the folds it had, through its next steps and its end, and folds once the reader is back at the end; a reply first drawn while the reader is away shows folded.
+  An ended reply's last text is the one fold it never keeps: it shows as the reply ends, wherever the reader is, for a reply alone and for one under a name with others (`ReplyFold.answer`).
   A change of Show only a reply's last text is the one fold that doesn't wait.
   Its project images, teammate mentions, links and Run on shell code blocks work there as in the reply's own text.
   The step counts leave it out.
