@@ -3112,6 +3112,26 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async listsOneRowForAModelANameResolvesToWithoutItsDateInEitherOrder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (...models: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = models;
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).join("|");
+    };
+    const name: ModelInfo = { value: "haiku", displayName: "Haiku", description: "", resolvedModel: "claude-haiku-4-5" };
+    const undated: ModelInfo = { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "", resolvedModel: "claude-haiku-4-5-20251001" };
+    const dated: ModelInfo = { ...undated, value: "claude-haiku-4-5-20251001" };
+
+    const byUndated = [await listed(name, undated), await listed(undated, name)];
+    const byDated = [await listed(name, dated), await listed(dated, name)];
+    const all = await listed(name, { ...undated, resolvedModel: undated.value }, dated);
+
+    Assert.areEqual("claude-haiku-4-5:claude-haiku-4-5-20251001:haiku", [...new Set(byUndated)].join(" "));
+    Assert.areEqual("claude-haiku-4-5-20251001:claude-haiku-4-5-20251001:haiku", [...new Set(byDated)].join(" "));
+    Assert.areEqual("claude-haiku-4-5:claude-haiku-4-5:haiku,claude-haiku-4-5-20251001", all);
+  }
+
+  @TestMethod
   public async keepsAModelAndItsLongContextApartWhicheverOfThemIsTheDefault(): Promise<void> {
     using host = new ClaudeTestHost();
     const listed = async (resolvedModel: string, ...others: ModelInfo[]): Promise<string> => {
