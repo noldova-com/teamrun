@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -26,13 +26,16 @@ export class BuildSample {
   private static readonly ARCHIVES_FOLDER: string = "_packages";
   private static readonly STALE_FOLDER: string = "stale";
   private static readonly MANIFEST_NAME: string = "package.json";
+  private static readonly DEPENDENCY_FOLDER: string = "node_modules";
+  private static readonly CACHE_FOLDER: string = "cache";
+  private static readonly NO_REGISTRY: string = "http://localhost:9/";
   private static readonly PACK_ARGUMENTS: readonly string[] = ["pack", "--ignore-scripts", "--loglevel=error", "--pack-destination"];
   private static readonly PROJECT: Readonly<Record<string, unknown>> =
     { compilerOptions: { target: "es2022", module: "es2022", strict: true, skipLibCheck: true, types: [] }, files: ["index.ts"] };
 
   private readonly root: string = mkdtempSync(path.join(tmpdir(), BuildSample.PREFIX));
   private readonly runner: ProcessRunner = new ProcessRunner();
-  private readonly environment: NodeJS.ProcessEnv;
+  private environment: NodeJS.ProcessEnv;
 
   public constructor(environment: NodeJS.ProcessEnv) {
     this.environment = environment;
@@ -43,12 +46,34 @@ export class BuildSample {
     writeFileSync(path.join(this.root, "LICENSE"), "License\n");
   }
 
-  public writePackage(id: string, dependencies: readonly string[], value: number): void {
+  public leaveRegistry(): void {
+    this.environment = { ...this.environment, npm_config_registry: BuildSample.NO_REGISTRY, npm_config_cache: path.join(this.root, BuildSample.CACHE_FOLDER), npm_config_fetch_retries: "0" };
+  }
+
+  public writeInstalled(name: string, version: string): void {
+    const folder = this.locateInstalled(name);
+    mkdirSync(folder, { recursive: true });
+    BuildSample.writeJson(path.join(folder, BuildSample.MANIFEST_NAME), { name, version });
+  }
+
+  public linkInstalled(name: string): void {
+    const target = path.join(this.root, "linked");
+    mkdirSync(target, { recursive: true });
+    mkdirSync(path.dirname(this.locateInstalled(name)), { recursive: true });
+    symlinkSync(target, this.locateInstalled(name), "junction");
+  }
+
+  public isInstalled(name: string): boolean {
+    return existsSync(this.locateInstalled(name));
+  }
+
+  public writePackage(id: string, dependencies: readonly string[], value: number, peers: Readonly<Record<string, string>> = {}, optional: readonly string[] = []): void {
     const source = path.join(this.root, "src", `${BuildSample.FOLDER_START}${id}`, "src");
     mkdirSync(path.join(source, "api"), { recursive: true });
     BuildSample.writeJson(path.join(source, "..", BuildSample.MANIFEST_NAME), {
       name: `${BuildSample.SCOPE}${id}`, version: BuildSample.VERSION_PLACEHOLDER, private: true,
-      dependencies: Object.fromEntries(dependencies.map(t => [`${BuildSample.SCOPE}${t}`, BuildSample.VERSION_PLACEHOLDER]))
+      dependencies: Object.fromEntries(dependencies.map(t => [`${BuildSample.SCOPE}${t}`, BuildSample.VERSION_PLACEHOLDER])),
+      peerDependencies: peers, peerDependenciesMeta: Object.fromEntries(optional.map(t => [t, { optional: true }]))
     });
     BuildSample.writeJson(path.join(source, "tsconfig.json"), BuildSample.PROJECT);
     writeFileSync(path.join(source, "index.ts"), `export const value: number = ${value};\n`);
@@ -84,6 +109,10 @@ export class BuildSample {
 
   public remove(): void {
     rmSync(this.root, { recursive: true, force: true });
+  }
+
+  private locateInstalled(name: string): string {
+    return path.join(this.root, BuildSample.DEPENDENCY_FOLDER, ...name.split("/"));
   }
 
   private static writeJson(file: string, value: unknown): void {

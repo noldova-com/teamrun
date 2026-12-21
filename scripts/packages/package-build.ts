@@ -15,7 +15,6 @@ import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { DependencySchedule } from "../ordering/dependency-schedule.ts";
-import { SerialQueue } from "../ordering/serial-queue.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { ProcessException } from "../processes/process.exception.ts";
 import { Git } from "../repository/git.ts";
@@ -28,17 +27,16 @@ import { ImportClosure } from "./import-closure.ts";
 import { ListedCopy } from "./listed-copy.ts";
 import { PackageBuilder } from "./package-builder.ts";
 import { PackageCatalog } from "./package-catalog.ts";
+import { PackageInstaller } from "./package-installer.ts";
 import type { PackageManifest } from "./package-manifest.ts";
 import { PackageVersions } from "./package-versions.ts";
 import { PackageException } from "./package.exception.ts";
-import { PackedPackage } from "./packed-package.ts";
 import { RootManifest } from "./root-manifest.ts";
 
 export class PackageBuild {
   private static readonly ROOT_INPUTS: readonly string[] = ["package.json", "package-lock.json", "tsconfig-base.json"];
   private static readonly ANGULAR_FOLDER: string = "src";
   private static readonly ANGULAR_INPUTS: readonly string[] = ["package.json", "tsconfig.json"];
-  private static readonly DEPENDENCY_FOLDER: string = "node_modules";
   private static readonly TOOL_FOLDERS: readonly string[] = [fileURLToPath(new URL(".", import.meta.url)), fileURLToPath(new URL("../toolchain/", import.meta.url))];
   private static readonly TESTS_FOLDER: string = "tests";
   private static readonly SCRIPTS_FOLDER: string = "scripts";
@@ -94,43 +92,26 @@ export class PackageBuild {
       return built;
 
     const versions = await this.readVersionsAsync();
-    const archives = packages.map(t => this.layout.locateArchive(t, versions.version));
     const common = await this.hashCommonInputsAsync();
     const builder = this.createBuilder(versions);
     const archiveHashes = new Map<string, string>();
-    const uninstalled: PackedPackage[] = [];
-    const stale = new Set([...forced, ...await this.findStaleAsync(packages, versions, common, builder, new Map<string, string>())]);
-    const ready = new Set(packages.filter(t => !stale.has(t.name)).map(t => this.layout.locateArchive(t, versions.version)));
-    const steps = new SerialQueue();
-    const dependenciesOf = (manifest: PackageManifest): readonly string[] => PackageBuild.collectDependencies(manifest, packages);
-    await new DependencySchedule(packages, t => t.name, dependenciesOf, PackageBuild.PARALLEL_LIMIT).runAsync(async manifest => {
+    const installer = new PackageInstaller(this.layout);
+    await installer.removeOthersAsync(packages);
+    await new DependencySchedule(packages, t => t.name, t => PackageBuild.collectDependencies(t, packages), PackageBuild.PARALLEL_LIMIT).runAsync(async manifest => {
       const inputs = await this.hashSourceInputsAsync(builder, manifest, packages, common, archiveHashes, versions);
       const artifacts = this.listSourceArtifacts(manifest, packages, versions);
-      const isCurrent = await steps.runAsync(async () => {
-        if (!forced.includes(manifest.name) && await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts)) {
-          await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
-          ready.add(this.layout.locateArchive(manifest, versions.version));
-
-          return true;
-        }
-        if (uninstalled.some(t => dependenciesOf(manifest).includes(t.manifest.name)))
-          await this.installBuiltAsync(builder, [...ready], uninstalled);
-
-        return false;
-      });
+      const archive = this.layout.locateArchive(manifest, versions.version);
+      const isCurrent = !forced.includes(manifest.name) && await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent) {
         await builder.compileSourceAsync(manifest);
-        await steps.runAsync(async () => {
-          await builder.packSourceAsync(manifest);
-          ready.add(this.layout.locateArchive(manifest, versions.version));
-          uninstalled.push(new PackedPackage(manifest, inputs, artifacts));
-        });
+        await builder.packSourceAsync(manifest);
+        await installer.installAsync(manifest, archive);
+        await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
       }
-      archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(this.layout.locateArchive(manifest, versions.version)));
+      archiveHashes.set(manifest.name, await ContentHash.ofFileAsync(archive));
       built.set(manifest, !isCurrent);
       output.write(`${manifest.name}: ${isCurrent ? "reused" : "built"}\n`);
     }, t => new PackageException(`The dependencies of ${t.join(", ")} form a cycle.`));
-    await this.installBuiltAsync(builder, archives, uninstalled);
 
     await this.hashCurrentAsync(packages, versions, common, builder);
     return new Map(packages.map(t => [t, built.get(t) ?? false]));
@@ -262,24 +243,15 @@ export class PackageBuild {
     return commit.length > 0 ? commit : null;
   }
 
-  private async installBuiltAsync(builder: PackageBuilder, archives: readonly string[], uninstalled: PackedPackage[]): Promise<void> {
-    if (uninstalled.length === 0)
-      return;
-    await builder.installAsync(uninstalled.map(t => t.manifest.name).join(", "), this.layout.root, archives);
-    for (const { manifest, inputs, artifacts } of uninstalled.splice(0))
-      await (await PackageBuild.hashRecordAsync(inputs, artifacts)).writeAsync(this.layout.locateRecord(manifest));
-  }
-
   private createBuilder(versions: PackageVersions): PackageBuilder {
     return new PackageBuilder(this.layout, versions, this.runner, new NpmCommand(this.runner, this.environment));
   }
 
   private listSourceArtifacts(manifest: PackageManifest, packages: readonly PackageManifest[], versions: PackageVersions): readonly string[] {
-    const artifacts = [this.layout.locateArchive(manifest, versions.version), this.layout.locateInstalled(manifest)];
+    const artifacts = [this.layout.locateArchive(manifest, versions.version), this.layout.locateInstalled(manifest.name)];
     if (!manifest.isAngular)
       return artifacts;
-    return [...artifacts, ...PackageBuild.collectDependencies(manifest, packages)
-      .map(t => path.join(this.layout.root, PackageBuild.DEPENDENCY_FOLDER, ...t.split("/")))];
+    return [...artifacts, ...PackageBuild.collectDependencies(manifest, packages).map(t => this.layout.locateInstalled(t))];
   }
 
   private listTested(packages: readonly PackageManifest[]): readonly PackageManifest[] {
