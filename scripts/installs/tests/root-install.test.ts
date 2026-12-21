@@ -13,6 +13,7 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 
+import { InstallPlatform } from "../install-platform.ts";
 import { RootInstall } from "../root-install.ts";
 
 const REQUESTS: readonly string[] = Array.from({ length: 7 }, (_, t) => `${t + 1} http fetch GET 200 https://registry.npmjs.org/package-${t}/-/package-${t}-1.0.0.tgz 12ms (cache miss)`);
@@ -21,6 +22,13 @@ const ABORTED: readonly string[] = [...REQUESTS, "8 error code ECONNRESET", "9 e
 const IDLE: readonly string[] = [...REQUESTS, "8 error code EIDLETIMEOUT", "9 error Idle timeout reached for host `registry.npmjs.org:443`"];
 const CONNECTING: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall connect", "10 error errno -60"];
 const OTHER: readonly string[] = [...REQUESTS, "8 error code EINTEGRITY", "9 error syscall read"];
+
+const PLATFORM: InstallPlatform = new InstallPlatform("linux", "x64", "glibc");
+const PROGRAM: string = "node_modules/@example/tool-linux-x64";
+const PROGRAM_SOURCE: string = "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-linux-x64.tgz";
+const PROGRAM_LOG: readonly string[] = [`31 http fetch GET 200 ${PROGRAM_SOURCE} 912ms (cache miss)`, `44 verbose reify failed optional dependency /work/root/${PROGRAM}`];
+const LEFT_OUT: string = "npm ci ended without an error, but left out @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system: npm leaves out an optional package whose download or unpacking fails.";
+const KEPT_LOG: string = `Its log of them:\n${PROGRAM_LOG.map(t => `${t}\n`).join("")}`;
 
 const folders: string[] = [];
 
@@ -40,6 +48,7 @@ class InstallRoot {
     folders.push(folder);
     const root = path.join(folder, "root");
     mkdirSync(root);
+    writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ packages: { "": {} } }));
     const record = path.join(folder, "npm-call.json");
     const npm = path.join(folder, "npm-cli.js");
     writeFileSync(npm, [
@@ -52,9 +61,26 @@ class InstallRoot {
       "const results = JSON.parse(process.env.FAKE_NPM_RESULTS ?? '[{\"exitCode\":0}]');",
       "const result = results[Math.min(calls.length, results.length) - 1];",
       "fs.writeFileSync(path.join(process.env.npm_config_logs_dir, \"2026-11-20T00_00_00_000Z-debug-0.log\"), (result.log ?? []).join(\"\\n\"));",
+      "for (const location of result.installs ?? []) {",
+      "  fs.mkdirSync(location, { recursive: true });",
+      "  fs.writeFileSync(path.join(location, \"package.json\"), \"{}\");",
+      "}",
       "process.exitCode = result.exitCode;"
     ].join("\n"));
     return new InstallRoot(root, npm, record);
+  }
+
+  public static createWithProgram(): InstallRoot {
+    const created = InstallRoot.create();
+    writeFileSync(path.join(created.root, "package-lock.json"), JSON.stringify({
+      packages: {
+        "": { dependencies: { "@example/tool": "1.2.3" } },
+        "node_modules/@example/tool": { version: "1.2.3", optionalDependencies: { "@example/tool-linux-x64": "1.2.3", "@example/tool-win32-x64": "1.2.3" } },
+        [PROGRAM]: { version: "1.2.3", resolved: PROGRAM_SOURCE, optional: true, os: ["linux"], cpu: ["x64"] },
+        "node_modules/@example/tool-win32-x64": { version: "1.2.3", resolved: "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-win32-x64.tgz", optional: true, os: ["win32"], cpu: ["x64"] }
+      }
+    }));
+    return created;
   }
 }
 
@@ -78,10 +104,12 @@ class NpmCall {
 class PlannedRun {
   public readonly exitCode: number;
   public readonly log: readonly string[] | undefined;
+  public readonly installs: readonly string[];
 
-  public constructor(exitCode: number, log?: readonly string[]) {
+  public constructor(exitCode: number, log?: readonly string[], installs: readonly string[] = []) {
     this.exitCode = exitCode;
     this.log = log;
+    this.installs = installs;
   }
 
   public static toJson(...runs: readonly PlannedRun[]): string {
@@ -127,7 +155,7 @@ class RootInstallOutcome {
     let text = "";
     const clock = new FakeClock(runTime);
     const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
-    const exitCode = await new RootInstall(root, environment, output, isWithScripts, t => clock.waitAsync(t), () => clock.now()).runAsync();
+    const exitCode = await new RootInstall(root, environment, output, isWithScripts, t => clock.waitAsync(t), () => clock.now(), PLATFORM).runAsync();
     return new RootInstallOutcome(exitCode, text, clock.waits);
   }
 }
@@ -297,6 +325,81 @@ describe("RootInstall", () => {
 
     assert.equal(exitCode, 1);
     assert.equal(text, "The root has no node_modules and npm_execpath is not set; run npm run build, which installs the packages through npm.\n");
+    assert.equal(existsSync(record), false);
+  });
+
+  it("runs npm ci once more when it left out an optional package for this system, says which with npm's log of it, and passes when the second run installs it", async () => {
+    const { root, npm, record } = InstallRoot.createWithProgram();
+
+    const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, [...REQUESTS, ...PROGRAM_LOG]), new PlannedRun(0, [], [PROGRAM])) }, true);
+
+    assert.deepEqual([exitCode, waits], [0, [5000]]);
+    assert.deepEqual(NpmCall.readAll(record).map(t => t.values), [["ci", "--no-audit", "--no-fund"], ["ci", "--no-audit", "--no-fund"]]);
+    assert.equal(text, `${LEFT_OUT} It runs again in 5 seconds. ${KEPT_LOG}`);
+  });
+
+  it("fails, naming the optional package, when the second run left it out too, though npm ci ended without an error both times", async () => {
+    const { root, npm, record } = InstallRoot.createWithProgram();
+
+    const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, PROGRAM_LOG), new PlannedRun(0, PROGRAM_LOG), new PlannedRun(0, [], [PROGRAM])) }, true);
+
+    assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [1, 2, [5000]]);
+    assert.equal(text, `${LEFT_OUT} It runs again in 5 seconds. ${KEPT_LOG}${LEFT_OUT} So the install fails. ${KEPT_LOG}`);
+  });
+
+  it("passes at once when npm ci installed the package for this system and left out only the one for another", async () => {
+    const { root, npm, record } = InstallRoot.createWithProgram();
+
+    const { exitCode, text } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, [], [PROGRAM])) }, true);
+
+    assert.deepEqual([exitCode, text, NpmCall.readAll(record).length], [0, "", 1]);
+  });
+
+  it("goes on past a stalled run after one that left a package out, and passes when the third run installs it", async () => {
+    const { root, npm, record } = InstallRoot.createWithProgram();
+
+    const { exitCode, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm,
+      FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, PROGRAM_LOG), new PlannedRun(1, STALLED), new PlannedRun(0, [], [PROGRAM])) }, true);
+
+    assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [0, 3, [5000, 30000]]);
+  });
+
+  it("fails, naming the package, without another run when that would start more than 10 minutes after the first", async () => {
+    const { root, npm, record } = InstallRoot.createWithProgram();
+
+    const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, PROGRAM_LOG)) }, true, 600000);
+
+    assert.deepEqual([exitCode, NpmCall.readAll(record).length, waits], [1, 1, []]);
+    assert.equal(text, `${LEFT_OUT} So the install fails. ${KEPT_LOG}`);
+  });
+
+  it("installs again when the root's node_modules, as another npm ci left it, lacks an optional package for this system, and fails when that run leaves it out too", async () => {
+    const lacking = "The root's node_modules lacks @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system, so npm ci installs the packages again, with install scripts off.\n";
+    const outcomes: unknown[] = [];
+    for (const installs of [[PROGRAM], []]) {
+      const { root, npm, record } = InstallRoot.createWithProgram();
+      mkdirSync(path.join(root, "node_modules"));
+
+      const { exitCode, text, waits } = await RootInstallOutcome.runAsync(root, { ...process.env, npm_execpath: npm, FAKE_NPM_RESULTS: PlannedRun.toJson(new PlannedRun(0, PROGRAM_LOG, installs)) });
+
+      outcomes.push([exitCode, text, NpmCall.readAll(record).map(t => t.values), waits]);
+    }
+
+    const calls = [["ci", "--ignore-scripts", "--no-audit", "--no-fund"]];
+    assert.deepEqual(outcomes, [[0, lacking, calls, []], [1, `${lacking}${LEFT_OUT} So the install fails. ${KEPT_LOG}`, calls, []]]);
+  });
+
+  it("fails, naming the package, when the root's node_modules lacks it and npm_execpath is not set", async () => {
+    const { root, record } = InstallRoot.createWithProgram();
+    mkdirSync(path.join(root, "node_modules"));
+    const environment = { ...process.env };
+    delete environment["npm_execpath"];
+
+    const { exitCode, text } = await RootInstallOutcome.runAsync(root, environment);
+
+    assert.deepEqual([exitCode, text], [1, "The root's node_modules lacks @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system, and npm_execpath is not set; run npm run build, which installs the packages again through npm.\n"]);
     assert.equal(existsSync(record), false);
   });
 
