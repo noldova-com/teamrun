@@ -11,13 +11,16 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
 import { WaitingMessage } from "../waiting-message.js";
+import { WaitingNotice } from "../waiting-notice.js";
 
 export class WaitingMessagesPayload {
   public readonly chatId: string;
   public readonly messages: readonly WaitingMessage[];
   public readonly hasLater: boolean;
+  public readonly notices: readonly WaitingNotice[];
 
-  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater: boolean = false) {
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater: boolean = false,
+    notices: readonly WaitingNotice[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (messages.some(t => t.chatId !== chatId))
       throw new ArgumentException(Resources.waitingMessageOfAnotherChat, Resources.messagesField);
@@ -25,25 +28,28 @@ export class WaitingMessagesPayload {
     this.chatId = chatId;
     this.messages = [...messages];
     this.hasLater = hasLater;
+    this.notices = [...notices];
   }
 
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload {
     const reader = JsonReader.fromValue(value, path);
     return new WaitingMessagesPayload(reader.readNonBlankString(Resources.chatIdField),
       reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromReader(t)),
-      reader.hasField(Resources.hasLaterField) && reader.readBoolean(Resources.hasLaterField));
+      reader.hasField(Resources.hasLaterField) && reader.readBoolean(Resources.hasLaterField),
+      reader.hasField(Resources.noticesField) ? reader.readObjectArray(Resources.noticesField).map(t => WaitingNotice.fromReader(t)) : []);
   }
 
   public after(id: string | null): WaitingMessagesPayload {
     const index = this.messages.findIndex(t => t.id === id);
-    return new WaitingMessagesPayload(this.chatId, this.messages.slice(index + 1));
+    return new WaitingMessagesPayload(this.chatId, this.messages.slice(index + 1), false, this.notices);
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.chatIdField]: this.chatId,
       [Resources.messagesField]: this.messages.map(t => t.toJson()),
-      ...(this.hasLater ? { [Resources.hasLaterField]: true } : {})
+      ...(this.hasLater ? { [Resources.hasLaterField]: true } : {}),
+      ...(this.notices.length > 0 ? { [Resources.noticesField]: this.notices.map(t => t.toJson()) } : {})
     };
   }
 }

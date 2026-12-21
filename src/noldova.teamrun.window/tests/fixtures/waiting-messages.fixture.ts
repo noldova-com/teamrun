@@ -20,7 +20,8 @@ import {
   ProviderKind,
   WaitingMessage,
   WaitingMessageIdParams,
-  WaitingMessagesPayload
+  WaitingMessagesPayload,
+  type WaitingNotice
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -120,6 +121,15 @@ export class WaitingMessagesFixture {
 
   public async listAsync(chatId: string, ...messages: readonly WaitingMessage[]): Promise<void> {
     this.context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(chatId, messages).toJson());
+    await this.fixture.whenStable();
+  }
+
+  public get notices(): (string | undefined)[] {
+    return [...this.root.querySelectorAll(".nol-teamrun-waiting-notice .nol-teamrun-note-line-text")].map(t => t.textContent?.trim());
+  }
+
+  public async noticeAsync(chatId: string, ...notices: readonly WaitingNotice[]): Promise<void> {
+    this.context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(chatId, [], false, notices).toJson());
     await this.fixture.whenStable();
   }
 

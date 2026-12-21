@@ -137,8 +137,12 @@ export class ChildRuns {
   }
 
   public async stopAllAsync(): Promise<void> {
-    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
+    await this.stopSubAgentsAsync();
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
+  }
+
+  public async stopSubAgentsAsync(): Promise<void> {
+    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
   }
 
   public async startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent> {
