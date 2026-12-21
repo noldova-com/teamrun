@@ -8,6 +8,7 @@
 
 import type { Locator, Page } from "playwright/test";
 
+import type { IWebViewElement } from "../interfaces/i-web-view-element.ts";
 import type { IPointerPoint } from "./i-pointer-point.ts";
 
 export class PointerPlace {
@@ -42,8 +43,26 @@ export class PointerPlace {
     const place = await PointerPlace.readAsync(page);
     const result = await actAsync();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await PointerPlace.waitForLoadsAsync(page, place);
     await page.mouse.move(place.x, place.y);
     return result;
+  }
+
+  private static async waitForLoadsAsync(page: Page, place: IPointerPoint): Promise<void> {
+    await page.evaluate(async ({ x, y }) => {
+      const isLoading = (view: IWebViewElement): boolean => {
+        try {
+          return view.isLoading();
+        }
+        catch {
+          return view.hasAttribute("src");
+        }
+      };
+      const views = [...document.querySelectorAll<IWebViewElement>("webview")].filter(t => document.elementsFromPoint(x, y).includes(t));
+      for (const view of views)
+        while (view.isConnected && isLoading(view))
+          await new Promise<void>(resolve => view.addEventListener("did-stop-loading", () => resolve(), { once: true }));
+    }, place);
   }
 
 }

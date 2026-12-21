@@ -8,10 +8,14 @@
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { DocsScene } from "./fixtures/docs-scene.ts";
 import { DocsShot } from "./fixtures/docs-shot.ts";
+import { DocsTool } from "./fixtures/docs-tool.ts";
+import { HeldPage } from "./fixtures/held-page.ts";
 import type { IPointerPoint } from "./fixtures/i-pointer-point.ts";
 import { PointerPlace } from "./fixtures/pointer-place.ts";
-import { test } from "./fixtures/teamrun-app.fixture.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+import type { IWebViewElement } from "./interfaces/i-web-view-element.ts";
 
 async function hoverOfAsync(page: Page, point: IPointerPoint): Promise<string> {
   return page.evaluate(({ x, y }) => {
@@ -67,3 +71,56 @@ test("a docs shot leaves the pointer where the spec put it, away from any elemen
       .toEqual([corner, [hover, hover, hover]]);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+test("a shot puts the pointer back over a web view once the page inside has loaded, since a move sent while the page is replaced is never answered", async ({ app }) => {
+  const held = await HeldPage.serveAsync();
+  try {
+    const ask = "Open the held page.";
+    const scene = new DocsScene().tools(ask, [new DocsTool("browser_navigate", { url: `${held.origin}/` })], "It is open.");
+    const page = await app.openChatAsync(scene.variablesIn(app.work));
+    await app.nameLocalSitesAsync(held.origin);
+    await app.submitAsync(ask);
+    await expect(page.getByRole("tab", { name: HeldPage.TITLE, exact: true })).toBeVisible({ timeout: 60_000 });
+    const view = page.locator("webview:visible");
+    await expect(view).toHaveCount(1);
+    await expect.poll(() => view.evaluate((t: IWebViewElement) => t.isLoading())).toBe(false);
+    const place = await centreOfAsync(view);
+    await page.locator("body").dispatchEvent("pointermove", { clientX: place.x, clientY: place.y });
+    expect(await PointerPlace.readAsync(page)).toEqual(place);
+    const inside = page.context().pages().find(t => t.url() === `${held.origin}/`);
+    if (Object.isUndefined(inside))
+      throw new Error("The web view's page isn't among the app's pages.");
+    const loads = held.loads;
+
+    const holding = inside.evaluate(hold => {
+      const request = new XMLHttpRequest();
+      request.open("GET", hold, false);
+      request.send();
+    }, HeldPage.HOLD_PATH).catch((error: unknown) => error);
+    await expect.poll(() => held.isHeld).toBe(true);
+    await view.evaluate((t: IWebViewElement) => t.reload());
+    await expect.poll(() => held.loads).toBe(loads + 1);
+    let isBack = false;
+    const kept = PointerPlace.keepAsync(page, async () => page.title()).then(() => {
+      isBack = true;
+    });
+    await page.evaluate(() => new Promise<void>(resolve => {
+      let left = 30;
+      const draw = (): void => {
+        left--;
+        if (left === 0)
+          resolve();
+        else
+          requestAnimationFrame(draw);
+      };
+      requestAnimationFrame(draw);
+    }));
+    held.release();
+    await expect.poll(() => isBack, TeamRunApp.pollOf(30_000)).toBe(true);
+    await Promise.all([holding, kept]);
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await held.closeAsync();
+  }
+});
