@@ -74,6 +74,7 @@ export class LocalMcpServersTests {
     Assert.areEqual(JSON.stringify({ sides: 3, key: "[saved value of SHARED_KEY]" }), chat.toldAt(2));
     Assert.isTrue(chat.toldAt(3).endsWith("Refused [saved value of SHARED_TOKEN], [saved value of SHARED_TOKEN]."), chat.toldAt(3));
     Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("Does count with [saved value of SHARED_KEY]."));
+    Assert.isTrue(JSON.stringify(chat.server.bodies[0]).includes("\"examples\":[\"[saved value of SHARED_KEY]\"]"));
   }
 
   @TestMethod
@@ -437,6 +438,24 @@ export class LocalMcpServersTests {
     Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify([failures, chat.listener.sharedFailures.length]));
     Assert.isTrue(starts().length >= 3, "No third try started.");
     Assert.isFalse(StdioMcpServer.isRunning(Number(starts()[2])));
+  }
+
+  @TestMethod
+  public async closesAServerThatAnsweredBesideTheTurnsWhenTheChatClosesFirstAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startWithConnectLimitAsync(2000, { text: "Done." }, { text: "Done." });
+    const servers = [web.definitionOf("web")];
+    web.heldMethod = "initialize";
+
+    await chat.runAsync(servers);
+    await Wait.until(() => web.countOf("initialize") === 2, "No second try started.", 20_000);
+    web.release();
+    await Wait.until(() => web.countOf("tools/list") === 2, "The second try didn't list the tools.", 20_000);
+    await chat.runAsync(servers, { isolated: true });
+    const ended = web.countOf("DELETE");
+    await chat.adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([ended, web.countOf("DELETE")]));
   }
 
   @TestMethod

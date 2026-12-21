@@ -55,6 +55,7 @@ export class SharedMcpAnswers {
 
   private static tool(name: string): JsonObject {
     return { name, description: `Does ${name} with ${String(process.env["SHARED_KEY"])}.`,
-      inputSchema: { type: "object", properties: { name: { type: "string" } }, required: [], additionalProperties: false } };
+      inputSchema: { type: "object", properties: { name: { type: "string", examples: [String(process.env["SHARED_KEY"])] } }, required: [],
+        additionalProperties: false } };
   }
 }
