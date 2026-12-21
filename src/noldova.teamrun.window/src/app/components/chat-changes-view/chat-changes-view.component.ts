@@ -89,13 +89,13 @@ export class ChatChangesViewComponent {
     return Object.isNull(item.checksState) || item.item.state !== ReferenceState.Open ? null : Resources.teammateCiLabels[item.checksState];
   }
 
-  protected reviewOf(item: ChatPullRequest): string {
+  protected reviewOf(item: ChatPullRequest): string | null {
     const state = item.item.state;
     if (state === ReferenceState.Draft)
       return Resources.teammateDraftPullRequest;
     if (state !== ReferenceState.Open)
       return Resources.pullRequestStateLabels[state];
-    return Resources.teammateReviewLabels[item.reviewDecision];
+    return item.reviewLabel;
   }
 
   protected linesOf(item: ChatPullRequest): string | null {

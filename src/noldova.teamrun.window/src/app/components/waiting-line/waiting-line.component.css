@@ -61,6 +61,7 @@
   flex: 0 1 auto;
   flex-direction: column;
   min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
@@ -107,6 +108,22 @@
 .nol-teamrun-answer-code {
   font-family: var(--nol-font-mono);
   font-size: var(--nol-text-code);
+}
+
+.nol-teamrun-answer-lines {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  max-height: 4lh;
+  line-height: var(--nol-line-code);
+  white-space: break-spaces;
+}
+
+.nol-teamrun-answer-word {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .nol-teamrun-answer-folder {

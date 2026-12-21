@@ -70,8 +70,9 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 When a teammate's reply waits for you to answer a permission card or a question, its manager's Organization chat says so in a line with the teammate's name, the time, and the chat it waits in.
 Under the line, each request of that reply has a row of its own, oldest first, and you can answer there without leaving the chat:
 
-- **Allow** and **Deny**, with the request's own words for them, answer a short request at once.
-  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and the row fits it without cutting.
+- **Allow** and **Deny**, with the request's own words for them, answer a request at once.
+  The request has up to four lines of its own, which break only at spaces, so an option such as `--retries` stays in one piece.
+  **Allow** shows only when TeamRun knows that the row holds the whole request, with every input the teammate sent, and those lines fit it without cutting.
   When a Codex command runs in another folder than the chat's own, the row names that folder on a line of its own under the command, after an icon and **Folder**, so no command's own text can pass for it.
   An ACP agent's terminal command shows its folder the same way.
   The row leaves out two things that change nothing in what runs: the provider's own kind of request, which the card names, and Claude's own note about a command.
