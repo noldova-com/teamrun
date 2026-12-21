@@ -186,27 +186,26 @@ describe("HistoryComponent keeping a single step as the reader left it", () => {
     expect(seen).toEqual([false, false, false]);
   });
 
-  it("keeps a listed running step the reader closed closed once it fails, with Open failed steps on", async () => {
+  it("keeps a running step the reader listed from the live line and closed closed once it fails, with Open failed steps on", async () => {
     feed.set(Resources.openFailedStepsSetting, true).own("Go.", 0).put(1, "m0", [command, answered, second], running, 0);
     await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
-    await feed.clickAsync(".run-toggle");
+    await Wait.until(() => expect([feed.all(".run-toggle"), feed.all(".step-live-toggle")].map(t => t.length)).toEqual([0, 1]));
+    await feed.clickAsync(".step-live-toggle");
     await Wait.until(() => expect(feed.all("button.call-row")).toHaveLength(2));
-    await feed.clickAsync("button.call-row", 1);
     await feed.clickAsync("button.call-row", 1);
     await feed.putAsync(1, "m0", [command, answered, second, step(3, DetailKind.Note, "One problem.", { toolUseId: "b2", isError: true })], running, 0);
 
-    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
   });
 
-  it.each([true, false])("keeps a later step opened on the live line open once the line moves on, with the reader having closed it: %s", async isClosed => {
+  it.each([true, false])("keeps a later step opened from the live line open once the line moves on, with the reader having closed its list: %s", async isClosed => {
     feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted], running, 0);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     await feed.clickAsync(".step-live-toggle");
     await Wait.until(() => expect(shows("No problem.")).toBe(true));
     if (isClosed)
-      await feed.clickAsync(".step-live-toggle");
+      await feed.clickAsync(".run-toggle");
     const seen: boolean[] = [];
     for (const [details, status] of [[[third], running], [[third, started, done], ended]] as const) {
       await feed.putAsync(1, "m0", [command, answered, second, linted, ...details], status, 0);
