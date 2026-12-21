@@ -19,9 +19,9 @@ describe("HistoryComponent with an answered request", () => {
 
   afterEach(() => feed.release());
 
-  it.each([["30rem", ["npm test", "· in site", "· Allowed once by you"]], ["29.9rem", ["npm test", "· Allowed once"]]])(
+  it.each([["30rem", ["npm test", "· in trails", "· Allowed once by you"]], ["29.9rem", ["npm test", "· Allowed once"]]])(
     "leaves out the folder and who answered only under 30rem, at %s", async (width, shown) => {
-      const answered = new Approval("q1", "r9", ApprovalKind.Command, "exec", "npm test", { command: "npm test", cwd: "/work/site" }, SampleData.approval.options,
+      const answered = new Approval("q1", "r9", ApprovalKind.Command, "commandExecution", "npm test", { command: "npm test", cwd: "/work/trails" }, SampleData.approval.options,
         ApprovalStatus.Pending, null, SampleData.timestamp, null).withDecision("yes", SampleData.timestamp);
       feed = new OtherChatsFeed(width).own("Build it.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
       feed.context.answer(MethodName.ApprovalList, () => [answered.toJson()]);

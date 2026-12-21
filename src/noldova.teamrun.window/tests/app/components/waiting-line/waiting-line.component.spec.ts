@@ -918,10 +918,11 @@ describe("WaitingLineComponent", () => {
   });
 
   it("moves the focus from an answered request to the run it goes into, not to the next request, when another window answers the one after it", async () => {
-    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file, ask("a3", ApprovalKind.Command, "npm test")]);
+    const test = ask("a3", ApprovalKind.Command, "npm test");
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), test, file]);
     await part.showAsync(3);
     PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").focus();
-    part.emitApproval(file.withDecision("allow", later));
+    part.emitApproval(test.withDecision("allow", later));
     await part.showAsync(2);
 
     await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.root, ".nol-teamrun-answer-run")));
