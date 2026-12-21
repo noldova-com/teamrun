@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { isUtf8 } from "node:buffer";
 import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
@@ -30,14 +31,9 @@ export class LocalFiles {
     if (file.size > characters * LocalResources.mostBytesPerCharacter)
       return null;
     const bytes = readFileSync(file.path);
-    try {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      return text.length > characters || text.includes("\0") ? null : text;
-    }
-    catch (error) {
-      if (!(error instanceof TypeError))
-        throw error;
+    if (!isUtf8(bytes))
       return null;
-    }
+    const text = new TextDecoder().decode(bytes);
+    return text.length > characters || text.includes("\0") ? null : text;
   }
 }
