@@ -348,8 +348,7 @@ export class WaitingLineComponent {
     const isPending = rows.some(t => t.isPending && t.approval.id === id);
     afterNextRender({
       read: () => {
-        const isLost = !focused.isConnected && owner.activeElement === owner.body;
-        if (!isLost && !(answered.includes(id) && this.requestAt(owner.activeElement) === id))
+        if (focused.isConnected || owner.activeElement !== owner.body)
           return;
         const inCard = isPending && openId === id ? this.host.querySelector<HTMLElement>(Resources.answerLineCardFocusSelector) : null;
         if (!Object.isNull(inCard))
