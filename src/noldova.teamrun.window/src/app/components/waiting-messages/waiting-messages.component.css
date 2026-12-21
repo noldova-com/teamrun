@@ -29,6 +29,14 @@
   content: "";
 }
 
+@media (forced-colors: none) {
+  .nol-teamrun-waiting::-webkit-scrollbar-track {
+    margin-block: calc(var(--nol-message-block-gap) + var(--nol-radius-medium))
+      min(var(--nol-teamrun-waiting-foot, max(var(--nol-icon-button-target), var(--nol-button-height))) + var(--nol-radius-medium),
+        20vh - var(--nol-message-block-gap) - var(--nol-radius-medium));
+  }
+}
+
 @container scroll-state(scrollable: bottom) {
   .nol-teamrun-waiting::after {
     visibility: visible;
