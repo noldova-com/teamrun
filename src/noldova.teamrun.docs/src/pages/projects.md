@@ -48,6 +48,7 @@ Deleting a chat with an attached folder leaves that folder and its files as they
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
 Another chat's reply in the same folder doesn't stop an attach, a detach or a delete, and a rewind of that folder makes them wait until it ends.
+While a rewind's file restore is still finishing after its time ran out, they are refused with a message that says so rather than waiting.
 Moving a chat without a project into a project is still refused while a reply runs in the project's folder, since the files it copies there would count as that reply's changes.
 
 ## Scratch folders

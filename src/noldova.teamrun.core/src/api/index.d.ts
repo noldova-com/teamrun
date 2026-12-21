@@ -11348,8 +11348,10 @@ export declare class ProjectActivity {
 
   /**
    * Waits until none of the roots overlaps a root being rewound, at once when none does. Turns don't delay it.
+   * A rewind held only for its restore that outlived its deadline isn't waited for, at the start or once it becomes so.
    * @param rootPaths The filesystem paths.
    * @returns A promise that resolves once no rewind holds any of them, so a claim made right after it can't meet one.
+   * @throws {ServiceException} `Conflict` with `formatRestoreFinishing` when a rewind of one of them is held only for its late restore.
    * @throws Error when resolving an existing filesystem path fails.
    */
   public whenNoRewindAsync(rootPaths: readonly string[]): Promise<void>;
@@ -11382,7 +11384,8 @@ export declare class ProjectActivity {
 
   /**
    * Marks a rewind's claim as held only for its restore that outlived its deadline, so a turn, rewind or move it refuses says
-   * `formatRestoreFinishing` rather than `formatProjectBusy`; a key that is no rewind's changes nothing.
+   * `formatRestoreFinishing` rather than `formatProjectBusy`, and ends every current wait of `whenReleasedAsync` so a wait for the rewind
+   * refuses rather than waits for the restore; a key that is no rewind's changes nothing.
    * @param id The key returned by `enter`.
    */
   public holdForRestore(id: string): void;

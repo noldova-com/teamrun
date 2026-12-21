@@ -475,6 +475,48 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async refusesAnAttachADetachAMoveOrADeleteWhileARestoreOfItsFoldersIsStillFinishingAndWhenOneBecomesSoDuringTheWait(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const activity = host.context.projectActivity;
+    const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
+    const from = await host.openProjectAsync("from");
+    const to = await host.openProjectAsync("to");
+    const attaching = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const attached = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await ChatsServiceTests.attachAsync(host, attached.id, site);
+    const moving = await host.createChatAsync(from);
+    const attach = (): Promise<unknown> =>
+      host.chats.attachFolderAsync(new ChatFolderAttachParams(attaching.id, site), t => host.projects.checkFolderAsync(t, null));
+    const late = [activity.enter(site), activity.enter(to.rootPath)];
+    for (const lease of late)
+      activity.holdForRestore(lease);
+
+    const refused = await Promise.all([attach(), host.chats.detachFolderAsync(new ChatIdParams(attached.id)),
+      host.chats.deleteAsync(new ChatIdParams(attached.id), undefined, 0), host.chats.moveAsync(new ChatMoveParams(moving.id, to.id))]
+      .map(t => t.then(() => "done", (error: unknown) => error instanceof ServiceException ? `${error.info.name} ${error.message}` : "other")));
+    for (const lease of late)
+      activity.leave(lease);
+    const rewind = activity.enter(site);
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+    const waiting = attach().then(() => "done", (error: unknown) => error instanceof ServiceException ? error.message : "other");
+    await host.until("the wait for the rewind", () => waits.mock.callCount() > 0);
+    activity.holdForRestore(rewind);
+    const becameLate = await waiting;
+    waits.mock.restore();
+    activity.leave(rewind);
+
+    const [atSite, atTo] = [site, to.rootPath].map(t => Resources.formatRestoreFinishing(fs.realpathSync.native(t)));
+    Assert.areEqual([atSite, atSite, atSite, atTo].map(t => `${ErrorCode.Conflict} ${t}`).join("\n"), refused.join("\n"));
+    Assert.areEqual(atSite, becameLate);
+    const kept = await Promise.all([attaching, attached, moving].map(t => host.chats.findAsync(t.id)));
+    Assert.areEqual(`null ${site} ${from.id}`, `${String(kept[0]?.attachedFolder)} ${String(kept[1]?.attachedFolder)} ${String(kept[2]?.projectId)}`);
+  }
+
+  @TestMethod
   public async refusesADeleteInAGivenTransactionWhileTheProjectIsRewoundButNotWhileAnotherChatTurnsThere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const activity = host.context.projectActivity;

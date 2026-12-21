@@ -46,8 +46,14 @@ export class ProjectActivity {
 
   public async whenNoRewindAsync(rootPaths: readonly string[]): Promise<void> {
     const roots = rootPaths.map(t => ProjectActivity.rootOf(t));
-    while (roots.some(t => ProjectActivity.holds(t, this.rewinds.values())))
+    for (;;) {
+      const finishing = roots.find(t => [...this.rewinds].some(u => this.finishing.has(u[0]) && ProjectActivity.holds(t, [u[1]])));
+      if (!Object.isUndefined(finishing))
+        throw new ServiceException(ErrorCode.Conflict, Resources.formatRestoreFinishing(finishing), [finishing]);
+      if (!roots.some(t => ProjectActivity.holds(t, this.rewinds.values())))
+        return;
       await this.whenReleasedAsync();
+    }
   }
 
   public requireNoRewind(rootPath: string): void {
@@ -71,8 +77,10 @@ export class ProjectActivity {
   }
 
   public holdForRestore(id: string): void {
-    if (this.rewinds.has(id))
-      this.finishing.add(id);
+    if (!this.rewinds.has(id))
+      return;
+    this.finishing.add(id);
+    this.releaseWaiting();
   }
 
   public leave(id: string): void {

@@ -8,6 +8,7 @@
 
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import { ProjectActivity, Resources } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -101,18 +102,53 @@ export class ProjectActivityTests {
     activity.leave(turn);
     const elsewhere = activity.enter(other);
     const inside = activity.enter(join(site, "child"));
+    const original = activity.whenReleasedAsync.bind(activity);
+    const again = Promise.withResolvers<string>();
+    let calls = 0;
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      calls += 1;
+      if (calls === 2)
+        again.resolve("waits again");
+      return original();
+    });
     const waiting = activity.whenNoRewindAsync([site]).then(() => seen.push("site"));
     const refusal = Assert.throws(() => activity.requireNoRewind(site), ServiceException).message;
     activity.leave(elsewhere);
-    await Promise.resolve();
+    const first = await Promise.race([again.promise, waiting.then(() => "ended")]);
     const whileRewound = seen.length;
     activity.leave(inside);
     await waiting;
+    waits.mock.restore();
 
-    Assert.areEqual(0, whileRewound);
+    Assert.areEqual("waits again 0", `${first} ${whileRewound}`);
     Assert.areEqual("site", seen.join());
     Assert.areEqual(Resources.formatProjectBusy(ProjectActivity.rootOf(site)), refusal);
     activity.requireIdle(directory.path);
+  }
+
+  @TestMethod
+  public async refusesToWaitForARewindHeldOnlyForItsLateRestoreAtOnceOrOnceItBecomesSo(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const site = join(directory.path, "site");
+    const other = join(directory.path, "other");
+    mkdirSync(site);
+    mkdirSync(other);
+    const late = activity.enter(site);
+    const unheld = activity.enter(other);
+    activity.holdForRestore(late);
+    const atOnce = await activity.whenNoRewindAsync([other, site]).then(() => "waited", (error: unknown) => error instanceof ServiceException ? error.message : "other");
+    activity.leave(late);
+    const rewind = activity.enter(site);
+    const waiting = activity.whenNoRewindAsync([site]).then(() => "waited", (error: unknown) => error instanceof ServiceException ? error.message : "other");
+    activity.holdForRestore(rewind);
+    const once = await waiting;
+    activity.leave(rewind);
+    activity.leave(unheld);
+    await activity.whenNoRewindAsync([site, other]);
+
+    const finishing = Resources.formatRestoreFinishing(ProjectActivity.rootOf(site));
+    Assert.areEqual(`${finishing}\n${finishing}`, `${atOnce}\n${once}`);
   }
 
   @TestMethod
