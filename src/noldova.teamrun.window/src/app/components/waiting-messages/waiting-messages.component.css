@@ -32,7 +32,7 @@
 @media (forced-colors: none) {
   .nol-teamrun-waiting::-webkit-scrollbar-track {
     margin-block: calc(var(--nol-message-block-gap) + var(--nol-radius-medium))
-      calc(max(var(--nol-icon-button-target), var(--nol-button-height)) + var(--nol-radius-medium));
+      calc(var(--nol-teamrun-waiting-foot, max(var(--nol-icon-button-target), var(--nol-button-height))) + var(--nol-radius-medium));
   }
 }
 

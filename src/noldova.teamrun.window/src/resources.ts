@@ -77,6 +77,7 @@ export class Resources {
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
+  public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
