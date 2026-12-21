@@ -128,6 +128,8 @@ export class StoredValues {
       const list = StoredValues.listOf(value);
       if (!Object.isNull(list) && list.reduce((total, t) => total + t.length, 0) >= this.threshold)
         found.push(new LongValue(detail, path, JSON.stringify(list), StoredValues.headOf(list), true));
+      else if (value.length > 0 && value.every(t => StoredValues.isObject(t)) && JSON.stringify(value).length >= this.threshold)
+        found.push(new LongValue(detail, path, JSON.stringify(value), value.map(t => StoredValues.cut(t)), true));
       else
         value.forEach((item, index) => this.collect(detail, [...path, index], item, found));
     }
@@ -188,6 +190,14 @@ export class StoredValues {
       head.push(item.slice(0, Resources.storedHeadLength));
     }
     return head;
+  }
+
+  private static cut(value: JsonValue): JsonValue {
+    if (Object.isString(value))
+      return value.slice(0, Resources.storedHeadLength);
+    if (Array.isArray(value))
+      return value.map(t => StoredValues.cut(t));
+    return StoredValues.isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, StoredValues.cut(item)])) : value;
   }
 
   private static replaced(value: JsonValue, path: readonly (string | number)[], index: number, text: JsonValue): JsonValue {

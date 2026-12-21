@@ -4675,13 +4675,13 @@ export declare class Resources {
   public static readonly lengthField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
-  /** A stored value's field, true when the value is a list of strings kept as one JSON text. */
+  /** A stored value's field, true when the value is a list of strings or of objects kept as one JSON text. */
   public static readonly listField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
   public static readonly hashColumn: string;
   /** The column of a read that holds a stored value's compressed bytes as hexadecimal text. */
   public static readonly dataColumn: string;
-  /** The fewest characters a string, or a list of strings in total, needs to be kept in `messageContents` instead of in its message. */
+  /** The fewest characters a string, a list of strings in total, or a list of objects as JSON needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
@@ -10255,11 +10255,11 @@ export declare class LongValue {
   public readonly detail: number;
   /** The value's path in its detail, as names and indexes. */
   public readonly path: readonly (string | number)[];
-  /** The value's text: a string as it is, a list of strings as JSON. */
+  /** The value's text: a string as it is, a list of strings or of objects as JSON. */
   public readonly value: string;
-  /** What the message keeps in the value's place: its first characters, or its first strings. */
+  /** What the message keeps in the value's place: its first characters, its first strings, or every object with each string cut to its first characters. */
   public readonly head: JsonValue;
-  /** Whether the value is a list of strings. */
+  /** Whether the value is a list of strings or of objects. */
   public readonly isList: boolean;
   /** The SHA-256 of `value`, in hexadecimal. */
   public readonly hash: string;

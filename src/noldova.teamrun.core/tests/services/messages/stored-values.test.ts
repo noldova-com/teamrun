@@ -19,6 +19,7 @@ import {
   MessageStatus,
   ObservedSettings,
   Provenance,
+  ReplyPanel,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
 
@@ -116,6 +117,27 @@ export class StoredValuesTests {
 
     Assert.areEqual(0, await StoredValuesTests.countContentsAsync(host));
     Assert.isFalse((await StoredValuesTests.readJsonAsync(host, "reply-1")).includes(Resources.storedMarker));
+  }
+
+  @TestMethod
+  public async keepsAChangeOfManyShortDiffsApartWithEveryPathStillInTheMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const changes = Array.from({ length: 40 }, (_, i) => ({ path: `src/part-${i}.ts`, kind: "update", diff: `-old line ${i}\n+new line ${i}\n`.repeat(12) }));
+    const reply = new Message("reply-1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.FileChange, "changed files", { changes, status: "completed" }, StoredValuesTests.TIME)
+    ], new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
+    StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
+
+    await host.messages.insertAsync(reply);
+
+    const json = await StoredValuesTests.readJsonAsync(host, "reply-1");
+    const panel = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 5), ReplyPanel.Changes);
+    Assert.isTrue(json.length < JSON.stringify(reply.toJson()).length / 2);
+    Assert.isTrue(changes.every(t => json.includes(t.path) && !json.includes(t.diff)));
+    Assert.areEqual(1, await StoredValuesTests.countContentsAsync(host));
+    Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify((await host.messages.findAsync("reply-1"))?.toJson()));
+    Assert.areEqual(changes.map(t => t.path), panel.replies.flatMap(t => t.files.map(file => file.path)));
   }
 
   public static reply(chatId: string, id: string, sequence: number, status: MessageStatus): Message {
