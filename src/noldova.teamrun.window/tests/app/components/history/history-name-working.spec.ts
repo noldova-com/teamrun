@@ -108,6 +108,20 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
     expect(await namesAsync(ends)).toEqual(["Working for 1m 30s", "Working for 2m 30s", "Working for 3m 30s", "Worked for 1s"]);
   });
 
+  it.each(["a background command", "a background task", "an agent"])(
+    "counts a name row from its first start while %s that only a joined wake's reply owns runs, and how long all worked once it ends", async work => {
+      const owned = work === "a background task"
+        ? new BackgroundTask("b1", "c1", "m3", "claude", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(2), null, "", null, false, "Run the tests")
+        : command("m3");
+      tasks = work === "an agent" ? [] : [owned];
+      feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1).taskWake("The tests pass.", 2, "m1", work === "an agent" ? [agent(SubAgentStatus.Running)] : []);
+      const endAsync = work === "an agent" ? (): Promise<void> => feed.appendAsync(3, agent(SubAgentStatus.Completed)) : endCommandAsync;
+
+      const woken = isLastTextOnly ? `${Resources.workSeparator}1 background command` : String.empty;
+
+      expect(await namesAsync([endAsync])).toEqual(["Working for 1m 30s", "Working for 2m 30s", "Worked for 2s"].map(t => `${t}${woken}`));
+    });
+
   it("gives a reply with only text a name row that says it works while its background command runs, and none once the command ends", async () => {
     tasks = [command("m1")];
     feed.put(1, "m0", at([SampleData.detail(0, DetailKind.Text, "The tests run.")], 1), MessageStatus.Completed, 1);

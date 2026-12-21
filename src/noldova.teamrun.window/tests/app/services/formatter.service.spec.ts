@@ -1325,6 +1325,7 @@ describe("FormatterService", () => {
 
     expect(formatter().activityLabel(running, start + 12_000)).toBe(Resources.formatWorkingFor("12s"));
     expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("1s"));
+    expect(FormatterService.workedOf(running, start + 12_000)).toBe(12_000);
     expect([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval, MessageStatus.Completed].map(t => formatter().isActive(reply([], t))))
       .toEqual([true, true, true, false]);
   });
