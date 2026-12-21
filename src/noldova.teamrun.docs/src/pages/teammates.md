@@ -41,6 +41,12 @@ A row can also say:
 
 ![Edit teammate for Reviewer: Name, Provider, Model, Effort, Context window, Permission mode, When usage runs out, Hand off to and Role](/screenshots/teammates-dialog.png)
 
+**Default model** follows the provider: when an update brings a newer default, the teammate moves to it.
+A model you pick by its version stays that version after an update, until you pick another one.
+A teammate you saved before TeamRun kept versions stays on the version it shows when TeamRun first reads the provider's models.
+
+![The Model list with Default model ticked above the models by version](/screenshots/teammates-model.png)
+
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
 

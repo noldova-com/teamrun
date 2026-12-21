@@ -10,11 +10,13 @@ import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
 
 export class ClaudeModelRow {
   public readonly id: string;
+  public readonly name: string;
   public readonly info: ModelInfo;
   public readonly movingIds: readonly string[];
 
-  public constructor(id: string, info: ModelInfo, movingIds: readonly string[] = []) {
+  public constructor(id: string, name: string, info: ModelInfo, movingIds: readonly string[] = []) {
     this.id = id;
+    this.name = name;
     this.info = info;
     this.movingIds = [...movingIds];
   }

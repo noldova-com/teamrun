@@ -130,7 +130,7 @@ export class MovingModels {
     return new ChatResponder(null, MovingModels.withModel(requested, exactOf(requested.model)), providerId);
   }
 
-  private static withModel(requested: RequestedSettings, model: string | null): RequestedSettings {
+  public static withModel(requested: RequestedSettings, model: string | null): RequestedSettings {
     return new RequestedSettings(requested.kind, model, requested.effort, requested.speed, requested.mode, requested.planFirst, requested.contextWindow);
   }
 }

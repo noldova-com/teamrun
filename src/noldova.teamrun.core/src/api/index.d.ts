@@ -2750,17 +2750,14 @@ export interface IProviderKindsService {
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
   /**
-   * Saves each choice made under a name that can move, one of a listed model's `movingIds`, as that model's exact id, by each provider's
-   * last catalog `modelCatalogAsync` read, and publishes `StateInvalidated` when it changed one.
-   */
-  keepSavedModelsAsync(): Promise<void>;
-
-  /**
-   * The exact id of a saved model by the provider's last catalog, or the model as it is when the catalog was not read or names none.
+   * The exact id to save for a chosen model: when the last catalog read has no model under that id, reads the provider's catalog now and takes the
+   * model that lists the name in its `movingIds`.
    * @param providerId The provider.
-   * @param model The saved model, or null for the provider default.
+   * @param model The chosen model, or null for the provider default.
+   * @returns The exact id, or the model as given when it is null or already exact, the provider is missing, disabled or has no adapter, or its
+   * catalog can't be read, is partial or names none.
    */
-  exactModelOf(providerId: string, model: string | null): string | null;
+  exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * Lists the providers TeamRun installs at once, each with where its installation stands and the versions last read, and reads each one's
@@ -12422,12 +12419,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public keepSavedModelsAsync(): Promise<void>;
-
-  /**
-   * @inheritdoc
-   */
-  public exactModelOf(providerId: string, model: string | null): string | null;
+  public exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
 
   /**
    * @inheritdoc

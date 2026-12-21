@@ -3078,6 +3078,58 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async showsNoVersionOnARowWhoseModelItCantName(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "opus", displayName: "Opus 5.5", description: "" },
+      { value: "sonnet", displayName: "Sonnet 5.5 (1M context)", description: "", resolvedModel: "sonnet" },
+      { value: "haiku", displayName: "5.5", description: "", resolvedModel: "haiku" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("default:Opus 5.5:|claude-opus-5-5:Opus 5.5:|opus:Opus:|sonnet:Sonnet (1M context):|haiku:haiku:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsOneRowForAModelItAlsoListsByIdWithNoResolvedModelInEitherOrder(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const rows: ModelInfo[] = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "claude-opus-5-5", displayName: "Opus", description: "By id" },
+      { value: "haiku", displayName: "Haiku", description: "", resolvedModel: "claude-haiku-4-5-20251001" },
+      { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "By id" }
+    ];
+    const listed = async (models: readonly ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [...models];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}:${t.resolvedModel}:${t.movingIds.join()}`).join("|");
+    };
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus|claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku", await listed(rows));
+    Assert.areEqual("claude-haiku-4-5:Haiku 4.5:claude-haiku-4-5-20251001:haiku|claude-opus-5-5:Opus 5.5:claude-opus-5-5:opus", await listed(rows.toReversed()));
+  }
+
+  @TestMethod
+  public async keepsAModelAndItsLongContextApartWhicheverOfThemIsTheDefault(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const listed = async (resolvedModel: string, ...others: ModelInfo[]): Promise<string> => {
+      host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel }, ...others];
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.displayName}`).join("|");
+    };
+
+    const base = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" });
+    const long = await listed("claude-opus-5[1m]", { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5" });
+    const both = await listed("claude-opus-5", { value: "opus[1m]", displayName: "Opus (1M context)", description: "", resolvedModel: "claude-opus-5" },
+      { value: "claude-opus-5", displayName: "Opus 5", description: "" });
+
+    Assert.areEqual("default:Opus 5|claude-opus-5:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)", base);
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", long);
+    Assert.areEqual("default:Opus 5|claude-opus-5[1m]:Opus 5 (1M context)|claude-opus-5:Opus 5", both);
+  }
+
+  @TestMethod
   public async namesADefaultNoOtherRowSharesByTheModelItResolvesToAndOneItCantReadByClaudeCodesName(): Promise<void> {
     using host = new ClaudeTestHost();
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-fable-5-1" }];

@@ -103,7 +103,7 @@ export class TeammatesService implements ITeammatesService {
   public async clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]> {
     const isGone = (model: string | null): boolean => !Object.isNull(model) && list.models.length > 0 && Object.isUndefined(ProviderModel.findIn(list.models, model));
     const speedOf = (model: string | null, speed: string | null): string | null =>
-      isGone(model) || ProviderModel.findIn(list.models, model)?.speeds.some(t => t.id === speed) === true ? speed : null;
+      ProviderModel.findIn(list.models, model)?.speeds.some(t => t.id === speed) === true ? speed : null;
     const modeOf = (mode: string | null): string | null => list.modes.length === 0 || list.modes.some(t => t.id === mode) ? mode : null;
     const unlisted = (model: string | null, speed: string | null, mode: string | null): boolean => speedOf(model, speed) !== speed || modeOf(mode) !== mode;
     const windowOf = (model: string | null, window: number | null): number | null =>

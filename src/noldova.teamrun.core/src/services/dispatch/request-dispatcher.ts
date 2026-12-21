@@ -65,6 +65,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingListParams,
+  DefaultTeammate,
   DefaultTeammateSetParams,
   ComposerDefaultSaveParams,
   MessageAttachment,
@@ -83,6 +84,7 @@ import {
   ChatListParams,
   ChatMoveParams,
   ChatRenameParams,
+  ChatResponder,
   ChatResponderParams,
   ChatRewindParams,
   ChatSearchParams,
@@ -164,6 +166,7 @@ import type { IOrganizationService } from "../../interfaces/i-organization.servi
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import { Resources } from "../../resources.js";
+import { MovingModels } from "../teammates/moving-models.js";
 
 export class RequestDispatcher {
   private static readonly catalogMutations: ReadonlySet<string> = new Set([
@@ -177,10 +180,6 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
-  ]);
-  private static readonly modelSaves: ReadonlySet<string> = new Set([
-    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatSetMemberSettings,
-    MethodName.ChatResponderSet
   ]);
   private static readonly defaultModeChanges: ReadonlySet<string> = new Set([
     MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
@@ -268,8 +267,6 @@ export class RequestDispatcher {
   public async dispatch(request: Request, signal?: AbortSignal): Promise<Response> {
     try {
       const payload = await this.invoke(request.method, request.payload, signal);
-      if (RequestDispatcher.modelSaves.has(request.method))
-        await this.kinds.keepSavedModelsAsync();
       if (RequestDispatcher.defaultModeChanges.has(request.method))
         this.engine.cancelCommandLaunches(null);
       if (RequestDispatcher.catalogMutations.has(request.method))
@@ -315,28 +312,28 @@ export class RequestDispatcher {
       case MethodName.TeammateList:
         return (await this.teammates.listAsync()).map(t => t.toJson());
       case MethodName.TeammateCreate: {
-        const params = TeammateCreateParams.fromJson(payload);
-        await this.requireOffered(params.providerId, params.model, params.effort, params.speed);
+        const params = await this.exactCreateAsync(TeammateCreateParams.fromJson(payload));
+        await this.requireOffered(params.providerId, null, new ChatMemberSettings(params.model, params.effort, params.speed));
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
-        await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs);
+        await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
         return (await this.teammates.createAsync(params)).toJson();
       }
       case MethodName.TeammateUpdate: {
-        const params = TeammateUpdateParams.fromJson(payload);
-        const current = await this.teammates.findAsync(params.teammateId);
-        const bound = [params.providerId, params.model, params.contextWindow];
-        const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
-        if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
+        const given = TeammateUpdateParams.fromJson(payload);
+        const checks = [given.providerId, given.model, given.contextWindow, given.effort, given.speed, given.sustain, given.fallbacks, given.usageHandOffs]
+          .some(t => !Object.isUndefined(t));
+        const current = checks ? await this.exactTeammateAsync(given.teammateId) : null;
+        if (Object.isNull(current))
+          return this.narrowedLaunches(given, await this.regatedAsync(given.teammateId, null, () => this.teammates.updateAsync(given))).toJson();
+        const params = await this.exactUpdateAsync(given, current.providerId);
         const next = params.applyTo(current, current.updatedAt);
-        if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
-          await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
-        if (bound.some(t => !Object.isUndefined(t)))
+        const isMoved = next.providerId !== current.providerId || next.model !== current.model;
+        await this.requireOffered(next.providerId, isMoved ? null : next.model, new ChatMemberSettings(isMoved ? next.model : null,
+          isMoved || next.effort !== current.effort ? next.effort : null, isMoved || next.speed !== current.speed ? next.speed : null));
+        if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
-        await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        const checked = TeammateUpdateParams.of(current.id, { model: this.kinds.exactModelOf(current.providerId, current.model) }, current.providerId)
-          .applyTo(current, current.updatedAt);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, checked))).toJson();
+        await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
+        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -432,11 +429,11 @@ export class RequestDispatcher {
       case MethodName.DefaultTeammateRead:
         return (await this.teammates.readDefaultAsync())?.toJson() ?? null;
       case MethodName.DefaultTeammateSet:
-        return (await this.teammates.setDefaultAsync(DefaultTeammateSetParams.fromJson(payload)))?.toJson() ?? null;
+        return (await this.teammates.setDefaultAsync(await this.exactDefaultAsync(DefaultTeammateSetParams.fromJson(payload))))?.toJson() ?? null;
       case MethodName.ComposerDefaultRead:
         return await this.teammates.readComposerDefaultAsync();
       case MethodName.ComposerDefaultSave: {
-        const choice = await this.teammates.saveComposerDefaultAsync(ComposerDefaultSaveParams.fromJson(payload));
+        const choice = await this.teammates.saveComposerDefaultAsync(await this.exactChoiceAsync(ComposerDefaultSaveParams.fromJson(payload)));
         this.publish(new Event(EventName.ComposerDefaultUpdated, choice));
         return choice;
       }
@@ -600,7 +597,7 @@ export class RequestDispatcher {
       case MethodName.ChatTouch:
         return (await this.chats.touchAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ChatResponderSet: {
-        const params = ChatResponderParams.fromJson(payload);
+        const params = await this.exactResponderAsync(ChatResponderParams.fromJson(payload));
         const chat = await this.engine.setResponderAsync(params);
         this.engine.cancelCommandLaunches(params.chatId);
         return chat.toJson();
@@ -800,12 +797,65 @@ export class RequestDispatcher {
     }
   }
 
-  private async requireOffered(providerId: string, model: string | null, effort: string | null, speed: string | null): Promise<void> {
+  private async exactCreateAsync(params: TeammateCreateParams): Promise<TeammateCreateParams> {
+    return new TeammateCreateParams(params.name, params.role, params.providerId, params.harness, await this.kinds.exactModelAsync(params.providerId, params.model),
+      params.effort, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain, await this.exactFallbacksAsync(params.fallbacks),
+      params.resetsSoonestFirst);
+  }
+
+  private async exactTeammateAsync(teammateId: string): Promise<Teammate | null> {
+    const saved = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(saved))
+      return null;
+    await this.exactFallbacksAsync([new TeammateFallback(saved.providerId, saved.model), ...saved.fallbacks]);
+    return await this.teammates.findAsync(teammateId);
+  }
+
+  private async exactUpdateAsync(params: TeammateUpdateParams, ownProviderId: string): Promise<TeammateUpdateParams> {
+    const model = Object.isUndefined(params.model) ? undefined : await this.kinds.exactModelAsync(params.providerId ?? ownProviderId, params.model);
+    const fallbacks = Object.isUndefined(params.fallbacks) ? undefined : await this.exactFallbacksAsync(params.fallbacks);
+    return new TeammateUpdateParams(params.teammateId, params.name, params.role, params.providerId, params.harness, model, params.effort, params.speed, params.mode,
+      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst);
+  }
+
+  private async exactFallbacksAsync(fallbacks: readonly TeammateFallback[]): Promise<readonly TeammateFallback[]> {
+    const exact: TeammateFallback[] = [];
+    for (const fallback of fallbacks)
+      exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
+    return exact;
+  }
+
+  private async exactDefaultAsync(params: DefaultTeammateSetParams): Promise<DefaultTeammateSetParams> {
+    const chosen = params.defaultTeammate;
+    if (Object.isNull(chosen) || Object.isNull(chosen.providerId))
+      return params;
+    const model = await this.kinds.exactModelAsync(chosen.providerId, chosen.requested.model);
+    return new DefaultTeammateSetParams(new DefaultTeammate(MovingModels.withModel(chosen.requested, model), chosen.providerId));
+  }
+
+  private async exactChoiceAsync(params: ComposerDefaultSaveParams): Promise<ComposerDefaultSaveParams> {
+    const model = params.choice[ProtocolResources.modelField];
+    const providerId = params.choice[ProtocolResources.providerIdField];
+    if (!Object.isString(model) || !Object.isString(providerId))
+      return params;
+    return new ComposerDefaultSaveParams({ ...params.choice, [ProtocolResources.modelField]: await this.kinds.exactModelAsync(providerId, model) }, params.onlyIfNone);
+  }
+
+  private async exactResponderAsync(params: ChatResponderParams): Promise<ChatResponderParams> {
+    const requested = params.responder?.requested ?? null;
+    const providerId = params.responder?.providerId ?? null;
+    if (Object.isNull(requested) || Object.isNull(providerId))
+      return params;
+    const responder = new ChatResponder(null, MovingModels.withModel(requested, await this.kinds.exactModelAsync(providerId, requested.model)), providerId);
+    return new ChatResponderParams(params.chatId, responder, params.chosen, params.start);
+  }
+
+  private async requireOffered(providerId: string, ownModel: string | null, settings: ChatMemberSettings): Promise<void> {
     const provider = await this.providers.findAsync(providerId);
-    if (Object.isNull(provider) || !provider.enabled || [model, effort, speed].every(t => Object.isNull(t)))
+    if (Object.isNull(provider) || !provider.enabled || [settings.model, settings.effort, settings.speed].every(t => Object.isNull(t)))
       return;
     const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
-    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, null, new ChatMemberSettings(model, effort, speed));
+    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, ownModel, settings);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
   }
@@ -834,7 +884,7 @@ export class RequestDispatcher {
   }
 
   private async requireSustain(providerId: string, model: string | null, effort: string | null, sustain: boolean,
-    fallbacks: readonly TeammateFallback[], usageHandOffs: readonly string[]): Promise<void> {
+    fallbacks: readonly TeammateFallback[], usageHandOffs: readonly string[], kept: readonly TeammateFallback[]): Promise<void> {
     const own = await this.providers.findAsync(providerId);
     const ownKind = Object.isNull(own) ? null : this.kindOf(own.kind);
     const unread = Object.isNull(own) || Object.isNull(own.serverAddress) ? null : own.label;
@@ -855,7 +905,8 @@ export class RequestDispatcher {
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryLimitsUnread(number, kindName), [ProtocolResources.fallbacksField]);
       const list = provider.enabled ? await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)) : null;
       const listed = Object.isNull(entry.model) || Object.isNull(list) ? undefined : ProviderModel.findIn(list.models, entry.model);
-      if (!Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
+      const isKept = kept.some(t => t.providerId === entry.providerId && t.model === entry.model);
+      if (!isKept && !Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryModelUnlisted(entry.model, kindName), [ProtocolResources.fallbacksField]);
       const earlier = entries.findIndex(t => t.equals(entry)) + 1;
       if (earlier < number)

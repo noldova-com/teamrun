@@ -19,7 +19,7 @@ import {
   type ProviderKindParams,
   ProviderKindInstallation,
   ProviderKindInstallState,
-  type ProviderListModelsParams,
+  ProviderListModelsParams,
   ProviderModel,
   type ProviderModelList,
   type ProviderTool
@@ -103,13 +103,14 @@ export class ProviderKindsService implements IProviderKindsService {
     return !Object.isNull(planMode) && list.modes.some(t => t.id === planMode) ? list.withPlanMode(planMode) : list;
   }
 
-  public async keepSavedModelsAsync(): Promise<void> {
-    for (const [providerId, list] of [...this.catalogs])
-      await this.keepExactModelsAsync(providerId, list);
-  }
-
-  public exactModelOf(providerId: string, model: string | null): string | null {
-    return ProviderModel.exactIdIn(this.catalogs.get(providerId)?.models ?? [], model);
+  public async exactModelAsync(providerId: string, model: string | null): Promise<string | null> {
+    if (Object.isNull(model) || this.catalogs.get(providerId)?.models.some(t => t.id === model) === true)
+      return model;
+    const provider = await this.providers.findAsync(providerId);
+    if (Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))
+      return model;
+    const list = await this.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
+    return Object.isNull(list) || list.partial ? model : ProviderModel.exactIdIn(list.models, model);
   }
 
   public listInstallations(): Promise<readonly ProviderKindInstallation[]> {

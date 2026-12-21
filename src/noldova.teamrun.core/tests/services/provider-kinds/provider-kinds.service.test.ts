@@ -52,7 +52,7 @@ export class ProviderKindsServiceTests {
 
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
-    Assert.areEqual("priority|null|null|null|priority|priority", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.speed)))).join("|"));
+    Assert.areEqual("priority|null|null|null|null|priority", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.speed)))).join("|"));
   }
 
   @TestMethod
@@ -107,19 +107,35 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
-  public async tellsASettingEachCatalogItReadsAndNamesTheExactModelOfTheLastOne(): Promise<void> {
+  public async tellsASettingEachCatalogItReadsAndNamesTheExactModelOfAListItReadsWhenTheLastOneHasNoSuchId(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const told: string[] = [];
     const kinds = new ProviderKindsService(host.registry, host.providers, host.events, new FakeToolUpdateChecks(true), undefined, null, null,
       (id, list) => told.push(`${id === provider.id} ${list.models.map(t => t.id).join()}`));
+    const off = await host.createProviderAsync("fake", "Off");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
     host.adapter.movingIds = { "fake-large": ["large"] };
-    const before = kinds.exactModelOf(provider.id, "large");
 
-    await kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const unread = [await kinds.exactModelAsync("missing", "large"), await kinds.exactModelAsync(off.id, "large"), await kinds.exactModelAsync(provider.id, null)];
+    host.adapter.listModelsFailure = new Error("offline");
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
+    host.adapter.listModelsFailure = null;
+    host.adapter.listModelsPartial = true;
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
+    host.adapter.listModelsPartial = false;
+    const cold = [...told];
+    const read = [await kinds.exactModelAsync(provider.id, "large"), await kinds.exactModelAsync(provider.id, "fake-large"), await kinds.exactModelAsync(provider.id, "gone")];
+    host.adapter.models = ["fake-small", "fake-huge"];
+    host.adapter.movingIds = { "fake-huge": ["large"] };
+    const stale = await kinds.exactModelAsync(provider.id, "large");
+    host.registry.unregister("fake");
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
 
-    Assert.areEqual("large,fake-large,null", [before, kinds.exactModelOf(provider.id, "large"), kinds.exactModelOf(provider.id, null)].map(String).join(","));
-    Assert.areEqual("true fake-small,fake-large", told.join("|"));
+    Assert.areEqual("large,large,null,large,large,large", unread.map(String).join(","));
+    Assert.areEqual(0, cold.length);
+    Assert.areEqual("fake-large,fake-large,gone,fake-huge", [...read, stale].join(","));
+    Assert.areEqual("true fake-small,fake-large|true fake-small,fake-large|true fake-small,fake-huge", told.join("|"));
   }
 
   @TestMethod
@@ -268,7 +284,7 @@ export class ProviderKindsServiceTests {
       return [chosen?.requested.model, chosen?.requested.effort, chosen?.requested.speed, chosen?.providerId === providerId].join(",");
     };
 
-    Assert.areEqual("fake-small,high,priority,true|fake-small,high,,true|fake-large,high,,true|unlisted,high,priority,true|unlisted,high,priority,true",
+    Assert.areEqual("fake-small,high,priority,true|fake-small,high,,true|fake-large,high,,true|unlisted,high,,true|unlisted,high,priority,true",
       [await speedAfter("fake-small", "priority", provider.id), await speedAfter("fake-small", "flex", provider.id),
         await speedAfter("fake-large", "priority", provider.id), await speedAfter("unlisted", "priority", provider.id),
         await speedAfter("unlisted", "priority", other.id)].join("|"));
