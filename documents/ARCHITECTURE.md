@@ -3452,7 +3452,7 @@ The technical detail behind each one follows, by provider, where the person's te
 - fx, "Choose a fast speed": Standard or Fast from its session's `fast` option, set before each turn; fx's turns aren't checked live, so whether a model serves Fast is fx's to say in the option's answer.
   Its Ultra mode, a launch flag, isn't offered, since fx's listing doesn't say which models support it.
 - Antigravity, "Rewind within the provider's session": not built yet; the CLI 1.5.28 offers `session/fork`, which TeamRun doesn't use yet.
-- Antigravity, "Extra folders beside the main folder": not built yet; the CLI 1.5.28 offers ACP's `additionalDirectories`, which TeamRun doesn't send yet.
+- Antigravity, "Extra folders beside the main folder": the CLI 1.5.28 offers ACP's `additionalDirectories`, which TeamRun sends on a new session and on each resume, in a new process when they change.
 - Antigravity, "Compact the context": its old 1.5.2 ACP server listed `/compact`, which TeamRun sends when listed, and reported it with `compaction_update`; the CLI 1.5.28 lists `/compact` too.
   It also compacts on its own near the context limit.
 - Antigravity, "Choose a fast speed": the CLI 1.5.28 offers one model with its `thought_level` option and no speed choice.
