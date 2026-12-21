@@ -1375,6 +1375,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Such a read writes, so on a full disk a read of a chat whose reply has rows fails, and the rows stay until a later one succeeds.
   The Message reads check refuses a statement on `messages` outside a `MessageQuery`, other than the few in its own list, such as those of the migrations and the search index.
   An earlier TeamRun refuses a database with this table, as any with a migration it doesn't know, and changes nothing in it.
+- A settled message keeps its long values once and compressed, in `messageContents`, and only their head in its own JSON.
+  `StoredValues` takes each string of 2,048 characters or more, `Resources.storedValueLength`, out of every detail but a `Text` one, and each list of objects whose JSON is that long, and keeps it compressed with zstd level 3 by the SHA-256 of its text, so a text that many messages hold is stored once.
+  The JSON keeps a string's first 200 characters, and of a list every object with each string cut to 64, so SQL that reads a changed file's path or a plan step's status still finds it in the row; the detail's `storedValues` says which value stands where, and the message's `storedLength` how long it is whole, which the pages' byte budgets count.
+  `messageContentUses` holds which message uses which value; triggers remove a message's uses with it, and a value with its last use, so a deleted chat leaves none of its values.
+  `MessageTable.queryAsync` puts the values back before any reader gets the row, so every reader has the message whole; a statement that reads `messages` beside it, which the Message reads check lists, sees the short form.
+  A running reply stays whole until the write that settles it.
+  The `20261221100000_MessageContents` migration only makes the tables and owes `compact` in `owedReclaims`, so it rewrites no message while the database opens.
+  The reclaim then rewrites the older messages with `MessageCompaction`, in steps like the search index's, each in its own transaction with its rests, and records how far it got, so a quit, a crash or a full disk leaves every message readable, whole or short, and the next start carries on from there; it owes `vacuum`, which runs once all are done.
+  A message whose JSON can't be read stays as it is, and the log says how many did.
+  An earlier TeamRun refuses a database with these tables too, whether the reclaim is done or not, since it would show only the heads.
 - No step a provider sends makes its chat unreadable.
   TeamRun reads JSON up to 64 levels deep, `JsonReader.maximumDepth`, and a message adds levels around its steps, so a `MessageDetail` and an `Approval` keep their payload to 48 levels, `Resources.payloadMaximumDepth`; `JsonDepth` replaces what nests deeper with a short text that says so, and the rest of the step stays.
   The window then says that a part was left out, under the step's Input or Output, wherever that part was, and an approval's card says above the request's text, where no fold hides it, that the tool gets all of it once the person allows it.
