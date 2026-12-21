@@ -58,7 +58,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     .then(() => feed.view.settleAsync());
 
   beforeEach(() => {
-    feed = new OtherChatsFeed("900px", "Second", true);
+    feed = new OtherChatsFeed("900px", "Second", true).set(Resources.showLastTextOnlySetting, false);
   });
 
   afterEach(() => feed.release());

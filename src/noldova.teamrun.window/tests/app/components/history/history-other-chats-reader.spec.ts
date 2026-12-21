@@ -25,7 +25,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
   it.each([["", long], [" whose only bold word is above the view", `**Note.** ${long}`]])("keeps the words of an open message%s where they were when the next message joins its line",
     async (_, words) => {
-      feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", words, 1);
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", words, 1);
       await feed.openAsync();
       await feed.clickAsync(head);
       await feed.clickAsync(entry);
@@ -41,7 +41,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     });
 
   it.each([["before", 0], ["after", 1]])("keeps the words of the open message %s a running reply of an open group where they were when it finishes empty", async (_, index) => {
-    feed = new OtherChatsFeed().own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", long, 1)
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Before. ".repeat(400), 0).reply("Yes.", 0).from("Bob", long, 1)
       .replyWith([], 1, MessageStatus.Running).from("Alice", long, 2);
     await feed.openAsync();
     await feed.clickAsync(head);
@@ -57,7 +57,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("keeps the words of an open message where they were when an earlier page joins its messages in one line", async () => {
-    feed = new OtherChatsFeed().holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).holdEarlier();
     for (let index = 0; index < 49; index++)
       feed.own("Before.", 0);
     feed.from("Bob", "First.", 1).from("Alice", long, 2);
@@ -78,7 +78,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("keeps the first loaded message where it was when the earlier page lands while a fast scroll has taken the view above every loaded message", async () => {
-    feed = new OtherChatsFeed().holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).holdEarlier();
     for (let index = 0; index < 120; index++)
       feed.own(`Question ${String(index)}?`, index % 60).reply(`Answer ${String(index)}.\n\nA second paragraph for ${String(index)}.`, index % 60);
     feed.view.element().style.height = "600px";
@@ -97,7 +97,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
   it("keeps the words of a long answer, under its name, where they were when an earlier page arrives above its line, also while a search hit's flash still runs",
     async () => {
-    feed = new OtherChatsFeed().holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).holdEarlier();
     for (let index = 0; index < 48; index++)
       feed.own("Before.", 0);
     feed.from("Bob", "First?", 1).reply("Yes.", 1).from("Alice", "Second?", 2).reply(long, 2);
@@ -119,7 +119,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("keeps the first drawn message where it was when a setting changes while the page above it still loads", async () => {
-    feed = new OtherChatsFeed().holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).holdEarlier();
     for (let index = 0; index < 50; index++)
       feed.own("Before.", 0);
     feed.own("First.", 1).from("Bob", "Second.", 2).from("Alice", "Third.", 2);
@@ -138,7 +138,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("shows the answer under a message whose text a setting folds while it fills the view", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").own("Before. ".repeat(400), 0).reply("Yes.", 0)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, "Open").own("Before. ".repeat(400), 0).reply("Yes.", 0)
       .from("Bob", long, 1).reply(long, 1);
     await feed.openAsync();
     await feed.showAsync(2, "a long message");
@@ -153,7 +155,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("brings a search hit in a page still loading to the jump mark's room under the top, and keeps it there when a message joins a group", async () => {
-    feed = new OtherChatsFeed().holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).holdEarlier();
     for (let index = 0; index < 48; index++)
       feed.own(`Before ${index}.`, 0);
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 1);
@@ -173,7 +175,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
   it.each([["opened by a click", "Folded"], ["open by the setting", "Open"]])("keeps a line %s open when a text newly listed as empty joins it to a line closed by hand",
     async (_, setting) => {
-      feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
+      feed = new OtherChatsFeed()
+        .set(Resources.showLastTextOnlySetting, false)
+        .set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
       await feed.openAsync();
       const clicks = setting === "Open" ? 1 : 2;
       for (let click = 0; click < clicks; click++)
@@ -193,7 +197,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     });
 
   it.each(["Folded", "Open"])("keeps a group closed by hand closed as a reply to it runs and ends empty and the next message joins, with the setting %s", async setting => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, setting).from("Bob", "First.", 1).from("Alice", "Second.", 1);
     await feed.openAsync();
     const clicks = setting === "Open" ? 1 : 2;
     for (let click = 0; click < clicks; click++)
@@ -215,7 +221,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("keeps a line open when the text of its reply is listed as empty, after it was closed and opened again", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1).reply("ok", 1);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 1).from("Alice", "Second.", 1).reply("ok", 1);
     const open = ["2 messages from Bob, Alice · 12:01 PM", "12:01 PM | From Bob · First.", "12:01 PM | From Alice · Second."];
     await feed.openAsync();
     await Wait.until(() => expect([feed.lines(), feed.rows()]).toEqual([open, ["2 messages from Bob, Alice | 12:01 PM", "Lead | 12:01 PM | ok"]]),
@@ -230,7 +238,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
   });
 
   it("keeps the times and checks of the lines below where they are when a line opens to longer names", async () => {
-    feed = new OtherChatsFeed().from("Bartholomew of the second platform team", "First.", 1).from("Alice", "Second?", 1).reply("Yes.", 1)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bartholomew of the second platform team", "First.", 1).from("Alice", "Second?", 1).reply("Yes.", 1)
       .from("Bob", "Third.", 2).reply("", 2);
     await feed.openAsync();
     const before = [feed.lastLeftOf(time), feed.lastLeftOf(".empty-reply")];

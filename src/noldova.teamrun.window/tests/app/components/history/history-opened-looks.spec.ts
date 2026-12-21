@@ -84,7 +84,9 @@ describe("HistoryComponent with what its lines open", () => {
   });
 
   it("leaves the room under a background command's output that a step's output leaves before the text after it", async () => {
-    feed = new OtherChatsFeed().own("Run the tests.", 1).replyWith(steps("3 passed").slice(1), 2).own("And then?", 3)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Run the tests.", 1).replyWith(steps("3 passed").slice(1), 2).own("And then?", 3)
       .replyWith([task(ProtocolResources.wakeCommandTask, "exited with code 0", "3 passed"), new MessageDetail(1, DetailKind.Text, "Done.", null, OtherChatsFeed.at(4))], 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".wake-toggle, .run-toggle")).toHaveLength(2), MarkdownWait.coldImport);
@@ -96,7 +98,9 @@ describe("HistoryComponent with what its lines open", () => {
   });
 
   it("offers nothing to open for a command that gave no output", async () => {
-    feed = new OtherChatsFeed().own("Run it.", 1).replyWith([task(ProtocolResources.wakeCommandTask, "exited with code 0", " \n"),
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Run it.", 1).replyWith([task(ProtocolResources.wakeCommandTask, "exited with code 0", " \n"),
       new MessageDetail(1, DetailKind.Text, "Done.", null, OtherChatsFeed.at(4))], 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".wake-label")).toHaveLength(1), MarkdownWait.coldImport);
@@ -120,7 +124,9 @@ describe("HistoryComponent with what its lines open", () => {
   });
 
   it("draws replies from other chats that came together as one that came alone", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, Resources.otherChatMessagesOpen).own("Ask the team.", 0)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, Resources.otherChatMessagesOpen).own("Ask the team.", 0)
       .woken(["Bob"], 1, ["The reply was stopped."]).own("And then?", 3).replyWith([new MessageDetail(0, DetailKind.Note, "Woken.",
         { source: "wakeReceived", wakeEnd: ProtocolResources.wakeLostEnd,
         wakeChatId: "c2", wakeReplies: ["Ann", "Carol"].map(t => ({ name: t, status: MessageStatus.Completed, text: `${t} answers.` })) },

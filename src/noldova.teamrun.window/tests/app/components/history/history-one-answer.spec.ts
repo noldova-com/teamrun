@@ -68,7 +68,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
   const textPart = (words: string): WatchedPart =>
     new WatchedPart(words, () => feed.all(".nol-markdown-paragraph").find(t => t.textContent.trim() === words));
 
-  it("leaves the answer to the person and the last text of ended commands, sub-agents and other chats, and counts them on the name row", async () => {
+  it("leaves the last text of every reply, those woken by ended commands, sub-agents and other chats included, and counts what woke them on the name row", async () => {
     asked();
     checked(2, "The links work.");
     checked(3, "The tests pass.");
@@ -76,13 +76,14 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     await feed.from("Ada", "The licence is in.", 4).replyWith([command(0), text(1, "Ada added the licence.")], 4)
       .from("Bob", "Nothing is left.", 5).reply("The release is ready.", 5).openAsync();
 
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The release is ready."]);
+    const every = ["Check the release.", "The checks run.", "The links work.", "The tests pass.", "The review is clean.", "Ada added the licence.",
+      "The release is ready."];
+    expect(shown()).toEqual(every);
     expect(named()).toEqual(["Worked for 6s · 2 messages from Ada, Bob · 2 background commands · 1 sub-agent"]);
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toEqual([]);
 
     await openAsync();
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "The tests pass.", "The review is clean.", "Ada added the licence.",
-      "The release is ready."]);
+    expect(shown()).toEqual(every);
     expect(feed.all("nol-teamrun-work-line .work-open").filter(t => t.getBoundingClientRect().height > 0)).toHaveLength(2);
   });
 
@@ -96,14 +97,15 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(named().join()).toContain("2 background commands · 1 sub-agent · 1 failed");
   });
 
-  it("starts a new name row at the person's next message, whose answer stays too", async () => {
+  it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {
     asked();
     checked(2, "The links work.");
     checked(3, "The tests pass.");
     await feed.own("And the docs?", 3).put(5, "m4", [command(0), text(1, "The docs build.")], MessageStatus.Completed, 4)
       .put(6, "m5", [woken("Check the docs' links"), text(1, "Their links work too.")], MessageStatus.Completed, 5).openAsync();
 
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The tests pass.", "And the docs?", "The docs build.", "Their links work too."]);
+    expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "The tests pass.", "And the docs?", "The docs build.",
+      "Their links work too."]);
     expect(named()).toEqual(["Worked for 3s · 2 background commands", "Worked for 2s · 1 background command"]);
   });
 
@@ -139,19 +141,19 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       if (answered)
         feed.askedBefore(`m${sequence}`);
       await feed.openAsync();
-      const result = sequence === 4 && !answered ? 3 : 4;
       const rows = (): (string | undefined)[] => feed.all("nol-teamrun-history-message").filter(t => t.getBoundingClientRect().height > 1)
         .map(t => t.dataset["messageId"]);
       const drawn = (): HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=m${sequence}] :is(${part})`)
         .filter(t => t.getBoundingClientRect().height > 0);
+      const steps = (): number => feed.all(".wake-toggle, .wake-label, .activity-step").filter(t => t.getBoundingClientRect().height > 0).length;
       await Wait.until(() => expect(drawn().length).toBeGreaterThan(0));
 
       expect(toggles().map(t => t.getAttribute("aria-expanded"))).not.toContain("true");
-      expect(rows()).toEqual(["m0", "m1", ...[2, 3, 4].filter(t => t === sequence || t === result).map(t => `m${t}`)]);
-      const closed = shown();
+      expect(rows()).toEqual(["m0", "m1", "m2", "m3", "m4"]);
+      const closed = [shown(), steps()];
       await openAsync();
-      expect(shown().length).toBeGreaterThan(closed.length);
-      expect(bright()).toEqual(closed);
+      expect(steps()).toBeGreaterThan(Number(closed[1]));
+      expect(bright()).toEqual(closed[0]);
     });
 
   it("skips a last text that counts as empty, and shows the one before it", async () => {
@@ -162,12 +164,12 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work."]);
   });
 
-  it("folds a stopped reply to a background command, and keeps a stopped one to the person", async () => {
+  it("keeps the last text of a stopped reply to a background command, as of a stopped one to the person", async () => {
     feed.own("Check the release.", 0).put(1, "m0", [command(0), text(1, "I start with the tests.")], MessageStatus.Cancelled, 0);
     checked(2, "The links are half read.", MessageStatus.Cancelled);
     await checked(3, "The tests pass.").openAsync();
 
-    expect(shown()).toEqual(["Check the release.", "I start with the tests.", "The tests pass."]);
+    expect(shown()).toEqual(["Check the release.", "I start with the tests.", "The links are half read.", "The tests pass."]);
   });
 
   it("folds the first reply under a name too, with the title of the step it stopped at, and keeps its files on the card", async () => {
@@ -189,13 +191,13 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(feed.shownTexts("nol-teamrun-edited-files").join(" ")).toContain("1 file");
   });
 
-  it("folds a reply that answers no message like any other that isn't the person's", async () => {
+  it("keeps the last text of a reply that answers no message like any other", async () => {
     await feed.own("Check the release.", 0).unasked("I read the links.", 1).unasked("The links work.", 2).openAsync();
 
-    expect(shown()).toEqual(["Check the release.", "The links work."]);
+    expect(shown()).toEqual(["Check the release.", "I read the links.", "The links work."]);
   });
 
-  it("starts a name row at a failed reply, so what comes before and after it are two answers", async () => {
+  it("starts a name row at a failed reply, and keeps every reply's last text before and after it", async () => {
     asked();
     checked(2, "The links work.");
     checked(3, "I read the results.", MessageStatus.Failed);
@@ -203,7 +205,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     await checked(5, "The docs build.").openAsync();
 
     expect(named()).toHaveLength(2);
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "I read the results.", "The docs build."]);
+    expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "I read the results.", "The tests pass.", "The docs build."]);
   });
 
   it("copies, adds up and lists the edited files of every folded reply, those in a line included", async () => {
@@ -220,7 +222,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(feed.shownTexts("nol-teamrun-edited-files").join(" ")).toContain("2 files");
   });
 
-  it("shows the live step while a reply works, and puts its text in the place of the one before it as it ends", async () => {
+  it("shows the live step while a reply works, and adds its text under the one before it as it ends", async () => {
     asked();
     await checked(2, "The links work.").openAsync();
     await feed.putAsync(3, "m1", [woken("Check 3"), command(1)], MessageStatus.Running, 9);
@@ -230,7 +232,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     const shifts = await PartShifts.duringAsync(feed.view, [answer], () =>
       feed.putAsync(3, "m1", [woken("Check 3"), command(1), text(2, "The tests pass.")], MessageStatus.Completed, 9));
 
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The tests pass."]);
+    expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "The tests pass."]);
     expect(shifts).toEqual(["The checks run. 0 px"]);
   });
 
@@ -270,7 +272,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
 
     expect(shifts).toEqual(["The link 3 works. 0 px"]);
     await feed.scrollToEndAsync();
-    expect(shown()).not.toContain("The link 3 works.");
+    expect(shown()).toEqual(expect.arrayContaining(["The link 3 works.", "The tests pass."]));
   });
 
   it("stays open when another reply joins, and closes whole", async () => {
@@ -282,20 +284,18 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(shown()).toEqual(["Check the release.", "The checks run.", "The links work.", "The tests pass."]);
     expect(feed.shownTexts(".wake-toggle")).toHaveLength(2);
     await openAsync();
-    expect(shown()).toEqual(["Check the release.", "The checks run.", "The tests pass."]);
+    expect([shown(), feed.shownTexts(".wake-toggle")]).toEqual([["Check the release.", "The checks run.", "The links work.", "The tests pass."], []]);
   });
 
-  it("opens the name for a message that a link or Find leads to, in a reply and in a line", async () => {
+  it("leaves the name closed for a reply's last text that a link or Find leads to, and opens it for a message in a line", async () => {
     asked();
     checked(2, "The links work.");
     checked(3, "The tests pass.");
     await feed.from("Ada", "The licence is in.", 4).reply("The release is ready.", 4).openAsync();
     await feed.showAsync(2, "links");
 
-    expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
+    expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["false"]);
     expect(shown()).toContain("The links work.");
-    await openAsync();
-    expect(shown()).not.toContain("The links work.");
     await feed.showAsync(4, "licence");
     expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
   });
@@ -306,8 +306,8 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     { name: "a folded text", index: 1, step: null, text: "read the list", part: ".nol-markdown-paragraph", opens: true },
     { name: "a step", index: 1, step: 2, text: null, part: ".call[data-step='2']", opens: true },
     { name: "a message to another chat", index: 1, step: null, text: "check it, ada", part: ".call[data-step='3']", opens: true },
-    { name: "a background command", index: 2, step: null, text: null, part: ".wake-label, .wake-toggle", opens: true },
-    { name: "the text of a background command's reply", index: 2, step: null, text: "links work", part: ".nol-markdown-paragraph", opens: true },
+    { name: "a background command's reply", index: 2, step: null, text: null, part: ".nol-markdown-paragraph", opens: false },
+    { name: "the text of a background command's reply", index: 2, step: null, text: "links work", part: ".nol-markdown-paragraph", opens: false },
     { name: "a step of a background command's reply", index: 2, step: 1, text: null, part: ".call[data-step='1']", opens: true }
   ];
 
@@ -332,6 +332,19 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       expect([during, names(), marked()]).toEqual([[String(isOpen || opens)], [String(isOpen || opens)], []]);
     });
 
+  it.each([{ kind: "a task woke", details: [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at), command(1)] },
+    { kind: "answers a reply", details: [command(0)] }])("opens the name to a folded reply that $kind and that wrote no text when a link shows it", async ({ details }) => {
+    asked();
+    checked(2, "The links work.").put(3, "m1", details, MessageStatus.Completed, 2);
+    await checked(4, "The tests pass.").openAsync();
+    const before = toggles().map(t => t.getAttribute("aria-expanded"));
+
+    feed.view.store().focusMessage(new MessageFocus("c1", "m3", 3, false, null, null));
+
+    await Wait.until(() => expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]));
+    expect(before).toEqual(["false"]);
+  });
+
   it("keeps the reading place when the setting changes", async () => {
     feed.view.element().style.height = "220px";
     asked();
@@ -344,7 +357,7 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     const off = placeOf();
     await feed.changeAsync(Resources.showLastTextOnlySetting, true);
 
-    expect([off - before, placeOf() - before].map(t => Math.round(t))).toEqual([0, 0]);
+    expect([off - before, placeOf() - before].map(t => Math.round(t) || 0)).toEqual([0, 0]);
   });
 
   it("shortens the time in a narrow chat before it leaves the count out", async () => {

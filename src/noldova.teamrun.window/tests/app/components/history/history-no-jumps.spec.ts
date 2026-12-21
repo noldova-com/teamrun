@@ -29,7 +29,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     for (let minute = 0; minute < 8; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
   });
@@ -141,7 +141,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
         }
 
       expect(wakes).toHaveLength(7);
-      expect(feed.all("nol-teamrun-history-message .reply-note-line")).toHaveLength(first === "a note line" || first.endsWith("note line") && !isLastTextOnly ? 1 : 0);
+      expect(feed.all("nol-teamrun-history-message .reply-note-line")).toHaveLength(first.endsWith("note line") ? 1 : 0);
       expect(seen).toEqual([]);
     });
 
