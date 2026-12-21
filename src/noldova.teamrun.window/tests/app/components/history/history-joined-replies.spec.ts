@@ -158,28 +158,33 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(card.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
   });
 
-  it("starts the live step a running reply starts with where a text would start under its name row, a rem under the name row's time", async () => {
+  it("starts the letters of the live step a running reply starts with where a text's capitals would start under its name row, a rem under the name row's time", async () => {
     const running = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
     await feed.reply("The route is ready.", 0).own("Run the tests.", 0).replyWith([running], 1, MessageStatus.Running).openAsync();
     await Wait.until(() => expect(rowOf("m3").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
     const header = (messageId: string): number => VisibleText.edgesOf(Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-header .nol-message-time"))).baseline;
     const first = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
-    const row = Required.of(rowOf("m3").querySelector(".nol-message-part-line")).getBoundingClientRect();
+    const row = VisibleText.edgesOf(Required.of(rowOf("m3").querySelector<HTMLElement>(".nol-message-part-line .activity-step-title")));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-    expect(row.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
-    expect((row.top - header("m3")) / rem).toBeCloseTo(1, 1);
+    expect(row.capitals - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
+    expect((row.capitals - header("m3")) / rem).toBeCloseTo(1, 1);
   });
 
-  it("puts the part gap from a running reply's text to the step row under it", async () => {
-    const words = new MessageDetail(0, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null, OtherChatsFeed.at(1));
-    const running = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
-    await feed.own("Draw the trail map.", 0).replyWith([words, running], 1, MessageStatus.Running).openAsync();
-    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
-    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m2] .nol-markdown-paragraph")[0]));
-    const row = Required.of(rowOf("m2").querySelector(".nol-message-part-line")).getBoundingClientRect();
+  it("puts a running reply's step row under its text where the finished step's row stands under a finished reply's text", async () => {
+    const words = (minute: number): MessageDetail => new MessageDetail(0, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null,
+      OtherChatsFeed.at(minute));
+    const ran = new MessageDetail(1, DetailKind.Command, "> npm test\n12 passing", { tool: "Bash", toolUseId: "b1", output: "12 passing" }, OtherChatsFeed.at(1));
+    const running = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(3));
+    await feed.own("Draw the trail map.", 0).replyWith([words(1), ran], 1).own("Draw it again.", 2).replyWith([words(3), running], 3, MessageStatus.Running).openAsync();
+    await Wait.until(() => expect(rowOf("m4").querySelectorAll(".nol-message-part-line .activity-step-title")).toHaveLength(1));
+    const below = (messageId: string, selector: string): number => {
+      const text = VisibleText.edgesOf(Required.of(feed.all(`[data-message-id=${messageId}] .nol-markdown-paragraph`)[0]));
+      const row = Required.of(rowOf(messageId).querySelector(selector)).getBoundingClientRect();
+      return row.top + row.height / 2 - text.baseline;
+    };
 
-    expect(row.top - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+    expect(below("m4", ".activity-step-title")).toBeCloseTo(below("m2", ".run-toggle .run-text"), 0);
   });
 
   it("stands a line of chats that sent no reply the part gap under the reply's text, closed and opened, and opening it moves and covers none of the text", async () => {
