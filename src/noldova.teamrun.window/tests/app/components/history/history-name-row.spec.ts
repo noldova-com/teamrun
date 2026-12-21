@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -15,6 +16,55 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
+
+class NameRows {
+  public static readonly countsScene: string = "only counts of background work";
+  public static readonly statusScene: string = "the time worked and a status";
+  public static readonly runningScene: string = "a running reply's time and Stop";
+  public static readonly scenes: readonly string[] = [NameRows.countsScene, NameRows.statusScene, NameRows.runningScene];
+  private static readonly parts: string =
+    ".nol-message-author, .nol-message-time, .name-dot, .running-dot, .name-text, .activity-chevron, .header-chip, .nol-teamrun-running-tasks, .cancel";
+  private static readonly tasks: readonly JsonObject[] = [
+    { kind: "command", name: "Run the unit tests", ending: "exited with code 0", text: "312 passed" },
+    { kind: "subAgent", name: "Check the links", ending: "ended as completed", text: "Every link opens." },
+    { kind: "command", name: "Build the package", ending: "exited with code 1", text: "The changelog has no entry for this version." }
+  ];
+
+  public static async showAsync(feed: OtherChatsFeed, scene: string, width: string): Promise<void> {
+    feed.view.element().style.width = width;
+    if (scene === NameRows.countsScene)
+      await feed.set(Resources.showLastTextOnlySetting, true).own("Get the release ready. Run the checks in the background.", 0)
+        .replyWith([SampleData.detail(0, DetailKind.Text, "The checks run in the background.")], 1)
+        .tasksEnded(NameRows.tasks, 2, "m1", [SampleData.detail(1, DetailKind.Text, "The tests pass.")]).openAsync();
+    else if (scene === NameRows.statusScene)
+      await feed.set(Resources.showLastTextOnlySetting, true).own("Start the dev server.", 0)
+        .put(1, "m0", [new MessageDetail(0, DetailKind.Note, "TeamRun stopped this reply.", null, OtherChatsFeed.at(0))],
+          MessageStatus.Interrupted, 0, "Claude Code \u00b7 Work")
+        .openAsync();
+    else
+      await feed.own("Run the tests.", 0).put(1, "m0", [WorkingGroup.command("Run the tests")], MessageStatus.Running, 0, "Claude Code \u00b7 Work")
+        .openAsync();
+  }
+
+  public static rowsOf(header: HTMLElement): HTMLElement[][] {
+    const shown = [...header.querySelectorAll<HTMLElement>(NameRows.parts)]
+      .filter(t => t.checkVisibility({ visibilityProperty: true }) && t.getBoundingClientRect().width > 0);
+    const rows: HTMLElement[][] = [];
+    for (const part of shown.sort((a, b) => NameRows.middleOf(a) - NameRows.middleOf(b))) {
+      const row = rows.at(-1);
+      if (!Object.isUndefined(row) && Math.abs(NameRows.middleOf(Required.of(row[0])) - NameRows.middleOf(part)) < 4)
+        row.push(part);
+      else
+        rows.push([part]);
+    }
+    return rows.map(t => t.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left));
+  }
+
+  private static middleOf(part: HTMLElement): number {
+    const box = part.getBoundingClientRect();
+    return (box.top + box.bottom) / 2;
+  }
+}
 
 describe("HistoryComponent with a reply's time worked and status on its name row", () => {
   const row = "[data-message-id=m1] .nol-message-header";
@@ -148,5 +198,31 @@ describe("HistoryComponent with a reply's time worked and status on its name row
         expect(buttons.map(t => isWhole(t))).toEqual([true, true, true]);
         expect(boxes.slice(1).map((box, index) => box.left - Required.of(boxes[index]).right >= 0)).toEqual([true, true]);
       });
+  });
+
+  describe("wrapping its name row", () => {
+    it.each(NameRows.scenes.flatMap(scene => ["200px", "260px", "320px", "374px", "426px", "480px", "540px", "640px"].map(width => [scene, width])))(
+      "starts every row of a name row with %s at the name's edge and with no separator, in a chat %s wide", async (scene, width) => {
+        await NameRows.showAsync(feed, scene, width);
+        const header = Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);
+        const edge = Required.of(header.querySelector(".nol-message-author")).getBoundingClientRect().left;
+        const starts = NameRows.rowsOf(header).map(t => Required.of(t[0]));
+
+        expect(starts.map(t => t.matches(".name-dot") || t.textContent.trim().startsWith(Resources.nameWorkDot))).toEqual(starts.map(() => false));
+        for (const start of starts)
+          AppearanceFixture.expectPixels(start.getBoundingClientRect().left - edge, 0);
+      });
+
+    it.each(["320px", "374px", "426px"])("starts a wrapped row at the name's edge in a chat %s wide shown at twice its size", async width => {
+      feed.view.element().style.zoom = "2";
+      await NameRows.showAsync(feed, NameRows.countsScene, width);
+      const header = Required.of(feed.all("[data-message-id=m1] .nol-message-header")[0]);
+      const edge = Required.of(header.querySelector(".nol-message-author")).getBoundingClientRect().left;
+      const rows = NameRows.rowsOf(header);
+
+      expect(rows.length).toBeGreaterThan(1);
+      for (const start of rows.map(t => Required.of(t[0])))
+        AppearanceFixture.expectPixels(start.getBoundingClientRect().left - edge, 0);
+    });
   });
 });

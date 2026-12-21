@@ -289,6 +289,15 @@
   margin-inline-start: auto;
 }
 
+.name-work.activity-line.starts-row > :not(.cancel-on-line) {
+  position: relative;
+  inset-inline-start: var(--nol-teamrun-row-start-shift, 0);
+}
+
+.name-work.activity-line.starts-row > .name-dot {
+  visibility: hidden;
+}
+
 :host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {
   flex: none;
   margin-inline-end: 0;
