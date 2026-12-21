@@ -169,7 +169,7 @@ export class WaitingLineComponent {
   }
 
   protected hasOwnLines(row: AnswerLineRow): boolean {
-    return (row === this.first() || !row.isPending) && !row.isQuestion && !Object.isNull(row.heading) && !this.isOpen(row);
+    return row === this.first() && !row.isQuestion && !Object.isNull(row.heading) && !this.isOpen(row);
   }
 
   protected allowsOnLine(row: AnswerLineRow): boolean {
@@ -355,9 +355,9 @@ export class WaitingLineComponent {
   }
 
   private toggleOf(approvalId: string): HTMLElement | null {
-    const row = this.host.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-${approvalId}`)}`);
     const group = this.groups().find(t => t.holds(approvalId));
-    return row ?? (Object.isUndefined(group) ? null : this.host.querySelector<HTMLElement>(`#${CSS.escape(this.runId(group))}`));
+    const id = Object.isUndefined(group) || this.isRunOpen(group) ? `${this.id}-${approvalId}` : this.runId(group);
+    return this.host.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   }
 
   private focusNext(): boolean {

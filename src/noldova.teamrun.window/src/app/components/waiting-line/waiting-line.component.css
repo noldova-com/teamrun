@@ -227,6 +227,7 @@
 }
 
 @container (width < 30rem) {
+  .nol-teamrun-answer-where,
   .nol-teamrun-answer-by {
     display: none;
   }
