@@ -42,6 +42,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
       .from("Bob", "Thanks, that's all for today.", 5).reply("", 5);
     feed.view.element().style.zoom = "2";
     await feed.openAsync();
+    await feed.clickAsync(".activity-toggle");
 
     await Wait.until(() => expect(feed.rows()).toEqual(["3 messages from Bob, Carol, Alice · 1 sent · worked for 1s | 12:02–12:03 PM | check",
       "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "1 message from Bob | 12:05 PM | check"]), MarkdownWait.coldImport);
