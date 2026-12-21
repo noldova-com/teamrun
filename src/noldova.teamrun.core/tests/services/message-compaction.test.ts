@@ -1,0 +1,183 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DataException } from "@noldova/context.data";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+
+import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
+import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
+
+@TestClass
+export class MessageCompactionTests {
+  private static readonly TIME: string = "2026-12-21T00:00:00.000Z";
+  private static readonly OUTPUT: string = Array.from({ length: 200 }, (_, i) => `line ${i} of the build output`).join("\n");
+
+  @TestMethod
+  public async compactsEachSettledMessageOnceAndReadsItBackAsItWas(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const long = MessageCompactionTests.jsonOf("long");
+    const running = MessageCompactionTests.jsonOf("running");
+    await host.saveAsync("long", 1, long);
+    await host.saveAsync("short", 2);
+    await host.saveAsync("running", 3, running);
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET status = ? WHERE id = 'running'", [MessageStatus.Running]));
+    await host.saveAsync("malformed", 4, "{\"id\":");
+    await MessageCompactionTests.oweAsync(host);
+    const compaction = new MessageCompaction(host.connection, new StoredValues());
+
+    Assert.isTrue(await compaction.runAsync(new AbortController().signal));
+
+    const [first, ...others] = await host.readMessagesAsync();
+    Assert.isDefined(first);
+    Assert.isTrue(StoredValues.isStored(first));
+    Assert.isTrue(first.length < long.length / 2);
+    Assert.areEqual([MessageChangeHost.jsonOf("short"), running, "{\"id\":"].join("\n"), others.join("\n"));
+    Assert.areEqual([long, MessageChangeHost.jsonOf("short"), running, "{\"id\":"].join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
+    Assert.areEqual(1, compaction.unreadableCount);
+    Assert.areEqual(1, await MessageCompactionTests.countAsync(host, "messageContents"));
+    Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async stopsBetweenStepsAndTheNextRunCarriesOnFromWhereItStopped(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const whole = await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    const stop = new AbortController();
+    let isDone = true;
+    {
+      using _ = new StatementTrap(host.connection, t => {
+        stop.abort();
+        return t;
+      });
+      isDone = await new MessageCompaction(host.connection, new StoredValues()).runAsync(stop.signal);
+    }
+    const position = await MessageCompactionTests.readPositionAsync(host);
+    const between = (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length;
+
+    Assert.isTrue(await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal));
+
+    Assert.isFalse(isDone);
+    Assert.isTrue(position > 0 && position < ids.length, String(position));
+    Assert.areEqual(position, between);
+    Assert.areEqual(ids.length, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
+    Assert.areEqual(ids.length, await MessageCompactionTests.countAsync(host, "messageContents"));
+    Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async aStepThatFailsHalfWayLeavesItsMessagesAsTheyWereAndStoresNothing(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync(log);
+    const ids = MessageCompactionTests.idsOf(3);
+    const whole = await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    let writes = 0;
+    {
+      using _ = new StatementTrap(host.connection, t => {
+        if (t.text === Resources.compactMessage && ++writes === 2)
+          throw new DataException("The disk is full.");
+        return t;
+      });
+      host.context.reclaimOwedSpace();
+      await host.context.whenReclaimedAsync();
+    }
+    const kept = (await host.readMessagesAsync()).join("\n");
+    const owed = `${await host.readOwedAsync()} ${await MessageCompactionTests.readPositionAsync(host)}`;
+    const stored = await MessageCompactionTests.countAsync(host, "messageContents") + await MessageCompactionTests.countAsync(host, "messageContentUses");
+
+    host.context.reclaimOwedSpace();
+    await host.context.whenReclaimedAsync();
+
+    Assert.areEqual(whole.join("\n"), kept);
+    Assert.areEqual(`${Resources.compactWork} 0`, owed);
+    Assert.areEqual(0, stored);
+    Assert.areEqual(Resources.formatMessagesNotCompacted("DataException"), log.lines.join("|"));
+    Assert.areEqual(ids.length, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
+    Assert.areEqual(String.empty, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  @TestData("closed")
+  @TestData("killed")
+  public async anAppThatEndsDuringTheCompactionLosesNoMessageAndTheNextStartFinishesIt(way: string): Promise<void> {
+    const timer = new ManualTimer();
+    await using host = await MessageChangeHost.createAsync(null, timer);
+    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const whole = await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    const resting = timer.delayed;
+    host.context.reclaimOwedSpace();
+    await resting;
+    if (way === "closed")
+      await host.context[Symbol.asyncDispose]();
+
+    await using next = await host.openCopyAsync();
+    const between = (await MessageCompactionTests.readWholeAsync(next)).join("\n");
+    const owed = await next.readOwedAsync();
+    const position = await MessageCompactionTests.readPositionAsync(next);
+    const stored = (await next.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length;
+    next.context.reclaimOwedSpace();
+    await next.context.whenReclaimedAsync();
+
+    Assert.areEqual(whole.join("\n"), between);
+    Assert.areEqual(`${Resources.compactWork},${Resources.vacuumWork}`, owed);
+    Assert.isTrue(position > 0 && position < ids.length, String(position));
+    Assert.areEqual(position, stored);
+    Assert.areEqual(ids.length, (await next.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(next)).join("\n"));
+    Assert.areEqual(String.empty, await next.readOwedAsync());
+  }
+
+  private static jsonOf(id: string): string {
+    return JSON.stringify(new Message(id, "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Text, "Built it.", null, MessageCompactionTests.TIME),
+      new MessageDetail(1, DetailKind.Command, "npm run build", { output: `${id}\n${MessageCompactionTests.OUTPUT}` }, MessageCompactionTests.TIME)
+    ], null, MessageCompactionTests.TIME, null, MessageCompactionTests.TIME).toJson());
+  }
+
+  private static idsOf(count: number): readonly string[] {
+    return Array.from({ length: count }, (_, i) => `m${i + 1}`);
+  }
+
+  private static async saveAllAsync(host: MessageChangeHost, ids: readonly string[]): Promise<readonly string[]> {
+    for (const [i, id] of ids.entries())
+      await host.saveAsync(id, i + 1, MessageCompactionTests.jsonOf(id));
+    return ids.map(t => MessageCompactionTests.jsonOf(t));
+  }
+
+  private static async oweAsync(host: MessageChangeHost): Promise<void> {
+    await host.connection.executeAsync(new SqlQuery(Resources.oweCompaction));
+  }
+
+  private static async readPositionAsync(host: MessageChangeHost): Promise<number> {
+    const [owed] = await host.connection.queryAsync(new SqlQuery(Resources.selectOwedCompaction));
+    Assert.isDefined(owed);
+    return owed.readInteger(Resources.positionColumn);
+  }
+
+  private static async readWholeAsync(host: MessageChangeHost): Promise<readonly string[]> {
+    const records = await host.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence"));
+    const whole = await new StoredValues().expandAsync(records, async t => host.connection.queryAsync(t));
+    return whole.map(t => t.readString(Resources.jsonColumn));
+  }
+
+  private static async countAsync(host: MessageChangeHost, table: string): Promise<number> {
+    const [record] = await host.connection.queryAsync(new SqlQuery(`SELECT count(*) AS count FROM ${table}`));
+    Assert.isDefined(record);
+    return record.readInteger(Resources.countColumn);
+  }
+}
