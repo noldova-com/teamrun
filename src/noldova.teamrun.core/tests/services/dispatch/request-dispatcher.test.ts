@@ -20,7 +20,7 @@ import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnLis
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
-  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
+  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -2369,6 +2369,30 @@ export class RequestDispatcherTests {
 
     Assert.areEqual("[]", JSON.stringify(empty));
     Assert.areEqual(JSON.stringify([new TeammateLastReply(ada.id, chat.id, "reply", "Done.", "t2").toJson()]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async listsTheChatsATeammateHasItsOwnModeOrModelInTheLastUpdatedFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const [ada, bo] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, null, null))];
+    const [first, second, plain] = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
+    for (const chat of [first, second, plain])
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(plain.id, bo.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(plain.id, bo.id, "plan"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(first.id, ada.id, "plan"));
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(second.id, ada.id, new ChatMemberSettings("fake-large", "high")));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await host.chats.renameAsync(new ChatRenameParams(first.id, "Fix login"));
+
+    const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams(ada.id).toJson());
+    const unknown = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams("nobody").toJson());
+
+    Assert.areEqual(JSON.stringify([new TeammateChatSettings(first.id, "Fix login", "plan", null).toJson(),
+      new TeammateChatSettings(second.id, second.title, null, new ChatMemberSettings("fake-large", "high")).toJson()]), JSON.stringify(listed));
+    Assert.areEqual("[]", JSON.stringify(unknown));
   }
 
   @TestMethod

@@ -170,6 +170,7 @@ import type {
   Teammate,
   TeammateCreateParams,
   TeammateFallback,
+  TeammateChatSettings,
   TeammateIdParams,
   TeammateUpdateParams,
   TeammateLastReply,
@@ -1555,6 +1556,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Lists memberships in join order; the conversation must exist.
    */
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
+
+  /**
+   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   */
+  listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
   /**
    * Adds a teammate once and marks the conversation edited; repeated additions preserve join time and session state and
@@ -4014,6 +4020,10 @@ export declare class Resources {
    * Teammate storage literal.
    */
   public static readonly selectMembersByTeammate: string;
+  /**
+   * Teammate storage literal.
+   */
+  public static readonly selectChatSettingsByTeammate: string;
   /**
    * Teammate storage literal.
    */
@@ -11597,6 +11607,11 @@ export declare class ChatsService implements IChatsService {
    * Lists memberships in join order; the conversation must exist.
    */
   public listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
+
+  /**
+   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   */
+  public listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
   /**
    * Adds a teammate once and marks the conversation edited; repeated additions preserve join time and session state and

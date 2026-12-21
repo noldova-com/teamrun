@@ -1467,7 +1467,12 @@ export declare enum MethodName {
    * Reads what a teammate worked on: the folder of the chat it last answered in, every folder of a chat it answered in, and the Markdown and
    * text files its replies created or changed. Parameters: `TeammateIdParams`. Result: `TeammateWork`.
    */
-  TeammateWorkRead = "TeammateWorkRead"
+  TeammateWorkRead = "TeammateWorkRead",
+  /**
+   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
+   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   */
+  TeammateChatSettingsList = "TeammateChatSettingsList"
 }
 
 /**
@@ -17330,6 +17335,47 @@ export declare class ContextUsage {
    * @throws ArgumentException when the count isn't a non-negative safe integer.
    */
   public static throwIfNotCount(value: number, name: string): void;
+}
+
+/**
+ * What a teammate uses in one chat instead of its own settings, as `TeammateChatSettingsList` returns it.
+ */
+export declare class TeammateChatSettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The chat's title.
+   */
+  public readonly title: string;
+  /**
+   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   */
+  public readonly mode: string | null;
+  /**
+   * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
+   */
+  public readonly settings: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate uses in the chat.
+   * @throws ArgumentException when the id, the title or a given mode is blank.
+   */
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate uses in the chat from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): TeammateChatSettings;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
 }
 
 /**

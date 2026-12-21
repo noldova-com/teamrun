@@ -237,6 +237,7 @@ export { ImageHeaderReader } from "../services/image-header.reader.js";
 export { WrittenImageReader } from "../services/written-image.reader.js";
 export { Teammate } from "../models/teammate.js";
 export { TeammateFallback } from "../models/teammate-fallback.js";
+export { TeammateChatSettings } from "../models/teammate-chat-settings.js";
 export { TeammateLastReply } from "../models/teammate-last-reply.js";
 export { TeammateUsage } from "../models/teammate-usage.js";
 export { TeammateDocument } from "../models/teammate-document.js";

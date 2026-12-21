@@ -151,6 +151,7 @@ import {
   SharedMcpTeammateSetParams,
   SignInLinkPayload,
   Teammate,
+  TeammateChatSettings,
   type TeammateCreateParams,
   TeammateIdParams,
   TeammateUpdateParams,
@@ -1903,6 +1904,16 @@ export class ChatStoreService {
 
   public async listSharedMcpServers(): Promise<readonly SharedMcpServerListing[]> {
     return ChatStoreService.readArray(await this.request(MethodName.SharedMcpServerList, null), SharedMcpServerListing.fromJson);
+  }
+
+  public async listTeammateChatSettings(teammateId: string): Promise<readonly TeammateChatSettings[]> {
+    try {
+      return ChatStoreService.readArray(await this.request(MethodName.TeammateChatSettingsList, new TeammateIdParams(teammateId).toJson()), TeammateChatSettings.fromJson);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return [];
+    }
   }
 
   public async readGitHubSignedIn(): Promise<boolean> {

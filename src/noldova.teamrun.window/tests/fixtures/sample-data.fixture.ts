@@ -213,6 +213,7 @@ export class SampleData {
       .answer(MethodName.PlanUsageList, () => [])
       .answer(MethodName.PlanUsageRead, () => null)
       .answer(MethodName.TeammateUsageList, () => [])
+      .answer(MethodName.TeammateChatSettingsList, () => [])
       .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()])
       .answerModule("terminal.sessions", () => ({ sessions: [] }))
       .answerModule("terminal.closeOwner", () => null)
