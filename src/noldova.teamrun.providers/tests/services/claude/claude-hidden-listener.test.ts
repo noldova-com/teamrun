@@ -95,9 +95,10 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTitleAsync("title");
     hidden.onRetrying(new TurnRetry(1, 3, "busy"));
     hidden.onSteerable(null);
-    const wake = await hidden.onWakeAsync(new TurnWake(null, null));
+    const wake = await hidden.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"]));
 
     Assert.isNull(wake);
+    Assert.areEqual("task-1,task-2", inner.wakes.flatMap(t => t.endedTaskIds).join());
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
   }
 

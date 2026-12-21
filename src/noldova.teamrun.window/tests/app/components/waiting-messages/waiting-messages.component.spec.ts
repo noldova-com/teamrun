@@ -14,7 +14,9 @@ import {
   MessageSendParams,
   MessageStatus,
   MethodName,
-  WaitingMessage
+  WaitingMessage,
+  WaitingNotice,
+  WaitingNoticeKind
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -45,6 +47,26 @@ describe("WaitingMessagesComponent", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
+  });
+
+  it("says what ended while agents are stopped and waits for Resume, for its own chat only, until nothing waits", async () => {
+    await list.renderAsync();
+    expect(list.root.querySelector(".nol-teamrun-waiting-notices")).toBeNull();
+
+    await list.noticeAsync("c2", new WaitingNotice("n0", WaitingNoticeKind.Command, "Elsewhere"));
+    expect(list.notices).toEqual([]);
+
+    await list.noticeAsync("c1", new WaitingNotice("n1", WaitingNoticeKind.Command, "Run the tests"), new WaitingNotice("n2", WaitingNoticeKind.Command, null),
+      new WaitingNotice("n3", WaitingNoticeKind.SubAgent, "Explore"), new WaitingNotice("n4", WaitingNoticeKind.Chat, "Docs"),
+      new WaitingNotice("n5", WaitingNoticeKind.Chat, null));
+    expect(list.notices).toEqual(["Background command \"Run the tests\" ended · Waits for Resume", "Background command ended · Waits for Resume",
+      "Sub-agent \"Explore\" ended · Waits for Resume", "The work in \"Docs\" ended · Waits for Resume",
+      "The work in another chat ended · Waits for Resume"]);
+    expect(list.root.querySelector(".nol-teamrun-waiting-notices")?.getAttribute("aria-label")).toBe(Resources.waitingNoticesLabel);
+    expect(list.section).toBeNull();
+
+    await list.noticeAsync("c1");
+    expect(list.notices).toEqual([]);
   });
 
   it("shows nothing until a message waits, then each one as your bubble with its whole text, or its file count in plain text when it has only files, its other files and Waiting under it, for its own chat only", async () => {

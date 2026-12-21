@@ -457,7 +457,7 @@ describe("HistoryComponent", () => {
       const { held } = ArrivingMessage.holdSlots();
       const { states, texts } = incoming.record();
 
-      context.emit(EventName.MessageCreated, ArrivingMessage.arriving([SampleData.detail(0, DetailKind.Text, "Message 5000")]).toJson());
+      context.emit(EventName.MessageCreated, ArrivingMessage.arriving([ArrivingMessage.runningStep, SampleData.detail(1, DetailKind.Text, "Message 5000")]).toJson());
       await Wait.until(() => expect(ArrivingMessage.partsOf(incoming.slot())).toBe("1 1 0"));
       const text = await incoming.measureAsync(view);
       held.shift()?.();
@@ -482,9 +482,9 @@ describe("HistoryComponent", () => {
       await incoming.openShownAsync();
       const { held } = ArrivingMessage.holdSlots();
 
-      context.emit(EventName.MessageCreated, ArrivingMessage.arriving([SampleData.detail(0, DetailKind.Text, "Message 5000")]).toJson());
+      context.emit(EventName.MessageCreated, ArrivingMessage.arriving([ArrivingMessage.runningStep, SampleData.detail(1, DetailKind.Text, "Message 5000")]).toJson());
       await Wait.until(() => expect(ArrivingMessage.partsOf(incoming.slot())).toBe("1 1 0"));
-      context.emit(EventName.MessageUpdated, ArrivingMessage.arriving([SampleData.detail(0, DetailKind.Text, "Message 5000, changed")]).toJson());
+      context.emit(EventName.MessageUpdated, ArrivingMessage.arriving([ArrivingMessage.runningStep, SampleData.detail(1, DetailKind.Text, "Message 5000, changed")]).toJson());
       await feed.settleAsync();
       held.shift()?.();
       await Wait.until(() => expect(ArrivingMessage.partsOf(incoming.slot())).toBe("1 1 1"));
@@ -920,7 +920,7 @@ describe("HistoryComponent", () => {
 
       it("keeps the text a reader is on where it was in every painted frame as the line moves below their view, at the reply's end", async () => {
         await steps.workAsync("left-step-inside");
-        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"));
+        const inside = await steps.readAsync(() => steps.paragraph("Paragraph 4"), StepLine.upFromEnd);
 
         const moved = await steps.paintedAsync(() => inside.read(), () => steps.appearAsync("left-step-inside"));
 
@@ -3162,7 +3162,7 @@ describe("HistoryComponent", () => {
         row.click();
       await feed.settleAsync();
 
-      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks"]]);
+      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks · 2 failed"]]);
       expect([ReplyRows.textOf(line, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")), arrows]).toEqual([["Search", "Run the tests · Failed (exit code 1)",
         "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background command · Stopped", "Sub-agent · Stopped"],
         ["false", "false", "false", "false", null, "false", "false"]]);

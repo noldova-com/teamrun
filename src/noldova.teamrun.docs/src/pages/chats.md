@@ -97,11 +97,15 @@ The docks around the chat show its **Background tasks**, **Pages**, **Git**, **P
 ## Follow a reply
 
 While a teammate works, its latest step shows under its newest text or step, and **Working for** on its name row counts the time.
+While a step runs, it stands in place of the row of steps it belongs to.
+Once that row holds more than one step, select the running step to open the row's list; a single step opens its own details.
+The latest step stays there until the reply writes a text or ends, and then the row's summary, such as **Ran 2 commands**, takes its place at the same height.
+Until a reply writes its first text, its row is as tall as that text's first line, so nothing moves when the text arrives.
 A command shows its description when the provider gives one.
 Otherwise TeamRun names the action when it recognizes it, such as **Read index.ts**, or shows **Running a command**.
 If the provider shares thoughts, you can also see the first sentence of the latest thought.
 
-![A reply's name row says Working for 12s, and its live step under the folded steps says Running a command](/screenshots/chats-activity-live.png)
+![A reply's name row says Working for 12s, and its running step stands in its row of steps and says Running a command](/screenshots/chats-activity-live.png)
 
 When the steps fold into a summary, open it to see the steps in order.
 

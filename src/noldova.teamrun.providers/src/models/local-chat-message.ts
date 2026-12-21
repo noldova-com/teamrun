@@ -35,8 +35,8 @@ export class LocalChatMessage {
     this.files = [...files];
   }
 
-  public static system(text: string, summaryStart: number | null = null): LocalChatMessage {
-    return new LocalChatMessage(LocalResources.systemRole, text, [], [], null, null, summaryStart);
+  public static system(text: string, summaryStart: number | null = null, files: readonly string[] = []): LocalChatMessage {
+    return new LocalChatMessage(LocalResources.systemRole, text, [], [], null, null, summaryStart, files);
   }
 
   public static user(text: string, images: readonly LocalContentPart[] = [], turnId: string | null = null,

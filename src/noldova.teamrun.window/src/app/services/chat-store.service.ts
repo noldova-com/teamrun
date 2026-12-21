@@ -161,6 +161,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingMessagesPayload,
+  type WaitingNotice,
   ReplyRetryingPayload,
   WindowIdParams,
   WrittenImageReadParams
@@ -341,6 +342,7 @@ export class ChatStoreService {
   private readonly invalidationsSignal: WritableSignal<number> = signal(0);
   private readonly sendKeySignal: WritableSignal<SendKey> = signal(SendKey.Enter);
   private readonly whileReplyingSignal: WritableSignal<MessageDelivery> = signal(MessageDelivery.Steer);
+  private readonly noticesSignal: WritableSignal<ReadonlyMap<string, readonly WaitingNotice[]>> = signal(new Map());
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly readReplies: Set<string> = new Set();
@@ -1648,6 +1650,10 @@ export class ChatStoreService {
     return Object.isNull(conversationId) ? [] : this.waitingSignal().get(conversationId) ?? [];
   }
 
+  public noticesOf(conversationId: string | null): readonly WaitingNotice[] {
+    return Object.isNull(conversationId) ? [] : this.noticesSignal().get(conversationId) ?? [];
+  }
+
   public async addWaiting(text: string, settings: ComposerSettings, conversationId: string, delivery: MessageDelivery,
     attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [], responderTeammateId: string | null = null,
     answeredFlagIds: readonly string[] = []): Promise<boolean> {
@@ -2807,6 +2813,7 @@ export class ChatStoreService {
     const ticket = (this.waitingReads.get(payload.chatId) ?? 0) + 1;
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
+    this.noticesSignal.update(t => new Map(t).set(payload.chatId, payload.notices));
     if (payload.hasLater)
       void this.readWaitingAsync(payload.chatId, payload.messages, ticket).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
   }

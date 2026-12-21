@@ -167,6 +167,19 @@ describe("FormatterService", () => {
     expect([read(wake({ kind: "subAgent", name: 7 })), read(wake({ name: "Search" }))]).toEqual([null, null]);
   });
 
+  it("reads the tasks one wake brings in their order, leaving out one without a kind or name, and as no wake when none has both", () => {
+    const read = (tasks: JsonValue): readonly unknown[] | null => {
+      const received = FormatterService.wakeReceivedOf(new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
+        [detail(0, DetailKind.Text, "Both ended.", { source: "chatWake", wakeId: "w1", wakeTasks: tasks })], null, SampleData.timestamp, null, SampleData.timestamp));
+      return Object.isNull(received) ? null : [received.task, received.isChatReply(), ...received.tasks.map(u => `${u.kind}:${u.name}:${u.ending}:${u.text}`)];
+    };
+
+    expect(read([{ kind: "command", name: "Run the tests", ending: "exited with code 1", text: "1 failed" }, { kind: "command" }, "Build",
+      { kind: "subAgent", name: "Search", ending: "completed", text: null }]))
+      .toEqual([null, false, "command:Run the tests:exited with code 1:1 failed", "subAgent:Search:completed:null"]);
+    expect([read([]), read([{ name: "Search" }])]).toEqual([null, null]);
+  });
+
   it("sorts steps into commands, edits, reads, searches, thoughts and other steps, the order a summary counts them in", () => {
     expect(Object.values(StepCategory)).toEqual(["Command", "Edit", "Read", "Search", "Thought", "Other"]);
   });

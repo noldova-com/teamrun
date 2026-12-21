@@ -207,7 +207,8 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     shown.push(feed.lines());
     await feed.finishAsync("m2", "");
 
-    expect([...shown, feed.rows()]).toEqual([["2 messages from Bob, Alice · 12:01 PM"], ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM"],
+    expect([...shown, feed.rows()]).toEqual([["2 messages from Bob, Alice · working for 1s · 12:01 PM"],
+      ["3 messages from Bob, Alice, Carol · working for 1s · 12:01–12:02 PM"],
       ["3 messages from Bob, Alice, Carol | 12:01–12:02 PM | check"]]);
     await feed.clickAsync(head);
     expect([feed.all(".empty-reply").length, feed.lines().length]).toEqual([1, 5]);

@@ -220,6 +220,7 @@ export class Resources {
   public static readonly replyToField: string = "replyTo";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
+  public static readonly wakeTasksField: string = "wakeTasks";
   public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
@@ -557,6 +558,7 @@ export class Resources {
   public static readonly usualField: string = "usual";
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
+  public static readonly noticesField: string = "notices";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
   public static readonly chatStartedField: string = "chatStarted";

@@ -3111,7 +3111,7 @@ export class Resources {
   public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
   public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
   public static readonly addDirOption: string = "--add-dir";
-  public static readonly antigravityExtraFoldersAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI takes extra folders for a session, but TeamRun doesn't pass them";
+  public static readonly antigravityExtraFoldersAbility: string = "ACP's additionalDirectories when a session starts or resumes, but its tools can read and write outside them without asking, so removing a folder doesn't reliably take access away";
   public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
   public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
   public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";
@@ -3358,7 +3358,7 @@ export class Resources {
   public static readonly localFilesAbility: string = "a text file's contents, and the path of any other";
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
   public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
-  public static readonly localChatTitleAbility: string = "it names no chats";
+  public static readonly localChatTitleAbility: string = "asked with thinking off or at its lowest known level where it can be, or else as its server sets";
   public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";

@@ -90,6 +90,49 @@
   margin-block-start: calc(var(--nol-space-2) - var(--nol-space-1));
 }
 
+.wake-task-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--nol-pointer-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font: inherit;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  text-align: start;
+  cursor: pointer;
+}
+
+.wake-task-row.plain {
+  cursor: default;
+}
+
+button.wake-task-row:hover {
+  color: var(--nol-text);
+}
+
+.wake-task-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wake-task-arrow {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: var(--nol-icon-button-target);
+  font-size: var(--nol-icon);
+}
+
+.wake-task-body {
+  padding-block: var(--nol-space-1) var(--nol-space-2);
+}
+
 .wake-reply-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
