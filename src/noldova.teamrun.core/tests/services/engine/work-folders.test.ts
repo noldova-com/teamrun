@@ -427,6 +427,20 @@ export class WorkFoldersTests {
   }
 
   @TestMethod
+  public async detachesAChatOfAnOrganizationWithoutAFolderBackToItsOwnFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", null));
+    const opened = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
+    await WorkFoldersTests.attachAsync(host, opened.id, site);
+
+    const detached = await host.chats.detachFolderAsync(new ChatIdParams(opened.id));
+
+    Assert.areEqual(`null ${host.context.chatFolders.pathOf(opened.id)}`, `${String(detached.attachedFolder)} ${detached.folder}`);
+  }
+
+  @TestMethod
   @TestData("attach")
   @TestData("detach")
   @TestData("copy")
