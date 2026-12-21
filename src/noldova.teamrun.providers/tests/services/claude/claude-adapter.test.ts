@@ -3112,23 +3112,61 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async listsOneRowForAModelANameResolvesToWithoutItsDateInEitherOrder(): Promise<void> {
+  public async listsEachModelOnceAndNeverMovesASavedExactIdWhateverMixAndOrderClaudeCodeLists(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const [undated, dated] = ["claude-haiku-4-5", "claude-haiku-4-5-20251001"];
+    const listed = async (models: readonly ModelInfo[]): Promise<readonly ProviderModel[]> => {
+      host.factory.next.models = [...models];
+      return (await adapter.listModels(provider)).models;
+    };
+    const variants = (value: string, displayName: string, ...resolved: (string | undefined)[]): readonly (readonly ModelInfo[])[] =>
+      [[], ...resolved.map(t => [{ value, displayName, description: "", ...Object.isUndefined(t) ? {} : { resolvedModel: t } }])];
+    const ordersOf = (models: readonly ModelInfo[]): readonly (readonly ModelInfo[])[] =>
+      models.length < 2 ? [models] : models.flatMap((t, index) => ordersOf(models.toSpliced(index, 1)).map(u => [t, ...u]));
+    const mixes = variants("haiku", "Haiku", undefined, undated, dated).flatMap(name => variants(undated, "Haiku 4.5", undefined, undated, dated)
+      .flatMap(byId => variants(dated, "Haiku 4.5", undefined, undated, dated).flatMap(byDate => variants("default", "Default", undated, dated)
+        .map(chosen => [...name, ...byId, ...byDate, ...chosen]))));
+    const isPinned = (model: ProviderModel): boolean => model.id.startsWith("claude-");
+    const wrong: string[] = [];
+    for (const mix of mixes) {
+      const known = [undated, dated].filter(t => mix.some(u => u.value === t || u.resolvedModel === t));
+      const names = mix.filter(t => t.value === "haiku" && !Object.isUndefined(t.resolvedModel)).map(t => t.value);
+      const expected = known.slice(0, 1).map(t => `${t}:Haiku 4.5:${known.at(-1)}:${names.join()}`).join();
+      const long = mix.filter(t => t.value !== "default").map(t => ({ ...t, value: `${t.value}[1m]` }));
+      for (const order of ordersOf(mix)) {
+        const models = await listed(order);
+        const rows = models.filter(isPinned).map(t => `${t.id}:${t.displayName}:${t.resolvedModel}:${t.movingIds.join()}`).join();
+        const saved = known.map(t => `${ProviderModel.exactIdIn(models, t)} ${ProviderModel.findIn(models, t)?.id}`).join();
+        const both = (await listed([...order, ...long])).filter(isPinned).map(t => t.id).toSorted().join();
+        const all = [...known.slice(0, 1), ...long.some(t => `${t.value}${t.resolvedModel ?? ""}`.includes("claude-")) ? [`${known[0]}[1m]`] : []].join();
+        if (rows !== expected || saved !== known.map(t => `${t} ${known[0]}`).join() || both !== all)
+          wrong.push(`${order.map(t => `${t.value}=${t.resolvedModel ?? "-"}`).join()} gives ${rows}, saved ${saved}, with 1M ${both}`);
+      }
+    }
+
+    Assert.areEqual(192, mixes.length);
+    Assert.areEqual("", wrong.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTwoDatesOfOneVersionApartAndGivesTheUndatedIdTheDateItsOwnRowNames(): Promise<void> {
     using host = new ClaudeTestHost();
     const listed = async (...models: ModelInfo[]): Promise<string> => {
       host.factory.next.models = models;
-      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).join("|");
+      return (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).toSorted().join("|");
     };
-    const name: ModelInfo = { value: "haiku", displayName: "Haiku", description: "", resolvedModel: "claude-haiku-4-5" };
-    const undated: ModelInfo = { value: "claude-haiku-4-5", displayName: "Haiku 4.5", description: "", resolvedModel: "claude-haiku-4-5-20251001" };
-    const dated: ModelInfo = { ...undated, value: "claude-haiku-4-5-20251001" };
+    const rowOf = (value: string, resolvedModel?: string): ModelInfo =>
+      ({ value, displayName: "Haiku 4.5", description: "", ...Object.isUndefined(resolvedModel) ? {} : { resolvedModel } });
+    const [first, second] = ["claude-haiku-4-5-20250901", "claude-haiku-4-5-20251001"];
+    const named = [rowOf("haiku", "claude-haiku-4-5"), rowOf("claude-haiku-4-5", second), rowOf(first), rowOf(second)];
+    const unnamed = [rowOf("haiku", "claude-haiku-4-5"), rowOf(first), rowOf(second)];
 
-    const byUndated = [await listed(name, undated), await listed(undated, name)];
-    const byDated = [await listed(name, dated), await listed(dated, name)];
-    const all = await listed(name, { ...undated, resolvedModel: undated.value }, dated);
-
-    Assert.areEqual("claude-haiku-4-5:claude-haiku-4-5-20251001:haiku", [...new Set(byUndated)].join(" "));
-    Assert.areEqual("claude-haiku-4-5-20251001:claude-haiku-4-5-20251001:haiku", [...new Set(byDated)].join(" "));
-    Assert.areEqual("claude-haiku-4-5:claude-haiku-4-5:haiku,claude-haiku-4-5-20251001", all);
+    Assert.areEqual(`${first}:${first}:|claude-haiku-4-5:${second}:haiku`, await listed(...named));
+    Assert.areEqual(await listed(...named), await listed(...named.toReversed()));
+    Assert.areEqual(`${first}:${first}:|${second}:${second}:|claude-haiku-4-5:claude-haiku-4-5:haiku`, await listed(...unnamed));
+    Assert.areEqual(await listed(...unnamed), await listed(...unnamed.toReversed()));
   }
 
   @TestMethod

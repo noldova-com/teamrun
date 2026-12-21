@@ -18,17 +18,17 @@ export class ClaudeModelRows {
     const rows: ClaudeModelRow[] = [];
     const listed = new Set<string>();
     for (const model of models) {
-      const exactId = ClaudeModelRows.exactIdOf(model, models);
+      const fullId = ClaudeModelRows.fullIdOf(model, models);
       if (ClaudeModelRows.isDefault(model))
-        rows.push(...ClaudeModelRows.defaultRowsOf(model, exactId, models));
-      else if (Object.isNull(exactId))
+        rows.push(...ClaudeModelRows.defaultRowsOf(model, fullId, models));
+      else if (Object.isNull(fullId))
         rows.push(new ClaudeModelRow(model.value, ClaudeModelRows.unversionedNameOf(model), model));
-      else if (!listed.has(exactId)) {
-        listed.add(exactId);
-        const same = ClaudeModelRows.namedBy(exactId, models);
-        const info = same.find(t => ClaudeModelRows.isExact(t.value)) ?? model;
-        const id = ClaudeModelRows.isExact(info.value) ? info.value : exactId;
-        rows.push(new ClaudeModelRow(id, ClaudeModelRows.versionedNameOf(info), { ...info, resolvedModel: info.resolvedModel ?? exactId }, same.map(t => t.value).filter(t => t !== id)));
+      else if (!listed.has(fullId)) {
+        listed.add(fullId);
+        const same = ClaudeModelRows.namedBy(fullId, models);
+        const info = ClaudeModelRows.infoOf(fullId, same, models) ?? model;
+        rows.push(new ClaudeModelRow(ClaudeModelRows.rowIdOf(fullId, models), ClaudeModelRows.versionedNameOf(info), ClaudeModelRows.resolved(info, fullId),
+          same.map(t => t.value).filter(t => !ClaudeModelRows.isExact(t))));
       }
     }
     return rows;
@@ -38,40 +38,62 @@ export class ClaudeModelRows {
     return id !== Resources.claudeDefaultModel && !ClaudeModelRows.isExact(id);
   }
 
-  private static defaultRowsOf(model: ModelInfo, exactId: string | null, models: readonly ModelInfo[]): readonly ClaudeModelRow[] {
-    const same = Object.isNull(exactId) ? [] : ClaudeModelRows.namedBy(exactId, models);
-    const shared = same.find(t => ClaudeModelRows.isExact(t.value)) ?? same[0];
+  private static defaultRowsOf(model: ModelInfo, fullId: string | null, models: readonly ModelInfo[]): readonly ClaudeModelRow[] {
+    if (Object.isNull(fullId))
+      return [new ClaudeModelRow(model.value, model.displayName, model)];
+    const same = ClaudeModelRows.namedBy(fullId, models);
+    const shared = ClaudeModelRows.infoOf(fullId, same, models) ?? same[0];
     if (!Object.isUndefined(shared))
       return [new ClaudeModelRow(model.value, ClaudeModelRows.versionedNameOf(shared), model)];
-    const version = ClaudeModelRows.versionOf(exactId);
-    if (Object.isNull(exactId) || Object.isNull(version))
+    const version = ClaudeModelRows.versionOf(fullId);
+    if (Object.isNull(version))
       return [new ClaudeModelRow(model.value, model.displayName, model)];
-    const name = exactId.endsWith(Resources.claudeLongContextSuffix) ? `${version.displayName}${Resources.claudeLongContextNote}` : version.displayName;
+    const id = ClaudeModelRows.rowIdOf(fullId, models);
+    const name = fullId.endsWith(Resources.claudeLongContextSuffix) ? `${version.displayName}${Resources.claudeLongContextNote}` : version.displayName;
     return [
       new ClaudeModelRow(model.value, name, model),
-      new ClaudeModelRow(exactId, name, { ...model, value: exactId, displayName: name, description: String.empty })
+      new ClaudeModelRow(id, name, { ...ClaudeModelRows.resolved(model, fullId), value: id, displayName: name, description: String.empty })
     ];
   }
 
-  private static namedBy(exactId: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
-    return models.filter(t => !ClaudeModelRows.isDefault(t) && ClaudeModelRows.exactIdOf(t, models) === exactId);
+  private static namedBy(fullId: string, models: readonly ModelInfo[]): readonly ModelInfo[] {
+    return models.filter(t => !ClaudeModelRows.isDefault(t) && ClaudeModelRows.fullIdOf(t, models) === fullId);
   }
 
-  private static exactIdOf(model: ModelInfo, models: readonly ModelInfo[]): string | null {
-    const suffix = Resources.claudeModelSuffix.exec(model.value)?.[0] ?? String.empty;
+  private static infoOf(fullId: string, same: readonly ModelInfo[], models: readonly ModelInfo[]): ModelInfo | undefined {
+    const id = ClaudeModelRows.rowIdOf(fullId, models);
+    return same.find(t => t.value === id) ?? same.find(t => ClaudeModelRows.isExact(t.value));
+  }
+
+  private static resolved(info: ModelInfo, fullId: string): ModelInfo {
+    return { ...info, resolvedModel: `${ClaudeModelRows.withoutSuffix(fullId)}${ClaudeModelRows.suffixOf(info.resolvedModel ?? String.empty)}` };
+  }
+
+  private static fullIdOf(model: ModelInfo, models: readonly ModelInfo[]): string | null {
     const resolved = model.resolvedModel ?? String.empty;
-    if (!ClaudeModelRows.isExact(resolved))
-      return ClaudeModelRows.isExact(model.value) ? `${ClaudeModelRows.fullIdOf(ClaudeModelRows.withoutSuffix(model.value), models)}${suffix}` : null;
-    if (!ClaudeModelRows.isDefault(model) && !ClaudeModelRows.isExact(model.value) && !Resources.claudeModelVersion.test(ClaudeModelRows.versionedNameOf(model)))
+    const isNamed = ClaudeModelRows.isDefault(model) || Resources.claudeModelVersion.test(ClaudeModelRows.versionedNameOf(model));
+    if (!ClaudeModelRows.isExact(model.value) && !(ClaudeModelRows.isExact(resolved) && isNamed))
       return null;
-    return `${ClaudeModelRows.fullIdOf(ClaudeModelRows.withoutSuffix(resolved), models)}${Resources.claudeModelSuffix.exec(resolved)?.[0] ?? suffix}`;
+    const id = ClaudeModelRows.isExact(model.value) ? model.value : resolved;
+    return `${ClaudeModelRows.datedIdOf(ClaudeModelRows.withoutSuffix(id), models)}${ClaudeModelRows.suffixOf(resolved) || ClaudeModelRows.suffixOf(model.value)}`;
   }
 
-  private static fullIdOf(id: string, models: readonly ModelInfo[]): string {
-    const resolvedOf = (model: ModelInfo): string => ClaudeModelRows.withoutSuffix(model.resolvedModel ?? String.empty);
-    const others = models.filter(t => ClaudeModelRows.isExact(resolvedOf(t)) && resolvedOf(t) !== id);
-    const same = others.find(t => ClaudeModelRows.withoutSuffix(t.value) === id) ?? others.find(t => resolvedOf(t).replace(Resources.claudeModelDate, String.empty) === id);
-    return Object.isUndefined(same) ? id : resolvedOf(same);
+  private static rowIdOf(fullId: string, models: readonly ModelInfo[]): string {
+    const dated = ClaudeModelRows.withoutSuffix(fullId);
+    const undated = ClaudeModelRows.withoutDate(dated);
+    return ClaudeModelRows.exactIdsIn(models).includes(undated) && ClaudeModelRows.datedIdOf(undated, models) === dated
+      ? `${undated}${ClaudeModelRows.suffixOf(fullId)}` : fullId;
+  }
+
+  private static datedIdOf(id: string, models: readonly ModelInfo[]): string {
+    const isDated = (other: string): boolean => other !== id && ClaudeModelRows.withoutDate(other) === id;
+    const own = models.filter(t => ClaudeModelRows.withoutSuffix(t.value) === id).map(t => ClaudeModelRows.withoutSuffix(t.resolvedModel ?? String.empty)).filter(isDated);
+    const [dated, ...others] = [...new Set(own.length > 0 ? own.toSorted() : ClaudeModelRows.exactIdsIn(models).filter(isDated))];
+    return Object.isUndefined(dated) || own.length === 0 && others.length > 0 ? id : dated;
+  }
+
+  private static exactIdsIn(models: readonly ModelInfo[]): readonly string[] {
+    return models.flatMap(t => [t.value, t.resolvedModel ?? String.empty]).map(t => ClaudeModelRows.withoutSuffix(t)).filter(t => ClaudeModelRows.isExact(t));
   }
 
   private static isDefault(model: ModelInfo): boolean {
@@ -80,6 +102,14 @@ export class ClaudeModelRows {
 
   private static isExact(id: string): boolean {
     return Resources.claudeExactModel.test(ClaudeModelRows.withoutSuffix(id));
+  }
+
+  private static suffixOf(id: string): string {
+    return Resources.claudeModelSuffix.exec(id)?.[0] ?? String.empty;
+  }
+
+  private static withoutDate(id: string): string {
+    return id.replace(Resources.claudeModelDate, String.empty);
   }
 
   private static withoutSuffix(id: string): string {
