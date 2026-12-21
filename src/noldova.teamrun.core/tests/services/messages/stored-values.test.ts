@@ -209,6 +209,19 @@ export class StoredValuesTests {
   }
 
   @TestMethod
+  public async leavesARowWithoutStepsAsItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(StoredValuesTests.reply(chat.id, "reply-1", 1, MessageStatus.Running));
+    const json = "{\"id\":\"reply-1\"}";
+
+    const compact = await host.context.database.connection.runInTransactionAsync(t => new StoredValues().compactAsync("reply-1", json, t));
+
+    Assert.areEqual(json, compact);
+    Assert.areEqual(0, await StoredValuesTests.countContentsAsync(host));
+  }
+
+  @TestMethod
   public readsADamagedStepWithWhatItsStoredEntriesStillName(): void {
     const contents = new Map([[1, "the whole row"]]);
     const detail = { kind: "Command", text: "t", payload: { rows: ["head", "b"], count: 3 }, [Resources.storedSizeField]: 50, [Resources.storedValuesField]: [
