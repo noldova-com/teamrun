@@ -119,7 +119,7 @@ export class LocalAdapterTests {
     const outcome = (await turn.runAsync({})).outcome;
 
     Assert.areEqual(TurnOutcome.Completed, outcome);
-    Assert.areEqual(JSON.stringify([6, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
+    Assert.areEqual(JSON.stringify([8, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
     Assert.isTrue(String(turn.server.messages(1)[0]?.["content"]).startsWith("# Tools"));
     Assert.isTrue(String(turn.server.messages(2).at(-1)?.["content"]).endsWith("1\tseen"));
     const texts = turn.listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text);
@@ -393,12 +393,12 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  @TestData(4096)
+  @TestData(8192)
   @TestData(null)
   public async makesRoomAndAsksAgainWhenTheServerRefusesTheRequestForItsSizeAsync(contextWindow: number | null): Promise<void> {
     await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(40, "some"), { text: "All read." });
     turn.server.countTokens = () => null;
-    turn.server.contextSize = 4096;
+    turn.server.contextSize = 8192;
     LocalAdapterTests.fill(turn, 40, 200);
 
     const outcome = (await turn.runAsync(Object.isNull(contextWindow) ? {} : { contextWindow })).outcome;
@@ -1253,20 +1253,6 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async stopsACommandThatRunsPastItsLimitThroughTheStarterAndTellsTheModelAsync(): Promise<void> {
-    const command = LocalAdapterTests.shell("Write-Output begun; Start-Sleep -Seconds 60", "echo begun; exec sleep 60");
-    await using turn = await LocalTurn.startWithCommandLimitAsync(1500, { calls: [{ name: "run_command", arguments: { command } }] });
-
-    const result = await turn.runAsync({ mode: "allow-all" });
-
-    const output = String(turn.server.messages(1).at(-1)?.["content"]);
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.isTrue(output.startsWith("begun"), output);
-    Assert.isTrue(output.includes("\n[stopped after 1.5 s, the longest a command may run]\n[exit code "), output);
-    Assert.isTrue(turn.starter.processes[0]?.killed === true && turn.starter.processes[0].hasExited);
-  }
-
-  @TestMethod
   public async failsATurnPlainlyWhenThereIsNoModelOrNotTheChosenOneAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "Chosen." });
 
@@ -2073,7 +2059,7 @@ class LocalTurn implements AsyncDisposable {
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
 
   private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = process.env,
-    fake: boolean = false, exit: number | null = null, health: string | null = null, commandTimeout: number | undefined = undefined) {
+    fake: boolean = false, exit: number | null = null, health: string | null = null) {
     this.server = server;
     this.platform = platform;
     mkdirSync(this.models.path, { recursive: true });
@@ -2082,8 +2068,7 @@ class LocalTurn implements AsyncDisposable {
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
     const startTimeout = Object.isNull(health) || [LocalTurn.HELD, FakeLlamaServer.REFUSES_FIRST].includes(health) ? undefined : 600;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), platform, command, startTimeout,
-      commandTimeout);
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), platform, command, startTimeout);
   }
 
   public get provider(): Provider {
@@ -2121,10 +2106,6 @@ class LocalTurn implements AsyncDisposable {
 
   public static async startWithEnvironmentAsync(environment: NodeJS.ProcessEnv, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, environment);
-  }
-
-  public static async startWithCommandLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
-    return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, process.env, false, null, null, limit);
   }
 
   public static async startOnWindowsAsync(environment: NodeJS.ProcessEnv): Promise<LocalTurn> {

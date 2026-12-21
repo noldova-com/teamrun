@@ -3366,7 +3366,6 @@ export class Resources {
   public static readonly localQuestionsAbility: string = "it asks in its reply's text";
   public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
   public static readonly localSubAgentsAbility: string = "it has no sub-agents";
-  public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
   public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
   public static readonly localOwnServersAbility: string = "it has no servers of its own";

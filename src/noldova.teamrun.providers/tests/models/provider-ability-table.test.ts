@@ -56,13 +56,13 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
-  public movesARunningCommandOnlyForClaudeCodeAndGivesEveryOtherKindItsWhy(): void {
+  public movesARunningCommandOnlyForClaudeCodeAndLocalModelsAndGivesEveryOtherKindItsWhy(): void {
     const answers = Object.entries(ProviderAbilityTableTests.rows).filter(([, row]) => row.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works)
       .map(([t]) => t);
     const reasons = Object.values(ProviderAbilityTableTests.rows).map(t => t.cellOf(ProviderAbility.MoveCommand).reasonAgainst());
 
-    Assert.areEqual("claude", answers.join(","));
-    Assert.areEqual(1, reasons.filter(t => Object.isNull(t)).length);
+    Assert.areEqual("claude,local", answers.join(","));
+    Assert.areEqual(2, reasons.filter(t => Object.isNull(t)).length);
   }
 
   @TestMethod

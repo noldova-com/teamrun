@@ -14665,8 +14665,8 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
-   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
-   * two minutes by default.
+   * @param commandTimeout How long, in milliseconds, a turn waits for one of the model's commands before the command goes on in the
+   * background and the model is told so; two minutes by default, and the model may ask for up to ten.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
    * @param idleTimer Tells the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
@@ -14701,11 +14701,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
-   * Closes the shared MCP servers the sessions' chats keep connected.
+   * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
   /**
-   * Stops `llama-server` and closes every chat's shared MCP servers.
+   * Stops `llama-server`, closes every chat's shared MCP servers and stops their background commands.
    */
   public shutdown(): Promise<void>;
 }

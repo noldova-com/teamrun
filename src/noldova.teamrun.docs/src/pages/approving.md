@@ -277,7 +277,7 @@ Nothing reruns after a restart: a task still running when TeamRun closes is save
 
 ### Move a command to the background
 
-On Claude Code, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and Claude Code offers to move it.
+On Claude Code and Local models, a command that holds up a reply shows **Move to background** on its step's line, beside the spinner, while it runs and can be moved.
 
 ![A running npm run dev step with Move to background beside its spinner](/screenshots/approving-move.png)
 

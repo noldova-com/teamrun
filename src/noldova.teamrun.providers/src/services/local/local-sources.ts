@@ -11,11 +11,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import { NodeTimer } from "@noldova/teamrun.core";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
+import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { ProcessCommand } from "../../models/process-command.js";
+import { Resources } from "../../resources.js";
 import { CommandRunner } from "../process/command-runner.js";
+import { PowershellSession } from "../process/powershell-session.js";
+import { ProcessTree } from "../process/process-tree.js";
 import { GgufHeader } from "./gguf-header.js";
 import { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
@@ -29,6 +34,7 @@ export class LocalSources {
   public readonly commandTimeout: number;
   public readonly starter: IProcessStarter;
   public readonly runner: CommandRunner;
+  public readonly tree: IProcessTree;
   private readonly command: ProcessCommand | null;
 
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number,
@@ -36,6 +42,8 @@ export class LocalSources {
     this.environment = environment;
     this.starter = starter;
     this.runner = new CommandRunner(starter);
+    this.tree = new ProcessTree(platform, this.runner, environment, Resources.processListTimeout, new NodeTimer(), Resources.stopGrace, undefined,
+      PowershellSession.shared);
     this.platform = platform;
     this.command = command;
     this.startTimeout = startTimeout;

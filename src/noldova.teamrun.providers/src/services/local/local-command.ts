@@ -1,0 +1,137 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+
+import "@noldova/context.core";
+import { type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+
+import { LocalToolResult } from "../../models/local-tool-result.js";
+import { ProcessCommand } from "../../models/process-command.js";
+import { Resources } from "../../resources.js";
+import type { StartedProcess } from "../process/started-process.js";
+import { LocalResources } from "./local-resources.js";
+import type { LocalSources } from "./local-sources.js";
+
+export class LocalCommand {
+  public readonly taskId: string = randomUUID();
+  public readonly text: string;
+  public readonly listener: ITurnListener;
+  public readonly ended: Promise<void>;
+  private readonly sources: LocalSources;
+  private readonly child: StartedProcess;
+  private readonly launched: number = Date.now();
+  private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private readonly startedAt: number = performance.now();
+  private output: string = String.empty;
+  private unread: string = String.empty;
+  private code: number | null = null;
+  private failure: string | null = null;
+  private isFollowed: boolean = false;
+  private isDone: boolean = false;
+  private stopping: Promise<void> | null = null;
+
+  public constructor(text: string, sources: LocalSources, environment: NodeJS.ProcessEnv, folder: string, listener: ITurnListener) {
+    this.text = text;
+    this.sources = sources;
+    this.listener = listener;
+    const shell = sources.platform === LocalResources.windowsPlatform
+      ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", text])
+      : new ProcessCommand(LocalResources.posixShell, ["-c", text]);
+    this.child = sources.starter.start(shell.inOwnGroup(), environment, folder);
+    this.child.stdin.end();
+    for (const stream of [this.child.stdout, this.child.stderr]) {
+      stream.setEncoding("utf8");
+      stream.on(Resources.dataEvent, (chunk: string) => this.add(chunk));
+    }
+    this.ended = this.settled.promise;
+    this.child.once(Resources.errorEvent, (error: Error) => this.end(null, error.message));
+    this.child.once(Resources.closeEvent, (code: number | null) => this.end(code, null));
+  }
+
+  public get hasEnded(): boolean {
+    return this.isDone;
+  }
+
+  public get isStopped(): boolean {
+    return !Object.isNull(this.stopping);
+  }
+
+  public get result(): LocalToolResult {
+    return Object.isNull(this.failure) ? new LocalToolResult(`${this.output.trimEnd()}\n${this.state}`.trimStart(), this.code !== 0)
+      : LocalToolResult.failed(this.failure);
+  }
+
+  public get state(): string {
+    if (!this.isDone)
+      return LocalResources.formatStillRunning(Math.round((performance.now() - this.startedAt) / 1000));
+    if (this.isStopped)
+      return LocalResources.commandStopped;
+    return Object.isNull(this.failure) ? `[exit code ${String(this.code)}]` : this.failure;
+  }
+
+  public async followAsync(): Promise<void> {
+    await this.listener.onTaskStartedAsync(new TaskStart(this.taskId, this.text, this.stopAsync.bind(this)));
+    this.isFollowed = true;
+    if (this.output.length > 0)
+      this.listener.onTaskOutput(this.taskId, this.output);
+  }
+
+  public async reportEndAsync(): Promise<void> {
+    const status = this.isStopped ? BackgroundTaskStatus.Stopped : this.code === 0 ? BackgroundTaskStatus.Completed : BackgroundTaskStatus.Failed;
+    await this.listener.onTaskEndedAsync(new TaskEnd(this.taskId, status, this.code));
+  }
+
+  public get endNote(): string {
+    return `${this.unread.slice(-LocalResources.endOutput).trimEnd()}\n${this.state}`.trimStart();
+  }
+
+  public takeUnread(): string {
+    const text = `${this.unread.trimEnd()}\n${this.state}`.trimStart();
+    this.unread = String.empty;
+    return text;
+  }
+
+  public stopAsync(): Promise<void> {
+    if (this.isDone)
+      return Promise.resolve();
+    this.stopping ??= this.endTreeAsync();
+    return this.stopping;
+  }
+
+  private async endTreeAsync(): Promise<void> {
+    const processId = this.child.pid;
+    if (!Object.isUndefined(processId)) {
+      await this.sources.tree.endOwnTree(processId, Date.now());
+      await this.sources.tree.endLeftovers(processId, this.launched, Date.now());
+    }
+    this.child.kill();
+    const waited = new AbortController();
+    await Promise.race([this.ended, delay(LocalResources.stopWait, undefined, { signal: waited.signal }).catch(() => undefined)]);
+    waited.abort();
+    this.end(null, null);
+  }
+
+  private add(chunk: string): void {
+    this.output = (this.output + chunk).slice(-LocalResources.maxCommandOutput);
+    this.unread = (this.unread + chunk).slice(-LocalResources.maxCommandOutput);
+    if (this.isFollowed)
+      this.listener.onTaskOutput(this.taskId, chunk);
+  }
+
+  private end(code: number | null, failure: string | null): void {
+    if (this.isDone)
+      return;
+    this.isDone = true;
+    this.code = code;
+    this.failure = failure;
+    this.settled.resolve();
+  }
+}

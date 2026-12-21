@@ -33,6 +33,7 @@ import { FailureDescriber } from "../failure-describer.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
+import type { LocalChatCommands } from "./local-chat-commands.js";
 import { LocalChatStream } from "./local-chat-stream.js";
 import type { LocalHistoryCut } from "./local-history-cut.js";
 import type { LocalMcpTool } from "./local-mcp-tool.js";
@@ -62,6 +63,7 @@ export class LocalTurn {
   private readonly thinking: JsonObject;
   private readonly host: IMcpToolHost | null;
   private readonly shared: readonly LocalMcpTool[];
+  private readonly commands: LocalChatCommands;
   private readonly stream: DeltaStream;
   private readonly usage: LocalTurnUsage;
   private readonly room: LocalRoom;
@@ -79,7 +81,8 @@ export class LocalTurn {
   private toolsAsText: boolean = false;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
-    window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[]) {
+    window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
+    commands: LocalChatCommands) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
@@ -91,6 +94,7 @@ export class LocalTurn {
     this.thinking = thinking;
     this.host = Object.isNull(request.tools) ? null : request.tools.host;
     this.shared = shared;
+    this.commands = commands;
     this.stream = new DeltaStream(listener, LocalResources.streamInterval);
     this.usage = new LocalTurnUsage(window);
     this.room = new LocalRoom(window);
@@ -143,7 +147,8 @@ export class LocalTurn {
     if (!Object.isNull(split) && split.fixed.length > 0)
       this.history.push(LocalChatMessage.system(split.fixed));
     const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
-    const prompt = this.mode === LocalResources.planMode ? `${asked}\n\n${LocalResources.planNote}` : asked;
+    const ended = this.commands.takeEnds();
+    const prompt = [...Object.isNull(ended) ? [] : [ended], asked, ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
     const dropped = request.attachments.length - images.length;
     if (dropped > 0)
@@ -311,7 +316,8 @@ export class LocalTurn {
   }
 
   private tell(call: LocalToolCall, output: string): void {
-    const told = Object.isNull(this.modeNote) ? output : `${output}\n\n${this.modeNote}`;
+    const ended = this.commands.takeEnds();
+    const told = [output, ...[ended, this.modeNote].filter(t => !Object.isNull(t))].join("\n\n");
     this.modeNote = null;
     this.history.push(LocalChatMessage.tool(call.id, this.room.fit(told, this.history, this.id)));
   }
@@ -368,8 +374,8 @@ export class LocalTurn {
       return LocalToolResult.denied(LocalResources.deniedOutput);
     const allowed = this.tools.some(t => t.name === call.name);
     if (own && allowed)
-      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
-        { ...this.sources.environment, ...this.request.environment });
+      return LocalTools.runsCommands(call.name) ? await this.commands.callAsync(call.name, JsonReader.fromValue(input), call.id, this.signal)
+        : LocalTools.run(call.name, JsonReader.fromValue(input), this.request.workingDirectory);
     if (!Object.isUndefined(shared) && allowed)
       return await this.answeredAsync(shared.callAsync(input, this.signal));
     if (Object.isNull(this.host) || !allowed)

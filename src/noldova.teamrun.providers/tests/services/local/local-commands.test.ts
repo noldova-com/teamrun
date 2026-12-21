@@ -1,0 +1,428 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import "@noldova/context.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+
+import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
+import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
+import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
+import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-server-answer.js";
+
+@TestClass
+export class LocalCommandsTests {
+  private static readonly PATIENCE: number = 30_000;
+
+  @TestMethod
+  public async goesOnInTheBackgroundPastItsLimitAndTellsTheModelTheEndInANewReplyAsync(): Promise<void> {
+    await using chat = await SharedChat.startWithCommandLimitAsync(1, LocalCommandsTests.run("begun", "finished"), { text: "Waiting." }, { text: "It finished." });
+    const wake = new WakeTurn({ WAKE: "1" });
+    chat.listener.wakeTurns.push(wake);
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    const running = chat.listener.taskStarts.length;
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    const woken = await LocalCommandsTests.followAsync(wake);
+
+    const told = chat.toldAt(1);
+    Assert.areEqual(TurnOutcome.Completed, first.outcome);
+    Assert.areEqual(1, running);
+    Assert.isTrue(told.includes("It goes on in the background as command 1."), told);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, first.nativeSessionId]), JSON.stringify([woken.outcome, woken.nativeSessionId]));
+    const prompt = chat.toldAt(2);
+    Assert.isTrue(prompt.startsWith("[TeamRun] A command you started in the background has ended."), prompt);
+    Assert.isTrue(prompt.includes("finished\n[exit code 0]"), prompt);
+    Assert.areEqual(JSON.stringify([[BackgroundTaskStatus.Completed, 0]]), JSON.stringify(chat.listener.taskEnds.map(t => [t.status, t.exitCode])));
+    Assert.isTrue(chat.listener.taskOutputs.map(t => t.text).join(String.empty).includes("begun"));
+    Assert.areEqual(JSON.stringify([chat.listener.taskStarts[0]?.taskId]), JSON.stringify(chat.listener.owedTasks));
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(chat.listener.wakes.map(t => t.waitsItsTurn)));
+  }
+
+  @TestMethod
+  public async waitsAsLongAsTheModelAsksForACommandsResultAsync(): Promise<void> {
+    await using chat = await SharedChat.startWithCommandLimitAsync(1, SharedChat.call("run_command", { command: "echo done", wait_seconds: 600 }));
+
+    await chat.runAsync([], { mode: "allow-all" });
+
+    Assert.areEqual("done\n[exit code 0]", chat.toldAt(1).replaceAll("\r", String.empty));
+    Assert.areEqual(0, chat.listener.taskStarts.length);
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([chat.listener.movables.length, chat.listener.settledCommands.length]));
+  }
+
+  @TestMethod
+  public async readsABackgroundCommandsNewOutputAndWaitsForItsEndWithoutWakingAfterAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }),
+      SharedChat.call("read_command", { command_id: "1" }), SharedChat.call("read_command", { command_id: "1", wait_seconds: 60 }),
+      SharedChat.call("read_command", { command_id: 1 }), { text: "Done." });
+    chat.server.countTokens = () => {
+      if (chat.server.bodies.length === 3)
+        LocalCommandsTests.release(chat);
+      return 10;
+    };
+
+    await chat.runAsync([], { mode: "allow-all" });
+
+    Assert.isTrue(chat.toldAt(1).startsWith("Running in the background as command 1."), chat.toldAt(1));
+    Assert.isTrue(/\[still running after \d+ s\]$/u.test(chat.toldAt(2)), chat.toldAt(2));
+    Assert.isTrue(chat.toldAt(3).includes("finished"), chat.toldAt(3));
+    Assert.isTrue(chat.toldAt(3).includes("[exit code 0]"), chat.toldAt(3));
+    Assert.areEqual("[exit code 0]", chat.toldAt(4));
+    Assert.areEqual(0, chat.listener.wakes.length);
+  }
+
+  @TestMethod
+  public async stopsABackgroundCommandTheModelOrThePersonStopsAndStartsNoReplyForItAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), SharedChat.call("stop_command", { command_id: "1" }),
+      LocalCommandsTests.run("again", "finished", { background: true }), { text: "Done." });
+
+    await chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.taskStarts[1]?.stop();
+    await chat.listener.taskStarts[1]?.stop();
+    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+
+    Assert.isTrue(chat.toldAt(2).endsWith("[stopped]"), chat.toldAt(2));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+    Assert.areEqual(0, chat.listener.wakes.length);
+  }
+
+  @TestMethod
+  public async movesARunningCommandToTheBackgroundWhenThePersonAsksAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command",
+      { command: `${LocalCommandsTests.waitFor("say")}; echo begun; ${LocalCommandsTests.waitFor("go")}` }), { text: "Moved." });
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await Wait.until(() => chat.listener.movables.length === 1, "The command didn't start.", LocalCommandsTests.PATIENCE);
+    const output = chat.starter.processes[0]?.stdout;
+    const written = Object.isUndefined(output) ? Promise.resolve([]) : once(output, "data");
+    writeFileSync(chat.directory.resolve("say"), String.empty);
+    await written;
+    const moved = await chat.listener.movables[0]?.move();
+    await running;
+
+    Assert.isTrue(moved === true);
+    Assert.isTrue(chat.toldAt(1).includes("as command 1."), chat.toldAt(1));
+    Assert.isTrue(chat.toldAt(1).includes("begun"), chat.toldAt(1));
+    Assert.isTrue(chat.listener.taskOutputs[0]?.text.includes("begun") === true);
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([chat.listener.taskStarts.length, chat.listener.settledCommands.length]));
+  }
+
+  @TestMethod
+  public async tellsTheModelWithItsNextStepOfACommandThatEndedDuringTheReplyAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Looking.", ...SharedChat.call("list_files", { path: "." }) },
+      { text: "Done." });
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await chat.listener.textAsync("Looking.");
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    held.resolve();
+    await running;
+
+    Assert.isTrue(chat.toldAt(2).includes("[TeamRun] A command you started in the background has ended."), chat.toldAt(2));
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([chat.listener.wakes.length, chat.listener.droppedTasks.length]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async tellsTheModelWithTheNextMessageWhenNoReplyCouldStartAsync(fails: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    if (fails)
+      chat.listener.wakeFailures.push(new Error("The chat is gone."));
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+
+    Assert.isTrue(chat.toldAt(2).startsWith("[TeamRun]"), chat.toldAt(2));
+    Assert.isTrue(chat.toldAt(2).endsWith("\n\nGo."), chat.toldAt(2));
+  }
+
+  @TestMethod
+  public async asksForEachEndedCommandOnlyOnceWhileNoReplyCanStartAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }),
+      SharedChat.call("run_command", { command: `${LocalCommandsTests.waitFor("later")}; echo second`, background: true }), { text: "Waiting." }, { text: "Done." });
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    writeFileSync(chat.directory.resolve("later"), String.empty);
+    await Wait.until(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.", LocalCommandsTests.PATIENCE);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify(chat.listener.taskStarts.map(t => t.taskId)), JSON.stringify(chat.listener.wakes.map(t => t.taskId)));
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(["first", "second"].map(t => chat.toldAt(3).includes(`${t}\n[exit code 0]`))));
+  }
+
+  @TestMethod
+  public async runsNoReplyForAnEndTheMessageBeforeItTookOrOneStoppedBeforeItStartedAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Taken." });
+    const taken = new WakeTurn({});
+    chat.listener.wakeTurns.push(taken);
+
+    const first = await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+    const listener = new RecordingTurnListener();
+    const woken = await taken.follow(listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, woken.outcome);
+    Assert.areEqual(JSON.stringify(["The reply before this one already took the command's result, so there was nothing left to do here."]),
+      JSON.stringify(listener.details.map(t => t.text)));
+    Assert.areEqual(3, chat.server.bodies.length);
+  }
+
+  @TestMethod
+  public async startsOneReplyForBothEndsOnceTheAppLetsItAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("one", "first", { background: true }), LocalCommandsTests.run("two", "second", { background: true }),
+      { text: "Waiting." }, { text: "Both ended." });
+    const held = Promise.withResolvers<WakeTurn | null>();
+    const wake = new WakeTurn({});
+    chat.listener.heldWake = held.promise;
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+    const asked = chat.server.bodies.length;
+    held.resolve(wake);
+    const woken = await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(3, asked);
+    Assert.areEqual(TurnOutcome.Completed, woken.outcome);
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(["first", "second"].map(t => chat.toldAt(3).includes(`${t}\n[exit code 0]`))));
+    Assert.areEqual(JSON.stringify([4, 1]), JSON.stringify([chat.server.bodies.length, chat.listener.wakes.length]));
+  }
+
+  @TestMethod
+  @TestData("wait")
+  @TestData("exit 0")
+  public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(last: string): Promise<void> {
+    const command = process.platform === "win32"
+      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -NoNewWindow; Set-Content child $p.Id; Start-Sleep 600"
+      : `sleep 600 & echo $! > child; ${last}`;
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+    const started = await LocalCommandsTests.childAsync(chat);
+    const ran = StdioMcpServer.isRunning(started);
+    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+
+    Assert.isTrue(ran);
+    await Wait.until(() => !StdioMcpServer.isRunning(started), "What the command started still runs.", LocalCommandsTests.PATIENCE);
+    await LocalCommandsTests.endedAsync(chat);
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+  }
+
+  @TestMethod
+  public async stopsACommandWhoseOutputAnotherProgramStillHoldsAsync(): Promise<void> {
+    const command = `${process.platform === "win32" ? "& " : String.empty}'${process.execPath}' leave.mjs`;
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
+    writeFileSync(chat.directory.resolve("stay.mjs"), 'import { existsSync } from "node:fs";\nsetInterval(() => existsSync("go") && process.exit(), 50);\n');
+    writeFileSync(chat.directory.resolve("leave.mjs"), 'import { spawn } from "node:child_process";\nimport { writeFileSync } from "node:fs";\n'
+      + 'const child = spawn(process.execPath, ["stay.mjs"], { detached: true, stdio: "inherit" });\nwriteFileSync("child", String(child.pid));\nchild.unref();\n');
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+    const started = await LocalCommandsTests.childAsync(chat);
+    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+    await LocalCommandsTests.endedAsync(chat);
+    LocalCommandsTests.release(chat);
+    await Wait.until(() => !StdioMcpServer.isRunning(started), "The program that held the output still runs.", LocalCommandsTests.PATIENCE);
+
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+  }
+
+  @TestMethod
+  public async endsAReplyStoppedBeforeItStartsAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+    const wake = new WakeTurn({});
+    chat.listener.wakeTurns.push(wake);
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.endedAsync(chat);
+    wake.cancel();
+    const woken = await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(TurnOutcome.Interrupted, woken.outcome);
+    Assert.areEqual(2, chat.server.bodies.length);
+  }
+
+  @TestMethod
+  public async stopsAReplyForAnEndedCommandWhileItRunsAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+      SharedChat.call("read_command", { command_id: "2", wait_seconds: 600 }), { text: "Unasked." });
+    const wake = new WakeTurn({});
+    chat.listener.wakeTurns.push(wake);
+    const listener = new RecordingTurnListener();
+    const held = Promise.withResolvers<void>();
+    chat.server.countTokens = () => {
+      if (chat.server.bodies.length === 3)
+        held.resolve();
+      return 10;
+    };
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    const stop = new AbortController();
+    const following = wake.follow(listener, stop.signal);
+    await held.promise;
+    stop.abort();
+    const woken = await following;
+
+    Assert.areEqual(TurnOutcome.Interrupted, woken.outcome);
+    Assert.areEqual(3, chat.server.bodies.length);
+  }
+
+  @TestMethod
+  public async failsAReplyWhoseReachCantBeReadAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+    const wake = new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked")));
+    chat.listener.wakeTurns.push(wake);
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    const woken = await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "database is locked"]), JSON.stringify([woken.outcome, woken.error]));
+  }
+
+  @TestMethod
+  public async givesAReplyOnlyTheServersTheTeammateStillReachesAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using wiki = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(false, null, [web.definitionOf("web")])));
+    chat.listener.wakeTurns.push(wake);
+
+    await chat.runAsync([web.definitionOf("web"), wiki.definitionOf("wiki")], { mode: "allow-all" });
+    await wake.useToolsAsync(new TurnTools({ listToolsAsync: () => Promise.resolve([{ name: "teamrun_read" }]), callToolAsync: () => Promise.resolve({}) }, []));
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(JSON.stringify(["web"]),
+      JSON.stringify([...new Set(chat.server.toolNames(2).filter(t => t.startsWith("mcp__")).map(t => t.split("__")[1]))]));
+    Assert.isTrue(chat.server.toolNames(2).includes("teamrun_read"));
+  }
+
+  @TestMethod
+  public async onlyReadsInAReplyForAChatSwitchedToReadOnlyAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." }, { text: "Done." });
+    const wake = new WakeTurn({}, false, undefined, "allow-all", () => Promise.resolve(new WakeReach(true, null, [])));
+    chat.listener.wakeTurns.push(wake);
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await LocalCommandsTests.followAsync(wake);
+
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "update_plan"]), JSON.stringify(chat.server.toolNames(2)));
+  }
+
+  @TestMethod
+  public async plansFirstInAReplyForAChatSwitchedToPlanFirstAndThenWorksInItsModeAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." },
+      SharedChat.call("submit_plan", { plan: "# Tidy up" }), { text: "Done." });
+    const wake = new WakeTurn({}, true, undefined, "allow-all", () => Promise.resolve(new WakeReach(true, null, [])));
+    chat.listener.wakeTurns.push(wake);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("approve-plan");
+
+    await chat.runAsync([], { mode: "allow-all" });
+    LocalCommandsTests.release(chat);
+    await wake.follow(listener, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([2, 3].map(t => chat.server.toolNames(t).includes("run_command"))));
+    Assert.areEqual(JSON.stringify(["allow-all"]), JSON.stringify(listener.leftPlans));
+  }
+
+  @TestMethod
+  public async stopsTheCommandAReplyWaitsForWithTheReplyAndLeavesBackgroundOnesAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(LocalCommandsTests.run("begun", "finished", { background: true }), LocalCommandsTests.run("held", "finished"));
+    const stop = new AbortController();
+
+    const running = chat.runAsync([], { mode: "allow-all", signal: stop.signal });
+    await Wait.until(() => chat.listener.movables.length === 1, "The second command didn't start.", LocalCommandsTests.PATIENCE);
+    stop.abort();
+    const result = await running;
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(chat.starter.processes.slice(0, 2).map(t => t.hasExited)));
+    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify(chat.starter.processes.slice(0, 2).map(t => t.hasExited)));
+    Assert.areEqual(0, chat.listener.wakes.length);
+  }
+
+  @TestMethod
+  public async saysWhenACommandFailsOrIsUnknownAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "exit 3", background: true }),
+      SharedChat.call("read_command", { command_id: "1", wait_seconds: 60 }), SharedChat.call("stop_command", { command_id: "7" }), { text: "Done." });
+
+    await chat.runAsync([], { mode: "allow-all" });
+
+    Assert.areEqual("[exit code 3]", chat.toldAt(2));
+    Assert.areEqual("There's no background command 7 in this chat.", chat.toldAt(3));
+    await Wait.until(() => chat.listener.taskEnds.length === 1, "The command's end wasn't reported.", LocalCommandsTests.PATIENCE);
+    Assert.areEqual(JSON.stringify([[BackgroundTaskStatus.Failed, 3]]), JSON.stringify(chat.listener.taskEnds.map(t => [t.status, t.exitCode])));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async saysWhyACommandCouldntStartAsync(background: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "echo unseen", background }),
+      SharedChat.call("read_command", { command_id: "1", wait_seconds: 60 }), SharedChat.call("read_command"), { text: "Done." });
+    chat.directory[Symbol.dispose]();
+
+    await chat.runAsync([], { mode: "allow-all" });
+
+    const told = chat.toldAt(background ? 2 : 1);
+    Assert.isTrue(told.includes("ENOENT"), told);
+    Assert.isFalse(told.includes("[exit code"), told);
+    Assert.isFalse(chat.toldAt(3).includes("ENOENT"), chat.toldAt(3));
+  }
+
+  private static run(first: string, last: string, options: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
+    return SharedChat.call("run_command", { command: `echo ${first}; ${LocalCommandsTests.waitFor("go")}; echo ${last}`, ...options });
+  }
+
+  private static waitFor(file: string): string {
+    return process.platform === "win32" ? `while (-not (Test-Path ${file})) { Start-Sleep -Milliseconds 50 }`
+      : `while [ ! -f ${file} ]; do sleep 0.05; done`;
+  }
+
+  private static async childAsync(chat: SharedChat): Promise<number> {
+    const file = chat.directory.resolve("child");
+    await Wait.until(() => existsSync(file) && Number(readFileSync(file, "utf8")) > 0, "The command started nothing.", LocalCommandsTests.PATIENCE);
+    return Number(readFileSync(file, "utf8"));
+  }
+
+  private static release(chat: SharedChat): void {
+    writeFileSync(chat.directory.resolve("go"), String.empty);
+  }
+
+  private static endedAsync(chat: SharedChat): Promise<void> {
+    return Wait.until(() => chat.listener.taskEnds.length > 0, "The command didn't end.", LocalCommandsTests.PATIENCE);
+  }
+
+  private static followAsync(wake: WakeTurn): Promise<TurnResult> {
+    return wake.follow(new RecordingTurnListener(), new AbortController().signal);
+  }
+}

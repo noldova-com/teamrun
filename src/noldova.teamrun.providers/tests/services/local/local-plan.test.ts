@@ -44,23 +44,23 @@ export class LocalPlanTests {
   @TestMethod
   public async callsNoSharedServerAndStartsNoCommandBeforeThePlanIsApprovedAsync(): Promise<void> {
     await using web = await HttpMcpServer.startAsync();
-    const command = { command: "echo made > made.txt" };
+    const command = { command: "echo made > made.txt", background: true };
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
-      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
-      { text: "Done." });
+      SharedChat.call("stop_command", { command_id: "1" }), SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"),
+      SharedChat.call("run_command", command), { text: "Done." });
     const decision = Promise.withResolvers<string>();
     chat.listener.heldDecisions.push(decision.promise);
 
     const running = chat.runAsync([web.definitionOf("web")], { mode: "allow-all", planFirst: true });
     await Wait.until(() => chat.listener.asks.length === 1, "The model didn't hand in its plan.");
-    const before = [web.countOf("tools/call"), chat.starter.processes.length];
+    const before = [web.countOf("tools/call"), chat.starter.processes.length, chat.listener.taskStarts.length];
     decision.resolve("approve-plan");
     await running;
 
-    Assert.areEqual(JSON.stringify(["mcp__web__count", "run_command"].map(t => `There's no tool ${t}.`)),
-      JSON.stringify([1, 2].map(t => chat.toldAt(t))));
-    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(before));
-    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([web.countOf("tools/call"), chat.starter.processes.length]));
+    Assert.areEqual(JSON.stringify(["mcp__web__count", "run_command", "stop_command"].map(t => `There's no tool ${t}.`)),
+      JSON.stringify([1, 2, 3].map(t => chat.toldAt(t))));
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify(before));
+    Assert.areEqual(JSON.stringify([1, 1, 1]), JSON.stringify([web.countOf("tools/call"), chat.starter.processes.length, chat.listener.taskStarts.length]));
   }
 
   @TestMethod
