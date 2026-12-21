@@ -23,7 +23,7 @@ import {
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
-  type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
+  type Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -3035,20 +3035,58 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5.5|opus:Opus 5.5|sonnet:Sonnet 5.5|haiku:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
+    Assert.areEqual("default:Opus 5.5|claude-opus-5-5:Opus 5.5|claude-sonnet-5-5:Sonnet 5.5|claude-haiku-4-20251001:Haiku 4|claude-opus-4-6:Opus 4.6|custom:Custom|other:Other|fable:Fable",
       models.map(t => `${t.id}:${t.displayName}`).join("|"));
+  }
+
+  @TestMethod
+  public async listsAModelUnderItsExactIdSoOnlyTheDefaultMovesWhenAnUpdateBringsANewerOne(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listed = async (version: string): Promise<readonly ProviderModel[]> => {
+      host.factory.next.models = [
+        { value: "default", displayName: "Default (recommended)", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "opus", displayName: "Opus", description: "", resolvedModel: `claude-opus-${version}` },
+        { value: "claude-opus-5-5", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" }
+      ];
+      return (await adapter.listModels(host.createProvider())).models;
+    };
+
+    const before = await listed("5-5");
+    const picked = ProviderModel.exactIdIn(before, "opus");
+    const after = await listed("5-6");
+
+    Assert.areEqual("default:claude-opus-5-5:|claude-opus-5-5:claude-opus-5-5:opus", before.map(t => `${t.id}:${t.resolvedModel}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("default:Opus 5.6:|claude-opus-5-6:Opus 5.6:opus|claude-opus-5-5:Opus 5.5:", after.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
+    Assert.areEqual("Opus 5.5 Opus 5.6", `${ProviderModel.findIn(after, picked)?.displayName} ${ProviderModel.findIn(after, null)?.displayName}`);
+  }
+
+  @TestMethod
+  public async listsOneRowForTwoMovingNamesOfOneModelAndNoVersionForANameItCantMakeExact(): Promise<void> {
+    using host = new ClaudeTestHost();
+    host.factory.next.models = [
+      { value: "opus", displayName: "Opus", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "best", displayName: "Opus 5.5", description: "", resolvedModel: "claude-opus-5-5" },
+      { value: "fable[1m]", displayName: "Fable", description: "Fable 5.1 · Most capable", resolvedModel: "claude-fable-5-1" },
+      { value: "sonnet", displayName: "Sonnet", description: "Sonnet 5.5 · Everyday" }
+    ];
+
+    const models = (await host.createAdapter().listModels(host.createProvider())).models;
+
+    Assert.areEqual("claude-opus-5-5:Opus 5.5:opus,best|claude-fable-5-1[1m]:Fable 5.1:fable[1m]|sonnet:Sonnet:",
+      models.map(t => `${t.id}:${t.displayName}:${t.movingIds.join()}`).join("|"));
   }
 
   @TestMethod
   public async namesADefaultNoOtherRowSharesByTheModelItResolvesToAndOneItCantReadByClaudeCodesName(): Promise<void> {
     using host = new ClaudeTestHost();
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "claude-fable-5-1" }];
-    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const resolved = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
     host.factory.next.models = [{ value: "default", displayName: "Default (recommended)", description: "", resolvedModel: "future-model" }];
 
-    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => t.displayName);
+    const unread = (await host.createAdapter().listModels(host.createProvider())).models.map(t => `${t.id} ${t.displayName}`);
 
-    Assert.areEqual("Fable 5.1|Default (recommended)", [...resolved, ...unread].join("|"));
+    Assert.areEqual("default Fable 5.1|claude-fable-5-1 Fable 5.1|default Default (recommended)", [...resolved, ...unread].join("|"));
   }
 
   @TestMethod
@@ -3065,8 +3103,8 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("default:Opus 5 (1M context)|opus[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|sonnet:Sonnet 5|haiku:Haiku 4.5"
-      + "|sonnet[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
+    Assert.areEqual("default:Opus 5 (1M context)|claude-opus-5[1m]:Opus 5 (1M context)|claude-fable-5-1[1m]:Fable 5.1|claude-sonnet-5:Sonnet 5"
+      + "|claude-haiku-4-5-20251001:Haiku 4.5|claude-sonnet-5[1m]:Sonnet 5 (1M context)", models.map(t => `${t.id}:${t.displayName}`).join("|"));
   }
 
   @TestMethod
@@ -3083,7 +3121,7 @@ export class ClaudeAdapterTests {
 
     const models = (await host.createAdapter().listModels(host.createProvider())).models;
 
-    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
+    Assert.areEqual("low,medium,high,xhigh,max|low,medium,high,xhigh,max|low,medium,high,xhigh|low,medium,high|null", models.map(t => t.effortLevels?.join(",") ?? "null").join("|"));
     Assert.isTrue(models.every(t => Object.keys(t.effortNames).length === 0 && Object.isNull(t.defaultEffort)));
   }
 

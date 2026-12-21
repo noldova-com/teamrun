@@ -561,6 +561,22 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async savesAModelGivenByAMovingNameAsItsExactIdAndChangesATeammateSavedUnderOneBefore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.movingIds = { "fake-small": ["small"], "fake-large": ["large"] };
+    const old = await host.teammates.createAsync(new TeammateCreateParams("Old", null, provider.id, Harness.Provider, "large", null));
+
+    const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "small", null).toJson()));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(old.id, { model: "large" }, provider.id));
+    await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate, TeammateUpdateParams.of(old.id, { effort: "high" }, provider.id).toJson());
+
+    Assert.areEqual("fake-small", (await host.teammates.findAsync(created.id))?.model);
+    Assert.areEqual("fake-large high", [(await host.teammates.findAsync(old.id))?.model, (await host.teammates.findAsync(old.id))?.effort].join(" "));
+  }
+
+  @TestMethod
   public async createsATeammateWithAnySizeAModelWithNoReportedMinimumTakesAndNamesOnlyItsMaximumAboveIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();

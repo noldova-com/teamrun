@@ -2750,6 +2750,19 @@ export interface IProviderKindsService {
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
   /**
+   * Saves each choice made under a name that can move, one of a listed model's `movingIds`, as that model's exact id, by each provider's
+   * last catalog `modelCatalogAsync` read, and publishes `StateInvalidated` when it changed one.
+   */
+  keepSavedModelsAsync(): Promise<void>;
+
+  /**
+   * The exact id of a saved model by the provider's last catalog, or the model as it is when the catalog was not read or names none.
+   * @param providerId The provider.
+   * @param model The saved model, or null for the provider default.
+   */
+  exactModelOf(providerId: string, model: string | null): string | null;
+
+  /**
    * Lists the providers TeamRun installs at once, each with where its installation stands and the versions last read, and reads each one's
    * versions again in the background unless it is installing or already reading them, publishing `EventName.ProviderKindInstallationChanged`
    * when a read ends; a read that fails keeps the versions it had. The read asks the network for the latest versions only when
@@ -12377,9 +12390,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @param planUsage Where `readPlanUsageAsync` keeps what it reads; a `PlanUsageService` on `events` by default.
    * @param teammates Whose speeds `modelCatalogAsync` clears when the catalog no longer lists them; none by default.
    * @param log Where `listAsync` writes a kind whose `refreshDescriptorAsync` failed, with the kind of failure; none by default.
+   * @param keepSetting Saves the exact model in a setting that names one, given a provider's id and its catalog; none by default.
    */
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
-    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null);
+    planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null,
+    keepSetting?: ((providerId: string, list: ProviderModelList) => void) | null);
 
   /**
    * Lists the registered kinds, each saying whether it can name a chat: whether its adapter has `askIsolated`.
@@ -12400,8 +12415,19 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * Returns provider-discovered models and their reported capabilities, with whether the provider's
    * answer says it is signed in; a teammate of that provider whose model the catalog lists without the teammate's speed loses its speed.
+   * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * @inheritdoc
+   */
+  public keepSavedModelsAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public exactModelOf(providerId: string, model: string | null): string | null;
 
   /**
    * @inheritdoc
@@ -15652,9 +15678,20 @@ export interface ITeammatesService {
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
   /**
+   * Saves each choice of a provider's model made under a name that can move, one of a listed model's `movingIds`, as that model's exact
+   * id: a teammate's own model and its take-over list, a chat's own model for a teammate and for the default teammate, the default
+   * teammate and the message box's last choice. A take-over entry that then repeats an earlier one is left out.
+   * @param providerId The provider whose catalog this is.
+   * @param list The provider's catalog.
+   * @returns Whether it changed a choice.
+   */
+  keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
+
+  /**
    * Clears the speed of each teammate of a provider, and of the default teammate on it, unless the provider's catalog lists the model with that
    * speed, and their permission mode unless the catalog lists that mode; a catalog that names no modes clears none. A teammate's context window
-   * is cleared too unless the catalog's model offers it.
+   * is cleared too unless the catalog's model offers it. A teammate whose model the catalog no longer lists keeps its speed and context
+   * window, since the catalog says nothing of them.
    * @param providerId The provider whose catalog this is.
    * @param list The provider's catalog.
    * @returns The teammates changed; a cleared default teammate is saved through the preference's own change.
@@ -15727,6 +15764,11 @@ export declare class TeammatesService implements ITeammatesService {
    * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
+
+  /**
+   * @inheritdoc
+   */
+  public keepExactModelsAsync(providerId: string, list: ProviderModelList): Promise<boolean>;
 
   /**
    * @inheritdoc

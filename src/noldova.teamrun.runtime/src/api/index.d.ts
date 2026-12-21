@@ -108,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ProviderModelList,
   ServedCall,
   SharedMcpAccount,
   WindowIdParams
@@ -3487,6 +3488,13 @@ export declare class TitleModelSetting {
    * @returns A function giving the value: empty for the chat's own model, or the provider's id and the model's.
    */
   public static readerOf(settings: IModuleSettings): () => string;
+
+  /**
+   * Makes a function that saves the exact model when the setting names one of a provider's models by a name that can move, such as `opus`.
+   * @param settings The module's settings.
+   * @returns A function taking the provider's id and its catalog.
+   */
+  public static keeperOf(settings: IModuleSettings): (providerId: string, list: ProviderModelList) => void;
 }
 
 /**

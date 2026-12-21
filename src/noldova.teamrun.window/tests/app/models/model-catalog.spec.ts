@@ -38,6 +38,17 @@ describe("ModelCatalog", () => {
       .toEqual([["default", "sonnet"], ["default", "sonnet"]]);
   });
 
+  it("chooses a model's own row over the default that runs it, by its exact id or a name that can move", () => {
+    const preset = new ProviderModel("default", "Opus 5.5", "", [], true, "claude-opus-5-5", true);
+    const opus = new ProviderModel("claude-opus-5-5", "Opus 5.5", "", [], false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"]);
+    const catalog = new ModelCatalog([preset, opus], 0, false);
+
+    expect([catalog.modelOf("claude-opus-5-5"), catalog.modelOf("opus"), catalog.modelOf(null)]).toEqual([opus, opus, preset]);
+    expect([catalog.exactModelOf("opus"), catalog.exactModelOf(null), catalog.exactModelOf("other")]).toEqual(["claude-opus-5-5", null, "other"]);
+    expect([catalog.isChosen(opus, "opus"), catalog.isChosen(preset, "claude-opus-5-5"), catalog.isChosen(preset, null), catalog.isChosen(opus, null)])
+      .toEqual([true, false, true, false]);
+  });
+
   it("resolves aliases and clears only unsupported model and effort choices", () => {
     const catalog = new ModelCatalog([
       new ProviderModel("small", "Small", "", ["low"], true, "resolved-small", true),

@@ -22,6 +22,8 @@ export interface IProviderKindsService {
   listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
   listModelsAsync(params: ProviderListModelsParams): Promise<readonly string[]>;
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+  keepSavedModelsAsync(): Promise<void>;
+  exactModelOf(providerId: string, model: string | null): string | null;
   listInstallations(): Promise<readonly ProviderKindInstallation[]>;
   checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;
   listTools(): Promise<readonly ProviderTool[]>;

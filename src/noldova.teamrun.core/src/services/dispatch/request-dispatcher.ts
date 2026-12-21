@@ -126,6 +126,7 @@ import {
   PlanUsageParams,
   ProviderContextWindows,
   ProviderListModelsParams,
+  ProviderModel,
   type ProviderKind,
   ReadingPositionSaveParams,
   RunOutput,
@@ -176,6 +177,10 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+  ]);
+  private static readonly modelSaves: ReadonlySet<string> = new Set([
+    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave, MethodName.ChatSetMemberSettings,
+    MethodName.ChatResponderSet
   ]);
   private static readonly defaultModeChanges: ReadonlySet<string> = new Set([
     MethodName.DefaultTeammateSet, MethodName.ComposerDefaultSave
@@ -263,6 +268,8 @@ export class RequestDispatcher {
   public async dispatch(request: Request, signal?: AbortSignal): Promise<Response> {
     try {
       const payload = await this.invoke(request.method, request.payload, signal);
+      if (RequestDispatcher.modelSaves.has(request.method))
+        await this.kinds.keepSavedModelsAsync();
       if (RequestDispatcher.defaultModeChanges.has(request.method))
         this.engine.cancelCommandLaunches(null);
       if (RequestDispatcher.catalogMutations.has(request.method))
@@ -327,7 +334,9 @@ export class RequestDispatcher {
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
+        const checked = TeammateUpdateParams.of(current.id, { model: this.kinds.exactModelOf(current.providerId, current.model) }, current.providerId)
+          .applyTo(current, current.updatedAt);
+        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, checked))).toJson();
       }
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
@@ -812,7 +821,7 @@ export class RequestDispatcher {
     if (Object.isNull(contextWindow) || Object.isNull(provider))
       return;
     const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id));
-    const windows = list.models.find(t => t.matches(model))?.contextWindows ?? null;
+    const windows = ProviderModel.findIn(list.models, model)?.contextWindows ?? null;
     if (Object.isNull(windows))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.contextWindowUnavailable, [ProtocolResources.contextWindowField]);
     if (!windows.allows(contextWindow))
@@ -845,7 +854,7 @@ export class RequestDispatcher {
       if (kind?.reportsLimits !== true || !Object.isNull(provider.serverAddress))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryLimitsUnread(number, kindName), [ProtocolResources.fallbacksField]);
       const list = provider.enabled ? await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)) : null;
-      const listed = Object.isNull(entry.model) ? undefined : list?.models.find(t => t.matches(entry.model));
+      const listed = Object.isNull(entry.model) || Object.isNull(list) ? undefined : ProviderModel.findIn(list.models, entry.model);
       if (!Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryModelUnlisted(entry.model, kindName), [ProtocolResources.fallbacksField]);
       const earlier = entries.findIndex(t => t.equals(entry)) + 1;

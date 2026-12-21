@@ -994,6 +994,7 @@ export class Resources {
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
+  public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";

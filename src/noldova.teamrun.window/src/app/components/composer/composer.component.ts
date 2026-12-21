@@ -417,7 +417,7 @@ export class ComposerComponent {
     this.thread = computed(() => this.threadOf(this.chosenKind(), this.chosenProvider(), this.responder()?.id ?? this.responderId(), this.chosenModel(),
       this.chosenEffort()));
     this.catalogFolder = computed(() => this.chosenDescriptor()?.followsOwnConfig === true ? store.folderOf(this.conversationId()) : null);
-    this.selectedModel = computed(() => this.catalog().models.find(t => t.matches(this.chosenModel())));
+    this.selectedModel = computed(() => ProviderModel.findIn(this.catalog().models, this.chosenModel()));
     this.effortLevels = computed(() => this.catalog().effortLevelsOf(this.chosenModel()));
     this.recommendedEffort = computed(() => this.catalog().defaultEffortOf(this.chosenModel()));
     this.selectedEffort = computed(() => this.chosenEffort() ?? this.thread()?.effort ?? this.catalog().selectedEffortOf(this.chosenModel()));
@@ -450,7 +450,7 @@ export class ComposerComponent {
     const parties = computed(() => [...new Set([...this.memberTeammates(), ...recipients() ?? []])].filter(t => !store.isTeammateUnavailable(t.id)));
     const takesImages = (teammate: Teammate): boolean | null => {
       const model = (store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.settings ?? teammate).model;
-      return this.catalogOf(teammate)?.models.find(t => t.matches(model))?.supportsImages ?? null;
+      return ProviderModel.findIn(this.catalogOf(teammate)?.models ?? [], model)?.supportsImages ?? null;
     };
     this.imagesUnsupported = computed(() => hasImages()
       && [...parties().map(takesImages), ...Object.isNull(recipients()) ? [this.selectedModel()?.supportsImages] : []].every(t => t === false));
@@ -520,7 +520,7 @@ export class ComposerComponent {
     this.defaultModelName = computed(() => {
       const thread = this.thread();
       return Object.isNull(thread) ? this.chosenDescriptor()?.defaultModelName ?? this.catalog().defaultModelName
-        : this.catalog().models.find(t => t.matches(thread.model))?.displayName ?? ProviderModel.nameOf(thread.model);
+        : ProviderModel.findIn(this.catalog().models, thread.model)?.displayName ?? ProviderModel.nameOf(thread.model);
     });
     this.defaultModelLabel = computed(() => this.defaultModelName() ?? Resources.providerDefaultModel);
     this.planNote = computed(() => {
@@ -1272,6 +1272,10 @@ export class ComposerComponent {
       this.catalog.set(t);
       if (!t.failed)
         this.catalogs.update(u => new Map(u).set(key, t));
+      if (Object.isNull(this.responder()) && t.exactModelOf(this.model()) !== this.model()) {
+        this.model.set(t.exactModelOf(this.model()));
+        this.keepChoice();
+      }
       if (!t.failed && Object.isNull(this.responder()) && this.reconcileProvider === this.selectedProvider()?.key) {
         const previous = this.model();
         const model = t.resolveModel(previous);

@@ -216,6 +216,15 @@ describe("TeammateDialogComponent", () => {
     expect(select("effort").value()).toBe("high");
   });
 
+  it("shows a teammate saved under a name that can move on the exact model, apart from the default that runs it", async () => {
+    const alice = new TeammateFixture(SampleData.createContext()).alice;
+    await create(TeammateUpdateParams.of(alice.id, { model: "opus" }, alice.providerId).applyTo(alice, alice.updatedAt), t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("default", "Opus 5.5", "", ["high"], true, "claude-opus-5-5", true),
+      new ProviderModel("claude-opus-5-5", "Opus 5.5", "", ["high"], false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"])])));
+
+    expect([select("model").value(), titles("model")]).toEqual(["claude-opus-5-5", [Resources.formatDefaultModel("Opus 5.5"), "Opus 5.5"]]);
+  });
+
   describe("when usage runs out", () => {
     it("shows the group after Effort and before Role, with the teammate's own choice as entry 1 and each entry's way of moving there", async () => {
       await create(sustained, withSustain);

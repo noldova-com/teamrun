@@ -1,0 +1,21 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
+
+export class ClaudeModelRow {
+  public readonly id: string;
+  public readonly info: ModelInfo;
+  public readonly movingIds: readonly string[];
+
+  public constructor(id: string, info: ModelInfo, movingIds: readonly string[] = []) {
+    this.id = id;
+    this.info = info;
+    this.movingIds = [...movingIds];
+  }
+}
