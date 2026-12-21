@@ -1388,15 +1388,11 @@ export class Resources {
   public static readonly indexMessageTextRange: string = `${Resources.indexMessageText} AND m.rowid > ? AND m.rowid <= ?`;
   public static readonly messageFactsMigrationId: string = "20261221210000_MessageFacts";
   public static readonly messageFactsTable: string = "messageFacts";
-  private static readonly answerColumns: string =
-    "teammateId, endedAt, isFinished, hasUsage, hasAttachments, hasPlan, hasSubAgent, hasRunningSubAgent, hasWrites";
-  private static readonly factColumns: string = `messageId, chatId, sequence, ${Resources.answerColumns}`;
-  private static readonly newAnswers: string = Resources.answerColumns.split(", ").map(t => `excluded.${t}`).join(", ");
   public static readonly saveMessageFacts: string =
-    `INSERT INTO messageFacts (${Resources.factColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (messageId) DO UPDATE `
-    + `SET (${Resources.answerColumns}) = (${Resources.newAnswers}) WHERE (${Resources.answerColumns}) IS NOT (${Resources.newAnswers})`;
-  private static readonly rowOfMessage: string = "(SELECT m.rowid FROM messages m WHERE m.id = ?)";
-  public static readonly removeMessageText: string = `DELETE FROM messageText WHERE rowid = ${Resources.rowOfMessage}`;
+    `INSERT INTO messageFacts (${Resources.formatFactColumns()}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (messageId) DO UPDATE `
+    + `SET (${Resources.formatAnswerColumns(String.empty)}) = (${Resources.formatAnswerColumns("excluded.")})`
+    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}) IS NOT (${Resources.formatAnswerColumns("excluded.")})`;
+  public static readonly removeMessageText: string = "DELETE FROM messageText WHERE rowid = (SELECT m.rowid FROM messages m WHERE m.id = ?)";
   public static readonly removeChangedMessageText: string = `${Resources.removeMessageText} AND text IS NOT ?`;
   public static readonly addMissingMessageText: string = "INSERT INTO messageText (rowid, text) SELECT m.rowid, ? FROM messages m "
     + "WHERE m.id = ? AND NOT EXISTS (SELECT 1 FROM messageText t WHERE t.rowid = m.rowid)";
@@ -1423,7 +1419,7 @@ export class Resources {
     + "SELECT n.id, p.chatId, p.sequence, f.teammateId, f.endedAt, coalesce(f.isFinished, 0), coalesce(f.hasUsage, 0), coalesce(f.hasAttachments, 0), "
     + "coalesce(f.hasPlan, 0), coalesce(f.hasSubAgent, 0), coalesce(f.hasRunningSubAgent, 0), coalesce(f.hasWrites, 0) "
     + "FROM places p JOIN names n ON n.place = p.place LEFT JOIN facts f ON f.place = p.place ORDER BY p.place";
-  public static readonly fillMessageFacts: string = `INSERT INTO messageFacts (${Resources.factColumns}) ${Resources.selectFactsOfIndexes}`;
+  public static readonly fillMessageFacts: string = `INSERT INTO messageFacts (${Resources.formatFactColumns()}) ${Resources.selectFactsOfIndexes}`;
   public static readonly replaceMessageIndexes: readonly string[] = [
     ...["IX_messages_teammateId_endedAt", "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_plans",
       "IX_messages_chatId_sequence_subAgents", "IX_messages_chatId_sequence_runningSubAgents",
@@ -2808,6 +2804,15 @@ export class Resources {
   public static formatHasWrites(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `(instr(${prefix}json, '"changes"') > 0 OR instr(${prefix}json, '"file_path"') > 0 OR instr(${prefix}json, '"notebook_path"') > 0)`;
+  }
+
+  private static formatAnswerColumns(prefix: string): string {
+    return ["teammateId", "endedAt", "isFinished", "hasUsage", "hasAttachments", "hasPlan", "hasSubAgent", "hasRunningSubAgent", "hasWrites"]
+      .map(t => `${prefix}${t}`).join(", ");
+  }
+
+  private static formatFactColumns(): string {
+    return `messageId, chatId, sequence, ${Resources.formatAnswerColumns(String.empty)}`;
   }
 
   private static formatJoinSteps(condition: string): string {

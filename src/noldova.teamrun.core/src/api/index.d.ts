@@ -8597,7 +8597,8 @@ export declare class Resources {
   public static formatFinishedReply(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexed
+   * before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8605,14 +8606,16 @@ export declare class Resources {
 
   /**
    * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition
-   * `IX_messages_chatId_sequence_runningSubAgents` indexes; it also holds while the reply itself runs, so the details decide.
+   * `IX_messages_chatId_sequence_runningSubAgents` indexed before `messageFacts`, kept for the migrations; it also holds while the reply itself
+   * runs, so the details decide.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatMayRunSubAgent(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexes.
+   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexed before
+   * `messageFacts`, kept for the migrations.
    * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
@@ -8620,8 +8623,8 @@ export declare class Resources {
   public static formatHasAttachments(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexes; never a
-   * row whose JSON isn't valid.
+   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexed before
+   * `messageFacts`, kept for the migrations; never a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8635,14 +8638,16 @@ export declare class Resources {
   public static formatChatsFound(rows: string): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexed before
+   * `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatHasPlanDetail(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
+   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written`
+   * indexed before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -10206,9 +10211,9 @@ export declare class SearchIndexRebuild extends SteppedWork {
 
   /**
    * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
-   * removes their entries, makes them again from the settled messages and records the last rowid. The triggers on `messages` keep both the part
-   * that's done and the part that isn't right for a message saved, changed or deleted meanwhile. The step that finds no row left clears
-   * `Resources.indexWork`.
+   * removes their entries, makes them again from the settled messages and records the last rowid. `MessageTable.saveFactsAsync` keeps both the
+   * part that's done and the part that isn't right for a message saved or changed meanwhile, and the delete trigger on `messages` for a deleted
+   * one. The step that finds no row left clears `Resources.indexWork`.
    */
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
@@ -12079,7 +12084,7 @@ export declare class MessagesService implements IMessagesService {
    * @param teammateId The teammate's id.
    * @returns The working folder of each chat it answered in, the latest first, and at most 20 Markdown and text files its replies created or changed,
    * each once, the latest changed first; a relative path is resolved against the chat's working folder, and a deleted file is left out.
-   * @remarks Two queries through the `IX_messages_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
+   * @remarks Two queries through the `IX_messageFacts_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
    */
   public readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
 
