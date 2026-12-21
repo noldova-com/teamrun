@@ -64,31 +64,6 @@ export class MessageCompactionTests {
   }
 
   @TestMethod
-  public async leavesTheSearchIndexAsItIsWhileItStoresOldMessagesApart(): Promise<void> {
-    await using host = await MessageChangeHost.createAsync();
-    const ids = MessageCompactionTests.idsOf(200);
-    await MessageCompactionTests.saveAllAsync(host, ids);
-    await MessageCompactionTests.oweAsync(host);
-    const before = await MessageCompactionTests.readIndexAsync(host);
-
-    await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal);
-
-    Assert.areEqual(ids.length, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
-    Assert.areEqual(before, await MessageCompactionTests.readIndexAsync(host));
-  }
-
-  @TestMethod
-  public async indexesATextWrittenAgainInTheSameMomentWithTheSameStatus(): Promise<void> {
-    await using host = await MessageChangeHost.createAsync();
-    await host.saveAsync("m1", 1);
-
-    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = 'm1'", [MessageChangeHost.jsonOf("m1", "rewritten")]));
-
-    const [entry] = await host.connection.queryAsync(new SqlQuery("SELECT text FROM messageText"));
-    Assert.areEqual("rewritten", entry?.readString(Resources.textColumn));
-  }
-
-  @TestMethod
   @TestData("nested deeper than it reads", `{"a":`.repeat(70) + "1" + "}".repeat(70))
   @TestData("a number JavaScript writes another way", "1.0")
   @TestData("a name twice", "{\"a\":1,\"a\":2}")
@@ -235,12 +210,6 @@ export class MessageCompactionTests {
 
   private static async oweAsync(host: MessageChangeHost): Promise<void> {
     await host.connection.executeAsync(new SqlQuery(Resources.oweCompaction));
-  }
-
-  private static async readIndexAsync(host: MessageChangeHost): Promise<string> {
-    const [size] = await host.connection.queryAsync(new SqlQuery("SELECT count(*) || ' ' || sum(length(block)) AS text FROM messageText_data"));
-    Assert.isDefined(size);
-    return size.readString(Resources.textColumn);
   }
 
   private static async readPositionAsync(host: MessageChangeHost): Promise<number> {

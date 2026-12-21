@@ -9,20 +9,27 @@
 import type { Message } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { MessageFacts } from "./message-facts.js";
 import { OpenReplyStep } from "./open-reply-step.js";
 
 export class SavedReply {
   public readonly message: Message;
+  private readonly facts: MessageFacts;
   private readonly header: string;
   private isStored: boolean = false;
 
   public constructor(message: Message) {
     this.message = message;
+    this.facts = new MessageFacts(message);
     this.header = JSON.stringify(message.withDetails([], message.hasEarlierDetails).toJson());
   }
 
   public markStored(): void {
     this.isStored = true;
+  }
+
+  public tellsSameAs(next: SavedReply): boolean {
+    return this.isStored && this.facts.isOpen && next.facts.isOpen && JSON.stringify(this.facts.values) === JSON.stringify(next.facts.values);
   }
 
   public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null {

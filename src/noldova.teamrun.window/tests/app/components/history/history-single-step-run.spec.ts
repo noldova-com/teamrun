@@ -177,16 +177,17 @@ describe("HistoryComponent with a reply's single step", () => {
     });
   });
 
-  it("shows the only finished step's own title above the line while a second one runs, and lists both once opened, the first open", async () => {
+  it("shows a second running step on the line in place of the finished step's row, and lists both once opened from the line, the running one open", async () => {
     feed.own("Go.", 0).put(1, "m0", [command, answered, second], running, 0);
-    await showAsync();
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     const closed = [rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())];
-    await feed.clickAsync(".run-toggle");
+    await feed.clickAsync(".step-live-toggle");
     await Wait.until(() => expect(listed()).toEqual(["Run the tests", "Run the linter"]));
 
-    expect(closed).toEqual([[["Run the tests", "false"]], ["Run the linter"]]);
+    expect(closed).toEqual([[], ["Run the linter"]]);
     expect([rowsOf(), feed.all(".activity-step-title").length]).toEqual([[["Ran 2 commands", "true"]], 0]);
-    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
   });
 
   it("leaves a running reply's only step closed once the person closed it on the line", async () => {
@@ -196,8 +197,10 @@ describe("HistoryComponent with a reply's single step", () => {
     await feed.clickAsync(".step-live-toggle");
     await feed.clickAsync(".step-live-toggle");
     await feed.putAsync(1, "m0", [command, answered, second], running, 0);
+    await Wait.until(() => expect([rowsOf(), feed.all(".activity-step-title").map(t => t.textContent.trim())]).toEqual([[], ["Run the linter"]]));
+    await feed.clickAsync(".step-live-toggle");
 
-    await Wait.until(() => expect(rowsOf()).toEqual([["Run the tests", "false"]]));
+    await Wait.until(() => expect(feed.all(".call-row").map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "true"]));
   });
 
   it("shows a running step's own title in its row with the live step off", async () => {
@@ -248,28 +251,28 @@ describe("HistoryComponent with a reply's single step", () => {
     AppearanceFixture.reset();
   });
 
-  it("only names a step on the live line while the step has a row of its own above, so its body shows once", async () => {
+  it("names no step on the live line once a text follows its finished step, so the step's body shows once, in its own row", async () => {
     feed.own("Go.", 0).put(1, "m0", [command, answered, done], running, 0);
     await showAsync();
-    await Wait.until(() => expect(feed.all(".activity-step-title")).toHaveLength(1));
+    await Wait.until(() => expect([feed.all(".activity-step-title").length, rowsOf().length]).toEqual([0, 1]));
     await feed.clickAsync(".run-toggle");
 
     expect([feed.all(".step-live-toggle").length, feed.all("nol-teamrun-activity-block").length, rowsOf()]).toEqual([0, 1, [["Run the tests", "true"]]]);
   });
 
-  it("moves a step opened on the live line into its run's list, open, and back once the list closes", async () => {
-    feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted, done], running, 0);
-    await showAsync();
-    await feed.clickAsync(".step-live-toggle");
+  it("opens the run's list from the live line that stands for it, the line's step open, and shows the line again once the list closes", async () => {
+    feed.own("Go.", 0).put(1, "m0", [command, answered, second, linted], running, 0);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1));
     const states = (): readonly unknown[] => [feed.all(".call-row").map(t => t.getAttribute("aria-expanded")), feed.all(".live-step-card").length,
-      feed.all(".step-live-toggle").length];
+      feed.all(".step-live-toggle").length, feed.all(".run-toggle").length];
     const seen = [states()];
-    for (const selector of [".run-toggle", ".run-toggle"]) {
+    for (const selector of [".step-live-toggle", ".run-toggle"]) {
       await feed.clickAsync(selector);
       seen.push(states());
     }
 
-    expect(seen).toEqual([[[], 1, 1], [["false", "true"], 0, 0], [[], 1, 1]]);
+    expect(seen).toEqual([[[], 0, 1, 0], [["false", "true"], 0, 0, 1], [[], 0, 1, 0]]);
   });
 
   it.each(places)("opens a failed single step by itself in a reply $name with Open failed steps on, and leaves it closed once the person closed it", async ({ place, sequence, origin }) => {

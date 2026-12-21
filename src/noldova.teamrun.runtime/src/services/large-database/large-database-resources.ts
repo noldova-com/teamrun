@@ -15,7 +15,8 @@ export class LargeDatabaseResources {
   public static readonly bytesPerGigabyte: number = 1_000_000_000;
   public static readonly usage: string = "Usage: npm run seed:large -- --gigabytes <size>, with a size above 0, such as 10 or 2.5; the smallest database it writes is about 1 GB.\n";
   public static readonly shapes: readonly LargeChatShape[] = [new LargeChatShape(10, 20, 1), new LargeChatShape(5, 250, 1), new LargeChatShape(1, 5000, 100)];
-  public static readonly copiedTables: readonly string[] = ["chats", "messages", "approvals", "backgroundTasks", "chatWakes", "pages", "pageVersions", "__changes"];
+  public static readonly copiedTables: readonly string[] =
+    ["chats", "messages", "messageFacts", "approvals", "backgroundTasks", "chatWakes", "pages", "pageVersions", "__changes"];
   public static readonly projects: number = 5;
   public static readonly days: number = 730;
   public static readonly millisecondsPerDay: number = 86_400_000;
@@ -38,6 +39,10 @@ export class LargeDatabaseResources {
   public static readonly columnSeparator: string = ", ";
   public static readonly selectColumns: string = "SELECT name, type, pk FROM pragma_table_info(?)";
   public static readonly selectSize: string = "SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()";
+  public static readonly messagesTable: string = "messages";
+  public static readonly searchTable: string = "messageText";
+  public static readonly searchColumns: string = "rowid, text";
+  public static readonly copiedSearchText: string = `t.rowid + ?, ${LargeDatabaseResources.formatCopiedText("text")}`;
   public static readonly pageFileName: string = "page.html";
   public static readonly showPageTool: string = "teamrun_show_page";
   public static readonly pathArgument: string = "path";

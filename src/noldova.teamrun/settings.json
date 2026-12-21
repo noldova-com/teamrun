@@ -71,7 +71,7 @@
       "title": "Show only a reply's last text",
       "description": "Shows one answer under each name: its last text, with everything before it folded under the name row, which says what it holds. The answer to your own message and whatever needs you always show. Off, every text shows in its place and each run of steps between them folds on its own.",
       "type": { "kind": "Boolean" },
-      "default": false,
+      "default": true,
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",

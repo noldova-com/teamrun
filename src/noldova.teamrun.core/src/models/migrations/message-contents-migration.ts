@@ -22,8 +22,6 @@ export class MessageContentsMigration extends SqlMigration {
     builder.executeSql(Resources.createDeletedMessageContentUses);
     builder.executeSql(Resources.createUnusedMessageContents);
     builder.executeSql(Resources.addStoredLength);
-    for (const statement of Resources.replaceMessageTextUpdate)
-      builder.executeSql(statement);
     builder.executeSql(Resources.oweCompaction);
   }
 }

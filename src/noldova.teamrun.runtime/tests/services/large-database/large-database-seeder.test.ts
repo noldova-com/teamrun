@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
-import { ChatsService, DatabaseContext, MessagesService } from "@noldova/teamrun.core";
+import { ChatsService, DatabaseContext, MessagesService, Resources as CoreResources } from "@noldova/teamrun.core";
 import { ChatSearchParams, DetailKind, type Message, MessageListParams } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseProvider, RuntimePartException } from "@noldova/teamrun.runtime";
 import { LargeChatShape, LargeDatabaseSeeder } from "@noldova/teamrun.runtime/development";
@@ -50,6 +50,8 @@ export class LargeDatabaseSeederTests {
       + "WHERE w.chatId = ? AND json_extract(w.json, '$.id') = w.id AND json_extract(b.json, '$.id') = b.id ORDER BY m.sequence", [copy.id]));
     const found = await new ChatsService(context).searchMessagesAsync(new ChatSearchParams(copy.id.slice(-12), 50));
     const rows = await context.database.connection.queryAsync(new SqlQuery("SELECT (SELECT count(*) FROM messages) AS messages, (SELECT count(*) FROM messageText) AS texts, "
+      + "(SELECT count(*) FROM messageFacts f JOIN messages m ON m.id = f.messageId AND m.chatId = f.chatId AND m.sequence = f.sequence "
+      + `AND f.isFinished = coalesce(${CoreResources.formatFinishedReply("m")}, 0)) AS facts, `
       + "(SELECT count(*) FROM pages) AS pages, (SELECT count(*) FROM pageVersions v JOIN pages p ON p.id = v.pageId AND p.chatId = v.chatId) AS versions, "
       + "(SELECT count(*) FROM chats) AS chats, (SELECT count(*) FROM __changes WHERE entity = 'Message') AS changes, (SELECT count(*) FROM pragma_foreign_key_check()) AS broken"));
     const [counts] = rows;
@@ -67,6 +69,7 @@ export class LargeDatabaseSeederTests {
     Assert.isTrue(found.hits.length > 0 && found.hits.every(t => t.chatId === copy.id));
     Assert.isTrue(LargeDatabaseSeederTests.kindsOf(messages).isSupersetOf(new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.Note, DetailKind.Reasoning, DetailKind.Text])));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("texts"));
+    Assert.areEqual(counts.readInteger("messages"), counts.readInteger("facts"));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("changes"));
     Assert.areEqual(counts.readInteger("chats"), counts.readInteger("pages"));
     Assert.areEqual(counts.readInteger("chats"), counts.readInteger("versions"));

@@ -171,6 +171,7 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
+import { RowStartDirective } from "../row-start.directive";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { RowWords } from "../row-words";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
@@ -186,7 +187,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     FileBadgeComponent,
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
-    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
     WakeLineComponent
@@ -198,7 +199,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     "[class.blank]": "isBlank()", "[class.follows-text]": "followsText()", "[class.is-followed]": "isFollowed()",
     "[class.name-only]": "showsNameOnly()", "[class.in-work-line]": "isInLine()",
     "[class.ends-folded]": "endsWithoutFooter()", "[class.holds-tools-only]": "holdsToolsOnly()",
-    "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()",
+    "[class.ends-part]": "endsPart()", "[class.name-active]": "isNameActive()", "[class.waits-for-turn]": "waitsForTurn()", "[class.folds-line]": "isFolded()",
     "[class.yields-time]": "yieldsTime()", "(focusin)": "followApproval()"
   },
   templateUrl: "./history-message.component.html",
@@ -326,9 +327,9 @@ export class HistoryMessageComponent implements OnInit {
     const folds = this.nameFolds();
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
-  private readonly foldable: Signal<ReadonlySet<number>> = computed(() => this.formatter.foldedTextsIn(this.message(), this.segments()));
+  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
-    source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
+    source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
       || previous.source.fold.isLastTextOnly !== source.fold.isLastTextOnly ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)
@@ -371,12 +372,17 @@ export class HistoryMessageComponent implements OnInit {
     return this.formatter.segments(running).filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
       : this.isFolded() && t.detail?.kind === DetailKind.Text ? [new ActivityEntry(t.requiredDetail, null)] : []);
   });
+  private readonly isLineYielded: Signal<boolean> = computed(() => {
+    const message = this.message();
+    return !this.isFolded() && this.segments().at(-1)?.kind === SegmentKind.Text
+      && Object.isNull(this.formatter.runningStepTitleOf(message, this.rootPath(), this.rosterOf(message)));
+  });
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || !this.hasLiveLine())
       return null;
     if (running === this.message())
-      return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing(), this.rosterOf(running));
+      return this.isLineYielded() ? null : this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing(), this.rosterOf(running));
 
     return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
       this.rosterOf(running));
@@ -617,19 +623,23 @@ export class HistoryMessageComponent implements OnInit {
     const members = this.nameMembers();
     return this.formatter.liveOf(members.reduce(first => first), members.slice(1));
   });
+  private readonly nameWorking: Signal<number | null> = computed(() =>
+    Object.isNull(this.nameLive()) ? this.rows()?.work.live.startedIn(this.nameMembers()) ?? null : null);
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || !Object.isNull(this.nameWorking())
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const members = this.nameMembers();
-    const worked = this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+    const working = this.nameWorking();
+    const worked = Object.isNull(working) ? this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive())
+      : Resources.formatWorkingFor(Resources.formatDuration(Math.max(0, this.now() - working)));
     const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
-    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(working) || counts.length === 0;
     const times = [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
@@ -655,7 +665,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
   private readonly liveOwnStep: Signal<ActivityEntry | null> = computed(() => {
     const message = this.message();
-    if (!this.allowsLiveLine() || this.runningMember() !== message)
+    if (!this.allowsLiveLine() || this.runningMember() !== message || this.isLineYielded())
       return null;
     const sequence = this.formatter.latestStepOf(message, this.stepEntries(), this.rootPath(), false)?.sequence;
     return this.stepEntries().find(t => t.detail.sequence === sequence) ?? null;
@@ -685,9 +695,14 @@ export class HistoryMessageComponent implements OnInit {
   private readonly liveStatus: Signal<ToolCallStatus | undefined> = computed(() => this.liveCall()?.status);
   protected readonly liveOpens: Signal<boolean> = computed(() => {
     const call = this.liveCall();
-    return !Object.isUndefined(call) && !this.isLiveStepListed() && (this.isLiveWhole() ? this.isLiveTitleCut() || this.isLiveStepChosen()
+    return !Object.isUndefined(call) && (!Object.isNull(this.runStoodFor()) || !this.isLiveStepListed() && (this.isLiveWhole() ? this.isLiveTitleCut() || this.isLiveStepChosen()
       : FormatterService.hasBody(call) || this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning)
-        || this.formatter.sentOf(this.liveCardMessage(), this.liveCardEntries()).length > 0);
+        || this.formatter.sentOf(this.liveCardMessage(), this.liveCardEntries()).length > 0));
+  });
+  private readonly runStoodFor: Signal<number | null> = computed(() => {
+    const last = this.segments().at(-1);
+    return !this.isFolded() && this.runningMember() === this.message() && last?.kind === SegmentKind.Activity && last.entries.length > 1
+      && this.entriesAboveLiveLine(last).length === 0 ? last.key : null;
   });
   protected readonly liveWaiting: Signal<string | null> = computed(() => {
     const status = this.liveStatus();
@@ -1085,7 +1100,7 @@ export class HistoryMessageComponent implements OnInit {
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (!this.isWorkActive() || !this.isShown())
+      if (!this.isWorkActive() && Object.isNull(this.nameWorking()) || !this.isShown())
         return;
       this.now.set(this.clock.now());
       onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
@@ -1238,6 +1253,12 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected toggleLiveStep(sequence: number): void {
+    const run = this.runStoodFor();
+    if (!Object.isNull(run)) {
+      this.state().chooseRun(run, RunChoice.Opened);
+      this.state().chooseStep(sequence, true);
+      return;
+    }
     const isOpen = !this.isLiveStepOpen();
     const controls = this.liveControls();
     controls.liveStep.set(isOpen ? sequence : null);
@@ -1330,8 +1351,8 @@ export class HistoryMessageComponent implements OnInit {
   private entriesAboveLiveLine(segment: ReplySegment): readonly ActivityEntry[] {
     const live = this.liveOwnStep();
     const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
-      || segment.entries.length === 1 && this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
-    return isOnLine ? segment.entries.filter(t => t !== live) : segment.entries;
+      || this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
+    return isOnLine && segment.entries.includes(live) ? [] : segment.entries;
   }
 
   private isShownOpen(key: number): boolean {
@@ -1514,13 +1535,14 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private replyBlocks(): readonly MessageBlock[] {
-    const live = this.hasLiveLine() && this.carriesLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
+    const parts = this.contentParts().filter(t => !this.isLeftOut() || HistoryMessageComponent.isFilesCard(t));
+    const isHeldBesideText = this.runningMember() === this.message() && this.isLineYielded() && parts.some(t => t.kind === MessageBlockKind.Text);
+    const live = this.hasLiveLine() && this.carriesLine() && !isHeldBesideText ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...activity, ...live];
     const line = this.isFolded() && !this.worksBelow() ? working : [];
     const after = this.isFolded() ? [] : working;
     const below = this.worksBelow() ? [...this.noteBlocks(), ...working] : [];
-    const parts = this.contentParts().filter(t => !this.isLeftOut() || HistoryMessageComponent.isFilesCard(t));
     return [...this.startBlocks(), ...line, ...parts, ...after, ...this.endBlocks(), ...below];
   }
 

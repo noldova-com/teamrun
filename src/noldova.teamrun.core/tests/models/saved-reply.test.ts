@@ -51,6 +51,21 @@ export class SavedReplyTests {
     Assert.isNull(saved.stepTo(new SavedReply(SavedReplyTests.replyOf([first, second]).message.withStatus(MessageStatus.AwaitingApproval, null)), "now"));
   }
 
+  @TestMethod
+  public tellsWhetherTheNextSaveLeavesTheListsTheirAnswers(): void {
+    const { first, second } = SavedReplyTests;
+    const saved = SavedReplyTests.storedOf([first]);
+    const next = SavedReplyTests.replyOf([first, second]);
+    const ended = new SavedReply(next.message.withStatus(MessageStatus.Completed, "t"));
+    ended.markStored();
+
+    Assert.isTrue(saved.tellsSameAs(next));
+    Assert.isFalse(saved.tellsSameAs(SavedReplyTests.replyOf([first, new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t")])));
+    Assert.isFalse(SavedReplyTests.replyOf([first]).tellsSameAs(next));
+    Assert.isFalse(saved.tellsSameAs(ended));
+    Assert.isFalse(ended.tellsSameAs(next));
+  }
+
   private static storedOf(details: readonly MessageDetail[]): SavedReply {
     const reply = SavedReplyTests.replyOf(details);
     reply.markStored();

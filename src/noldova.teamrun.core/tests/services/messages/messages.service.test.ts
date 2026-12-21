@@ -735,7 +735,6 @@ export class MessagesServiceTests {
     await host.messages.insertAsync(message);
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, message.id]));
     const readable = (await host.messages.listChangesAsync(0, 1000)).at(-1)?.payload;
-    await host.context.database.connection.executeAsync(new SqlQuery("DROP TRIGGER messageTextUpdate"));
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [json, message.id]));
 
     const unreadable = (await host.messages.listChangesAsync(0, 1000)).at(-1)?.payload;
@@ -1126,7 +1125,7 @@ export class MessagesServiceTests {
 
     for (const ascending of [false, true]) {
       const plan = await MessagesServiceTests.planOfAsync(connection, Resources.formatReplyPageQuery(ReplyPanel.SubAgents, ascending), ["c", 100, -1, 51]);
-      Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_subAgents (chatId=?")), plan.join("; "));
+      Assert.isTrue(plan.some(t => t.startsWith("SEARCH messageFacts USING INDEX IX_messageFacts_chatId_sequence_subAgents (chatId=?")), plan.join("; "));
     }
   }
 
@@ -1143,10 +1142,10 @@ export class MessagesServiceTests {
     const later = await MessagesServiceTests.planOfAsync(connection, Resources.selectLaterPlanReply, ["c", 1, "tm-ada", "p1"]);
 
     for (const plan of pages) {
-      Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_plans (chatId=?")), plan.join("; "));
-      Assert.isTrue(plan.some(t => t.includes("SEARCH n USING INDEX IX_messages_chatId_sequence_plans (chatId=? AND sequence>?)")), plan.join("; "));
+      Assert.isTrue(plan.some(t => /^SEARCH (?:f|messageFacts) USING INDEX IX_messageFacts_chatId_sequence_plans \(chatId=\?/u.test(t)), plan.join("; "));
+      Assert.isTrue(plan.some(t => t.includes("SEARCH k USING INDEX IX_messageFacts_chatId_sequence_plans (chatId=? AND sequence>?)")), plan.join("; "));
     }
-    Assert.isTrue(later.some(t => t.startsWith("SEARCH n USING INDEX IX_messages_chatId_sequence_plans (chatId=? AND sequence>?)")), later.join("; "));
+    Assert.isTrue(later.some(t => t.startsWith("SEARCH k USING INDEX IX_messageFacts_chatId_sequence_plans (chatId=? AND sequence>?)")), later.join("; "));
   }
 
   @TestMethod
@@ -1156,7 +1155,7 @@ export class MessagesServiceTests {
     for (const statement of [Resources.selectTeammateLastReplies, Resources.selectTeammateLastRepliesUnindexed]) {
       const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${statement}`, [Resources.textBlanks]))).map(t => t.readString("detail"));
 
-      Assert.isTrue(plan.includes("SEARCH r USING INDEX IX_messages_teammateId_endedAt (<expr>=?)"), plan.join("; "));
+      Assert.isTrue(plan.includes("SEARCH f USING INDEX IX_messageFacts_teammateId_endedAt (teammateId=? AND endedAt>?)"), plan.join("; "));
       Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INTEGER PRIMARY KEY")), plan.join("; "));
       Assert.isFalse(plan.some(t => /^SCAN (messages|m|r)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
     }
@@ -1251,7 +1250,7 @@ export class MessagesServiceTests {
     const plans = await Promise.all([Resources.selectTeammateChatFolders, Resources.selectTeammateDocumentReplies].map(async query =>
       (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${query}`, ["tm-ada"]))).map(t => t.readString("detail"))));
 
-    Assert.areEqual(2, plans.filter(plan => plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_teammateId_endedAt (<expr>=?"))).length,
+    Assert.areEqual(2, plans.filter(plan => plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_teammateId_endedAt (teammateId=?"))).length,
       plans.map(t => t.join("; ")).join(" | "));
     Assert.isFalse(plans.flat().some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plans.map(t => t.join("; ")).join(" | "));
   }
@@ -1336,7 +1335,7 @@ export class MessagesServiceTests {
     const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
       .map(t => t.readString("detail"));
 
-    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_written (chatId=?)")), plan.join("; "));
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=?)")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 
@@ -1401,7 +1400,6 @@ export class MessagesServiceTests {
     const json = change(broken);
     await host.messages.insertAsync(broken);
     await connection.executeAsync(new SqlQuery("UPDATE __changes SET payload = ? WHERE entityId = ?", [copy, broken.id]));
-    await connection.executeAsync(new SqlQuery("DROP TRIGGER messageTextUpdate"));
     await connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [json, broken.id]));
     await connection.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [position, step, "t", broken.id]));
 

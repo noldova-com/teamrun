@@ -9,7 +9,7 @@
 import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { MessageQuery, MessageReach, Resources, StoredValues } from "@noldova/teamrun.core";
+import { MessageQuery, MessageReach, Resources, SearchIndexRebuild, StoredValues } from "@noldova/teamrun.core";
 import {
   ChatIdParams,
   DetailKind,
@@ -33,6 +33,7 @@ import { LongPayloads } from "../../fixtures/long-payloads.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { ReplyReads } from "../../fixtures/reply-reads.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
 
 @TestClass
 export class StoredValuesTests {
@@ -304,15 +305,13 @@ export class StoredValuesTests {
 
   @TestMethod
   public async everyTextAStatementLooksForInAMessageIsOneAShortMessageKeeps(): Promise<void> {
-    const statements = [...Object.values(Resources).flat().filter(t => Object.isString(t)), Resources.formatHasSubAgent("m"),
-      Resources.formatMayRunSubAgent("m"),
-      Resources.formatHasPlanDetail("m"), Resources.formatHasWrites("m")];
+    const statements = Object.entries(Resources).filter(([name]) => name !== "selectFactsOfIndexes" && name !== "fillMessageFacts")
+      .flatMap(([, value]) => [value].flat()).filter(t => Object.isString(t) && !t.startsWith("CREATE "));
     const searched = new Set(statements.flatMap(t => [...t.matchAll(/instr\((?:lower\()?(?:\w+\.)?json\)?, '([^']+)'\)/g)].map(u => String(u[1]))));
     await using host = await CoreHost.createAsync();
     const connection = host.context.database.connection;
 
-    Assert.areEqual([" -> ", "\"changes\"", "\"file_path\"", "\"kind\":\"Plan\"", "\"kind\":\"SubAgent\"", "\"notebook_path\"", "\"status\":\"Running\"",
-      ".markdown\"", ".md\"", ".txt\"", "push"].join("|"), [...searched].sort().join("|"));
+    Assert.areEqual([" -> ", ".markdown\"", ".md\"", ".txt\"", "push"].join("|"), [...searched].sort().join("|"));
     for (const text of searched) {
       const [entry, ...others] = Resources.searchedTexts.filter(t => t.pattern.test(text));
       Assert.isDefined(entry, text);
@@ -328,19 +327,12 @@ export class StoredValuesTests {
   @TestData(".md\"", { changes: LongPayloads.changesOf("NOTES.MD") })
   @TestData(".markdown\"", { changes: LongPayloads.changesOf("notes.Markdown") })
   @TestData(".txt\"", { files: [...Array.from({ length: 300 }, (_, i) => `src/file-${i}.ts`), "notes.txt"] })
-  @TestData("\"changes\"", { calls: LongPayloads.itemsWith({ input: { changes: [1] } }) })
-  @TestData("\"file_path\"", { calls: LongPayloads.itemsWith({ input: { file_path: "a" } }) })
-  @TestData("\"notebook_path\"", { calls: LongPayloads.itemsWith({ input: { notebook_path: "a" } }) })
-  @TestData("\"kind\":\"SubAgent\"", { calls: LongPayloads.itemsWith({ kind: "SubAgent" }) })
-  @TestData("\"kind\":\"Plan\"", { calls: LongPayloads.itemsWith({ kind: "Plan" }) })
-  @TestData("\"status\":\"Running\"", { calls: LongPayloads.itemsWith({ inner: { status: "Running" } }) })
   public async findsInAShortMessageEachTextItsWholeJsonHoldsAndNoOther(text: string, payload: JsonValue): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const reply = StoredValuesTests.withPayload(chat.id, 1, payload);
     const columns = Resources.searchedTexts.map(() => `(instr(lower(json), lower(?)) > 0)`).join(" || ");
-    const texts = ["push", " -> ", ".md\"", ".markdown\"", ".txt\"", "\"changes\"", "\"file_path\"", "\"notebook_path\"", "\"kind\":\"SubAgent\"",
-      "\"kind\":\"Plan\"", "\"status\":\"Running\""];
+    const texts = ["push", " -> ", ".md\"", ".markdown\"", ".txt\""];
     const statement = `SELECT ${columns} AS text FROM (SELECT ? AS json)`;
     await host.messages.insertAsync(reply);
     const short = await StoredValuesTests.readJsonAsync(host, reply.id);
@@ -519,6 +511,35 @@ export class StoredValuesTests {
   }
 
   @TestMethod
+  public async leavesWhatTheListsAndTheSearchKnowOfAMessageAsItIsWhenTheReclaimStoresIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const connection = host.context.database.connection;
+    const replies = Array.from({ length: 60 }, (_, i) => StoredValuesTests.reply(chat.id, `reply-${i + 1}`, i + 1, MessageStatus.Completed));
+    for (const reply of replies) {
+      await host.messages.insertAsync(reply);
+      await StoredValuesTests.writeWholeAsync(host, reply);
+    }
+    const [last] = replies.slice(-1);
+    Assert.isDefined(last);
+    const known = await StoredFacts.readSavedAsync(connection);
+    const size = await StoredValuesTests.readIndexSizeAsync(host);
+
+    await StoredValuesTests.reclaimAsync(host, last);
+
+    const stored = (await connection.queryAsync(new SqlQuery("SELECT json FROM messages"))).filter(t => StoredValues.hasStored(t));
+    Assert.areEqual(replies.length, stored.length);
+    Assert.areEqual(known, await StoredFacts.readSavedAsync(connection));
+    Assert.areEqual(size, await StoredValuesTests.readIndexSizeAsync(host));
+
+    await connection.executeAsync(new SqlQuery("DELETE FROM messageText"));
+    await connection.executeAsync(new SqlQuery(Resources.oweIndex));
+    Assert.isTrue(await new SearchIndexRebuild(connection).runAsync(new AbortController().signal));
+
+    Assert.areEqual(known, await StoredFacts.readSavedAsync(connection));
+  }
+
+  @TestMethod
   public async deletesAChatWithoutReadingItsMessagesValues(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -566,6 +587,13 @@ export class StoredValuesTests {
       new MessageDetail(2, DetailKind.FileChange, "changed files", { files: [...StoredValuesTests.FILES], status: "completed" }, StoredValuesTests.TIME)
     ], new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
     StoredValuesTests.TIME, StoredValuesTests.TIME, status === MessageStatus.Completed ? StoredValuesTests.TIME : null);
+  }
+
+  private static async readIndexSizeAsync(host: CoreHost): Promise<string> {
+    const statement = "SELECT count(*) || ' ' || sum(length(block)) AS text FROM messageText_data";
+    const [size] = await host.context.database.connection.queryAsync(new SqlQuery(statement));
+    Assert.isDefined(size);
+    return size.readString(Resources.textColumn);
   }
 
   private static async writeWholeAsync(host: CoreHost, reply: Message): Promise<void> {

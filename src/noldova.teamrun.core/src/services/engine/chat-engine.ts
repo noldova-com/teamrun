@@ -815,7 +815,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.keptSessions.releaseFolderAsync(chatId);
   }
 
-  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T> {
+  public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T> {
     return this.folderLeaves.leaveAsync(chatId, change);
   }
 

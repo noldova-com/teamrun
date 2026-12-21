@@ -29,6 +29,7 @@ export class MessageReadCheck implements ICheck {
     ["models/message-reach.ts", ["selectUnjoinedReplies", "selectUnjoinedRepliesByChat"]],
     ["models/migrations/listed-approvals-index-migration.ts", ["fillApprovalChats"]],
     ["models/migrations/message-contents-migration.ts", ["oweCompaction"]],
+    ["models/migrations/message-facts-migration.ts", ["joinAllOpenReplySteps", "fillMessageFacts"]],
     ["models/migrations/message-text-migration.ts", ["createMessageText"]],
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
     ["services/message-change-cut.ts", ["selectMessageChangeStepRows", "selectCopiedMessages"]],

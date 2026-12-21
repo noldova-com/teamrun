@@ -75,6 +75,7 @@ import type {
   PullRequestsMatchParams,
   PushedRepository,
   PushedRepositoryList,
+  TeammatePullRequestList,
   TeammatePullRequest,
   ChatFindParams,
   ChatFolderAttachParams,
@@ -1776,29 +1777,48 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Moves a conversation under another project and marks it edited. A conversation without a project first has its folder copied
-   * into the project's root, asynchronously, while the project and the folder are held from turns, rewinds, moves and deletes;
+   * into the project's root, asynchronously, while the project and the folder are held from turns, rewinds, moves and deletes, since
+   * a running turn's checkpoint there would count the copied files as its own changes and its rewind would remove them;
    * the move is then recorded in a short transaction. A failure in the copy or there removes what the copy made, newest first,
-   * trying every one and logging those it couldn't remove, and passes on its own error.
+   * trying every one and logging those it couldn't remove, and passes on its own error. A conversation already in a project
+   * only changes its record, so it waits for a rewind of either project's root to end, and other conversations' turns don't refuse it.
+   * Each move waits so for the folders it leaves, the attached one and one inherited from an organization, and holds them as a turn does
+   * until the move is recorded, which checks that the conversation is still where it was and otherwise starts the move again.
    * @param params The conversation id and the project id.
+   * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The moved conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation or the project does not exist, also when the project
-   * is forgotten during the copy; `ErrorCode.Conflict` when either is busy, when the params' `expectedFiles` isn't the number of
-   * files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy.
+   * is forgotten during the copy; `ErrorCode.Conflict` while a reply is open in the conversation, for a copy while the project or the
+   * folder has a turn or rewind, while a rewind of one of its folders is held only for its late restore, when the params' `expectedFiles`
+   * isn't the number of files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy; or as `guardAsync` refuses.
    */
-  moveAsync(params: ChatMoveParams): Promise<Chat>;
+  moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Deletes a conversation with its messages and approvals, logging every deletion. A conversation without a project keeps its own
    * folder until the engine's `releaseFolderAsync` deletes it.
    * @param params The conversation id.
    * @param transaction The transaction to delete in; its own when none is given.
-   * @param expectedFiles The files the caller counted in the own folder of a conversation without a project; given with no
-   *   transaction, that folder and the one the conversation works in are held from turns and rewinds while the folder is counted
-   *   again and the conversation is deleted; ignored for a conversation of a project. `null`, the default, counts nothing.
-   * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open or
-   *   its folder has an active turn or rewind, or when the folder doesn't hold `expectedFiles` files.
+   * @param expectedFiles The files the caller counted in the own folder of a conversation without a project, counted again once
+   *   that folder is held; ignored for a conversation of a project. `null`, the default, counts nothing.
+   *   With no transaction, a conversation without a project holds its own folder from turns and rewinds until it is deleted, since
+   *   that folder goes with it, and first waits for a rewind of its attached folder, a folder it inherits from an organization or its
+   *   project's root to end, holding them as a turn does in the same step until it is deleted; other conversations' turns there don't
+   *   refuse it, and a conversation that moved meanwhile is deleted again from where it is. In a given transaction, which can't wait,
+   *   such a rewind refuses it.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change. Unused with a given transaction.
+   * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open,
+   *   while its own folder has a turn or rewind, in a given transaction while a folder it works in is being rewound, while a rewind
+   *   of one of its folders is held only for its late restore, or when the folder doesn't hold `expectedFiles` files.
    */
-  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Counts the files in a conversation's own folder, its `.git` left out, reading the folder without holding up other requests.
@@ -1810,10 +1830,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Checks that a chat's main folder could be attached now, as `attachFolderAsync` checks before it changes anything, without holding the folder or
-   * changing the chat, so a caller can refuse before it asks the person.
+   * changing the chat, so a caller can refuse before it asks the person. Other chats' turns and rewinds in the folder don't refuse it.
    * @param params The chat and the folder's absolute path.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute, `ErrorCode.NotFound` for an unknown chat, and
-   * `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while a turn or rewind holds the folder or its repository.
+   * `ErrorCode.Conflict` for a chat in a project or while a reply runs in the chat.
    */
   requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
 
@@ -1821,23 +1841,41 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
    * from the next turn; nothing is copied, and the chat's own folder stays for a detach. The chat's replies keep no checkpoint, since
    * theirs were taken of the folder before, so a rewind to one of them restores no files.
+   * Other chats' turns in the folder go on, since an attach changes only the chat's record; a rewind of the folder or of the chat's
+   * own folders, one inherited from an organization included, is waited for, and they are then held as a turn holds them, in the same step,
+   * so no rewind of them starts until the chat is updated; the update checks that the chat's folders are still those held, and otherwise
+   * the attach starts again.
    * @param params The chat and the folder's absolute path, kept resolved.
    * @param check Checks the folder, as the projects service checks a project's folder.
+   * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
    * @returns The chat, whose `folder` is the attached folder.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present,
-   * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while
-   * the folder is held.
+   * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, while a
+   * rewind of one of the folders is held only for its late restore, or as `guardAsync` refuses.
    */
-  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
+  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
    * next turn, and its replies keep no checkpoint, as with an attach; a chat with none attached comes back as it is.
+   * Like an attach, it waits for a rewind of the chat's folders to end and holds them until the chat is updated, and other chats' turns
+   * there don't refuse it.
    * @param params The chat id.
-   * @returns The chat, whose `folder` is its own folder again.
-   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat.
+   * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was
+   *   and before it writes, given the conversation as that transaction reads it and the transaction; an attempt that finds the conversation
+   *   elsewhere doesn't call it, and the change calls it at most once. The change can still fail after it, which rolls the transaction back
+   *   and throws, so it only reads, and leaves what lasts until the change returns; what it throws refuses the change.
+   * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
+   * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
+   * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams): Promise<Chat>;
+  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -3179,16 +3217,20 @@ export interface IChatEngine {
 
   /**
    * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
-   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
-   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
-   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * change is done. The change calls the leaving callback in the transaction that records it, before it writes, given the conversation as
+   * that transaction found it, so the folder left is the one the conversation worked in when the change committed; an attempt that finds
+   * the conversation moved meanwhile, or a change with nothing to do, doesn't call it. The callback only notes the folder: a change that
+   * fails after calling it, such as a delete refused for an open reply, rolls back and releases nothing.
+   * Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching that folder
+   * when no conversation uses it any more; the folder's checkpoints stay. A change that never calls it releases nothing. The release
+   * has no deadline, so one queued behind the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
    * `Resources.formatFolderNotReleased`, never thrown.
    * @param chatId The conversation the change is for.
-   * @param change The change.
+   * @param change The change, given the leaving callback that notes the folder the conversation works in, read in the given transaction.
    * @returns What the change returns.
    * @throws Whatever the change throws, before any release.
    */
-  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
@@ -4172,8 +4214,10 @@ export declare class Resources {
   public static readonly sharePushes: string;
   /** Forgets the rows of one push whose chat has another main folder. */
   public static readonly deleteOtherPushes: string;
-  /** Reads the pushed repositories, the one with the latest push first. */
+  /** Reads the repositories teammates pushed to or have pull requests in, the latest first. */
   public static readonly selectPushedRepositories: string;
+  /** Lists the repositories a teammate pushed to, the one with the latest push first. */
+  public static readonly selectTeammateRepositories: string;
   /** Reads each push of a repository with its branch, who made it and its commit. */
   public static readonly selectBranchPushers: string;
   /** Reads the pushed branches of a repository. */
@@ -4627,6 +4671,8 @@ export declare class Resources {
    * as does one whose JSON, or a row of it, isn't valid.
    */
   public static readonly joinOpenReplySteps: string;
+  /** Joins the rows of every message in `openReplySteps`, as `joinOpenReplySteps` does for one, for a migration that reads or changes the JSON. */
+  public static readonly joinAllOpenReplySteps: string;
   /** Deletes a message's rows of `openReplySteps`, by its id. */
   public static readonly deleteOpenReplySteps: string;
   /** Deletes the rows of `openReplySteps` of a chat's messages, by chat id. */
@@ -4659,7 +4705,7 @@ export declare class Resources {
   public static readonly selectCopiedMessages: string;
   /** Cuts the copies between two sequences, the first one excluded, of the messages in a JSON array of ids to the message's id. */
   public static readonly cutMessageChanges: string;
-  /** The message contents migration's fixed id: `20261221100000_MessageContents`. */
+  /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
@@ -5056,11 +5102,29 @@ export declare class Resources {
    * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
    */
   public static readonly replaceMessageTextInsert: readonly string[];
+  /** The fixed id of the migration that keeps what the lists ask of a message. */
+  public static readonly messageFactsMigrationId: string;
+  /** The table that keeps what the lists ask of each message, one row per message. */
+  public static readonly messageFactsTable: string;
   /**
-   * Replaces the trigger that keeps `messageText` on an update, so a write that changes neither a message's status, nor its time, nor its
-   * text, as storing its long values apart does, leaves its entry as it is.
+   * Saves a message's row of `messageFacts`, taking `MessageFacts.values`, and leaves a row that already says the same alone.
    */
-  public static readonly replaceMessageTextUpdate: readonly string[];
+  public static readonly saveMessageFacts: string;
+  /** Removes a message's text from `messageText`, by the message's id. */
+  public static readonly removeMessageText: string;
+  /** Removes a message's text from `messageText`, by the message's id, unless it is the given text. */
+  public static readonly removeChangedMessageText: string;
+  /** Adds a text to `messageText` for a message, by its id, unless the message has one there. */
+  public static readonly addMissingMessageText: string;
+  /** Selects each saved message's row of `messageFacts` from the indexes that hold the same answers, before `replaceMessageIndexes` drops them. */
+  public static readonly selectFactsOfIndexes: string;
+  /** Fills `messageFacts` for the messages already saved from the indexes that hold the same answers, reading no stored JSON. */
+  public static readonly fillMessageFacts: string;
+  /**
+   * The statements that drop the indexes of `messages` that search its JSON and index `messageFacts` in their place, drop the triggers that
+   * read a message's text from its JSON, and have a trigger remove a deleted message's row of `messageFacts`.
+   */
+  public static readonly replaceMessageIndexes: readonly string[];
   /**
    * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
    * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
@@ -8602,6 +8666,14 @@ export declare class Resources {
   public static formatLikePattern(query: string): string;
 
   /**
+   * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
+   *
+   * @param row The message row's name in the statement, such as `new`.
+   * @returns The condition.
+   */
+  public static formatSettled(row: string): string;
+
+  /**
    * Renders the SQL condition for a Completed provider reply with valid JSON, the condition the last-reply index covers, so `json_extract` never reads
    * a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
@@ -11555,6 +11627,25 @@ export declare class ProjectActivity {
   public releaseWaiting(): void;
 
   /**
+   * Waits until none of the roots overlaps a root being rewound, at once when none does, and in the same step claims each as a turn does,
+   * so no rewind of them can start between the wait and the claim. Turns don't delay it.
+   * A rewind held only for its restore that outlived its deadline isn't waited for, at the start or once it becomes so.
+   * @param rootPaths The filesystem paths.
+   * @returns One activity key per path, in order, each to pass to `leave`.
+   * @throws {ServiceException} `Conflict` with `formatRestoreFinishing` when a rewind of one of them is held only for its late restore.
+   * @throws Error when resolving an existing filesystem path fails.
+   */
+  public enterTurnsAsync(rootPaths: readonly string[]): Promise<readonly string[]>;
+
+  /**
+   * Rejects an operation that can't wait, such as one inside a transaction, while an overlapping root is being rewound. Turns don't refuse it.
+   * @param rootPath The affected path.
+   * @throws ServiceException when an overlapping root is being rewound.
+   * @throws Error when resolving an existing filesystem path fails.
+   */
+  public requireNoRewind(rootPath: string): void;
+
+  /**
    * Claims an idle root exclusively for a rewind.
    * @param rootPath The project's filesystem path.
    * @returns A unique activity key to pass to `leave`.
@@ -11566,15 +11657,17 @@ export declare class ProjectActivity {
   /**
    * Claims several idle roots exclusively at once, all or none, so roots that overlap each other don't refuse one another.
    * @param rootPaths The filesystem paths.
+   * @param own Turn keys of the caller's own, which don't refuse the claim.
    * @returns One activity key per path, in order, each to pass to `leave`.
    * @throws ServiceException when a root overlapping any of them is already active; none is then claimed.
    * @throws Error when resolving an existing filesystem path fails.
    */
-  public enterAll(rootPaths: readonly string[]): readonly string[];
+  public enterAll(rootPaths: readonly string[], own?: readonly string[]): readonly string[];
 
   /**
    * Marks a rewind's claim as held only for its restore that outlived its deadline, so a turn, rewind or move it refuses says
-   * `formatRestoreFinishing` rather than `formatProjectBusy`; a key that is no rewind's changes nothing.
+   * `formatRestoreFinishing` rather than `formatProjectBusy`, and ends every current wait of `whenReleasedAsync` so a wait for the rewind
+   * refuses rather than waits for the restore; a key that is no rewind's changes nothing.
    * @param id The key returned by `enter`.
    */
   public holdForRestore(id: string): void;
@@ -11910,13 +12003,14 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public moveAsync(params: ChatMoveParams): Promise<Chat>;
+  public moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Deletes a conversation as `IChatsService.deleteAsync` says; given no transaction, it runs in its own and removes the
    * draft's files once that commits, and given one, it leaves the files to the caller.
    */
-  public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * @inheritdoc
@@ -11931,12 +12025,13 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
+  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams): Promise<Chat>;
+  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -15113,7 +15208,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * See {@link IChatEngine.leaveFolderAsync}.
    */
-  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.
@@ -17121,6 +17216,19 @@ export declare class DraftWritesMigration extends SqlMigration {
 }
 
 /**
+ * Creates the `messageFacts` table, one row per message with what the lists ask of it, so a write no longer searches the message's whole JSON
+ * for each index. It joins the steps of the open replies, fills the table from the indexes of `messages` that hold the same answers, reading no
+ * other stored JSON, and drops those indexes and the triggers that read a message's text from its JSON.
+ */
+export declare class MessageFactsMigration extends SqlMigration {
+  /** Uses the fixed message facts migration id. */
+  public constructor();
+
+  /** Creates and fills the table, and replaces the indexes and the triggers. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Keys the `accountLimits` and `sustainAttempts` tables by an account's limit pool too, empty for the whole account: it keeps the limits stored
  * before, each for its whole account, and empties `sustainAttempts`, whose chains end at a restart.
  */
@@ -17171,6 +17279,31 @@ export declare class MessageChangeIdsMigration extends SqlMigration {
 }
 
 /**
+ * What the lists and the search ask of a message, worked out from the whole message: its row of `messageFacts` and its text in `messageText`.
+ * Each flag is 1 or 0. `teammateId` is kept for a finished reply or one with usage, `endedAt` for a finished reply, and `text`, its text details
+ * joined by spaces, for a message that isn't open.
+ */
+export declare class MessageFacts {
+  public readonly messageId: string;
+  public readonly chatId: string;
+  public readonly sequence: number;
+  public readonly teammateId: string | null;
+  public readonly endedAt: string | null;
+  public readonly isFinished: number;
+  public readonly hasUsage: number;
+  public readonly hasAttachments: number;
+  public readonly hasPlan: number;
+  public readonly hasSubAgent: number;
+  public readonly hasRunningSubAgent: number;
+  public readonly hasWrites: number;
+  public readonly isOpen: boolean;
+  public readonly text: string | null;
+  public constructor(message: Message);
+  /** The row's values, in the order `Resources.saveMessageFacts` takes them. */
+  public get values(): readonly (string | number | null)[];
+}
+
+/**
  * One row of `openReplySteps`: what changed in an open reply since its message was last written whole, either the step at a position or, at
  * `Resources.headerPosition`, all but the steps.
  */
@@ -17188,6 +17321,12 @@ export declare class SavedReply {
   public constructor(message: Message);
   /** Notes that the save was committed; until then, the next save writes the message whole. */
   public markStored(): void;
+  /**
+   * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
+   * @param next The same reply as it is saved now.
+   * @returns True when this reply is stored, both are open and the lists get the same answers; false otherwise.
+   */
+  public tellsSameAs(next: SavedReply): boolean;
   /**
    * The one row that leads from this reply to the next.
    * @param next The same reply as it is saved now.
@@ -17325,6 +17464,11 @@ export declare class MessageTable {
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    */
   public updateOpenAsync(message: Message): Promise<void>;
+  /**
+   * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
+   * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
+   */
+  public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -17524,7 +17668,9 @@ export declare class PullRequestClaims {
   public readonly created: readonly CreatedPullRequest[];
   /** The pages of the pull requests that need all their commits to decide about a push. */
   public readonly undecided: readonly string[];
-  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]);
+  /** Whether a teammate got one that is new to it. */
+  public readonly isGiven: boolean;
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean);
 }
 
 /** A push a chat has now, and what the chats that had it before lost. */
@@ -17651,12 +17797,12 @@ export declare class BranchPushStore {
    * @returns The push and what was lost, or `null` when it isn't new.
    */
   public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
-  /** Lists the pushed repositories, the one with the latest push first. */
+  /** Lists the repositories teammates pushed to or have pull requests in, the latest first. */
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
    * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
    * be used again for other work.
-   * @returns Those new to a chat, and those that need all their commits to decide about a pusher.
+   * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
   /** Lists the pushed branches of a repository. */
@@ -17665,6 +17811,15 @@ export declare class BranchPushStore {
   public giveCreatedAsync(teammateId: string, created: CreatedPullRequest, transaction: SqlTransaction): Promise<void>;
   /** Lists a teammate's pull requests, the newest first. */
   public listOfTeammateAsync(teammateId: string): Promise<readonly TeammatePullRequest[]>;
+  /** Lists the repositories a teammate pushed to, the one with the latest push first. */
+  public listRepositoriesOfTeammateAsync(teammateId: string): Promise<readonly PushedRepository[]>;
+  /** The checkouts whose log couldn't be read the last time a reply of the teammate pushed there; kept only while the app runs. */
+  public unreadFoldersOf(teammateId: string): readonly string[];
+  /**
+   * Notes which checkouts were read for a teammate and which of them couldn't be.
+   * @returns Whether the unread ones changed.
+   */
+  public noteRead(teammateId: string, folders: readonly string[], unread: readonly string[]): boolean;
   /** Lets a deleted chat go: a named teammate keeps its pushes, and the default teammate's are forgotten. */
   public removeChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Forgets a deleted teammate's pushes and pull requests. */
@@ -17673,16 +17828,19 @@ export declare class BranchPushStore {
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
-  /** Lists the pushed repositories. */
+  /** Lists the repositories teammates pushed to or have pull requests in. */
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  /** Lists a teammate's recorded pull requests, the repositories it pushed to and what isn't known. */
+  listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
 }
 
-/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat. */
+/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
 export declare class BranchPushesService implements IBranchPushesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
 }
 
@@ -17694,7 +17852,7 @@ export declare class BranchPushesService implements IBranchPushesService {
 export declare class PushRecorder implements IEventListener {
   /**
    * @param remotes Where a remote's address comes from.
-   * @param events Where `BranchPushed` and `PullRequestReleased` go.
+   * @param events Where `BranchPushed`, `PullRequestReleased` and `TeammatePullRequestsChanged` go.
    * @param log Where a log that can't be read and a failure are written.
    */
   public constructor(context: DatabaseContext, messages: MessagesService, remotes: IPushRemotes, events: IEventSink, log: ILog);
@@ -17702,8 +17860,8 @@ export declare class PushRecorder implements IEventListener {
   /** Waits for the replies whose steps have ended to be read. */
   public whenIdleAsync(): Promise<void>;
   /**
-   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost and `BranchPushed` once per repository with
-   * a new push.
+   * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost, `BranchPushed` once per repository with
+   * a new push, and `TeammatePullRequestsChanged` when a teammate's list may have changed.
    * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
    */
   public recordAsync(reply: Message): Promise<boolean>;
