@@ -80,7 +80,7 @@ export class NameFolds {
 
   public holdsMore(message: Message): boolean {
     const part = this.groups.partOf(message);
-    return this.countsIn(part).length > 0 || part.members.some(t => !this.kept().has(t.id));
+    return this.countsIn(part).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t));
   }
 
   public countsOf(message: Message): readonly string[] {
@@ -104,6 +104,13 @@ export class NameFolds {
   private staysInView(run: WorkRun): boolean {
     const { work } = this.rows;
     return !this.foldsLine(run) && work.drawsLine(run.first) && !work.isOnReplyAbove(run.first);
+  }
+
+  private foldsText(message: Message): boolean {
+    if (this.formatter.isActive(message))
+      return false;
+    const unshown = this.rows.leavesTextOut(message) ? this.formatter.emptyTextOf(message)?.sequence ?? null : null;
+    return this.formatter.foldedTextsIn(message, this.formatter.segments(message).filter(t => t.key !== unshown)).size > 0;
   }
 
   private countsIn(part: ReplyPart): readonly string[] {

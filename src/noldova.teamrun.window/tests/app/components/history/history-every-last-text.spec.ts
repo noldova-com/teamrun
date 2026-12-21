@@ -8,6 +8,8 @@
 
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
+import { FoldContent } from "../../../fixtures/fold-content.fixture";
+import { FoldGroup } from "../../../fixtures/fold-group.fixture";
 import { LastTextCase } from "../../../fixtures/last-text-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MarkerCase } from "../../../fixtures/marker-case.fixture";
@@ -94,5 +96,42 @@ describe("HistoryComponent with every reply's last text", () => {
 
       await Wait.until(() => expect(shown()).toEqual(group.shown), MarkdownWait.coldImport);
       expect(feed.all(".nol-markdown-view").filter(t => t.checkVisibility()).map(t => t.textContent.trim())).not.toContain(".");
+    });
+
+  const sure = [SampleData.detail(0, DetailKind.Text, "Sure.")];
+  const foldGroups = [
+    new FoldGroup("a direct reply", (t, details) => t.own("Plan the trip.", 0).put(1, "m0", details, MessageStatus.Completed, 1)),
+    new FoldGroup("a joined reply", (t, details) => t.own("Plan the trip.", 0).put(1, "m0", sure, MessageStatus.Completed, 0)
+      .put(2, "m0", details, MessageStatus.Completed, 1)),
+    new FoldGroup("a woken reply", (t, details) => t.own("Plan the trip.", 0).put(1, "m0", sure, MessageStatus.Completed, 0)
+      .from("Bob", "The ridge is closed.", 1).put(3, "m2", details, MessageStatus.Completed, 1), true),
+    new FoldGroup("a reply in a mixed group", (t, details) => t.own("Plan the trip.", 0).put(1, "m0", sure, MessageStatus.Completed, 0)
+      .woken(["Bob"], 1).put(3, "m2", details, MessageStatus.Completed, 1).own("And the bus?", 2)
+      .put(5, "m4", sure, MessageStatus.Completed, 2), true)
+  ];
+  const ran = new MessageDetail(1, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: "f1" }, OtherChatsFeed.at(1));
+  const contents = [
+    new FoldContent("texts only", [SampleData.detail(0, DetailKind.Text, "Early."), SampleData.detail(2, DetailKind.Text, "Last.")], ["Early."]),
+    new FoldContent("steps only", [ran], ["Ran a command"], ["npm test"]),
+    new FoldContent("texts and steps", [SampleData.detail(0, DetailKind.Text, "Early."), ran, SampleData.detail(2, DetailKind.Text, "Last.")], ["Early.", "Ran a command"])
+  ];
+  const readable = (): string => feed.all("nol-teamrun-history-message, nol-teamrun-work-line").map(t => t.innerText).join("\n");
+
+  it.each(foldGroups.flatMap(group => contents.map(content => ({ group, content }))))(
+    "lets the reader open what $group.name with $content.name folds, with only the last text shown", async ({ group, content }) => {
+      feed = group.build(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true), content.details);
+      await feed.openAsync();
+      await Wait.until(() => expect(feed.all(".name-work .activity-toggle, .work-open").some(t => t.checkVisibility())).toBe(true), MarkdownWait.coldImport);
+      const before = readable();
+      for (let depth = 0; depth < 3; depth++) {
+        for (const toggle of feed.all(".name-work .activity-toggle[aria-expanded=false], .work-open[aria-expanded=false], .work-row[aria-expanded=false]")
+          .filter(t => t.checkVisibility()))
+          toggle.click();
+        await feed.view.settleAsync();
+      }
+
+      expect(before).not.toContain("Early.");
+      const folded = group.isLined ? content.lined : content.folded;
+      await Wait.until(() => expect(folded.filter(t => readable().includes(t))).toEqual(folded), MarkdownWait.coldImport);
     });
 });

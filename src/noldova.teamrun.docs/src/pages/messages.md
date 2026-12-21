@@ -448,6 +448,7 @@ With **Show only a reply's last text** on, under **Settings › TeamRun › Chat
 Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, however many of them it ended with, and the one before it shows.
 A reply whose texts all count as empty shows none, whichever message it answers.
+Whatever folds can always be opened: the name row opens as soon as anything under it is folded, also earlier texts of a reply that ran no steps.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
 
 ![A request, then Builder's name row, which says how long it worked and counts three background commands, over the last text of each of its four replies](/screenshots/messages-last-text-closed.png)
