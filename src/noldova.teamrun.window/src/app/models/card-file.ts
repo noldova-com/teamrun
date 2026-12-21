@@ -22,8 +22,8 @@ export class CardFile {
     this.changes = trail.changes;
   }
 
-  public static of(replies: readonly (readonly (FileEdit | FileChangeSummary)[])[]): readonly CardFile[] {
-    return new FileChangeReader().trailsOf(replies).map(t => new CardFile(t));
+  public static of(replies: readonly (readonly (FileEdit | FileChangeSummary)[])[], ids: readonly string[] = []): readonly CardFile[] {
+    return new FileChangeReader().trailsOf(replies, ids).map(t => new CardFile(t));
   }
 
   public pathsIn(files: ReplyFiles): readonly string[] {
@@ -33,6 +33,6 @@ export class CardFile {
   private static countsOf(trail: FileTrail<FileEdit | FileChangeSummary>): FileChangeSummary {
     const { changes } = trail;
     return new FileChangeSummary(trail.path, trail.kind, changes.reduce((sum, t) => sum + t.additions, 0), changes.reduce((sum, t) => sum + t.deletions, 0),
-      changes.some(t => t.hasDiff), false, trail.earlierPaths);
+      changes.some(t => t.hasDiff), false, trail.earlierPaths, trail.past);
   }
 }

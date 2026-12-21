@@ -7,9 +7,11 @@
  */
 
 import "@noldova/context.core";
+import { FileBirth } from "../enums/file-birth.js";
 import type { TreeComparison } from "../enums/tree-comparison.js";
 import type { FileChangeSummary } from "../models/file-change-summary.js";
 import type { FileEdit } from "../models/file-edit.js";
+import { FilePast } from "../models/file-past.js";
 import { FilePathKey } from "../models/file-path-key.js";
 import type { FileTrail } from "../models/file-trail.js";
 import { Resources } from "../resources.js";
@@ -19,20 +21,22 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
   private readonly files: Set<FollowedFile<T>> = new Set();
   private readonly byPath: Map<string, FollowedFile<T>> = new Map();
   private readonly byLeftPath: Map<string, FollowedFile<T>> = new Map();
+  private readonly claimed: Set<string> = new Set();
+  private readonly written: Map<string, number> = new Map();
   private count: number = 0;
 
-  public static trailsOf<T extends FileEdit | FileChangeSummary>(groups: readonly (readonly T[])[]): readonly FileTrail<T>[] {
+  public static trailsOf<T extends FileEdit | FileChangeSummary>(groups: readonly (readonly T[])[], names: readonly string[]): readonly FileTrail<T>[] {
     const follower = new FileFollower<T>();
-    for (const changes of groups)
-      follower.addTogether(changes);
-    return follower.trails;
+    for (const [index, rows] of groups.entries())
+      follower.joinRows(rows, names[index] ?? String(index));
+    return [...follower.files].filter(t => !t.isUnchanged).toSorted((a, b) => a.firstOrder - b.firstOrder).map(t => t.toTrail());
   }
 
   public get trails(): readonly FileTrail<T>[] {
-    return [...this.files].filter(t => !t.isUnchanged).toSorted((a, b) => a.firstOrder - b.firstOrder).map(t => t.toTrail());
+    return [...this.files].toSorted((a, b) => a.firstOrder - b.firstOrder).map(t => t.toTrail());
   }
 
-  public addTogether(changes: readonly T[], comparisons: ReadonlyMap<T, TreeComparison> | null = null): void {
+  public addTogether(changes: readonly T[], comparisons: ReadonlyMap<T, TreeComparison>): void {
     const first = this.count;
     this.count += changes.length;
     const arriving = new Set<FollowedFile<T>>();
@@ -41,25 +45,71 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
         if (FileFollower.leaves(change) !== leaves)
           continue;
         const file = this.fileOf(change);
-        file.note(first + index, change, comparisons?.get(change) ?? null);
+        file.note(first + index, change, comparisons.get(change) ?? null);
         if (change.earlierPaths.length > 0) {
           this.depart(file, change);
           arriving.add(file);
         }
       }
 
-    for (const file of arriving)
+    for (const file of arriving) {
       this.arrive(file);
+      this.claim(file, FilePathKey.of(file.path));
+    }
+  }
+
+  private joinRows(rows: readonly T[], name: string): void {
+    const first = this.count;
+    this.count += rows.length;
+    const held = rows.map(row => new Map(row.past.origins.flatMap(key => {
+      const file = this.byPath.get(key);
+      return Object.isUndefined(file) ? [] : [[key, file] as const];
+    })));
+    for (const key of held.flatMap(t => [...t.keys()]))
+      this.byPath.delete(key);
+
+    const joined = rows.map((row, index) => {
+      const taken = held[index] ?? new Map<string, FollowedFile<T>>();
+      const file = this.joinedFileOf(row, taken, name);
+      file.join(first + index, row);
+      if (row.earlierPaths.length > 0)
+        file.moveThrough(row.earlierPaths, row.path);
+      for (const key of row.past.replaced)
+        if (!taken.has(key))
+          file.replace(key);
+      this.keepLeftPaths(file);
+      return { file, taken };
+    });
+    for (const { file, taken } of joined)
+      for (const other of taken.values())
+        this.merge(file, other);
+    for (const { file } of joined)
+      if (this.files.has(file))
+        this.arrive(file);
   }
 
   private fileOf(change: T): FollowedFile<T> {
     const key = FilePathKey.of(change.startPath);
-    const known = this.byPath.get(key) ?? (change.kind === Resources.addKind ? undefined : this.byLeftPath.get(key));
+    const birth = FilePast.birthOf(change.kind);
+    const known = this.byPath.get(key) ?? (birth === FileBirth.Written ? undefined : this.byLeftPath.get(key));
     if (!Object.isUndefined(known))
       return known;
-    const file = new FollowedFile<T>(change.startPath, change.kind);
+    const count = (this.written.get(key) ?? 0) + (birth === FileBirth.Written ? 1 : 0);
+    this.written.set(key, count);
+    const file = new FollowedFile<T>(change.startPath, change.kind, birth, FilePast.identityOf(birth, change.startPath, count));
     this.files.add(file);
     this.byPath.set(key, file);
+    this.claim(file, key);
+    return file;
+  }
+
+  private joinedFileOf(row: T, taken: ReadonlyMap<string, FollowedFile<T>>, name: string): FollowedFile<T> {
+    const key = FilePathKey.of(row.startPath);
+    const known = taken.get(key) ?? (row.past.isNew ? undefined : this.byLeftPath.get(key));
+    if (!Object.isUndefined(known))
+      return known;
+    const file = new FollowedFile<T>(row.startPath, row.kind, row.past.birth, row.past.identityIn(name));
+    this.files.add(file);
     return file;
   }
 
@@ -74,19 +124,23 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
   private arrive(file: FollowedFile<T>): void {
     const key = FilePathKey.of(file.path);
     const replaced = this.byPath.get(key);
-    if (Object.isUndefined(replaced)) {
-      this.byPath.set(key, file);
-      return;
-    }
+    if (!Object.isUndefined(replaced))
+      this.merge(file, replaced);
+    this.byPath.set(key, file);
+  }
 
-    const [kept, dropped] = file.isNew && !replaced.isNew ? [replaced, file] : [file, replaced];
-    if (kept === replaced)
-      kept.takeOver(dropped);
-    else
-      kept.absorb(dropped);
-    this.files.delete(dropped);
-    this.byPath.set(key, kept);
-    this.keepLeftPaths(kept);
+  private merge(file: FollowedFile<T>, other: FollowedFile<T>): void {
+    if (file === other || !this.files.delete(other))
+      return;
+    file.absorb(other);
+    this.keepLeftPaths(file);
+  }
+
+  private claim(file: FollowedFile<T>, key: string): void {
+    if (this.claimed.has(key))
+      return;
+    this.claimed.add(key);
+    file.claim(key);
   }
 
   private keepLeftPaths(file: FollowedFile<T>): void {

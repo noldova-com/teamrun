@@ -2420,6 +2420,30 @@ export declare class Resources {
    */
   public static readonly earlierPathsField: string;
   /**
+   * The pastField protocol value.
+   */
+  public static readonly pastField: string;
+  /**
+   * The birthField protocol value.
+   */
+  public static readonly birthField: string;
+  /**
+   * The originsField protocol value.
+   */
+  public static readonly originsField: string;
+  /**
+   * The replacedField protocol value.
+   */
+  public static readonly replacedField: string;
+  /**
+   * The touchedField protocol value.
+   */
+  public static readonly touchedField: string;
+  /**
+   * The newFileMark protocol value.
+   */
+  public static readonly newFileMark: string;
+  /**
    * The movePathField protocol value.
    */
   public static readonly movePathField: string;
@@ -13567,6 +13591,107 @@ export declare class DiffLine {
 }
 
 /**
+ * How the file of a row came to be.
+ */
+export declare enum FileBirth {
+  /**
+   * The file was there before the row's first change.
+   */
+  Existing = "existing",
+  /**
+   * The row's changes wrote the file at a path that no change they know of had used.
+   */
+  Written = "written",
+  /**
+   * The row's changes deleted the file and wrote it again.
+   */
+  Recreated = "recreated",
+}
+
+/**
+ * What a row of changed files must remember of its reply so the rows of several replies join as if one reply had made all their changes.
+ * Paths are kept as keys: a Windows path in lower case with slashes, any other one as it is.
+ */
+export declare class FilePast {
+  /**
+   * How the file came to be.
+   */
+  public readonly birth: FileBirth;
+  /**
+   * The keys of the paths whose file, if there was one when the reply began, is now part of this row: the one the file started at, and each
+   * one it moved over, unless another row took that file.
+   */
+  public readonly origins: readonly string[];
+  /**
+   * The keys of the paths at which a file that was there when the reply began was replaced by this one.
+   */
+  public readonly replaced: readonly string[];
+  /**
+   * Names the file among the rows of one list, the same however it moves and whatever else the reply changes later.
+   */
+  public readonly identity: string;
+  /**
+   * Whether a move without changed lines also holds another change without lines, such as one of a picture.
+   */
+  public readonly isTouched: boolean;
+  /**
+   * Creates a row's past.
+   * @param birth How the file came to be.
+   * @param origins The keys of the paths whose file is now part of the row.
+   * @param replaced The keys of the paths at which it replaced a file.
+   * @param identity The file's name among the rows of one list.
+   * @param isTouched Whether a move without changed lines also holds another change.
+   */
+  public constructor(birth: FileBirth, origins: readonly string[], replaced: readonly string[], identity: string, isTouched: boolean);
+  /**
+   * Whether the reply wrote the file, rather than finding it.
+   */
+  public get isNew(): boolean;
+  /**
+   * The past of a row that tells nothing more than its path, its kind and its earlier paths.
+   * @param path The path the file ended at.
+   * @param kind What happened to it.
+   * @param earlierPaths The paths it had before.
+   * @returns The past such a row has.
+   */
+  public static plainOf(path: string, kind: string, earlierPaths: readonly string[]): FilePast;
+  /**
+   * How a file came to be whose first change has a kind.
+   * @param kind The change's kind.
+   * @returns `Written` for `add`, and `Existing` for any other.
+   */
+  public static birthOf(kind: string): FileBirth;
+  /**
+   * Names a file by where it started.
+   * @param birth How the file came to be.
+   * @param path The path it started at.
+   * @param count Which of the files written at that path it is, from 1; not used for one that was there.
+   * @returns The identity.
+   */
+  public static identityOf(birth: FileBirth, path: string, count: number): string;
+  /**
+   * Reads the fields that differ from a plain past.
+   * @param reader The reader at the past.
+   * @param plain The past the row has without them.
+   * @returns The past.
+   * @throws JsonException When a field has the wrong type or an unknown value.
+   */
+  public static fromReader(reader: JsonReader, plain: FilePast): FilePast;
+  /**
+   * The identity among the rows of several replies: a file the reply wrote also names the reply.
+   * @param group The reply's name.
+   * @returns The identity.
+   */
+  public identityIn(group: string): string;
+  /**
+   * Serializes the fields that differ from a plain past.
+   * @param plain The past the row has without them.
+   * @returns A new plain JSON object, empty for a plain past.
+   */
+  public toJson(plain: FilePast): JsonObject;
+}
+
+/**
  * One file change with its parsed diff. The caller owns the supplied immutable line array.
  */
 export declare class FileEdit {
@@ -13587,17 +13712,26 @@ export declare class FileEdit {
    */
   public readonly earlierPaths: readonly string[];
   /**
+   * What the row must remember to join with the rows of other replies; a plain past for a value without the field.
+   */
+  public readonly past: FilePast;
+  /**
    * Creates a file change.
    * @param path The recorded path.
    * @param kind The recorded change kind.
    * @param lines Immutable parsed lines retained by this instance.
    * @param earlierPaths The paths the file had before, from the one it started at; none by default.
+   * @param past What the row must remember to join with the rows of other replies; a plain past by default.
    */
-  public constructor(path: string, kind: string, lines: readonly DiffLine[], earlierPaths?: readonly string[]);
+  public constructor(path: string, kind: string, lines: readonly DiffLine[], earlierPaths?: readonly string[], past?: FilePast | null);
   /**
    * The path the file started at: the first of its earlier paths, or its own path when it never moved.
    */
   public get startPath(): string;
+  /**
+   * Whether the file only moved away and came back, so a list of changed files leaves it out. Such a row still tells which files it replaced.
+   */
+  public get isBackInPlace(): boolean;
   /**
    * The count of added lines.
    */
@@ -13646,6 +13780,10 @@ export declare class FileChangeSummary {
    */
   public readonly earlierPaths: readonly string[];
   /**
+   * What the row must remember to join with the rows of other replies; a plain past for a value without the field.
+   */
+  public readonly past: FilePast;
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
@@ -13654,15 +13792,20 @@ export declare class FileChangeSummary {
    * @param hasDiff Whether diff content exists.
    * @param commandOutput Whether the file is only a command's own output; false by default.
    * @param earlierPaths The paths the file had before, from the one it started at; none by default.
+   * @param past What the row must remember to join with the rows of other replies; a plain past by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
   public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean,
-    earlierPaths?: readonly string[]);
+    earlierPaths?: readonly string[], past?: FilePast | null);
   /**
    * The path the file started at: the first of its earlier paths, or its own path when it never moved.
    */
   public get startPath(): string;
+  /**
+   * Whether the file only moved away and came back, so a list of changed files leaves it out. Such a row still tells which files it replaced.
+   */
+  public get isBackInPlace(): boolean;
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
@@ -13710,14 +13853,19 @@ export declare class FileTrail<T extends FileEdit | FileChangeSummary> {
    */
   public readonly counted: readonly T[];
   /**
+   * What the row must remember to join with the rows of other replies.
+   */
+  public readonly past: FilePast;
+  /**
    * Creates a followed file.
    * @param path The path it ended at.
    * @param kind What happened to it.
    * @param earlierPaths The paths it had before, from the one it started at.
    * @param changes Its changes, in their order.
    * @param counted Its changes whose lines count.
+   * @param past What the row must remember to join with the rows of other replies.
    */
-  public constructor(path: string, kind: string, earlierPaths: readonly string[], changes: readonly T[], counted: readonly T[]);
+  public constructor(path: string, kind: string, earlierPaths: readonly string[], changes: readonly T[], counted: readonly T[], past: FilePast);
 }
 
 /**
@@ -14143,7 +14291,8 @@ export declare class ReplyStartReader {
  * @remarks
  * A file is one row through its moves: at its last path, `move` when that isn't the path it started at, with the lines of all its changes. One
  * added and then moved is `add`, one moved away and back is `update`, or no row when no line changed, and a file added later at a path
- * another one left has its own row. A file moved onto another one takes that one's row in, and one added and moved onto another is that one's `update`.
+ * another one left has its own row. A file moved onto another one takes that one's row in. A file deleted and
+ * added again is `update`, and so is an added one that ends at the path of a file it replaced.
  */
 export declare class FileChangeReader {
   /**
@@ -14166,6 +14315,12 @@ export declare class FileChangeReader {
    */
   public editedFilesOf(message: Message): readonly FileEdit[];
   /**
+   * The files `editedFilesOf` gives, and those that only moved away and came back, which `trailsOf` needs to know what they replaced.
+   * @param message The recorded message.
+   * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
+   */
+  public followedFilesOf(message: Message): readonly FileEdit[];
+  /**
    * Parses and merges the changes of the files a reply's commands only sent their own output to, the ones `editedFilesOf` leaves out.
    * @param message The recorded message.
    * @returns Parsed file changes in their first-seen order, as `editsOf` gives them.
@@ -14174,9 +14329,11 @@ export declare class FileChangeReader {
   /**
    * Follows each file through the edits of several replies, or their counts, by the rule `editsOf` follows within one reply.
    * @param replies Each reply's edits, or their counts, in the order the replies came; the changes of one reply apply together.
+   * @param names Each reply's name, such as its id, which tells the files different replies wrote at one path apart; its place in the list by default.
    * @returns One trail per file in first-seen order; a Windows path matches in any case and with either separator.
    */
-  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[]): readonly FileTrail<T>[];
+  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[],
+    names?: readonly string[]): readonly FileTrail<T>[];
   /**
    * Tells whether two paths name the same file.
    * @param path A changed file's path.

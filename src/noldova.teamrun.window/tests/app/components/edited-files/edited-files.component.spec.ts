@@ -347,7 +347,7 @@ describe("EditedFilesComponent", () => {
     const both = EditedFilesFixture.render([new FileEdit("b.ts", "move", lines, ["a.ts"]), new FileEdit("a.ts", "add", lines)], null, expansion);
 
     expect([open, closed]).toEqual([1, [0, 0, 0]]);
-    expect(both.all(".file").map(t => t.classList.contains("open"))).toEqual([false, true]);
+    expect(both.all(".file").map(t => t.classList.contains("open"))).toEqual([true, false]);
   });
 
   it("names a single file and offers each hidden file in the plural", () => {

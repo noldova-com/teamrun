@@ -28,10 +28,14 @@ export class FileChangeReader {
   }
 
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[] {
-    return FileChangeReader.read(details, true);
+    return FileChangeReader.read(details, true).filter(t => !t.isBackInPlace);
   }
 
   public editedFilesOf(message: Message): readonly FileEdit[] {
+    return this.followedFilesOf(message).filter(t => !t.isBackInPlace);
+  }
+
+  public followedFilesOf(message: Message): readonly FileEdit[] {
     return FileChangeReader.read(message.details, false);
   }
 
@@ -66,7 +70,7 @@ export class FileChangeReader {
 
   private static outputsIn(details: readonly MessageDetail[], edited: readonly FileEdit[]): readonly FileEdit[] {
     const keys = new Set(edited.map(t => FilePathKey.of(t.path)));
-    return FileChangeReader.read(details, true).filter(t => !keys.has(FilePathKey.of(t.path)));
+    return FileChangeReader.read(details, true).filter(t => !t.isBackInPlace && !keys.has(FilePathKey.of(t.path)));
   }
 
   private static fieldOf(detail: MessageDetail, field: string): JsonValue | undefined {
@@ -77,12 +81,13 @@ export class FileChangeReader {
     return FilePathKey.of(path) === FilePathKey.of(other);
   }
 
-  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[]): readonly FileTrail<T>[] {
-    return FileFollower.trailsOf(replies);
+  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[],
+    names: readonly string[] = []): readonly FileTrail<T>[] {
+    return FileFollower.trailsOf(replies, names);
   }
 
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
-    return FileChangeReader.trailsIn(details, withOutputs).map(t => new FileEdit(t.path, t.kind, t.counted.flatMap(u => u.lines), t.earlierPaths));
+    return FileChangeReader.trailsIn(details, withOutputs).map(t => new FileEdit(t.path, t.kind, t.counted.flatMap(u => u.lines), t.earlierPaths, t.past));
   }
 
   private static trailsIn(details: readonly MessageDetail[], withOutputs: boolean,

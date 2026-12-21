@@ -31,6 +31,11 @@ export class JoinedFiles {
     return this.feed.all("nol-teamrun-edited-files .name").map(t => JoinedFiles.read(t, [".path", ".kind", ".added", ".removed"]));
   }
 
+  public get openFiles(): readonly string[] {
+    return this.feed.all("nol-teamrun-edited-files li:has(.file.open)")
+      .map(t => `${JoinedFiles.read(t, [".path"])}${Object.isNull(t.querySelector(".diff.wrapped")) ? "" : " wrapped"}`);
+  }
+
   public get lines(): readonly string[] {
     return this.feed.all("nol-teamrun-edited-files .diff > div").map(t => `${t.classList.contains("reply-start") ? "next reply: " : ""}${t.textContent}`);
   }

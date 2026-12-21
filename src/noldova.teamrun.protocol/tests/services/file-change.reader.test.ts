@@ -348,7 +348,14 @@ export class FileChangeReaderTests {
       ["a>b, delete b", "b delete +0 -1"],
       ["add a, a>b, delete b", "b delete +1 -1"],
       ["edit a, delete a", "a delete +1 -2"],
-      ["delete a, add a", "a add +1 -1"],
+      ["delete a, add a", "a update +1 -1"],
+      ["delete a, add a, a>b", "b add +1 -1"],
+      ["edit a, delete a, add a", "a update +2 -2"],
+      ["edit b, a>b, b>c", "c move +1 -1"],
+      ["edit b, a>b, b>a", "a update +1 -1"],
+      ["a>b, add a, delete a", "b move +0 -0, a delete +1 -1"],
+      ["a>b, add a, a>c, delete c", "b move +0 -0, c delete +1 -1"],
+      ["a>b, edit b, add a, edit a, delete a", "b move +1 -1, a delete +2 -2"],
       ["delete b, a>b", "b move +0 -1"],
       ["edit b, a>b", "b move +1 -1"],
       ["edit b, add t, t>b", "b update +2 -1"],
@@ -365,9 +372,9 @@ export class FileChangeReaderTests {
 
     for (const [sequence, expected] of table) {
       const payloads = sequence.split(", ").map(t => FileChangeReaderTests.step(t));
-      const editsOf = (some: readonly JsonValue[]): readonly FileEdit[] => reader.editsOf(FileChangeReaderTests.message(some));
-      Assert.areEqual(expected, rowsOf(editsOf(payloads)), sequence);
-      Assert.areEqual(expected, rowsOf(reader.summariesIn(FileChangeReaderTests.message(payloads).details)), sequence);
+      const editsOf = (some: readonly JsonValue[]): readonly FileEdit[] => reader.followedFilesOf(FileChangeReaderTests.message(some));
+      Assert.areEqual(expected, rowsOf(reader.editsOf(FileChangeReaderTests.message(payloads))), sequence);
+      Assert.areEqual(expected, rowsOf(reader.summariesIn(FileChangeReaderTests.message(payloads).details).filter(t => !t.isBackInPlace)), sequence);
       const halves = payloads.slice(1).map((_, index) => [payloads.slice(0, index + 1), payloads.slice(index + 1)]);
       const splits = [payloads.map(t => [t]), ...halves].map(t => t.map(u => editsOf(u)));
       for (const [index, replies] of splits.entries()) {

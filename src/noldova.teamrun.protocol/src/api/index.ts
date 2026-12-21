@@ -225,6 +225,8 @@ export { ReplyPanel } from "../enums/reply-panel.js";
 export { PanelName } from "../enums/panel-name.js";
 export { PanelOutcome } from "../enums/panel-outcome.js";
 export { DiffLine } from "../models/diff-line.js";
+export { FileBirth } from "../enums/file-birth.js";
+export { FilePast } from "../models/file-past.js";
 export { FileEdit } from "../models/file-edit.js";
 export { FileChangeSummary } from "../models/file-change-summary.js";
 export { FileTrail } from "../models/file-trail.js";

@@ -7,7 +7,8 @@
  */
 
 import {
-  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeSummary, Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName
+  AttachmentContent, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, FileChangeSummary, Message, MessageContentReadParams, MessageDetail,
+  MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -184,6 +185,46 @@ describe("HistoryComponent with the edited files of replies joined under one hea
 
     expect(open).toEqual([["Added 1 file, moved 1 file +4 -2"], ["c.ts Moved +3 -2", "a.ts Added +1 -0"], [...firstLines, ...secondLines]]);
     expect(joined.lines).toEqual(["+new"]);
+  });
+
+  it("keeps an open and wrapped diff with its file while replies move files, swap them and reuse their paths", async () => {
+    const moved = (from: string, to: string): MessageDetail => JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to }));
+    const grown = (sequence: number, ...steps: readonly MessageDetail[]): readonly (readonly [number, readonly MessageDetail[]])[] => steps.map((_, last) =>
+      [sequence, steps.slice(0, last + 1).map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, t.createdAt))]);
+    const updates = [
+      ...grown(2, moved("a.ts", "b.ts"), JoinedFiles.edit("a.ts", "new\n", "add"), moved("a.ts", "t.ts"), moved("b.ts", "a.ts"), moved("t.ts", "b.ts")),
+      ...grown(3, JoinedFiles.edit("b.ts", String.empty, "delete"), JoinedFiles.edit("b.ts", "again\n", "add"), moved("a.ts", "c.ts"))
+    ];
+    const seen: (readonly string[])[] = [];
+    joined.reply("I fixed the link.", 1, first);
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("a.ts");
+    await feed.clickAsync("nol-teamrun-edited-files button.wrap");
+
+    for (const [sequence, details] of updates) {
+      await feed.playAsync(JoinedFiles.momentOf("moves", sequence, details, MessageStatus.Running));
+      seen.push([...joined.openFiles, ...joined.lines]);
+    }
+
+    const at = (path: string): readonly string[] => [`${path} wrapped`, ...firstLines];
+    expect(seen).toEqual(["b.ts", "b.ts", "b.ts", "a.ts", "a.ts", "a.ts", "a.ts", "c.ts"].map(at));
+    await joined.openFileAsync("c.ts");
+    expect([joined.openFiles, joined.lines]).toEqual([[], []]);
+  });
+
+  it("lists nothing for a file that only moved away and back, but counts the file it replaced there as part of it", async () => {
+    const moves = [["a.ts", "b.ts"], ["b.ts", "a.ts"]].map(([from = String.empty, to]) =>
+      JoinedFiles.edit(from, String.empty, JSON.stringify({ type: "update", move_path: to })));
+    joined.reply("I tried another name.", 1, ...moves);
+    feed.own("Go on.", 2);
+    joined.reply("I fixed it.", 3, JoinedFiles.edit("b.ts", firstDiff)).reply("I tried another name.", 4, ...moves);
+    feed.own("Go on.", 5);
+    joined.reply("I fixed it.", 6, JoinedFiles.edit("b.ts", firstDiff))
+      .shortened("I tried another name.", 7, new FileChangeReader().summariesIn(moves), ...moves);
+    await feed.openAsync();
+
+    expect([joined.owners, joined.summaries]).toEqual([["m4", "m7"], ["Edited 1 file +2 -1", "Edited 1 file +2 -1"]]);
   });
 
   it("reads only the diffs of a moved file's own changes, under the path each reply had it at", async () => {

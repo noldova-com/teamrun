@@ -389,7 +389,7 @@ export class HistoryMessageComponent implements OnInit {
       this.rosterOf(running));
   });
   private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.message()));
-  private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().files.length > 0 || this.changesLeftOf(this.ownFiles()).length > 0);
+  private readonly hasOwnFiles: Signal<boolean> = computed(() => this.ownFiles().hasChanges || this.changesLeftOf(this.ownFiles()).length > 0);
   private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFooter()
     ? [...this.sharers().filter(t => t !== this.message()), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
@@ -398,7 +398,8 @@ export class HistoryMessageComponent implements OnInit {
   private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
   private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => this.holdsFooter()
     ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
-  private readonly cardRows: Signal<readonly CardFile[]> = computed(() => CardFile.of(this.cardFiles().map(t => t.files)));
+  private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
+    CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
   protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.cardRows().map(t => t.edit));
   protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
     const own = this.state().expansion;
@@ -413,7 +414,7 @@ export class HistoryMessageComponent implements OnInit {
     source: () => this.openFiles().flatMap(file => this.cardFiles().filter(t => file.pathsIn(t).length > 0).map(t => {
       const paths = file.pathsIn(t);
       const isWhole = !t.reply.hasEarlierDetails && paths.every(path => this.clipped.changesLeftOf(t.reply, path).length === 0);
-      return new OpenFilePart(file.edit.path, t.reply.id, isWhole ? paths.flatMap(path => t.editsOf(path)) : [], isWhole);
+      return new OpenFilePart(file.edit.past.identity, t.reply.id, isWhole ? paths.flatMap(path => t.editsOf(path)) : [], isWhole);
     })),
     computation: (parts, previous) => {
       const shown = previous?.value ?? [];
@@ -422,7 +423,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly openEdits: Signal<readonly FileEdit[]> = computed(() =>
     this.openFiles().flatMap(({ edit }) => {
-      const edits = this.openParts().filter(t => t.path === edit.path).flatMap(t => t.edits);
+      const edits = this.openParts().filter(t => t.file === edit.past.identity).flatMap(t => t.edits);
       return edits.length === 0 ? [] : [new JoinedFileEdit(edit, edits)];
     }));
   protected readonly clippedNotes: Signal<readonly ClippedNote[]> = computed(() => this.message().details.flatMap(t => {

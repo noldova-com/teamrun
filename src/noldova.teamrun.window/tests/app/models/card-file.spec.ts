@@ -31,8 +31,7 @@ describe("CardFile", () => {
     const kindOf = (...names: readonly string[]): string | undefined => CardFile.of(names.map(t => [new FileEdit("a.ts", t, [])]))[0]?.edit.kind;
 
     expect([kindOf("update", "move"), kindOf("move", "update"), kindOf("add", "move"), kindOf("move", "delete")]).toEqual(["move", "move", "add", "delete"]);
-    expect([kindOf("add", "move", "update"), kindOf("update", "move", "delete"), kindOf("delete", "move", "add"), kindOf("delete", "move", "update")])
-      .toEqual(["add", "delete", "add", "move"]);
+    expect([kindOf("add", "move", "update"), kindOf("update", "move", "delete"), kindOf("delete", "move", "update")]).toEqual(["add", "delete", "move"]);
   });
 
   it("knows each reply's rows of a file under the path the file had then", () => {

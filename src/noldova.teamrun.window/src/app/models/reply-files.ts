@@ -25,6 +25,10 @@ export class ReplyFiles {
       : reply.files.filter(t => !t.commandOutput || ProtocolResources.writtenImagePathPattern.test(t.path)));
   }
 
+  public get hasChanges(): boolean {
+    return this.files.some(t => !t.isBackInPlace);
+  }
+
   public get counts(): readonly FileChangeSummary[] {
     return this.files.map(t => t instanceof FileEdit ? FileChangeSummary.fromEdit(t) : t);
   }
@@ -34,7 +38,7 @@ export class ReplyFiles {
   }
 
   private static editsIn(reply: Message): readonly FileEdit[] {
-    return [...ReplyFiles.reader.editedFilesOf(reply),
+    return [...ReplyFiles.reader.followedFilesOf(reply),
       ...ReplyFiles.reader.commandOutputsOf(reply).filter(t => ProtocolResources.writtenImagePathPattern.test(t.path))];
   }
 }
