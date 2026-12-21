@@ -126,7 +126,8 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
 
   it.each([true, false])("opens the row that holds a step another place names, with only the last text shown %s", async isLastTextOnly => {
     const steps = [...worked, ...OrderedSteps.ran(8, "Mend the link", 10), OrderedSteps.said(10, ".", 11)];
-    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).put(1, "m0", steps, MessageStatus.Completed, 3);
+    feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.emptyRepliesSetting, [".", "The list is right.", "One link is old."])
+      .put(1, "m0", steps, MessageStatus.Completed, 3);
     await feed.openAsync();
     for (const [step, title] of [[5, "Ran 2 commands"], [8, "Mend the link"], [0, "Check the list"]] as const) {
       feed.view.store().focusMessage(new MessageFocus("c1", "m1", 1, false, step));
