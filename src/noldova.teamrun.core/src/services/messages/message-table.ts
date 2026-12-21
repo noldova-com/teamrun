@@ -22,9 +22,11 @@ import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { StepPace } from "../step-pace.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
+import { StoredValues } from "./stored-values.js";
 
 export class MessageTable {
   public readonly reader: StoredMessageReader;
+  public readonly stored: StoredValues;
   private readonly context: DatabaseContext;
   private readonly saved: Map<string, SavedReply> = new Map();
   private readonly stepped: Map<string, SteppedReply> = new Map();
@@ -34,6 +36,7 @@ export class MessageTable {
   public constructor(context: DatabaseContext, log: ILog | null = null) {
     this.context = context;
     this.reader = new StoredMessageReader(log);
+    this.stored = new StoredValues();
   }
 
   public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
@@ -52,15 +55,15 @@ export class MessageTable {
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
       await this.joinAsync(query.reach, transaction, signal);
-      return transaction.queryAsync(query.query);
+      return this.stored.expandAsync(await transaction.queryAsync(query.query), t => transaction.queryAsync(t));
     }
     const connection = this.context.database.connection;
     if (Object.isNull(query.reach.unjoined))
-      return connection.queryAsync(query.query);
+      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t));
     if (!this.isRecovered)
       await this.recoverAsync();
     if (![...this.stepped.values()].some(t => query.reach.includes(t)))
-      return connection.queryAsync(query.query);
+      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t));
     return this.runInTransactionAsync(t => this.queryAsync(query, t));
   }
 
@@ -78,8 +81,9 @@ export class MessageTable {
   }
 
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
+    const stored = await this.storedAsync(message, json, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
-      [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt]));
+      [message.id, message.chatId, message.sequence, message.status, stored, message.createdAt, message.createdAt]));
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
   }
 
@@ -130,12 +134,22 @@ export class MessageTable {
   }
 
   private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
-    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id])) > 0;
+    const stored = await this.storedAsync(message, json, transaction);
+    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, stored, new Date().toISOString(), message.id])) > 0;
+    if (!isFound)
+      await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
     this.written.get(transaction)?.push(MessageReach.ofMessage(message.id));
     if (isFound)
       await this.recordAsync(message.id, ChangeOperation.Update, transaction);
     return isFound;
+  }
+
+  private async storedAsync(message: Message, json: string, transaction: SqlTransaction): Promise<string> {
+    if (!Resources.openMessageStatuses.includes(message.status))
+      return this.stored.compactAsync(message.id, json, transaction);
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
+    return json;
   }
 
   private async recordAsync(messageId: string, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {

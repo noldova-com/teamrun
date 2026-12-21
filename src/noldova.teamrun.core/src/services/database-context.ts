@@ -31,6 +31,7 @@ import { NodeTimer } from "./node-timer.js";
 import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { MessageChangeCut } from "./message-change-cut.js";
+import { MessageCompaction } from "./message-compaction.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
@@ -143,8 +144,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       await StepPace.yieldAsync();
       const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
       const isMerged = isIndexed && await this.mergeOwedAsync(owed.has(Resources.mergeWork), signal);
-      const vacuum = (owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed).get(Resources.vacuumWork);
-      if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
+      const cut = owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed;
+      const compacted = cut.has(Resources.compactWork) ? await this.compactMessagesAsync(signal) : cut;
+      const vacuum = compacted.get(Resources.vacuumWork);
+      if (!Object.isUndefined(vacuum) && !compacted.has(Resources.compactWork) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
     catch (error) {
@@ -198,6 +201,19 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
     if (cut.keptCount > 0)
       this.log?.write(Resources.formatMessageChangesKept(cut.keptCount));
+    return this.readOwedAsync();
+  }
+
+  private async compactMessagesAsync(signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+    const compaction = new MessageCompaction(this.database.connection, this.messageTable.stored, this.pace);
+    try {
+      await compaction.runAsync(signal);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatMessagesNotCompacted(Resources.formatDatabaseFailure(error)));
+    }
+    if (compaction.unreadableCount > 0)
+      this.log?.write(Resources.formatMessagesKeptWhole(compaction.unreadableCount));
     return this.readOwedAsync();
   }
 
@@ -289,6 +305,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
     this.isVacuumed = true;
     this.isRenumbered = await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) !== gaps;
+    if (this.isRenumbered)
+      await transaction.executeAsync(new SqlQuery(Resources.restartCompaction));
     if (!this.isRenumbered)
       await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
     return true;

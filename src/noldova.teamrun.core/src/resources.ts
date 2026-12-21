@@ -749,6 +749,7 @@ export class Resources {
   public static readonly historyIndexesMigrationId: string = "20261213120000_HistoryIndexes";
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
+  public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
@@ -835,6 +836,48 @@ export class Resources {
     + "LEFT JOIN messages ON messages.id = copied.id";
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
+  public static readonly messageContentsMigrationId: string = "20261221100000_MessageContents";
+  public static readonly compactWork: string = "compact";
+  public static readonly storedValuesField: string = "storedValues";
+  public static readonly storedLengthField: string = "storedLength";
+  public static readonly contentField: string = "content";
+  public static readonly lengthField: string = "length";
+  public static readonly pathField: string = "path";
+  public static readonly listField: string = "list";
+  public static readonly hashColumn: string = "hash";
+  public static readonly dataColumn: string = "data";
+  public static readonly storedValueLength: number = 2048;
+  public static readonly storedHeadLength: number = 200;
+  public static readonly storedCompressionLevel: number = 3;
+  public static readonly storedMarker: string = "\"storedValues\":";
+  public static readonly storedLengthOf: string = `CASE WHEN instr(json, '${Resources.storedMarker}') > 0 THEN coalesce(json_extract(json, '$.storedLength'), 0) ELSE 0 END`;
+  public static readonly createMessageContents: string =
+    "CREATE TABLE messageContents (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, length INTEGER NOT NULL, data BLOB NOT NULL)";
+  public static readonly createMessageContentUses: string =
+    "CREATE TABLE messageContentUses (messageId TEXT NOT NULL, contentId INTEGER NOT NULL, PRIMARY KEY (messageId, contentId)) WITHOUT ROWID";
+  public static readonly createMessageContentUsesIndex: string = "CREATE INDEX IX_messageContentUses_contentId ON messageContentUses (contentId)";
+  public static readonly createDeletedMessageContentUses: string = "CREATE TRIGGER deletedMessageContentUses AFTER DELETE ON messages "
+    + "BEGIN DELETE FROM messageContentUses WHERE messageId = old.id; END";
+  public static readonly createUnusedMessageContents: string = "CREATE TRIGGER unusedMessageContents AFTER DELETE ON messageContentUses "
+    + "WHEN NOT EXISTS (SELECT 1 FROM messageContentUses WHERE contentId = old.contentId) BEGIN DELETE FROM messageContents WHERE id = old.contentId; END";
+  public static readonly oweCompaction: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.compactWork}', 1 `
+    + "WHERE EXISTS (SELECT 1 FROM messages) ON CONFLICT (work) DO NOTHING";
+  public static readonly selectMessageContentIds: string = "SELECT id, hash FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
+  public static readonly insertMessageContent: string = "INSERT INTO messageContents (hash, length, data) VALUES (?, ?, unhex(?)) ON CONFLICT (hash) DO NOTHING";
+  public static readonly selectMessageContentData: string = "SELECT id, hex(data) AS data FROM messageContents WHERE id IN (SELECT value FROM json_each(?))";
+  public static readonly insertMessageContentUses: string =
+    "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
+  public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
+  public static readonly deleteOtherMessageContentUses: string =
+    "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
+  public static readonly selectOwedCompaction: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.compactWork}'`;
+  public static readonly advanceCompaction: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.compactWork}'`;
+  public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?";
+  public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
+    + `AND instr(json, '${Resources.storedMarker}') = 0 AND NOT (${Resources.isOpenReply}) `
+    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
+  public static readonly compactMessage: string = "UPDATE messages SET json = ? WHERE id = ?";
+  public static readonly restartCompaction: string = `UPDATE owedReclaims SET position = 0 WHERE work = '${Resources.compactWork}'`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1570,6 +1613,8 @@ export class Resources {
   public static readonly selectMessageCut: string = `SELECT value AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, json_type(${Resources.formatStoredJson(null)}, ?) AS type, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')`;
   public static readonly lengthColumn: string = "length";
+  public static readonly selectStoredDetail: string = `SELECT detail AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS detail, `
+    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
@@ -2465,6 +2510,14 @@ export class Resources {
     return `The change feed's copies of messages couldn't all be removed: ${reason}; the next delete or start carries on.`;
   }
 
+  public static formatMessagesNotCompacted(reason: string): string {
+    return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessagesKeptWhole(count: number): string {
+    return `${count} messages are kept as they are, since they can't be read.`;
+  }
+
   public static formatMessageChangesKept(count: number): string {
     return `The change feed keeps its copies of ${count} messages, since the stored messages are gone or can't be read.`;
   }
@@ -2479,6 +2532,10 @@ export class Resources {
 
   public static formatCountUnread(statement: string): string {
     return `SQLite gave no row for ${statement}.`;
+  }
+
+  public static formatContentNotStored(hash: string): string {
+    return `The message content ${hash} wasn't stored.`;
   }
 
   public static formatVacuumStep(pages: number): string {
@@ -3721,7 +3778,7 @@ export class Resources {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
     return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
       + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
-      + `FROM (SELECT sequence, min(octet_length(json), ?) AS size ${page} ?)) `
+      + `FROM (SELECT sequence, min(octet_length(json) + ${Resources.storedLengthOf}, ?) AS size ${page} ?)) `
       + "WHERE total = size OR total <= ?)";
   }
 
