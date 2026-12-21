@@ -1357,11 +1357,22 @@ export class Resources {
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
   public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
+  public static readonly posixShellCall: RegExp = /^(?:[^\s'"]*\/)?(?:bash|zsh|sh)(?:\.exe)?\s+-l?c\s+((?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\])+)\s*$/u;
+  public static readonly powerShellCall: RegExp =
+    /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?(?:pwsh|powershell)(?:\.exe)?"?(?:\s+-(?:nologo|noprofile))*\s+-(?:command|c)\s+([^]+)$/iu;
+  public static readonly cmdShellCall: RegExp = /^(?:"[^"]*[\\/]|[^\s'"]*[\\/])?cmd(?:\.exe)?"?(?:\s+\/[dsq])*\s+\/[ck]\s+([^]+)$/iu;
+  public static readonly shellQuotedWord: RegExp = /^(?:'[^']*'|"(?:\\[^]|[^"\\])*")$/u;
+  public static readonly shellWordParts: RegExp = /'([^']*)'|"((?:\\[^]|[^"\\])*)"|\\([^])/gu;
+  public static readonly shellDoubleQuotedEscapes: RegExp = /\\([$`"\\\n])/gu;
+  public static readonly powerShellEncodingLine: RegExp =
+    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
+  public static readonly folderSeparator: RegExp = /^[\\/]$/u;
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";
   public static readonly answerLineFolderGlyph: IconName = "folder";
   public static readonly answerLineFolder: string = "Folder";
+  public static readonly answerLineRunSuffix: string = "-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
   public static readonly answerLineRiskGlyphs: Readonly<Record<PermissionRisk, IconName>> = {
@@ -1378,6 +1389,16 @@ export class Resources {
   public static readonly answerLineOutcomes: Readonly<Record<ApprovalOutcome, Readonly<Record<ApprovalScope, string | null>>>> = {
     [ApprovalOutcome.Approved]: { [ApprovalScope.Once]: "Allowed once", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always allowed" },
     [ApprovalOutcome.Denied]: { [ApprovalScope.Once]: "Denied", [ApprovalScope.Session]: null, [ApprovalScope.Always]: "Always denied" }
+  };
+  public static readonly answeredAllowed: string = "Allowed";
+  public static readonly answeredDenied: string = "Denied";
+  public static readonly answeredRequests: readonly [string, string] = ["request", "requests"];
+  public static readonly answeredNouns: Readonly<Record<ApprovalKind, readonly [string, string]>> = {
+    [ApprovalKind.Command]: ["command", "commands"],
+    [ApprovalKind.FileChange]: ["file change", "file changes"],
+    [ApprovalKind.Tool]: ["tool call", "tool calls"],
+    [ApprovalKind.Question]: Resources.answeredRequests,
+    [ApprovalKind.Permission]: Resources.answeredRequests
   };
   public static readonly answerLineQuestionOutcomes: Readonly<Record<ApprovalStatus, string>> = {
     [ApprovalStatus.Pending]: "Asked",
@@ -3101,8 +3122,22 @@ export class Resources {
     return `${risk} risk`;
   }
 
-  public static formatAnswerLineDecidedBy(time: string): string {
-    return `${Resources.approvalDecidedBy}, ${time}`;
+  public static formatAnsweredBy(outcome: string): string {
+    return `${outcome} by you`;
+  }
+
+  public static formatAnsweredWith(label: string): string {
+    return `You chose "${label}"`;
+  }
+
+  public static formatAnsweredFolder(folder: string): string {
+    return `in ${folder}`;
+  }
+
+  public static formatAnsweredRun(count: number, noun: readonly [string, string], outcomes: ReadonlyMap<string, number>): string {
+    const counted = `${count} ${noun[count === 1 ? 0 : 1]}`;
+    const [only, ...others] = outcomes.keys();
+    return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
   }
 
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {

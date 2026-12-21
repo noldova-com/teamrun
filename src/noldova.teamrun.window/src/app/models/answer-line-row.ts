@@ -12,6 +12,7 @@ import { type Approval, ApprovalKind, type ApprovalOption, ApprovalOutcome, Appr
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { AnsweredRequest } from "./answered-request";
 import { ApprovalPermission } from "./approval-permission";
 import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
@@ -31,6 +32,7 @@ export class AnswerLineRow {
   public readonly folder: string | null;
   public readonly allow: ApprovalOption | null;
   public readonly deny: ApprovalOption | null;
+  public readonly answered: AnsweredRequest | null;
 
   public constructor(approval: Approval, chatFolder: string | null, nameOf: (terminalId: string) => string | null = AnswerLineRow.UNNAMED) {
     this.approval = approval;
@@ -46,6 +48,7 @@ export class AnswerLineRow {
     const [allow, ...others] = approval.options.filter(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
     this.allow = others.length === 0 ? allow ?? null : null;
     this.deny = approval.options.find(t => t.outcome === ApprovalOutcome.Denied && t.scope === ApprovalScope.Once) ?? null;
+    this.answered = this.isPending ? null : new AnsweredRequest(approval, this.words, this.hiddenKeys, this.folder, chatFolder);
   }
 
   public get isPending(): boolean {

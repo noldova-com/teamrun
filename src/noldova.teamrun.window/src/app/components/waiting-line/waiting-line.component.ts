@@ -19,6 +19,7 @@ import { ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandida
   from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { AnswerLineGroup } from "../../models/answer-line-group";
 import { AnswerLineRow } from "../../models/answer-line-row";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
@@ -34,7 +35,6 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
-import { TimeFormatService } from "../../services/time-format.service";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
@@ -55,7 +55,6 @@ export class WaitingLineComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
-  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly cutWidths: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
@@ -93,6 +92,7 @@ export class WaitingLineComponent {
     return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),
       t => this.store.terminalNameOf(chatId, t));
   });
+  protected readonly groups: Signal<readonly AnswerLineGroup[]> = computed(() => AnswerLineGroup.of(this.rows(), t => this.wasAnsweredFirst(t)));
   protected readonly first: Signal<AnswerLineRow | null> = computed(() => this.rows().find(t => t.isPending) ?? null);
   protected readonly request: Signal<PermissionRequest | null> = computed(() => {
     const row = this.openRow();
@@ -192,12 +192,6 @@ export class WaitingLineComponent {
     return this.isRefused(row) && (row.isAllowed || row.isDenied);
   }
 
-  protected decidedText(row: AnswerLineRow): string | null {
-    const { decidedAt } = row.approval;
-    return Object.isNull(decidedAt) || row.isQuestion || !(row.isAllowed || row.isDenied) ? null
-      : Resources.formatAnswerLineDecidedBy(this.isToday(decidedAt) ? this.times.time(decidedAt) : this.times.dateTime(decidedAt));
-  }
-
   protected answerOf(row: AnswerLineRow): ApprovalAnswer | null {
     const answer = this.store.answerOf(row.approval.id);
     const { decidedAt } = row.approval;
@@ -235,6 +229,23 @@ export class WaitingLineComponent {
   protected toggle(row: AnswerLineRow): void {
     this.openId.update(t => t === row.approval.id ? null : row.approval.id);
     this.choices().chooseRequest(this.noteId(), this.openId());
+  }
+
+  protected runId(group: AnswerLineGroup): string {
+    return `${this.id}-${group.key}${Resources.answerLineRunSuffix}`;
+  }
+
+  protected isRunOpen(group: AnswerLineGroup): boolean {
+    return !group.isFolded || this.choices().answered().has(group.key) || group.holds(this.openId());
+  }
+
+  protected toggleRun(group: AnswerLineGroup): void {
+    const isOpen = this.isRunOpen(group);
+    this.choices().answered.update(t => new Set(isOpen ? [...t].filter(key => key !== group.key) : [...t, group.key]));
+    if (isOpen && group.holds(this.openId())) {
+      this.openId.set(null);
+      this.choices().chooseRequest(this.noteId(), null);
+    }
   }
 
   protected review(row: AnswerLineRow): void {
@@ -317,6 +328,8 @@ export class WaitingLineComponent {
 
   private keepFocus(openId: string | null, rows: readonly AnswerLineRow[]): void {
     const answered = rows.filter(t => !t.isPending && this.sentIds.delete(t.approval.id)).map(t => t.approval.id);
+    if (rows.some(t => t.approval.id === openId && !t.isQuestion && answered.includes(t.approval.id)))
+      this.openId.set(null);
     const owner = this.host.ownerDocument;
     const focused = owner.activeElement;
     const id = this.requestAt(focused);
@@ -332,9 +345,15 @@ export class WaitingLineComponent {
         if (!Object.isNull(inCard))
           inCard.focus();
         else if (isPending || !this.focusNext())
-          this.host.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-${id}`)}`)?.focus();
+          this.toggleOf(id)?.focus();
       }
     }, { injector: this.injector });
+  }
+
+  private toggleOf(approvalId: string): HTMLElement | null {
+    const row = this.host.querySelector<HTMLElement>(`#${CSS.escape(`${this.id}-${approvalId}`)}`);
+    const group = this.groups().find(t => t.holds(approvalId));
+    return row ?? (Object.isUndefined(group) ? null : this.host.querySelector<HTMLElement>(`#${CSS.escape(this.runId(group))}`));
   }
 
   private focusNext(): boolean {
@@ -364,10 +383,6 @@ export class WaitingLineComponent {
   private isCut(row: AnswerLineRow, words: HTMLElement): boolean {
     const folder = this.host.querySelector<HTMLElement>(`#${CSS.escape(this.folderId(row))}`);
     return [words, folder].some(t => !Object.isNull(t) && t.scrollWidth > t.clientWidth);
-  }
-
-  private isToday(at: string): boolean {
-    return new Date(at).toDateString() === new Date(this.clock.now()).toDateString();
   }
 
   private measure(width: number, first: AnswerLineRow | null, cut: ReadonlyMap<string, number>): void {
