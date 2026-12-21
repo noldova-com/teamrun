@@ -809,7 +809,10 @@ export class FormatterService {
       return Resources.waitingForTurnLabel;
     if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
-    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
+    const members = [message, ...followers];
+    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
+    const duration = Resources.formatDuration(Object.isNull(live) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
+      : Math.max(0, now - Math.min(...starts)));
     if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
@@ -1263,12 +1266,10 @@ export class FormatterService {
 
   public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
-    const isActive = this.isActive(message);
-    const end = !ChatDetails.lastTextOnly() ? -1 : isActive ? segments.length
-      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const answer = this.isActive(message) ? null : result ?? null;
+    const isLastTextOnly = ChatDetails.lastTextOnly();
 
-    return new ReplyFold(ChatDetails.lastTextOnly(), new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key)),
-      isActive || Object.isUndefined(result) ? -1 : result.key);
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
   }
 }
