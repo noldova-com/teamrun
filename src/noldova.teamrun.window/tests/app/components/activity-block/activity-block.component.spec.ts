@@ -22,6 +22,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -1429,6 +1430,38 @@ describe("ActivityBlockComponent", () => {
         ImageViewerService.release(context);
         ChatStoreService.release(context);
       }
+    });
+  });
+
+  describe("with a long output", () => {
+    const long = `> ls\n${Array.from({ length: 80 }, (_, index) => `line ${index}`).join("\n")}`;
+    const shown = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, long, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp)]);
+
+    beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
+
+    afterEach(() => AppearanceFixture.reset());
+
+    it("keeps an opened step's track inside the step body's own rounded corners", async () => {
+      const fixture = render(new ReplyExpansion(), shown, true);
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, element.querySelector<HTMLButtonElement>("button.step"));
+      await click(fixture, element.querySelector<HTMLButtonElement>(".step-more"));
+      const body = Required.of(element.querySelector<HTMLElement>(".step-body"));
+
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      expect(OwnCorners.roundedEndsOf(body, true)).toBe(2);
+    });
+
+    it("keeps an opened call's track inside its output's own rounded corners", async () => {
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([0]));
+      expansion.activityBodies.set(new Set([0]));
+      const element = render(expansion, shown).nativeElement as HTMLElement;
+      const output = Required.of(element.querySelector<HTMLElement>(".nol-tool-call-output"));
+
+      expect(output.scrollHeight).toBeGreaterThan(output.clientHeight);
+      expect(OwnCorners.roundedEndsOf(output, true)).toBe(2);
     });
   });
 });

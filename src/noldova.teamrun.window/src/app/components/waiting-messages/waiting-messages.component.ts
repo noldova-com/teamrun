@@ -6,7 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
+import {
+  Component,
+  computed,
+  effect,
+  type ElementRef,
+  inject,
+  input,
+  type InputSignal,
+  output,
+  type OutputEmitterRef,
+  type Signal,
+  viewChild,
+  viewChildren
+} from "@angular/core";
 import "@noldova/context.core";
 import { MessageDelivery, ProviderAbility, type WaitingMessage, type WaitingNotice } from "@noldova/teamrun.protocol";
 import {
@@ -59,6 +72,23 @@ export class WaitingMessagesComponent {
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
+  private readonly section: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("section");
+  private readonly feet: Signal<readonly ElementRef<HTMLElement>[]> = viewChildren<ElementRef<HTMLElement>>("foot");
+
+  public constructor() {
+    effect(onCleanup => {
+      const section = this.section()?.nativeElement;
+      const foot = this.feet().at(-1)?.nativeElement;
+      if (Object.isUndefined(section) || Object.isUndefined(foot))
+        return;
+      const sizes = new ResizeObserver(entries => {
+        for (const { blockSize } of entries.flatMap(t => t.borderBoxSize))
+          section.style.setProperty(Resources.waitingFootProperty, `${blockSize}px`);
+      });
+      sizes.observe(foot);
+      onCleanup(() => sizes.disconnect());
+    });
+  }
 
   protected timeOf(waiting: WaitingMessage): Date {
     return new Date(waiting.createdAt);

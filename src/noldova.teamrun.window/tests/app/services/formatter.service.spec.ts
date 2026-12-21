@@ -1299,7 +1299,7 @@ describe("FormatterService", () => {
     expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, unstarted])).toBe(Resources.formatWorkedFor("30s"));
   });
 
-  it("says a group works while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked once all have", () => {
+  it("says a group works from its first start while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked for the sum once all have", () => {
     const start = Date.parse(SampleData.timestamp);
     const started = new Date(start + 40_000).toISOString();
     const ended = new Date(start + 50_000).toISOString();
@@ -1313,10 +1313,10 @@ describe("FormatterService", () => {
 
     expect([working, thinking, asking, waiting, done]
       .map(t => formatter().activityLabel(reply([]), start + 60_000, t === asking ? ReplyActivity.Compacting : null, [t])))
-      .toEqual(["Working for 20s", "Thinking… 20s", "Compacting context… 20s", "Waiting for its turn", "Worked for 10s"]);
+      .toEqual(["Working for 1m 0s", "Thinking… 1m 0s", "Compacting context… 1m 0s", "Waiting for its turn", "Worked for 10s"]);
     expect([formatter().liveOf(reply([]), [done, thinking])?.id, formatter().liveOf(reply([]), [done])]).toEqual(["f2", null]);
     expect([formatter().liveOf(reply([]), [working, waiting])?.id, formatter().liveOf(reply([]), [done, waiting])?.id]).toEqual(["f1", "f4"]);
-    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 20s");
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 1m 0s");
   });
 
   it("labels activity with the duration and the step count", () => {
@@ -1325,6 +1325,7 @@ describe("FormatterService", () => {
 
     expect(formatter().activityLabel(running, start + 12_000)).toBe(Resources.formatWorkingFor("12s"));
     expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("1s"));
+    expect(FormatterService.workedOf(running, start + 12_000)).toBe(12_000);
     expect([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval, MessageStatus.Completed].map(t => formatter().isActive(reply([], t))))
       .toEqual([true, true, true, false]);
   });
