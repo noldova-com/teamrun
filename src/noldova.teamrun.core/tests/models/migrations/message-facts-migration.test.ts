@@ -103,11 +103,10 @@ export class MessageFactsMigrationTests {
       + "WHERE m.type = 'table' AND m.name = 'messages' AND c.name = 'json'"));
     const page = table?.readInteger("rootpage") ?? -1;
     const column = table?.readInteger("cid") ?? -1;
-    const program = (await connection.queryAsync(new SqlQuery(`EXPLAIN ${statement}`)))
-      .map(t => ({ code: t.readString("opcode"), cursor: t.readInteger("p1"), place: t.readInteger("p2") }));
-    const cursors = program.filter(t => t.code === "OpenRead" && t.place === page).map(t => t.cursor);
+    const program = await connection.queryAsync(new SqlQuery(`EXPLAIN ${statement}`));
+    const cursors = program.filter(t => t.readString("opcode") === "OpenRead" && t.readInteger("p2") === page).map(t => t.readInteger("p1"));
     Assert.isTrue(page > 0 && column > 0 && program.length > 0, statement);
-    return program.filter(t => t.code === "Column" && cursors.includes(t.cursor) && t.place === column).length;
+    return program.filter(t => t.readString("opcode") === "Column" && cursors.includes(t.readInteger("p1")) && t.readInteger("p2") === column).length;
   }
 
   private static async saveAsync(connection: SqlConnection, id: string, sequence: number, status: MessageStatus, json: string): Promise<void> {
