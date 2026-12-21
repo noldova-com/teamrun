@@ -8,7 +8,8 @@
 
 
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostReference, HostSignIn,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
@@ -81,6 +82,86 @@ describe("PullRequestWatch", () => {
     expect(context.requestCount(method)).toBe(4);
   });
 
+  it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {
+    const referenceMethod = "git-github.readReference";
+    const asked: JsonValue[] = [];
+    let isFailing = false;
+    context.answerModule(referenceMethod, t => {
+      asked.push(t);
+      if (isFailing)
+        throw PullRequestSamples.failure("offline");
+      return PullRequestSamples.item("app", 5, ReferenceState.Open).toJson();
+    });
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.item.title).toBe("Change 7"));
+    expect([read()?.numbered(5), asked]).toEqual([null, []]);
+
+    watch.follow(feature, 5);
+    watch.follow(feature, 5);
+    await Wait.until(() => expect(read()?.numbered(5)?.item.title).toBe("Change 5"));
+    expect([read()?.pullRequest?.item.reference.number, read()?.numbered(5)?.reviewDecision]).toEqual([7, null]);
+    expect(asked).toEqual([new HostReference("git-github", "noldova-com", "app", 5).toJson()]);
+
+    isFailing = true;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: offline"));
+    expect([read()?.failure, ...[7, 5].map(t => read()?.numbered(t)?.item.reference.number)]).toEqual([null, 7, 5]);
+
+    isFailing = false;
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(5)).toBeNull());
+    expect(asked).toHaveLength(3);
+    watch.unfollow(feature, 5);
+    const asks = context.requestCount(method);
+    watch.readAll();
+    expect(context.requestCount(method)).toBe(asks);
+  });
+
+  it("keeps each number's own answer when another number's read fails or finds nothing, and holds the rest while the rate limit lasts", async () => {
+    const answers = new Map<number, () => JsonValue>([[5, () => PullRequestSamples.item("app", 5, ReferenceState.Open).toJson()],
+      [6, () => PullRequestSamples.item("app", 6, ReferenceState.Open).toJson()]]);
+    context.answerModule("git-github.readReference", t => (answers.get(HostReference.fromJson(t).number) as () => JsonValue)());
+    const read = watch.follow(feature, 5);
+    watch.follow(feature, 6);
+    await Wait.until(() => expect([5, 6].map(t => read()?.numbered(t)?.item.title)).toEqual(["Change 5", "Change 6"]));
+
+    answers.set(5, () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    answers.set(6, () => PullRequestSamples.item("app", 6, ReferenceState.Merged).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.numbered(6)?.item.state).toBe(ReferenceState.Merged));
+    expect([read()?.numbered(5)?.item.title, read()?.unreadOf(5), read()?.unreadOf(6), read()?.failure])
+      .toEqual(["Change 5", "Couldn't read noldova-com/app #5: offline", null, null]);
+
+    answers.set(6, () => null);
+    answers.set(5, () => {
+      throw new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 60_000 });
+    });
+    const asks = context.requests.length;
+    watch.readAll();
+    await Wait.until(() => expect(read()?.unreadOf(5)).toBe("Couldn't read noldova-com/app #5: The rate limit is used up."));
+    expect([context.requests.length - asks, read()?.numbered(6)?.item.state]).toEqual([2, ReferenceState.Merged]);
+  });
+
+  it("keeps the title but not the checks and review of a branch's former pull request once a newer one takes the branch", async () => {
+    checks = [new HostCheck("build", CheckState.Failed, null)];
+    context.answerModule("git-github.readReference", () => null);
+    const read = watch.follow(feature, 7);
+    await Wait.until(() => expect(read()?.numbered(7)?.isFailing).toBe(true));
+
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 8, ReferenceState.Open), checks).toJson());
+    watch.readAll();
+    await Wait.until(() => expect(read()?.pullRequest?.item.reference.number).toBe(8));
+    const kept = read()?.numbered(7);
+    expect([kept?.item.title, kept?.checksState, kept?.reviewDecision, kept?.isFailing]).toEqual(["Change 7", null, null, false]);
+  });
+
   it("reads a branch with no pull request every five minutes", async () => {
     watch.follow(other);
 
@@ -144,6 +225,20 @@ describe("PullRequestWatch", () => {
 
       await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
       expect([read(), timer.pending]).toEqual([null, 0]);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("passes on a failure that isn't a read's when it reads a pull request by its number", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule("git-github.readReference", () => Promise.reject(new TypeError("readReference is not a function")));
+      watch.follow(feature, 5);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(timer.pending).toBe(0);
     }
     finally {
       failures.stop();

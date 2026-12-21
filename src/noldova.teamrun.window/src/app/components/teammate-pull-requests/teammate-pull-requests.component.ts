@@ -1,0 +1,94 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { afterNextRender, Component, computed, effect, inject, Injector, input, type InputSignal, type Signal, signal, untracked,
+  type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { GitHubLooks } from "@noldova/git.github.window";
+import { CheckState, ReferenceState } from "@noldova/git.hosting.protocol";
+import { IconButtonComponent, OverlayAlignment, OverlaySide, PopoverDirective, PopoverOpening, PopoverTriggerDirective,
+  TooltipDirective } from "@noldova/ui.components.angular";
+
+import { Resources } from "../../../resources";
+import type { ChatPullRequest } from "../../models/chat-pull-request";
+import type { NumberedPullRequest } from "../../models/numbered-pull-request";
+import { OpenPullRequestList } from "../../models/open-pull-request-list";
+import type { PullRequestIconGroup } from "../../models/pull-request-icon-group";
+import { PullRequestSection } from "../../models/pull-request-section";
+import { PullRequestLooks } from "../../services/pull-request-looks";
+import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
+import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
+
+@Component({
+  selector: "nol-teamrun-teammate-pull-requests",
+  templateUrl: "./teammate-pull-requests.component.html",
+  styleUrl: "./teammate-pull-requests.component.css",
+  imports: [IconButtonComponent, PopoverDirective, PopoverTriggerDirective, PullRequestRowComponent, TooltipDirective]
+})
+export class TeammatePullRequestsComponent {
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly injector: Injector = inject(Injector);
+  private readonly lists: TeammateOpenPullRequests = TeammateOpenPullRequests.of(this.context);
+  private readonly read: WritableSignal<Signal<OpenPullRequestList>> = signal(signal(OpenPullRequestList.reading));
+
+  public readonly teammateId: InputSignal<string> = input.required<string>();
+  public readonly name: InputSignal<string> = input.required<string>();
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly hover: PopoverOpening = PopoverOpening.Hover;
+  protected readonly side: OverlaySide = OverlaySide.below;
+  protected readonly alignment: OverlayAlignment = OverlayAlignment.Start;
+  protected readonly openLook: PullRequestIconGroup = PullRequestLooks.groupOf(ReferenceState.Open, 1);
+  protected readonly failedMask: string = Resources.formatCssUrl(GitHubLooks.ofRun(CheckState.Failed).icon);
+  protected readonly isOpen: WritableSignal<boolean> = signal(false);
+  protected readonly list: Signal<OpenPullRequestList> = computed(() => this.read()());
+  protected readonly items: Signal<readonly ChatPullRequest[]> = computed(() => this.list().items);
+  protected readonly failing: Signal<readonly ChatPullRequest[]> = computed(() => this.items().filter(t => t.isFailing));
+  protected readonly running: Signal<number> = computed(() => this.items().filter(t => t.isChecking).length);
+  protected readonly isShown: Signal<boolean> = computed(() => this.list().total > 0 || this.list().failures.length > 0);
+  protected readonly label: Signal<string> = computed(() => {
+    const failing = this.failing().length;
+    return Resources.formatTeammateCounts(this.name(), this.list().total, failing, failing > 0 ? 0 : this.running(), this.list().failures.length > 0);
+  });
+  private readonly shown: Signal<readonly ChatPullRequest[]> = computed(() => this.isOpen() ? this.items()
+    : this.items().slice(0, Resources.teammatePullRequestRows));
+  private readonly shownNumbered: Signal<readonly NumberedPullRequest[]> = computed(() => this.isOpen() ? this.list().numbered
+    : this.list().numbered.slice(0, Math.max(0, Resources.teammatePullRequestRows - this.items().length)));
+  protected readonly hidden: Signal<number> = computed(() => this.list().total - this.shown().length - this.shownNumbered().length);
+  protected readonly sections: Signal<readonly PullRequestSection[]> = computed(() => [
+    new PullRequestSection(Resources.teammatePullRequestsFailingHeading, this.shown().filter(t => t.isFailing)),
+    new PullRequestSection(Resources.chatPullRequestsHeading, this.shown().filter(t => !t.isFailing), this.shownNumbered())
+  ].filter(t => t.items.length + t.numbered.length > 0));
+
+  public constructor() {
+    effect(onCleanup => {
+      const teammateId = this.teammateId();
+      untracked(() => this.read.set(this.lists.follow(teammateId)));
+      onCleanup(() => this.lists.unfollow(teammateId));
+    });
+  }
+
+  protected openPage(url: string): void {
+    void this.context.openLinkAsync(url);
+  }
+
+  protected showChanges(trigger: PopoverTriggerDirective): void {
+    trigger.close();
+    this.context.showView(Resources.chatChangesViewName);
+  }
+
+  protected showMore(event: Event): void {
+    const card = (event.currentTarget as HTMLElement).closest<HTMLElement>(Resources.popoverSelector);
+    card?.focus();
+    this.isOpen.set(true);
+    afterNextRender(() => card?.querySelectorAll<HTMLElement>(Resources.pullRequestTitleSelector)[Resources.teammatePullRequestRows]?.focus(),
+      { injector: this.injector });
+  }
+}
