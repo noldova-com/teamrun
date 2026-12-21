@@ -2393,7 +2393,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async refusesAnAttachToTheCallersOwnChatOrNearItsWorkingFolderBeforeAskingAndAttachesElsewhereThroughCore(): Promise<void> {
+  public async refusesAnAttachToTheCallersOwnChatBeforeAskingAndAttachesAnotherChatNearItsWorkingFolderOrElsewhereThroughCore(): Promise<void> {
     using directory = new TemporaryDirectory();
     using site = new TemporaryDirectory();
     using other = new TemporaryDirectory();
@@ -2441,8 +2441,8 @@ export class RuntimePartTests {
 
     const tail = RuntimeResources.formatAttachRefused("").trim();
     const results = adapter.results.map(t => t instanceof ToolFailure ? `${t.code} ${t.message.endsWith(tail)}` : "attached");
-    Assert.areEqual(JSON.stringify(["Refused true", "Refused true", "attached"]), JSON.stringify(results), JSON.stringify(adapter.results));
-    Assert.areEqual(1, asked.filter(t => t === "teamrun.attachChatFolder").length, asked.join(", "));
+    Assert.areEqual(JSON.stringify(["Refused true", "attached", "attached"]), JSON.stringify(results), JSON.stringify(adapter.results));
+    Assert.areEqual(2, asked.filter(t => t === "teamrun.attachChatFolder").length, asked.join(", "));
     const folders = new Map(chats.map(t => [t.id, t.folder]));
     Assert.areEqual(realpathSync.native(other.path), folders.get(report.id));
     Assert.isFalse(folders.get(own.id) === realpathSync.native(other.path), String(folders.get(own.id)));

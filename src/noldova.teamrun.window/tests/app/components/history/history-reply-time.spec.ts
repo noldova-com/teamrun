@@ -92,7 +92,9 @@ describe("HistoryComponent with a later reply's time", () => {
   });
 
   it("shows for a reply still being written and for one under a line from another chat, and never beside a name row or a line that has its time", async () => {
-    feed = new OtherChatsFeed().own("Check the links.", 1).reply("They are right.", 1).from("Bob", "And the pictures?", 3).reply("They are right too.", 3)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Check the links.", 1).reply("They are right.", 1).from("Bob", "And the pictures?", 3).reply("They are right too.", 3)
       .reply("All of them.", 4).put(5, "m0", [OrderedSteps.said(0, "Now the", 5)], MessageStatus.Running, 5);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all("[data-message-id=m5] .nol-markdown-paragraph")).toHaveLength(1), MarkdownWait.coldImport);
@@ -107,7 +109,9 @@ describe("HistoryComponent with a later reply's time", () => {
   });
 
   it("shows for one reply at a time: the one pointed at, or without a pointer over a reply the one with the focus", async () => {
-    feed = new OtherChatsFeed().set(Resources.timeFormatSetting, "HH:mm").own("Check the links.", 1).reply("They are right.", 1)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.timeFormatSetting, "HH:mm").own("Check the links.", 1).reply("They are right.", 1)
       .reply("See [the page](https://example.com/a).", 3).reply("And the third one.", 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all("[data-message-id=m2] a")).toHaveLength(1), MarkdownWait.coldImport);
@@ -127,7 +131,9 @@ describe("HistoryComponent with a later reply's time", () => {
   });
 
   it("stays away while the chat scrolls under a still pointer, and shows on focus even then", async () => {
-    feed = new OtherChatsFeed().own("Check the links.", 1).reply("They are right.", 1).reply("See [the page](https://example.com/a).", 3);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Check the links.", 1).reply("They are right.", 1).reply("See [the page](https://example.com/a).", 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all("[data-message-id=m2] a")).toHaveLength(1), MarkdownWait.coldImport);
     await userEvent.hover(PartReads.one(rowOf("m2"), ".nol-markdown-paragraph"));

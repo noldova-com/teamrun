@@ -25,6 +25,7 @@ import { BrowserStep } from "../models/browser-step";
 import type { ChatThread } from "../models/chat-thread";
 import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
+import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
@@ -1260,9 +1261,12 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = this.isActive(message) ? null : texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? null;
-    return new Set(ChatDetails.lastTextOnly() ? texts.filter(t => t !== result).map(t => t.key) : []);
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const answer = this.isActive(message) ? null : result ?? null;
+    const isLastTextOnly = ChatDetails.lastTextOnly();
+
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
   }
 }

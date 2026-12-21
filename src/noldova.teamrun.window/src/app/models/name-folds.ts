@@ -110,7 +110,7 @@ export class NameFolds {
     if (this.formatter.isActive(message))
       return false;
     const unshown = this.rows.leavesTextOut(message) ? this.formatter.emptyTextOf(message)?.sequence ?? null : null;
-    return this.formatter.foldedTextsIn(message, this.formatter.segments(message).filter(t => t.key !== unshown)).size > 0;
+    return this.formatter.foldOf(message, this.formatter.segments(message).filter(t => t.key !== unshown)).foldedKeys.size > 0;
   }
 
   private countsIn(part: ReplyPart): readonly string[] {

@@ -58,6 +58,28 @@ describe("HistoryComponent with every reply's last text", () => {
       await Wait.until(() => expect(shown()).toEqual([...finished, last].flatMap(t => lastOf(t, isLastTextOnly))), MarkdownWait.coldImport);
     });
 
+  it.each([new LastTextCase("other chats' messages", t => t.from("Bob", "The ridge is closed.", 1), 34, true),
+    new LastTextCase("other chats' answers", t => t.woken(["Bob"], 1), 34, true)])(
+    "shows every last text of a group that $name woke once the reader comes back, when its replies ended while they were scrolled up", async group => {
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true);
+      for (let index = 0; index <= 30; index++)
+        feed.own(`Message ${index}.\n\n${"A line of the message. ".repeat(12)}`, 0);
+      group.build(feed.put(31, "m30", worked(31, 0), MessageStatus.Completed, 0)).put(33, "m32", worked(33, 1), MessageStatus.Running, 1);
+      await feed.openAsync();
+      await feed.scrollByAsync(-300);
+      const viewport = Required.of(feed.view.viewport());
+      const fromEnd = (): number => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      const away = [fromEnd()];
+      await feed.putAsync(33, "m32", worked(33, 1), MessageStatus.Completed, 1);
+      await feed.putAsync(34, "m32", worked(34, 2), MessageStatus.Running, 2);
+      await feed.putAsync(34, "m32", worked(34, 2), MessageStatus.Completed, 2);
+      away.push(fromEnd());
+      await feed.scrollToEndAsync();
+
+      expect(Math.min(...away)).toBeGreaterThan(120);
+      await Wait.until(() => expect(shown()).toEqual(["Last 31.", "Last 33.", "Last 34."]), MarkdownWait.coldImport);
+    });
+
   it.each([{ kind: "an earlier text", earlier: ["The bridge is closed."], expected: ["Last 1.", "The bridge is closed.", "Merged."] },
     { kind: "no other text", earlier: [], expected: ["Last 1.", "Merged."] }])(
     "shows a woken reply that ends with a text listed as empty by its last useful text when it has $kind", async ({ earlier, expected }) => {

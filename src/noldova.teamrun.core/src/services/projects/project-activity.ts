@@ -44,6 +44,22 @@ export class ProjectActivity {
       release();
   }
 
+  public async enterTurnsAsync(rootPaths: readonly string[]): Promise<readonly string[]> {
+    const roots = rootPaths.map(t => ProjectActivity.rootOf(t));
+    for (;;) {
+      const finishing = roots.find(t => [...this.rewinds].some(u => this.finishing.has(u[0]) && ProjectActivity.holds(t, [u[1]])));
+      if (!Object.isUndefined(finishing))
+        throw new ServiceException(ErrorCode.Conflict, Resources.formatRestoreFinishing(finishing), [finishing]);
+      if (!roots.some(t => ProjectActivity.holds(t, this.rewinds.values())))
+        return roots.map(t => this.addTurn(t));
+      await this.whenReleasedAsync();
+    }
+  }
+
+  public requireNoRewind(rootPath: string): void {
+    this.check(ProjectActivity.rootOf(rootPath), this.rewinds);
+  }
+
   public enter(rootPath: string): string {
     const root = ProjectActivity.rootOf(rootPath);
     this.check(root, this.turns);
@@ -51,18 +67,21 @@ export class ProjectActivity {
     return this.rewindOf(root);
   }
 
-  public enterAll(rootPaths: readonly string[]): readonly string[] {
+  public enterAll(rootPaths: readonly string[], own: readonly string[] = []): readonly string[] {
     const roots = rootPaths.map(t => ProjectActivity.rootOf(t));
+    const others = new Map([...this.turns].filter(t => !own.includes(t[0])));
     for (const root of roots) {
-      this.check(root, this.turns);
+      this.check(root, others);
       this.check(root, this.rewinds);
     }
     return roots.map(t => this.rewindOf(t));
   }
 
   public holdForRestore(id: string): void {
-    if (this.rewinds.has(id))
-      this.finishing.add(id);
+    if (!this.rewinds.has(id))
+      return;
+    this.finishing.add(id);
+    this.releaseWaiting();
   }
 
   public leave(id: string): void {

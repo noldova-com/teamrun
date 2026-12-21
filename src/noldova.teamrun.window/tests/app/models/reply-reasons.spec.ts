@@ -33,6 +33,7 @@ describe("ReplyReasons", () => {
   beforeEach(() => {
     context = SampleData.createContext();
     context.changeSetting(Resources.emptyRepliesSetting, ["ok"]);
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
     ChatDetails.register(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     store = ChatStoreService.of(context);
