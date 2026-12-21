@@ -8,7 +8,7 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { EventName, MethodName, WaitingMessagesPayload, WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+import { EventName, MethodName, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -24,19 +24,12 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
-class EdgeScroll {
-  public static readonly lists: readonly string[] = [".nol-teamrun-waiting", ".nol-teamrun-waiting-notices", "nol-teamrun-person-flags .others"];
+class ComposerScroll {
   public static readonly layouts: readonly (readonly [string, boolean])[] = [["1200px", false], ["480px", false], ["360px", true]];
-  public static readonly items: Readonly<Record<string, string>> = {
-    ".nol-teamrun-waiting": ".nol-message-content",
-    ".nol-teamrun-waiting-notices": ".nol-teamrun-waiting-notice",
-    "nol-teamrun-person-flags .others": ".row"
-  };
 
   public static text(index: number): string {
     return Array.from({ length: 12 }, (_t, i) => `Step ${i + 1} of plan ${index + 1} for the garden shed, with words enough to wrap a line.`).join("\n\n");
@@ -44,7 +37,6 @@ class EdgeScroll {
 
   public static async showAsync(context: FakeWindowPartContext, width: string, inPanel: boolean): Promise<ComponentFixture<ComposerComponent>> {
     new TeammateFixture(context);
-    SampleFlags.listIn(context, ...Array.from({ length: 14 }, (_t, i) => SampleFlags.of(`f${i}`, `Which shelf ${i + 1} goes up first?`)));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: ComposerDraftService.interval, useValue: 60 * 60 * 1000 }] });
     const store = ChatStoreService.of(context);
@@ -57,18 +49,15 @@ class EdgeScroll {
     fixture.componentRef.setInput("inPanel", inPanel);
     fixture.autoDetectChanges();
     await fixture.whenStable();
-    const notices = Array.from({ length: 14 }, (_t, i) => new WaitingNotice(`n${i}`, WaitingNoticeKind.Command, `Build shelf ${i + 1}`));
     context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1",
-      [Waiting.waiting("w1", EdgeScroll.text(0)), Waiting.waiting("w2", EdgeScroll.text(1))], false, notices).toJson());
+      [Waiting.waiting("w1", ComposerScroll.text(0)), Waiting.waiting("w2", ComposerScroll.text(1))], false, []).toJson());
     await Wait.until(() => expect(host.querySelectorAll(".nol-teamrun-waiting .nol-message-content")).toHaveLength(2), MarkdownWait.coldImport);
-    await Wait.until(() => expect(host.querySelector("nol-teamrun-person-flags .more")).not.toBeNull());
-    Required.of(host.querySelector<HTMLButtonElement>("nol-teamrun-person-flags .more")).click();
-    await Wait.until(() => expect(host.querySelectorAll("nol-teamrun-person-flags .others .row").length).toBeGreaterThan(0));
     return fixture;
   }
 
-  public static trackEdge(list: HTMLElement): number {
-    return list.getBoundingClientRect().left + list.clientLeft + list.clientWidth;
+  public static trackInsetsOf(list: HTMLElement): readonly [number, number] {
+    const style = getComputedStyle(list, "::-webkit-scrollbar-track");
+    return [Number.parseFloat(style.marginTop), Number.parseFloat(style.marginBottom)];
   }
 }
 
@@ -92,33 +81,26 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
 
-  it.each(EdgeScroll.lists.flatMap(list => EdgeScroll.layouts.map(([width, inPanel]) => [list, width, inPanel] as const)))(
-    "puts %s's track at the chat's edge and keeps its rows in the message box's column, clear of the track, in a chat %s wide, in a panel: %s",
-    async (list, width, inPanel) => {
-      const fixture = await EdgeScroll.showAsync(context, width, inPanel);
-      const host = fixture.nativeElement as HTMLElement;
-      const chat = Required.of(host.querySelector("form")).getBoundingClientRect();
-      const card = Required.of(host.querySelector(".nol-teamrun-composer-card")).getBoundingClientRect();
-      const scroller = Required.of(host.querySelector<HTMLElement>(list));
-      const box = scroller.getBoundingClientRect();
-      const gap = Waiting.space(3);
-      const items = [...scroller.querySelectorAll<HTMLElement>(Required.of(EdgeScroll.items[list]))].map(t => t.getBoundingClientRect());
+  it.each(ComposerScroll.layouts)("keeps the waiting list's track between its messages' rounded corners in a chat %s wide, in a panel: %s",
+    async (width, inPanel) => {
+      const fixture = await ComposerScroll.showAsync(context, width, inPanel);
+      const list = Required.of((fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(".nol-teamrun-waiting"));
+      const content = Required.of(list.querySelector<HTMLElement>(".nol-teamrun-waiting-list")).getBoundingClientRect();
+      const bubbles = [...list.querySelectorAll<HTMLElement>(".nol-message-content")];
+      const first = Required.of(bubbles.at(0));
+      const radius = Number.parseFloat(getComputedStyle(first).borderTopRightRadius);
+      const [start, end] = ComposerScroll.trackInsetsOf(list);
 
-      expect([scroller.scrollHeight > scroller.clientHeight, items.length > 0]).toEqual([true, true]);
-      AppearanceFixture.expectPixels(box.left, chat.left);
-      AppearanceFixture.expectPixels(box.right, chat.right);
-      for (const item of items) {
-        expect(item.left, `a row of ${list} starts in the message box's column`).toBeGreaterThanOrEqual(card.left - 1);
-        expect(item.right, `a row of ${list} ends in the message box's column`).toBeLessThanOrEqual(card.right + 1);
-        expect(item.right, `a row of ${list} ends clear of its track`).toBeLessThanOrEqual(EdgeScroll.trackEdge(scroller) - gap + 1);
-      }
+      expect([list.scrollHeight > list.clientHeight, radius > 0]).toEqual([true, true]);
+      AppearanceFixture.expectPixels(start, first.getBoundingClientRect().top - content.top + radius);
+      AppearanceFixture.expectPixels(end, content.bottom - Required.of(bubbles.at(-1)).getBoundingClientRect().bottom + radius);
     });
 
-  it.each(EdgeScroll.layouts)("keeps the draft's own track inside the message box's rounded corner in a chat %s wide, in a panel: %s",
+  it.each(ComposerScroll.layouts)("keeps the draft's own track inside the message box's rounded corner in a chat %s wide, in a panel: %s",
     async (width, inPanel) => {
-      const fixture = await EdgeScroll.showAsync(context, width, inPanel);
+      const fixture = await ComposerScroll.showAsync(context, width, inPanel);
       const text = Required.of((fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(".nol-teamrun-composer-text"));
-      text.value = EdgeScroll.text(2);
+      text.value = ComposerScroll.text(2);
       text.dispatchEvent(new Event("input"));
       await Wait.until(() => expect(text.scrollHeight).toBeGreaterThan(text.clientHeight));
 

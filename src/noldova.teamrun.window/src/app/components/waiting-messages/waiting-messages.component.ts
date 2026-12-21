@@ -36,7 +36,7 @@ import { Resources } from "../../../resources";
   selector: "nol-teamrun-waiting-messages",
   imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, MessageComponent, TooltipDirective],
   templateUrl: "./waiting-messages.component.html",
-  styleUrls: ["../gutter-inset.css", "../note-line.css", "../edge-scroll.css", "./waiting-messages.component.css"]
+  styleUrls: ["../gutter-inset.css", "../note-line.css", "./waiting-messages.component.css"]
 })
 export class WaitingMessagesComponent {
   public readonly chatId: InputSignal<string | null> = input.required<string | null>();

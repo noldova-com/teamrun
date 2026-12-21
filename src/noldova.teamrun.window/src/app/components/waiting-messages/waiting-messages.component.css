@@ -8,7 +8,9 @@
 
 .nol-teamrun-waiting {
   box-sizing: border-box;
+  max-width: var(--nol-teamrun-column-width);
   max-height: 40vh;
+  margin-inline: auto;
   margin-block-end: var(--nol-message-block-gap);
   overflow: hidden auto;
   color: var(--nol-text);
@@ -27,6 +29,13 @@
   content: "";
 }
 
+@media (forced-colors: none) {
+  .nol-teamrun-waiting::-webkit-scrollbar-track {
+    margin-block: calc(var(--nol-message-block-gap) + var(--nol-radius-medium))
+      calc(max(var(--nol-icon-button-target), var(--nol-button-height)) + var(--nol-radius-medium));
+  }
+}
+
 @container scroll-state(scrollable: bottom) {
   .nol-teamrun-waiting::after {
     visibility: visible;
@@ -35,9 +44,10 @@
 
 .nol-teamrun-waiting-notices {
   box-sizing: border-box;
+  max-width: var(--nol-teamrun-column-width);
   max-height: 20vh;
-  margin-block: 0 var(--nol-message-block-gap);
-  padding-block: 0;
+  margin: 0 auto var(--nol-message-block-gap);
+  padding: 0;
   overflow: hidden auto;
   list-style: none;
 }

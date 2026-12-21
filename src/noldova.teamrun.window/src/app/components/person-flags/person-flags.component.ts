@@ -25,7 +25,7 @@ import { TeammateStatusComponent } from "../teammate-status/teammate-status.comp
   selector: "nol-teamrun-person-flags",
   imports: [ButtonComponent, NgTemplateOutlet, TeammateStatusComponent, TooltipDirective],
   templateUrl: "./person-flags.component.html",
-  styleUrls: ["../gutter-inset.css", "../edge-scroll.css", "./person-flags.component.css"]
+  styleUrls: ["../gutter-inset.css", "./person-flags.component.css"]
 })
 export class PersonFlagsComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
