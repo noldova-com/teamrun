@@ -13,10 +13,16 @@ import type { IPointerPoint } from "./i-pointer-point.ts";
 export class PointerPlace {
   public static readonly START: IPointerPoint = { x: 0, y: 0 };
   private static readonly KEYS: readonly [string, string] = ["teamRunE2ePointerX", "teamRunE2ePointerY"];
+  private static readonly WATCH: (keys: readonly [string, string]) => void = function watchPointer([xKey, yKey]: readonly [string, string]): void {
+    document.addEventListener("pointermove", event => {
+      Reflect.set(document, xKey, event.clientX);
+      Reflect.set(document, yKey, event.clientY);
+    }, { capture: true, passive: true });
+  };
 
   public static async watchAsync(page: Page): Promise<void> {
-    await page.addInitScript(PointerPlace.watch, PointerPlace.KEYS);
-    await page.evaluate(PointerPlace.watch, PointerPlace.KEYS);
+    await page.addInitScript(PointerPlace.WATCH, PointerPlace.KEYS);
+    await page.evaluate(PointerPlace.WATCH, PointerPlace.KEYS);
   }
 
   public static async readAsync(page: Page): Promise<IPointerPoint> {
@@ -40,10 +46,4 @@ export class PointerPlace {
     return result;
   }
 
-  private static watch([xKey, yKey]: readonly [string, string]): void {
-    document.addEventListener("pointermove", event => {
-      Reflect.set(document, xKey, event.clientX);
-      Reflect.set(document, yKey, event.clientY);
-    }, { capture: true, passive: true });
-  }
 }

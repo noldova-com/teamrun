@@ -29,19 +29,27 @@ async function centreOfAsync(target: Locator): Promise<IPointerPoint> {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
-test("a docs shot leaves the pointer where the spec put it, away from any element or on the one it hovers, in light and dark", async ({ app }) => {
-  const page = await app.openChatAsync();
-  const row = page.locator("nol-window-row").first();
-  const member = page.locator("nol-teamrun-conversation-members .nol-teamrun-member").first();
-  await expect(member).toBeVisible({ timeout: 60_000 });
-  const places = new Map<string, IPointerPoint>([["the window row's corner", { x: 1, y: 1 }], ["the members bar's teammate", await centreOfAsync(member)]]);
-  for (const [name, point] of places) {
-    await page.mouse.move(point.x, point.y);
-    const hover = await hoverOfAsync(page, point);
+test("a docs shot leaves the pointer where the spec put it, away from any element or on the one it hovers, in light and dark, also after the window reloads",
+  async ({ app }) => {
+    const page = await app.openChatAsync();
+    const row = page.locator("nol-window-row").first();
+    const member = page.locator("nol-teamrun-conversation-members .nol-teamrun-member").first();
+    await expect(member).toBeVisible({ timeout: 60_000 });
+    const corner: IPointerPoint = { x: 1, y: 1 };
+    const places = new Map<string, IPointerPoint>([["the window row's corner", corner], ["the members bar's teammate", await centreOfAsync(member)]]);
+    for (const [name, point] of places) {
+      await page.mouse.move(point.x, point.y);
+      const hover = await hoverOfAsync(page, point);
+      await DocsShot.takeAsync(page, "pointer-check", row);
+
+      expect(hover, `the pointer on ${name} before the shot`).toMatch(/, hovered$/u);
+      expect([await PointerPlace.readAsync(page), await hoverOfAsync(page, point)], `the pointer on ${name} after the shot`).toEqual([point, hover]);
+    }
+    await page.reload();
+    await expect(member).toBeVisible({ timeout: 60_000 });
+    await page.mouse.move(corner.x, corner.y);
     await DocsShot.takeAsync(page, "pointer-check", row);
 
-    expect(hover, `the pointer on ${name} before the shot`).toMatch(/, hovered$/u);
-    expect([await PointerPlace.readAsync(page), await hoverOfAsync(page, point)], `the pointer on ${name} after the shot`).toEqual([point, hover]);
-  }
-  expect(app.unexpectedFailures).toEqual([]);
-});
+    expect(await PointerPlace.readAsync(page), "the pointer on the window row's corner after a shot in the reloaded window").toEqual(corner);
+    expect(app.unexpectedFailures).toEqual([]);
+  });
