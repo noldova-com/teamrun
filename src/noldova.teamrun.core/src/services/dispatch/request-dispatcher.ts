@@ -807,8 +807,8 @@ export class RequestDispatcher {
     const saved = await this.teammates.findAsync(teammateId);
     if (Object.isNull(saved))
       return null;
-    await this.exactFallbacksAsync([new TeammateFallback(saved.providerId, saved.model), ...saved.fallbacks]);
-    return await this.teammates.findAsync(teammateId);
+    const model = await this.kinds.exactModelAsync(saved.providerId, saved.model);
+    return MovingModels.keptTeammate(saved, model, await this.exactFallbacksAsync(saved.fallbacks), saved.updatedAt);
   }
 
   private async exactUpdateAsync(params: TeammateUpdateParams, ownProviderId: string): Promise<TeammateUpdateParams> {

@@ -604,7 +604,7 @@ export class RequestDispatcherTests {
       new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson()));
     const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave, new ComposerDefaultSaveParams({ kind: "fake", model: null }).toJson());
     const named = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(teammate.id)).toJson()));
-    const open = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(null, requested)).toJson()));
+    const open = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson()));
 
     Assert.areEqual(JSON.stringify(["large", { kind: "fake", model: null }, teammate.id, "large"]),
       JSON.stringify([chosen.requested.model, choice, named.responder?.teammateId, open.responder?.requested?.model]));
@@ -615,12 +615,13 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     host.adapter.movingIds = { "fake-large": ["large"] };
     const provider = await host.createProviderAsync();
-    const old = await host.teammates.createAsync(new TeammateCreateParams("Old", null, provider.id, Harness.Provider, "large", null));
+    const old = await host.teammates.createAsync(new TeammateCreateParams("Old", null, provider.id, Harness.Provider, "large", null, null, null, null, [], false,
+      [new TeammateFallback(provider.id, "fake-large")]));
 
     const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
       TeammateUpdateParams.of(old.id, { effort: "high" }, provider.id).toJson()));
 
-    Assert.areEqual("fake-large high", [updated.model, updated.effort].join(" "));
+    Assert.areEqual("fake-large high 0", [updated.model, updated.effort, updated.fallbacks.length].join(" "));
   }
 
   @TestMethod

@@ -47,9 +47,7 @@ export class MovingModels {
       const exact = teammate.fallbacks.map(t => t.providerId === providerId ? new TeammateFallback(t.providerId, exactOf(t.model), t.effort) : t);
       if (model === teammate.model && exact.every((t, index) => t.model === teammate.fallbacks[index]?.model))
         continue;
-      const entries = [new TeammateFallback(teammate.providerId, model, teammate.effort), ...exact];
-      const fallbacks = entries.filter((t, index) => index > 0 && entries.findIndex(u => u.equals(t)) === index);
-      const kept = TeammateUpdateParams.of(teammate.id, { model, fallbacks }, teammate.providerId).applyTo(teammate, new Date().toISOString());
+      const kept = MovingModels.keptTeammate(teammate, model, exact, new Date().toISOString());
       const json = JSON.stringify(kept.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateTeammate, [TeammateName.key(kept.name), json, kept.updatedAt, kept.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Teammate, kept.id, ChangeOperation.Update, json, transaction);
@@ -128,6 +126,12 @@ export class MovingModels {
     if (Object.isNull(requested) || responder?.providerId !== providerId || exactOf(requested.model) === requested.model)
       return responder;
     return new ChatResponder(null, MovingModels.withModel(requested, exactOf(requested.model)), providerId);
+  }
+
+  public static keptTeammate(teammate: Teammate, model: string | null, exact: readonly TeammateFallback[], updatedAt: string): Teammate {
+    const entries = [new TeammateFallback(teammate.providerId, model, teammate.effort), ...exact];
+    const fallbacks = entries.filter((t, index) => index > 0 && entries.findIndex(u => u.equals(t)) === index);
+    return TeammateUpdateParams.of(teammate.id, { model, fallbacks }, teammate.providerId).applyTo(teammate, updatedAt);
   }
 
   public static withModel(requested: RequestedSettings, model: string | null): RequestedSettings {
