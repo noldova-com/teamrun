@@ -41,6 +41,12 @@ describe("AnswerLineRow", () => {
     expect([row.isPending, row.isQuestion, row.canAllow, row.chosen, row.outcome]).toEqual([true, false, true, null, null]);
   });
 
+  it("splits a command at its spaces only and keeps each of them", () => {
+    const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "grep  -n \"May\" notes/ridge-hike.md"), "/w");
+
+    expect(row.pieces).toEqual(["grep", " ", " ", "-n", " ", "\"May\"", " ", "notes/ridge-hike.md"]);
+  });
+
   it("allows on the line only a pending request the line shows whole that offers exactly one way to allow once", () => {
     const twice = [allow, new ApprovalOption("allow2", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Once), deny];
     const rows = [ask("t", ApprovalKind.Command, "npm run build", null, twice),

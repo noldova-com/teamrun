@@ -29,6 +29,10 @@ export class BuildLayout {
     return path.join(this.root, BuildLayout.ARCHIVES_FOLDER);
   }
 
+  public get installedFolder(): string {
+    return path.join(this.root, BuildLayout.DEPENDENCY_FOLDER);
+  }
+
   public locateSource(manifest: PackageManifest, ...segments: readonly string[]): string {
     return path.join(this.root, ...manifest.directory.split("/"), ...segments);
   }
@@ -57,7 +61,7 @@ export class BuildLayout {
     return path.join(this.root, BuildLayout.BUILD_FOLDER, BuildLayout.RECORDS_FOLDER, `${manifest.id}.tests.txt`);
   }
 
-  public locateInstalled(manifest: PackageManifest): string {
-    return path.join(this.root, BuildLayout.DEPENDENCY_FOLDER, ...manifest.name.split("/"));
+  public locateInstalled(name: string): string {
+    return path.join(this.installedFolder, ...name.split("/"));
   }
 }
