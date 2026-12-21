@@ -249,8 +249,8 @@ export class AntigravityAdapterTests {
 
       const turns = [opened, added, replaced, both, removed];
       Assert.isTrue(turns.every(t => t.outcome === TurnOutcome.Completed && t.nativeSessionId === opened.nativeSessionId), JSON.stringify(turns.map(t => t.error)));
-      Assert.areEqual(`session/new null|session/resume ${JSON.stringify([api])}|session/resume ${JSON.stringify([docs])}|session/resume ${JSON.stringify([api, docs])}`
-        + "|session/resume null", readFileSync(join(provider.profileDir, "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+      Assert.areEqual(`session/new []|session/resume ${JSON.stringify([api])}|session/resume ${JSON.stringify([docs])}|session/resume ${JSON.stringify([api, docs])}`
+        + "|session/resume []", readFileSync(join(provider.profileDir, "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
     }, { TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(AntigravityCliRecording.initialize) });
   }
 
