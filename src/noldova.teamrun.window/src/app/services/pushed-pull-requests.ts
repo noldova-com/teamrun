@@ -47,6 +47,7 @@ export class PushedPullRequests {
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged(t => this.onDependency(t)),
+      timer.onShown(() => this.onShown()),
       EngineResync.on(context, () => void this.startAsync())
     ];
   }
@@ -150,6 +151,12 @@ export class PushedPullRequests {
       this.readAll();
   }
 
+  private onShown(): void {
+    for (const entry of this.repositories.values())
+      if (entry.isHeld)
+        this.readNow(entry);
+  }
+
   private onDependency(moduleId: string): void {
     if (moduleId === GitHubNames.moduleId)
       void this.startAsync();
@@ -177,6 +184,9 @@ export class PushedPullRequests {
       return;
     }
     PushedPullRequests.cancel(entry);
+    entry.isHeld = this.timer.isHidden();
+    if (entry.isHeld)
+      return;
     const held = this.limitedUntil - this.timer.now();
     if (held > 0)
       this.wait(entry, held);

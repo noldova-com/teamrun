@@ -438,6 +438,35 @@ describe("PushedPullRequests", () => {
     expect([timer.pending, context.requestCount(heads)]).toEqual([0, 2]);
   });
 
+  it("asks nothing while the window is hidden after a push, a reply or a failed read, and once for each repository when it shows", async () => {
+    repositories = [app, site];
+    await pushed.startAsync();
+    await Wait.until(() => expect(sent.length).toBe(2));
+    await Wait.until(() => {
+      context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c1", "m1"));
+      expect(timer.pending).toBe(2);
+    });
+    timer.hidden = true;
+    timer.fire();
+    context.emit(EventName.BranchPushed, app.toJson());
+    context.emit(EventName.BranchPushed, app.toJson());
+    expect([context.requestCount(heads), timer.pending]).toEqual([2, 0]);
+
+    failure = PullRequestSamples.failure("offline");
+    timer.show();
+    await Wait.until(() => expect(timer.waits.slice(2)).toEqual([120_000, 120_000]));
+    expect(context.requestCount(heads)).toBe(4);
+    failure = null;
+    timer.hidden = true;
+    timer.fire();
+    expect([context.requestCount(heads), timer.pending]).toEqual([4, 0]);
+
+    timer.show();
+    await Wait.until(() => expect(sent.length).toBe(4));
+    timer.show();
+    expect(context.requestCount(heads)).toBe(6);
+  });
+
   it("says why the pushed repositories couldn't be read", async () => {
     context.answer(MethodName.PushedRepositoryList, () => {
       throw PullRequestSamples.failure("closed");

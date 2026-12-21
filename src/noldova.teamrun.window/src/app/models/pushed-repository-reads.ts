@@ -15,6 +15,7 @@ export class PushedRepositoryReads {
   public cancel: (() => void) | null = null;
   public isReading: boolean = false;
   public isOwed: boolean = false;
+  public isHeld: boolean = false;
   public isLarge: boolean = false;
   public isForgotten: boolean = false;
   public push: number = 0;
