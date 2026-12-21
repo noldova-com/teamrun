@@ -309,6 +309,7 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.apply();
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext();
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
@@ -1046,6 +1047,7 @@ describe("HistoryMessageComponent", () => {
     it("shows a running reply's live step and hides its token counts by default, keeping the stats button as an icon", async () => {
       ChatDetails.release(context);
       const fresh = SampleData.createContext();
+      fresh.changeSetting(Resources.showLastTextOnlySetting, false);
       ChatDetails.register(fresh);
       render(reply(MessageStatus.Running));
       const running = lines();

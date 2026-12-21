@@ -47,6 +47,7 @@ describe("the messages page's docs shots of background work that ended while a r
     feed.tasksEnded(tasks, 2, "m1", [SampleData.detail(1, DetailKind.Text, "The tests pass. The build needs a changelog entry, so I'll add it and fix the old link.")]);
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(".nol-markdown-view").join(" ")).toContain("The tests pass."), MarkdownWait.coldImport);
+    await feed.clickAsync(".activity-toggle");
     await DocsShot.takeAsync("messages-notices-closed", rows(), true);
 
     await feed.clickAsync(".wake-toggle");

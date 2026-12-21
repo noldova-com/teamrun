@@ -54,7 +54,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
   };
 
   beforeEach(() => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["ok"]);
   });
 
   afterEach(() => feed.release());

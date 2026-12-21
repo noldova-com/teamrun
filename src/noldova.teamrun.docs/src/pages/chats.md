@@ -101,8 +101,9 @@ A command shows its description when the provider gives one.
 Otherwise TeamRun names the action when it recognizes it, such as **Read index.ts**, or shows **Running a command**.
 If the provider shares thoughts, you can also see the first sentence of the latest thought.
 
-![A reply's name row says Working for 12s, and its live step under the folded steps says Running a command](/screenshots/chats-activity-live.png)
+![A reply's name row says Working for 12s, and its live step under it says Running a command](/screenshots/chats-activity-live.png)
 
+With **Show only a reply's last text** on, as it is unless you turned it off, open the reply's name row to show the summary of its steps.
 When the steps fold into a summary, open it to see the steps in order.
 
 ![A folded summary reports two commands and one thought](/screenshots/chats-activity-folded.png)

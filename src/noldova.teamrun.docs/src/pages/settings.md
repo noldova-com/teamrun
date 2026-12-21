@@ -34,7 +34,7 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, shows one answer under each name: the last text, with everything before it folded under the name row.
+- **Show only a reply's last text**, on by default, shows one answer under each name: the last text, with everything before it folded under the name row.
   The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
   The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
