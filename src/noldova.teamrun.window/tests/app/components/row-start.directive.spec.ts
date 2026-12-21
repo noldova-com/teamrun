@@ -29,7 +29,7 @@ class HiddenPartComponent {
     @if (running()) {
       <span class="lead" style="width: 20px"></span>
     } @else {
-      <span class="lead" style="visibility: hidden">\u00b7</span>
+      <span class="lead" style="visibility: hidden" [style.width.px]="asWide() ? 20 : null">\u00b7</span>
     }
     <span class="label" style="width: 100px">Worked</span>
   </div>`,
@@ -43,6 +43,7 @@ class HiddenPartComponent {
 })
 class SwappedLeadComponent {
   public readonly running: WritableSignal<boolean> = signal(true);
+  public readonly asWide: WritableSignal<boolean> = signal(false);
 }
 
 class RowStartTests {
@@ -55,13 +56,14 @@ class RowStartTests {
     return row;
   }
 
-  public static async wrappedAsync(running: boolean): Promise<[HTMLElement, () => HTMLElement, WritableSignal<boolean>]> {
+  public static async wrappedAsync(running: boolean, asWide: boolean): Promise<[HTMLElement, () => HTMLElement, WritableSignal<boolean>]> {
     const row = RowStartTests.rowInMessage();
     Object.assign(row.style, { display: "flex", flexWrap: "wrap", width: "200px" });
     const name = row.appendChild(document.createElement("span"));
     Object.assign(name.style, { flex: "none", width: "150px", height: "20px" });
     const fixture = TestBed.createComponent(SwappedLeadComponent);
     fixture.componentInstance.running.set(running);
+    fixture.componentInstance.asWide.set(asWide);
     row.append(fixture.nativeElement as HTMLElement);
     fixture.autoDetectChanges();
     await fixture.whenStable();
@@ -107,8 +109,9 @@ describe("RowStartDirective", () => {
     expect(part.style.getPropertyValue(Resources.rowStartShiftProperty)).toBe("0px");
   });
 
-  it("moves a wrapped row's words back to the name's edge when its running dot goes, though the message keeps its size", async () => {
-    const [row, first, running] = await RowStartTests.wrappedAsync(true);
+  it.each([false, true])("moves a wrapped row's words back to the name's edge when its running dot goes, though the message keeps its size, "
+    + "with the separator as wide as the dot: %s", async asWide => {
+    const [row, first, running] = await RowStartTests.wrappedAsync(true, asWide);
     expect(first().classList.contains("lead")).toBe(true);
 
     running.set(false);
@@ -117,8 +120,9 @@ describe("RowStartDirective", () => {
     await Wait.until(() => AppearanceFixture.expectPixels(first().getBoundingClientRect().left - row.getBoundingClientRect().left, 0));
   });
 
-  it("starts a wrapped row's new running dot at the name's edge when its work resumes, though the message keeps its size", async () => {
-    const [row, first, running] = await RowStartTests.wrappedAsync(false);
+  it.each([false, true])("starts a wrapped row's new running dot at the name's edge when its work resumes, though the message keeps its size, "
+    + "with the separator as wide as the dot: %s", async asWide => {
+    const [row, first, running] = await RowStartTests.wrappedAsync(false, asWide);
     expect(first().classList.contains("label")).toBe(true);
 
     running.set(true);
