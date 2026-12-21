@@ -1785,13 +1785,16 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * until the move is recorded, which checks that the conversation is still where it was and otherwise starts the move again.
    * @param params The conversation id and the project id.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
+   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
+   *   refuses the change.
    * @returns The moved conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation or the project does not exist, also when the project
    * is forgotten during the copy; `ErrorCode.Conflict` while a reply is open in the conversation, for a copy while the project or the
    * folder has a turn or rewind, while a rewind of one of its folders is held only for its late restore, when the params' `expectedFiles`
    * isn't the number of files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy; or as `guardAsync` refuses.
    */
-  moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>): Promise<Chat>;
+  moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Deletes a conversation with its messages and approvals, logging every deletion. A conversation without a project keeps its own
@@ -1805,13 +1808,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    *   project's root to end, holding them as a turn does in the same step until it is deleted; other conversations' turns there don't
    *   refuse it, and a conversation that moved meanwhile is deleted again from where it is. In a given transaction, which can't wait,
    *   such a rewind refuses it.
-   * @param guardAsync Runs in the step that holds the conversation's folders, after any wait for a rewind and before the delete; what
-   *   it throws refuses the delete. It runs again when the conversation moved meanwhile. Unused with a given transaction.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
+   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
+   *   refuses the change. Unused with a given transaction.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open,
    *   while its own folder has a turn or rewind, in a given transaction while a folder it works in is being rewound, while a rewind
    *   of one of its folders is held only for its late restore, or when the folder doesn't hold `expectedFiles` files.
    */
-  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null, guardAsync?: () => Promise<void>): Promise<void>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Counts the files in a conversation's own folder, its `.git` left out, reading the folder without holding up other requests.
@@ -1841,12 +1845,16 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The chat and the folder's absolute path, kept resolved.
    * @param check Checks the folder, as the projects service checks a project's folder.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
+   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
+   *   refuses the change.
    * @returns The chat, whose `folder` is the attached folder.
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present,
    * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, while a
    * rewind of one of the folders is held only for its late restore, or as `guardAsync` refuses.
    */
-  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>): Promise<Chat>;
+  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
@@ -1855,11 +1863,14 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * there don't refuse it.
    * @param params The chat id.
    * @param guardAsync Checks again, once the chat's folders are held, that nothing else of the chat runs there, such as a background command.
+   * @param leavingAsync Runs in the transaction that records the change, once it has checked that the conversation is still where it was,
+   *   given the conversation as it was and that transaction, so only the change that commits calls it, and calls it once; what it throws
+   *   refuses the change.
    * @returns The chat, whose `folder` is the one it works in again: its organization's folder when it inherits one, else its own.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat, while a
    * rewind of one of its folders is held only for its late restore, or as `guardAsync` refuses.
    */
-  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>): Promise<Chat>;
+  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -3198,18 +3209,19 @@ export interface IChatEngine {
 
   /**
    * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
-   * change is done. The change calls the leaving callback in the step that holds the conversation's folders, after any wait for a
-   * rewind, so the folder left is the one it works in then; a change that runs that step again calls it again, and the last call counts.
+   * change is done. The change calls the leaving callback in the transaction that records it, given the conversation as that transaction
+   * found it, so the folder left is the one the conversation worked in when the change committed; an attempt that finds the conversation
+   * moved meanwhile, or a change with nothing to do, doesn't call it.
    * Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching that folder
    * when no conversation uses it any more; the folder's checkpoints stay. A change that never calls it releases nothing. The release
    * has no deadline, so one queued behind the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
    * `Resources.formatFolderNotReleased`, never thrown.
    * @param chatId The conversation the change is for.
-   * @param change The change, given the leaving callback that notes the folder the conversation works in.
+   * @param change The change, given the leaving callback that notes the folder the conversation works in, read in the given transaction.
    * @returns What the change returns.
    * @throws Whatever the change throws, before any release.
    */
-  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: () => Promise<void>) => Promise<T>): Promise<T>;
+  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
@@ -11739,14 +11751,14 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>): Promise<Chat>;
+  public moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Deletes a conversation as `IChatsService.deleteAsync` says; given no transaction, it runs in its own and removes the
    * draft's files once that commits, and given one, it leaves the files to the caller.
    */
   public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null,
-    guardAsync?: () => Promise<void>): Promise<void>;
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * @inheritdoc
@@ -11761,12 +11773,13 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>): Promise<Chat>;
+  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>): Promise<Chat>;
+  public detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -14928,7 +14941,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * See {@link IChatEngine.leaveFolderAsync}.
    */
-  public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: () => Promise<void>) => Promise<T>): Promise<T>;
+  public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.

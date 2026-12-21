@@ -13,7 +13,7 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { JsonReader } from "@noldova/context.json";
-import { ChatEngine, Resources, WorkFolder } from "@noldova/teamrun.core";
+import { ChatEngine, FolderState, Resources, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatCreateParams,
   ChatDeleteParams,
@@ -114,13 +114,64 @@ export class FolderLeavesTests {
   }
 
   @TestMethod
+  public async releasesTheAttachedFolderOnceTwoDetachesWaitedForTheSameRewind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = FolderLeavesTests.folder(host, "site");
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, site).toJson());
+    host.checkpoints.releases.length = 0;
+    const activity = host.context.projectActivity;
+    const rewind = activity.enter(site);
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+    let answers: readonly Response[];
+    try {
+      const detaching = [1, 2].map(() => host.dispatcher.dispatch(new Request("r", MethodName.ChatFolderDetach,
+        JsonReader.toJsonValue(new ChatIdParams(chat.id).toJson()))));
+      await host.until("both waits for the rewind", () => waits.mock.callCount() >= 2);
+      activity.leave(rewind);
+      answers = await Promise.all(detaching);
+    }
+    finally {
+      activity.leave(rewind);
+      waits.mock.restore();
+    }
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`false,false ${WorkFolder.attached(site).id}`, `${answers.map(t => t.hasErrors).join(",")} ${FolderLeavesTests.released(host)}`);
+  }
+
+  @TestMethod
+  public async leavesTheFolderTheCommittedDetachFoundWhenTheChatWentElsewhereAndBackMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const [first, second] = ["first", "second"].map(t => FolderLeavesTests.folder(host, t));
+    const check = (path: string): Promise<FolderState> => host.projects.checkFolderAsync(path, null);
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);
+    const left: (string | null)[] = [];
+
+    const detached = await host.chats.detachFolderAsync(new ChatIdParams(chat.id), async () => {
+      await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(second)), check);
+      await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);
+    }, async t => {
+      left.push(t.attachedFolder);
+      await Promise.resolve();
+    });
+
+    Assert.areEqual(`${first} null`, `${left.join(",")} ${detached.attachedFolder}`);
+  }
+
+  @TestMethod
   public async releasesNothingWhenTheChangeFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
 
     const error = await Assert.throwsAsync(() => host.engine.leaveFolderAsync(chat.id, async leavingAsync => {
-      await leavingAsync();
+      await host.context.database.connection.runInTransactionAsync(t => leavingAsync(chat, t));
       throw new RangeError("Refused.");
     }), RangeError);
 
@@ -128,13 +179,10 @@ export class FolderLeavesTests {
   }
 
   @TestMethod
-  public async runsTheChangeOfAChatThatIsGoneAndReleasesNothing(): Promise<void> {
+  public async releasesNothingForAChangeThatNeverLeaves(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const changed = await host.engine.leaveFolderAsync("missing", async leavingAsync => {
-      await leavingAsync();
-      return 7;
-    });
+    const changed = await host.engine.leaveFolderAsync("missing", () => Promise.resolve(7));
 
     Assert.areEqual("7 0", `${changed} ${host.checkpoints.releases.length}`);
   }
@@ -195,7 +243,7 @@ export class FolderLeavesTests {
       host.registry, host.events, host.attachments, undefined, host.log);
 
     const changed = await engine.leaveFolderAsync(chat.id, async leavingAsync => {
-      await leavingAsync();
+      await host.context.database.connection.runInTransactionAsync(t => leavingAsync(chat, t));
       return "changed";
     });
 

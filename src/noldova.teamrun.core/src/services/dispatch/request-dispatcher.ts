@@ -600,10 +600,7 @@ export class RequestDispatcher {
         const params = ChatMoveParams.fromJson(payload);
         const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
         await guardAsync();
-        const moved = await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.moveAsync(params, async () => {
-          await guardAsync();
-          await leavingAsync();
-        }));
+        const moved = await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.moveAsync(params, guardAsync, leavingAsync));
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
@@ -622,10 +619,7 @@ export class RequestDispatcher {
         const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
         await guardAsync();
         const attached = await this.engine.leaveFolderAsync(params.chatId,
-          leavingAsync => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t), async () => {
-            await guardAsync();
-            await leavingAsync();
-          }));
+          leavingAsync => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t), guardAsync, leavingAsync));
         return attached.toJson();
       }
       case MethodName.ChatFolderAdd:
@@ -640,10 +634,7 @@ export class RequestDispatcher {
         const params = ChatIdParams.fromJson(payload);
         const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
         await guardAsync();
-        return (await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.detachFolderAsync(params, async () => {
-          await guardAsync();
-          await leavingAsync();
-        }))).toJson();
+        return (await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.detachFolderAsync(params, guardAsync, leavingAsync))).toJson();
       }
       case MethodName.ChatRewind:
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
