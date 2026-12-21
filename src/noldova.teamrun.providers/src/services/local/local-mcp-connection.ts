@@ -15,6 +15,7 @@ import type { AppServerClientInfo } from "../../models/app-server-client-info.js
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalHostTool } from "../../models/local-host-tool.js";
 import type { LocalMcpLaunch } from "./local-mcp-launch.js";
+import { LocalMcpRequest } from "./local-mcp-request.js";
 import { LocalMcpTool } from "./local-mcp-tool.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSavedValues } from "./local-saved-values.js";
@@ -53,7 +54,7 @@ export class LocalMcpConnection {
     const close = (): void => void connection.closeAsync();
     signal.addEventListener(LocalResources.abortEvent, close, { once: true });
     try {
-      await connection.client.connect(connection.transport, { signal });
+      await LocalMcpRequest.runAsync(signal, own => connection.client.connect(connection.transport, { signal: own }));
       await connection.listAsync(signal);
       signal.throwIfAborted();
       return connection;
@@ -89,8 +90,9 @@ export class LocalMcpConnection {
     const found: LocalChatTool[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.client.request({ method: LocalResources.mcpListMethod, params: Object.isUndefined(cursor) ? {} : { cursor } },
-        ListToolsResultSchema, { signal });
+      const params = Object.isUndefined(cursor) ? {} : { cursor };
+      const page = await LocalMcpRequest.runAsync(signal, own => this.client.request({ method: LocalResources.mcpListMethod, params },
+        ListToolsResultSchema, { signal: own }));
       found.push(...page.tools.map(t => LocalHostTool.fromJson(t).tool));
       cursor = page.nextCursor;
     } while (!Object.isUndefined(cursor));

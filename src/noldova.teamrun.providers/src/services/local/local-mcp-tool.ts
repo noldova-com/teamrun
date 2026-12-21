@@ -11,6 +11,7 @@ import { CallToolResultSchema, ErrorCode, McpError } from "@modelcontextprotocol
 import type { JsonObject } from "@noldova/context.json";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
+import { LocalMcpRequest } from "./local-mcp-request.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSavedValues } from "./local-saved-values.js";
 
@@ -39,8 +40,9 @@ export class LocalMcpTool {
 
   public async callAsync(input: JsonObject, signal: AbortSignal): Promise<unknown> {
     try {
-      return await this.client.request({ method: LocalResources.mcpCallMethod, params: { name: this.nativeName, arguments: input } }, CallToolResultSchema,
-        { signal, timeout: LocalResources.mcpCallTimeout });
+      const params = { name: this.nativeName, arguments: input };
+      return await LocalMcpRequest.runAsync(signal, own => this.client.request({ method: LocalResources.mcpCallMethod, params }, CallToolResultSchema,
+        { signal: own, timeout: LocalResources.mcpCallTimeout }));
     }
     catch (error) {
       if (signal.aborted || !(error instanceof McpError) || error.code === Number(ErrorCode.RequestTimeout))
