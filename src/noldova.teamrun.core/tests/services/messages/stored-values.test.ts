@@ -216,14 +216,16 @@ export class StoredValuesTests {
   }
 
   @TestMethod
-  @TestData("half an emoji at its end", `${"a".repeat(3_999)}\ud83d`)
-  @TestData("the other half at its start", `\ude00${"a".repeat(3_999)}`)
-  @TestData("a replacement character", `${"a".repeat(3_999)}\ufffd`)
-  @TestData("an emoji where its head ends", `${"a".repeat(199)}\ud83d\ude00${"b".repeat(3_000)}`)
-  @TestData("a blank start", `${" ".repeat(3_000)}text`)
-  @TestData("only spaces", " ".repeat(3_000))
-  @TestData("controls and line separators", "\u0000\u2028\u2029\"\\\n".repeat(500))
-  public async readsBackTheSameTextWrittenNewAndStoredByTheReclaim(_: string, text: string): Promise<void> {
+  @TestData("half an emoji at its end", String.empty, "a", 3_999, "\ud83d")
+  @TestData("the other half at its start", "\ude00", "a", 3_999, String.empty)
+  @TestData("a replacement character", String.empty, "a", 3_999, "\ufffd")
+  @TestData("an emoji where its head ends", `${"a".repeat(199)}\ud83d\ude00`, "b", 3_000, String.empty)
+  @TestData("a blank start", String.empty, " ", 3_000, "text")
+  @TestData("only spaces", String.empty, " ", 3_000, String.empty)
+  @TestData("controls and line separators", String.empty, "\u0000\u2028\u2029\"\\\n", 500, String.empty)
+  public async readsBackTheSameTextWrittenNewAndStoredByTheReclaim(_: string, start: string, fill: string, count: number,
+    end: string): Promise<void> {
+    const text = `${start}${fill.repeat(count)}${end}`;
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const list = [text, "\ud83d", "\ufffd"];
@@ -309,7 +311,7 @@ export class StoredValuesTests {
     await using host = await CoreHost.createAsync();
     const connection = host.context.database.connection;
 
-    Assert.areEqual(["\"changes\"", "\"file_path\"", "\"kind\":\"Plan\"", "\"kind\":\"SubAgent\"", "\"notebook_path\"", "\"status\":\"Running\"", " -> ",
+    Assert.areEqual([" -> ", "\"changes\"", "\"file_path\"", "\"kind\":\"Plan\"", "\"kind\":\"SubAgent\"", "\"notebook_path\"", "\"status\":\"Running\"",
       ".markdown\"", ".md\"", ".txt\"", "push"].join("|"), [...searched].sort().join("|"));
     for (const text of searched) {
       const [entry, ...others] = Resources.searchedTexts.filter(t => t.pattern.test(text));
