@@ -28,6 +28,7 @@ import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
 import { LaunchedApps } from "./launched-apps.ts";
+import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessControl } from "./process-control.ts";
 import { ProcessStatus } from "./process-status.ts";
@@ -428,6 +429,7 @@ export class TeamRunApp {
       this.isTracing = true;
     }
     const window = await application.firstWindow();
+    await PointerPlace.watchAsync(window);
     window.on("pageerror", t => this.failures.push(`renderer: ${t.message}`));
     window.on("console", t => this.console.push(`${t.type()}: ${t.text()}`));
     this.window = window;
