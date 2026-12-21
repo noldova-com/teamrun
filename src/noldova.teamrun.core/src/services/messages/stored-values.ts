@@ -17,6 +17,7 @@ import { DetailKind, JsonDepth, Resources as ProtocolResources } from "@noldova/
 import { ExpandedRecord } from "../../models/expanded-record.js";
 import { LongValue } from "../../models/long-value.js";
 import { Resources } from "../../resources.js";
+import { StepPace } from "../step-pace.js";
 
 export class StoredValues {
   private readonly threshold: number;
@@ -38,10 +39,11 @@ export class StoredValues {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherMessageContentUses, [messageId, used]));
     if (found.length === 0 || !StoredValues.isObject(message))
       return json;
-    return JSON.stringify(StoredValues.withStored(message, found, ids));
+    return JSON.stringify(StoredValues.withStored(message, found, ids, Buffer.byteLength(json, Resources.utf8Encoding)));
   }
 
-  public async expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>): Promise<readonly DataRecord[]> {
+  public async expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>,
+    signal?: AbortSignal): Promise<readonly DataRecord[]> {
     const marked = new Map<DataRecord, JsonValue>();
     for (const record of records)
       if (record.hasField(Resources.jsonColumn)) {
@@ -51,6 +53,7 @@ export class StoredValues {
       }
     if (marked.size === 0)
       return records;
+    await StepPace.hearStopAsync(signal);
     const ids = new Set<number>();
     for (const value of marked.values())
       StoredValues.collectIds(value, ids);
@@ -84,10 +87,11 @@ export class StoredValues {
   public static expandedDetail(detail: JsonValue, contents: ReadonlyMap<number, string>): JsonValue {
     if (!StoredValues.isObject(detail))
       return detail;
-    const { [Resources.storedValuesField]: stored, ...rest } = detail;
+    const stored = detail[Resources.storedValuesField];
     if (!Array.isArray(stored))
       return detail;
-    let expanded: JsonValue = rest;
+    let expanded: JsonValue = Object.fromEntries(Object.entries(detail)
+      .filter(([key]) => key !== Resources.storedValuesField && key !== Resources.storedSizeField));
     for (const entry of stored) {
       if (!StoredValues.isObject(entry))
         continue;
@@ -149,11 +153,10 @@ export class StoredValues {
     return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readInteger(Resources.idColumn)]));
   }
 
-  private static withStored(message: JsonObject, found: readonly LongValue[], ids: ReadonlyMap<string, number>): JsonObject {
+  private static withStored(message: JsonObject, found: readonly LongValue[], ids: ReadonlyMap<string, number>, length: number): JsonObject {
     const details = message[ProtocolResources.detailsField];
     if (!Array.isArray(details))
       return message;
-    let length = 0;
     const stored = details.map((detail, index) => {
       const own = found.filter(t => t.detail === index);
       if (own.length === 0 || !StoredValues.isObject(detail))
@@ -161,11 +164,11 @@ export class StoredValues {
       let compact: JsonValue = detail;
       for (const value of own) {
         compact = StoredValues.replaced(compact, value.path, 0, value.head);
-        length += value.value.length;
       }
       const entries = own.map(t => ({ [Resources.pathField]: [...t.path], [Resources.contentField]: StoredValues.idOf(ids, t.hash),
         [Resources.lengthField]: t.value.length, ...(t.isList ? { [Resources.listField]: true } : {}) }));
-      return StoredValues.isObject(compact) ? { ...compact, [Resources.storedValuesField]: entries } : compact;
+      return StoredValues.isObject(compact)
+        ? { ...compact, [Resources.storedValuesField]: entries, [Resources.storedSizeField]: JSON.stringify(detail).length } : compact;
     });
     return { ...message, [ProtocolResources.detailsField]: stored, [Resources.storedLengthField]: length };
   }

@@ -11,7 +11,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { MessageCompaction, Resources, StoredValues } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
@@ -146,7 +146,8 @@ export class MessageCompactionTests {
     return JSON.stringify(new Message(id, "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Text, "Built it.", null, MessageCompactionTests.TIME),
       new MessageDetail(1, DetailKind.Command, "npm run build", { output: `${id}\n${MessageCompactionTests.OUTPUT}` }, MessageCompactionTests.TIME)
-    ], null, MessageCompactionTests.TIME, null, MessageCompactionTests.TIME).toJson());
+    ], new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
+    MessageCompactionTests.TIME, MessageCompactionTests.TIME, MessageCompactionTests.TIME).toJson());
   }
 
   private static idsOf(count: number): readonly string[] {

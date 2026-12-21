@@ -840,6 +840,7 @@ export class Resources {
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedLengthField: string = "storedLength";
+  public static readonly storedSizeField: string = "storedSize";
   public static readonly contentField: string = "content";
   public static readonly lengthField: string = "length";
   public static readonly pathField: string = "path";
@@ -850,7 +851,9 @@ export class Resources {
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedMarker: string = "\"storedValues\":";
-  public static readonly storedLengthOf: string = `CASE WHEN instr(json, '${Resources.storedMarker}') > 0 THEN coalesce(json_extract(json, '$.storedLength'), 0) ELSE 0 END`;
+  public static readonly storedSizeOf: string =
+    `iif(instr(json, '${Resources.storedMarker}') > 0, coalesce(json_extract(json, '$.storedLength'), octet_length(json)), octet_length(json))`;
+  public static readonly storedStepSize: string = "coalesce(d.value ->> '$.storedSize', length(d.stored))";
   public static readonly createMessageContents: string =
     "CREATE TABLE messageContents (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, length INTEGER NOT NULL, data BLOB NOT NULL)";
   public static readonly createMessageContentUses: string =
@@ -1604,7 +1607,8 @@ export class Resources {
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
   public static readonly selectMessageById: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE id = ?`;
   public static readonly selectMessageDetailsBefore: string = `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m",
-    "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, sum(length(d.stored)) OVER (ORDER BY d.key DESC) - length(d.stored) AS later "
+    "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, "
+    + `sum(${Resources.storedStepSize}) OVER (ORDER BY d.key DESC) - ${Resources.storedStepSize} AS later `
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
     + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
   public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
@@ -3778,7 +3782,7 @@ export class Resources {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
     return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
       + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
-      + `FROM (SELECT sequence, min(octet_length(json) + ${Resources.storedLengthOf}, ?) AS size ${page} ?)) `
+      + `FROM (SELECT sequence, min(${Resources.storedSizeOf}, ?) AS size ${page} ?)) `
       + "WHERE total = size OR total <= ?)";
   }
 

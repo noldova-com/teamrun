@@ -16,7 +16,10 @@ import {
   MessageContentReadParams,
   MessageDetail,
   MessagePageParams,
-  MessageStatus
+  MessageStatus,
+  ObservedSettings,
+  Provenance,
+  RequestedSettings
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -121,7 +124,8 @@ export class StoredValuesTests {
       new MessageDetail(1, DetailKind.Command, StoredValuesTests.OUTPUT,
         { command: "npm run build", output: StoredValuesTests.OUTPUT }, StoredValuesTests.TIME),
       new MessageDetail(2, DetailKind.FileChange, "changed files", { files: [...StoredValuesTests.FILES], status: "completed" }, StoredValuesTests.TIME)
-    ], null, StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
+    ], new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
+    StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
   }
 
   private static async readJsonAsync(host: CoreHost, id: string): Promise<string> {

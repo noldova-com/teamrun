@@ -55,15 +55,15 @@ export class MessageTable {
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
       await this.joinAsync(query.reach, transaction, signal);
-      return this.stored.expandAsync(await transaction.queryAsync(query.query), t => transaction.queryAsync(t));
+      return this.stored.expandAsync(await transaction.queryAsync(query.query), t => transaction.queryAsync(t), signal);
     }
     const connection = this.context.database.connection;
     if (Object.isNull(query.reach.unjoined))
-      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t));
+      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t), signal);
     if (!this.isRecovered)
       await this.recoverAsync();
     if (![...this.stepped.values()].some(t => query.reach.includes(t)))
-      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t));
+      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t), signal);
     return this.runInTransactionAsync(t => this.queryAsync(query, t));
   }
 

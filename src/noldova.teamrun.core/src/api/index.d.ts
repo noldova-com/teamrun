@@ -4665,8 +4665,10 @@ export declare class Resources {
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail, its content id and its length. */
   public static readonly storedValuesField: string;
-  /** A stored message's field that holds the length of every value its details keep in `messageContents`. */
+  /** A stored message's field that holds its size in bytes as it was written, before its long values moved to `messageContents`. */
   public static readonly storedLengthField: string;
+  /** A stored detail's field that holds its JSON length as it was written, so a page of a reply's steps is sized as before its values moved. */
+  public static readonly storedSizeField: string;
   /** A stored value's field that holds its row in `messageContents`. */
   public static readonly contentField: string;
   /** A stored value's field that holds its length in characters. */
@@ -4687,8 +4689,10 @@ export declare class Resources {
   public static readonly storedCompressionLevel: number;
   /** The text a stored message's JSON holds when one of its details keeps values in `messageContents`. */
   public static readonly storedMarker: string;
-  /** The SQL expression for the length of a message's stored values, 0 when it keeps none. */
-  public static readonly storedLengthOf: string;
+  /** The SQL expression for a message's size in bytes as it was written, before any of its values moved to `messageContents`. */
+  public static readonly storedSizeOf: string;
+  /** The SQL expression for a step's length in a page of a reply's steps: its length as it was written when its values moved, else its own. */
+  public static readonly storedStepSize: string;
   /** Creates `messageContents`, which holds each long value once, by its hash, compressed. */
   public static readonly createMessageContents: string;
   /** Creates `messageContentUses`, which records each message that uses a stored value. */
@@ -10287,9 +10291,11 @@ export declare class StoredValues {
    * Puts the stored values back in each row whose `json` keeps any, read in one query.
    * @param records The rows read.
    * @param read Runs a query where the rows were read.
+   * @param signal Stops the read before its stored values are read, once it is aborted.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>,
+    signal?: AbortSignal): Promise<readonly DataRecord[]>;
 
   /** Reads and decompresses stored values by their ids. */
   public static readAsync(ids: readonly number[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>): Promise<ReadonlyMap<number, string>>;
