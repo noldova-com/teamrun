@@ -25,7 +25,8 @@ A calmer chat: short answers stay in place, Stop agents really stops, and backgr
 - **Local models go further.**
   A Local models reply goes on past 24 steps, offers the thinking levels its server names, and names a chat in time even with a slow thinking model.
 - **Antigravity gets extra folders.**
-  Antigravity teammates now get a chat's extra folders. Its tools can still read and write outside them without asking, so removing a folder doesn't reliably take access away.
+  Antigravity teammates now get a chat's extra folders.
+  Its tools can still read and write outside them without asking, so removing a folder doesn't reliably take access away.
 
 ## 0.0.32
 
