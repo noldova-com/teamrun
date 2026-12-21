@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -27,6 +27,12 @@ export class BranchPushesService implements IBranchPushesService {
     return new PushedRepositoryList(await this.context.branchPushes.listRepositoriesAsync());
   }
 
+  public async listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList> {
+    const store = this.context.branchPushes;
+    return new TeammatePullRequestList(await store.listOfTeammateAsync(teammateId), await store.listRepositoriesOfTeammateAsync(teammateId),
+      store.unreadFoldersOf(teammateId));
+  }
+
   public async matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch> {
     const store = this.context.branchPushes;
     const found = new Set(params.pullRequests.map(t => t.head.branch));
@@ -39,6 +45,8 @@ export class BranchPushesService implements IBranchPushesService {
     });
     for (const pullRequest of claims.created)
       this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
+    if (claims.isGiven)
+      this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided);
   }
 }

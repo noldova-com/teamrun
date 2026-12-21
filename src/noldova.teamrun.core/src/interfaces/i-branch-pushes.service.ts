@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { PullRequestsMatch, PullRequestsMatchParams, PushedRepositoryList } from "@noldova/teamrun.protocol";
+import type { PullRequestsMatch, PullRequestsMatchParams, PushedRepositoryList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 export interface IBranchPushesService {
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
+  listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
 }
