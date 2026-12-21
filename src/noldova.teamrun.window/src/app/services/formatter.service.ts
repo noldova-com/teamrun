@@ -1262,10 +1262,7 @@ export class FormatterService {
 
   public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
-    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
-      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
-
-    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
+    const result = this.isActive(message) ? null : texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? null;
+    return new Set(ChatDetails.lastTextOnly() ? texts.filter(t => t !== result).map(t => t.key) : []);
   }
 }

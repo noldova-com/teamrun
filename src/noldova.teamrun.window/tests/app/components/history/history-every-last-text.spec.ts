@@ -10,6 +10,7 @@ import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.proto
 
 import { LastTextCase } from "../../../fixtures/last-text-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MarkerCase } from "../../../fixtures/marker-case.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -66,5 +67,32 @@ describe("HistoryComponent with every reply's last text", () => {
       await feed.openAsync();
 
       await Wait.until(() => expect(shown()).toEqual(expected), MarkdownWait.coldImport);
+    });
+
+  const said = ["The bridge is closed."];
+  const markers = [
+    new MarkerCase("a direct reply", (t, marked) => t.own("Plan the trip.", 0).put(1, "m0", marked, MessageStatus.Completed, 1), said, said),
+    new MarkerCase("a direct reply with nothing else to say", (t, marked) => t.own("Plan the trip.", 0).put(1, "m0", marked, MessageStatus.Completed, 1), [], []),
+    new MarkerCase("a joined reply", (t, marked) => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
+      .put(2, "m0", marked, MessageStatus.Completed, 1), said, ["Last 1.", ...said]),
+    new MarkerCase("a woken reply", (t, marked) => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
+      .from("Bob", "The ridge is closed.", 1).put(3, "m2", marked, MessageStatus.Completed, 1).from("Carol", "Parking is free.", 2)
+      .put(5, "m4", [SampleData.detail(0, DetailKind.Text, "Merged.")], MessageStatus.Completed, 2), said, ["Last 1.", ...said, "Merged."]),
+    new MarkerCase("a reply in a mixed group", (t, marked) => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
+      .woken(["Bob"], 1).put(3, "m2", marked, MessageStatus.Completed, 1).own("And the bus?", 2)
+      .put(5, "m4", [SampleData.detail(0, DetailKind.Text, "Merged.")], MessageStatus.Completed, 2), said, ["Last 1.", ...said, "Merged."])
+  ];
+
+  it.each(markers.flatMap(group => [1, 2].map(count => ({ group, count }))))(
+    "shows $group.name that ends with $count texts listed as empty by its last text that isn't listed, with only the last text shown", async ({ group, count }) => {
+      const step = (sequence: number): MessageDetail =>
+        new MessageDetail(sequence, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: `c${sequence}` }, OtherChatsFeed.at(1));
+      const ends = Array.from({ length: count }, (_, index) => [step(2 * index + 1), SampleData.detail(2 * index + 2, DetailKind.Text, ".")]).flat();
+      const marked = [...group.earlier.map(t => SampleData.detail(0, DetailKind.Text, t)), ...ends];
+      feed = group.build(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["."]), marked);
+      await feed.openAsync();
+
+      await Wait.until(() => expect(shown()).toEqual(group.shown), MarkdownWait.coldImport);
+      expect(feed.all(".nol-markdown-view").filter(t => t.checkVisibility()).map(t => t.textContent.trim())).not.toContain(".");
     });
 });

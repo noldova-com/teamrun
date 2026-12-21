@@ -100,7 +100,7 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(listed.filter(t => t === ".")).toEqual([]);
   });
 
-  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, with only the last text shown %s", async isLastTextOnly => {
+  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, unless only the last text is shown, with only the last text shown %s", async isLastTextOnly => {
     const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["Done.", "."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
       .own("Is it done?", 0).thought("Done.", 0).own("And now?", 1).thought(".", 1, [step]).own("Sure?", 2);
@@ -110,10 +110,11 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Completed, 2);
 
     await Wait.until(() => expect(feed.outline().filter(t => t.startsWith("Lead")))
-      .toEqual(["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]), MarkdownWait.coldImport);
+      .toEqual(isLastTextOnly ? ["Lead | 12:00 PM", "Lead | 12:01 PM", "Lead | 12:02 PM"] : ["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]),
+    MarkdownWait.coldImport);
   });
 
-  it("keeps the answer to the person's own message in sight beside a listed last text, with only the last text shown", async () => {
+  it("shows the answer to the person's own message by itself when its last text is listed, with only the last text shown", async () => {
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .own("How is it?", 0).thought(".", 0, [SampleData.detail(0, DetailKind.Text, "Two tests fail."), step]);
@@ -121,7 +122,7 @@ describe("HistoryComponent with messages from other chats", () => {
 
     await Wait.until(() => {
       const texts = feed.all("[data-message-id=m1] .nol-markdown-view").map(t => t.textContent.trim());
-      expect(texts).toEqual(["Two tests fail.", "."]);
+      expect(texts).toEqual(["Two tests fail."]);
     }, MarkdownWait.coldImport);
   });
 
