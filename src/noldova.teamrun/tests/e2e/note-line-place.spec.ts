@@ -88,7 +88,7 @@ class NoteLinePlace {
   }
 
   public static async expectWithinAsync(chat: Locator, when: string): Promise<void> {
-    const edge = chat.locator("nol-teamrun-person-flags .flags");
+    const edge = chat.locator("nol-teamrun-person-flags .row").first();
     const buttons = chat.locator("nol-teamrun-person-flags .actions button");
     await expect(async () => {
       const { right } = await ElementBox.ofAsync(edge);

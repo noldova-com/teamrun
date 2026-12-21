@@ -181,7 +181,7 @@ describe("OrganizationChatComponent", () => {
     await Wait.until(() => expect(texts("nol-teamrun-person-flags .line")).toEqual(["Which logo?"]));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message .activity-line .running-dot")).toHaveLength(1));
 
-    await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .flags").left,
+    await Wait.until(() => AppearanceFixture.expectPixels(edges("nol-teamrun-person-flags .row").left,
       edges("nol-teamrun-history-message .nol-message-content").left));
   });
 
