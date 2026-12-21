@@ -133,13 +133,12 @@ export class MessageTable {
     const message = reply.message;
     const previous = this.saved.get(message.id);
     this.saved.set(message.id, reply);
-    const isTold = previous?.tellsSameAs(reply) === true;
     const step = previous?.stepTo(reply, new Date().toISOString()) ?? null;
     if (Object.isNull(step))
       return this.writeWholeAsync(message, JSON.stringify(message.toJson()), transaction);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.upsertOpenReplyStep, [step.position, step.json, step.updatedAt, step.messageId])) > 0;
     if (isFound) {
-      if (!isTold)
+      if (previous?.tellsSameAs(reply, step) !== true)
         await this.saveFactsAsync(message, transaction);
       await this.recordAsync(message.id, ChangeOperation.Update, transaction);
     }

@@ -17089,6 +17089,14 @@ export declare class MessageFacts {
   public constructor(message: Message);
   /** The row's values, in the order `Resources.saveMessageFacts` takes them. */
   public get values(): readonly (string | number | null)[];
+  /** Whether a message with the status is still open, and so isn't in the search yet. */
+  public static isOpenStatus(status: MessageStatus): boolean;
+  /**
+   * Whether the lists get the same answers of a step before and after it changed.
+   * @param before The step as it was, or undefined for a new one.
+   * @param after The step as it is now.
+   */
+  public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean;
 }
 
 /**
@@ -17112,9 +17120,10 @@ export declare class SavedReply {
   /**
    * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
    * @param next The same reply as it is saved now.
-   * @returns True when this reply is stored, both are open and the lists get the same answers; false otherwise.
+   * @param step The row that leads from this reply to the next, as `stepTo` gives it.
+   * @returns True when the reply is open and the one step that changed gives the lists the same answers; false otherwise.
    */
-  public tellsSameAs(next: SavedReply): boolean;
+  public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean;
   /**
    * The one row that leads from this reply to the next.
    * @param next The same reply as it is saved now.

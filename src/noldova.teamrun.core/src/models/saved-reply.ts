@@ -14,13 +14,11 @@ import { OpenReplyStep } from "./open-reply-step.js";
 
 export class SavedReply {
   public readonly message: Message;
-  private readonly facts: MessageFacts;
   private readonly header: string;
   private isStored: boolean = false;
 
   public constructor(message: Message) {
     this.message = message;
-    this.facts = new MessageFacts(message);
     this.header = JSON.stringify(message.withDetails([], message.hasEarlierDetails).toJson());
   }
 
@@ -28,8 +26,10 @@ export class SavedReply {
     this.isStored = true;
   }
 
-  public tellsSameAs(next: SavedReply): boolean {
-    return this.isStored && this.facts.isOpen && next.facts.isOpen && JSON.stringify(this.facts.values) === JSON.stringify(next.facts.values);
+  public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean {
+    const changed = next.message.details[step.position];
+    return !Object.isUndefined(changed) && MessageFacts.isOpenStatus(next.message.status)
+      && MessageFacts.tellsSame(this.message.details[step.position], changed);
   }
 
   public stepTo(next: SavedReply, updatedAt: string): OpenReplyStep | null {
