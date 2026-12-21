@@ -85,7 +85,7 @@ describe("the organization messages page's docs shot of a manager's chat whose e
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "org-alice");
     fixture.componentRef.setInput("title", OrganizationChats.alice.title);
-    element().style.width = "426px";
+    element().style.width = "560px";
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
