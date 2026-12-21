@@ -67,7 +67,7 @@ export class LocalResources {
   public static readonly transcriptOmitted: string = "[Earlier messages are left out here.]";
   public static readonly roomMade: string =
     "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
-  public static readonly filesLeftOut: string = "The text of the added files didn't fit the model's context, so it got only their paths.";
+  public static readonly filesLeftOut: string = "The text of the added files no longer fits the model's context, so TeamRun left it out and the model has their paths.";
   public static readonly noRoom: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
   public static readonly noSummary: string = "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.";
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
