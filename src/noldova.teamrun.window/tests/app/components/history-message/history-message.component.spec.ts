@@ -1505,6 +1505,24 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector(".run-toggle"), one(".step-live-toggle").getAttribute("aria-expanded")]).toEqual([null, "true"]);
   });
 
+  it("keeps a step closed once the person closes it in its open run, when the next step starts", async () => {
+    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
+    const test = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", title: "Run the tests" });
+    const build = detail(2, DetailKind.Command, "> npm run build", { tool: "Bash", title: "Build the app" });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test]));
+    fixture.componentRef.setInput("revealsStep", 1);
+    fixture.componentRef.setInput("flashStart", new Date());
+    const rows = new CallRows(element(), CallRows.listed);
+    await Wait.until(() => expect(rows.opened()).toEqual(["false", "true"]));
+    fixture.componentRef.setInput("flashStart", null);
+    await fixture.whenStable();
+
+    await click(rows.toggle(1));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [ls, test, build]));
+
+    expect([one(".run-toggle").getAttribute("aria-expanded"), rows.opened().slice(0, 2)]).toEqual(["true", ["false", "false"]]);
+  });
+
   it("opens the list that holds a short thought asked for, and leaves the thought as it is, since its row says it whole", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Reasoning, "One idea."),
       detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Done.")]));
