@@ -8,6 +8,7 @@
 
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
+import { LastTextCase } from "../../../fixtures/last-text-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -23,32 +24,47 @@ describe("HistoryComponent with every reply's last text", () => {
   const worked = (sequence: number, minute: number): readonly MessageDetail[] => [SampleData.detail(0, DetailKind.Text, `Early ${sequence}.`),
     new MessageDetail(1, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: `b${sequence}` }, OtherChatsFeed.at(minute)),
     SampleData.detail(2, DetailKind.Text, `Last ${sequence}.`)];
-  const groups: Readonly<Record<string, (feed: OtherChatsFeed) => OtherChatsFeed>> = {
-    "one reply": t => t.own("Plan the trip.", 0),
-    "replies the person started": t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0).own("And the bus?", 1),
-    "replies other chats' messages woke": t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
-      .from("Bob", "The ridge is closed.", 1).put(3, "m2", worked(3, 1), MessageStatus.Completed, 1).from("Carol", "Parking is free.", 2),
-    "mixed replies": t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
-      .woken(["Bob"], 1).put(3, "m2", worked(3, 1), MessageStatus.Completed, 1).from("Carol", "Parking is free.", 2)
-  };
-  const shown = (): readonly string[] => feed.all("nol-teamrun-history-message:not(.from-person) .nol-markdown-view")
-    .filter(t => t.checkVisibility()).map(t => t.textContent.trim());
+  const groups = [
+    new LastTextCase("one reply", t => t.own("Plan the trip.", 0), 1, false),
+    new LastTextCase("replies the person started", t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0).own("And the bus?", 1), 3, false),
+    new LastTextCase("replies other chats' messages woke", t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
+      .from("Bob", "The ridge is closed.", 1).put(3, "m2", worked(3, 1), MessageStatus.Completed, 1).from("Carol", "Parking is free.", 2), 5, true),
+    new LastTextCase("mixed replies", t => t.own("Plan the trip.", 0).put(1, "m0", worked(1, 0), MessageStatus.Completed, 0)
+      .woken(["Bob"], 1).put(3, "m2", worked(3, 1), MessageStatus.Completed, 1).from("Carol", "Parking is free.", 2), 5, true)
+  ];
+  const textsOf = (selector: string): readonly string[] => feed.all(`${selector} .nol-markdown-view`).filter(t => t.checkVisibility()).map(t => t.textContent.trim());
+  const shown = (): readonly string[] => textsOf("nol-teamrun-history-message:not(.from-person)");
+  const lastOf = (sequence: number, isLastTextOnly: boolean): readonly string[] => isLastTextOnly ? [`Last ${sequence}.`] : [`Early ${sequence}.`, `Last ${sequence}.`];
 
-  const cases = Object.keys(groups).flatMap((t, index) => [true, false].map<[string, number, boolean]>(u => [t, [1, 3, 5, 5][index] ?? 0, u]));
-
-  it.each(cases)("keeps the last text of each of %s in view once the group ends, and every last text shown while it ran (%i messages before the last reply), with only the last text shown %s",
-    async (kind, last, isLastTextOnly) => {
-      feed = Required.of(groups[kind])(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly));
+  it.each(groups.flatMap(group => [true, false].map(isLastTextOnly => ({ group, isLastTextOnly }))))(
+    "keeps the last text of each of $group.name in view while the last one runs and once it ends, with only the last text shown $isLastTextOnly",
+    async ({ group, isLastTextOnly }) => {
+      const { last } = group;
+      feed = group.build(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, isLastTextOnly));
       await feed.openAsync();
       await feed.putAsync(last, `m${last - 1}`, worked(last, 3), MessageStatus.Running, 3);
-      await Wait.until(() => expect(feed.all(".nol-markdown-view").some(t => t.checkVisibility())).toBe(true), MarkdownWait.coldImport);
+      await Wait.until(() => expect(feed.all(".running-dot").some(t => t.checkVisibility())).toBe(true), MarkdownWait.coldImport);
       await feed.view.settleAsync();
-      const running = shown();
+      const finished = [1, 3].filter(t => t < last);
+      const active = Required.of(feed.all(group.isOnLine ? "nol-teamrun-line-work .work-words" : `[data-message-id=m${last}]`)[0]).innerText;
+      const running = [textsOf(`nol-teamrun-history-message:not(.from-person):not([data-message-id=m${last}])`),
+        [`Early ${last}.`, `Last ${last}.`].filter(t => active.includes(t))];
       await feed.putAsync(last, `m${last - 1}`, worked(last, 3), MessageStatus.Completed, 3);
 
-      const replies = [1, 3, 5].filter(t => t <= last);
-      const expected = replies.flatMap(t => isLastTextOnly ? [`Last ${t}.`] : [`Early ${t}.`, `Last ${t}.`]);
+      expect(running).toEqual([finished.flatMap(t => lastOf(t, isLastTextOnly)), group.isOnLine ? [`Last ${last}.`] : lastOf(last, isLastTextOnly)]);
+      await Wait.until(() => expect(shown()).toEqual([...finished, last].flatMap(t => lastOf(t, isLastTextOnly))), MarkdownWait.coldImport);
+    });
+
+  it.each([{ kind: "an earlier text", earlier: ["The bridge is closed."], expected: ["Last 1.", "The bridge is closed.", "Merged."] },
+    { kind: "no other text", earlier: [], expected: ["Last 1.", "Merged."] }])(
+    "shows a woken reply that ends with a text listed as empty by its last useful text when it has $kind", async ({ earlier, expected }) => {
+      const details = [...earlier.map(t => SampleData.detail(0, DetailKind.Text, t)),
+        new MessageDetail(1, DetailKind.Command, "> npm test\nPassed.", { tool: "Bash", toolUseId: "b3" }, OtherChatsFeed.at(1)), SampleData.detail(2, DetailKind.Text, ".")];
+      feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["."]).own("Plan the trip.", 0)
+        .put(1, "m0", worked(1, 0), MessageStatus.Completed, 0).from("Bob", "The ridge is closed.", 1).put(3, "m2", details, MessageStatus.Completed, 1)
+        .from("Carol", "Parking is free.", 2).put(5, "m4", [SampleData.detail(0, DetailKind.Text, "Merged.")], MessageStatus.Completed, 2);
+      await feed.openAsync();
+
       await Wait.until(() => expect(shown()).toEqual(expected), MarkdownWait.coldImport);
-      expect(running.filter(t => !shown().includes(t))).toEqual([]);
     });
 });

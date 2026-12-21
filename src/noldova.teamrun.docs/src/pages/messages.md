@@ -186,8 +186,9 @@ Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 ![A line of two messages from Bob and Carol whose reply runs a command, with Stop and then 1 task running at its end](/screenshots/messages-grouped-task.png)
 
 Once the reply has something for you, it gets rows of its own under the line, and stays there.
-That is a last text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
-Only the last text counts: a reply that said something before it ended on an empty text, such as a period, stays in the line.
+That is a text that doesn't count as empty, a question or a permission, an error, a page or an image it shows you, a plan, an attachment, a message you send into it, or a message to another chat that wasn't sent, which shows as an error that names whom it was for.
+A reply whose texts all count as empty, such as a period, stays in the line.
+One that said something before it ended on such a text stays in the line too, unless **Show only a reply's last text** is on: then it gets rows of its own, which show what it said.
 An answer that another chat waits for is for that chat, so its text alone keeps the reply in the line.
 A reply that only changed files stays in the line too, wherever the files are, and so does a reply you stopped, or one with only notes.
 A reply with none of these stays in the line too, and the line counts what it sent, such as **3 messages from Bob, Carol · 2 sent · 12:02–12:03 ›**.
@@ -454,7 +455,7 @@ These stay in view, whatever comes after them:
 
 - the last text of every finished reply, and the answer to your own message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
-- a reply that still works, with its live step, until its text takes the place of the one before it.
+- a reply that still works, with its live step, which gives way to that reply's answer once it ends.
 
 A reply that failed or was interrupted starts its own name row, so what comes before it and what comes after are two answers.
 A reply you stopped shows its last text like any other finished reply.
@@ -462,7 +463,7 @@ A reply you stopped shows its last text like any other finished reply.
 Click the row to read everything in its place, laid out as with the setting off: the lines, the texts and the steps between them, where several steps in a row share one row that opens to them.
 The texts that also show while it's closed stay bright, and the others are greyer.
 What you opened stays open when another reply joins.
-Find, a link to a message and a jump to a step open the row by themselves.
+Find, a link to a message and a jump to a step open the row by themselves when what they show is folded; a last text in view needs no opening.
 **Copy**, **Show stats** and the edited files count every reply under the name.
 
 ![The same replies opened, the texts that were folded greyer, with a line for each background command and the steps between them](/screenshots/messages-last-text-opened.png)

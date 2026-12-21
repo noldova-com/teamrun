@@ -128,10 +128,11 @@ describe("HistoryComponent with messages from other chats", () => {
   it.each([["a period", ".", false, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
     ["no text", "", false, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
       "no name | no time | The build fails."], 0],
-    ["a period", ".", true, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
+    ["a period", ".", true, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
+      "no name | no time | The build fails."], 0],
     ["no text", "", true, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
       "no name | no time | The build fails."], 0]])(
-    "shows the answer a reply wrote before its last step as a row only when it ends on no text, and lists it in the line when it ends on %s (\"%s\"), with only the last text shown %s",
+    "shows the answer a reply wrote before its last step as a row when it ends on no text, or with only the last text shown on %s (\"%s\"), and lists it in the line otherwise, with only the last text shown %s",
     async (_, text, isLastTextOnly, rows, listed) => {
       const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
       const step = new MessageDetail(2, DetailKind.Command, "> npm run note", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp);
