@@ -162,6 +162,7 @@ import {
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
+  WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessTerminator } from "@noldova/teamrun.providers";
@@ -2208,6 +2209,95 @@ export class RuntimePartTests {
     Assert.isTrue(listed.includes(`"status":"${MessageStatus.Cancelled}"`), listed);
     Assert.areEqual(1, listening);
     Assert.areEqual(0, context.tools.sessionStopListeners);
+  }
+
+  @TestMethod
+  public async endsTheRunningReplyWhenThePersonStopsAgentsHoldsTheNextOneUntilTheyResumeAndStopsListeningOnceDeactivated(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.holds = true;
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.tools.stopAll("The person stopped agents.");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const params = new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson();
+    const list = new MessageListParams(chat.id, null).toJson();
+
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", params);
+    const held = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const sessions = context.tools.sessions.length;
+    const ended = context.whenRepliesEnd();
+    context.tools.resumeAll();
+    await context.tools.whenSessionOpens();
+    context.tools.stopAll("The person stopped agents.");
+    await ended;
+    const stopped = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", list));
+    const listening = context.tools.stopListeners;
+    await part.deactivateAsync();
+
+    Assert.isTrue(held.includes(`"status":"${MessageStatus.Pending}"`), held);
+    Assert.areEqual(0, sessions);
+    Assert.isTrue(stopped.includes(`"status":"${MessageStatus.Cancelled}"`), stopped);
+    Assert.areEqual(2, listening);
+    Assert.areEqual(0, context.tools.stopListeners);
+  }
+
+  @TestMethod
+  public async leavesAWaitingMessageWaitingForResumeWhenAClientOutsideTheWindowSendsItNowWhileAgentsAreStopped(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new ChangingAdapter(context));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    context.tools.stopAll("The person stopped agents.");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const send = new MessageSendParams(chat.id, "Later", new RequestedSettings(ChangingAdapter.id, null, null), providerId);
+    const added = WaitingMessage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd",
+      new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson(), ShellClients.commandLine));
+    const list = { chatId: chat.id, afterId: null };
+
+    await RuntimePartTests.callAsync(context, "teamrun.waitingMessageSendNow", new WaitingMessageIdParams(added.id).toJson(), ShellClients.commandLine);
+    const outside = WaitingMessagesPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.waitingMessageList", list)).messages;
+    const replies = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat.id, null).toJson()));
+    await part.deactivateAsync();
+
+    Assert.areEqual(`${added.id} ${MessageDelivery.StopAndSend}`, outside.map(t => `${t.id} ${t.delivery}`).join());
+    Assert.isFalse(replies.includes("Later"), replies);
+  }
+
+  @TestMethod
+  public async logsAStopAndAResumeOfAgentsItCannotCarryOutRatherThanLeavingThemUnhandled(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    database.run("ALTER TABLE chatWakes RENAME TO chatWakesAway");
+    const stopped = RuntimeResources.formatStopFailed("Error ERR_SQLITE_ERROR");
+    const resumed = RuntimeResources.formatResumeFailed("Error ERR_SQLITE_ERROR");
+
+    context.tools.stopAll("The person stopped agents.");
+    await context.whenLogged(stopped);
+    context.tools.resumeAll();
+    await context.whenLogged(resumed);
+    database.run("ALTER TABLE chatWakesAway RENAME TO chatWakes");
+    await part.deactivateAsync();
+
+    Assert.areEqual(1, context.lines.filter(t => t === stopped).length, context.lines.join("\n"));
+    Assert.areEqual(1, context.lines.filter(t => t === resumed).length, context.lines.join("\n"));
   }
 
   @TestMethod

@@ -3037,12 +3037,15 @@ export interface IChatEngine {
   /**
    * Makes a waiting message Stop and send, clearing its failure, publishes `WaitingMessagesChanged`, and stops the chat's running
    * replies, or sends it when there are none; a stop or a send that throws is logged, as for `addWaitingAsync`, and the message waits.
+   * While agents are stopped, only the window's Send now sends it and stops a reply the person started; from outside, it waits for
+   * Resume, whoever queued it.
    * @param params The waiting message.
+   * @param fromOutside Whether a client other than TeamRun's window asked; by default, the window did.
    * @returns The waiting message, as Stop and send.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown waiting message, or `ErrorCode.Conflict` while a reply's answer for it
    * can't be stored.
    */
-  sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
+  sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
@@ -10446,9 +10449,14 @@ export declare class TurnWake {
    * chat's open replies to end. Any other turn is already running, so its reply starts at once beside them and shows each step as it happens.
    */
   public readonly waitsItsTurn: boolean;
+  /**
+   * The provider's ids of every background task whose end started the turn: `taskId` alone by default, and several when they ended together,
+   * where `taskId` is `null`.
+   */
+  public readonly endedTaskIds: readonly string[];
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[]);
 }
 
 /**
@@ -14037,7 +14045,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param tasks Where the reply's background tasks are kept; nowhere by default.
    * @param planUsage Where the plan use the reply's provider reports is kept; nowhere by default.
    * @param wakes Starts the reply for a turn the provider began on its own after this one, at once or, for a wake with `waitsItsTurn`,
-   *   once the chat has no other reply open; none by default, so no such turn shows.
+   *   once the chat has no other reply open, given the ids of the tasks this reply stopped; none by default, so no such turn shows.
    * @param checkpoints Where the reply takes a checkpoint of its work folder before its turn, and reads the files its turn changed as
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
@@ -14065,7 +14073,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
-    wakes?: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null,
+    wakes?: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null,
     checkpoints?: ReplyCheckpoints | null,
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
@@ -14740,6 +14748,21 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public stopSessionAsync(session: string, reason: string): Promise<void>;
 
   /**
+   * Ends every running reply in every chat, as the person's own stop of each does, with the sub-agents and the provider's own
+   * tasks that outlive a reply, and holds every reply that would start by itself until {@link resumeAgentsAsync}: wakes and
+   * messages that wait stay where they are, and a message that another chat, the command line or an app outside TeamRun sends
+   * is stored with its reply pending. A message the person sends starts its reply. Shell commands run on. A stop that fails is
+   * written to the log and stops no other.
+   */
+  public stopAgentsAsync(): Promise<void>;
+
+  /**
+   * Lets everything that waited since {@link stopAgentsAsync} go, in each chat's usual order. The replies the stop ended don't
+   * start again.
+   */
+  public resumeAgentsAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
@@ -14792,7 +14815,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
+  public sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc

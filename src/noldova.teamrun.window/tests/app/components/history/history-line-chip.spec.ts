@@ -23,6 +23,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with the running tasks of a line", () => {
   const chip = "nol-teamrun-work-line .nol-chip";
+  const checks = "nol-teamrun-empty-reply-check, .empty-reply";
   const agent = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, "Search the code",
     new SubAgent(`a${String(sequence)}`, "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(2));
   const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m5", "codex", "npm test",
@@ -83,11 +84,12 @@ describe("HistoryComponent with the running tasks of a line", () => {
           const shown = Required.of(feed.all(chip)[0]);
           const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
             .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
-          const buttons = [".empty-reply button, button.empty-reply", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+          const buttons = [...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
           const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
           AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
           expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
+          expect(feed.all(checks)).toEqual([]);
           expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
           expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
           expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
@@ -111,7 +113,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
 
   it.each(["nothing more", "a waiting message"].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
     .flatMap(width => [false, true].map(isOpen => [extra, width, isOpen] as const))))(
-    "keeps the check and Stop in reach of a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
+    "keeps Stop in reach and no check in a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
       feed.view.element().style.width = width;
       feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
         .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
@@ -120,21 +122,23 @@ describe("HistoryComponent with the running tasks of a line", () => {
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
-      const buttons = ["button.empty-reply", ".work-stop", ...Required.of(extras.get(extra))].map(t => feed.all(t));
+      const buttons = [".work-stop", ...Required.of(extras.get(extra))].map(t => feed.all(t));
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
+      expect(feed.all(checks)).toEqual([]);
       expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
     });
 
   it.each([...kinds.keys()].flatMap(label => [...extras.keys()].flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
-    "keeps %s with %s in reach %s wide with the largest message text", async (label, extra, width) => {
+    "keeps %s with %s in reach and no check %s wide with the largest message text", async (label, extra, width) => {
       SizedChat.paint(TextSizeCase.default.withMessage(18));
       await openAsync(label, MessageStatus.Running, width, extra);
       const shown = Required.of(feed.all(chip)[0]);
-      const buttons = ["button.empty-reply", ".work-stop", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+      const buttons = [".work-stop", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
 
       expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
+      expect(feed.all(checks)).toEqual([]);
       expect(covered([...feed.all(".work-head .sent-chevron"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
     });
 

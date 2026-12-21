@@ -6,6 +6,16 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
+@if (notices().length > 0) {
+  <ul class="nol-teamrun-waiting-notices" [attr.aria-label]="resources.waitingNoticesLabel">
+    @for (notice of notices(); track notice.id) {
+      <li class="nol-teamrun-waiting-notice nol-teamrun-note-line">
+        <span class="nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ resources.waitingNoticeIcon }}</span>
+        <span class="nol-teamrun-note-line-text">{{ resources.formatWaitingNotice(notice) }}{{ resources.waitingNoticeState }}</span>
+      </li>
+    }
+  </ul>
+}
 @if (messages().length > 0) {
   <section class="nol-teamrun-waiting" [attr.aria-label]="resources.waitingMessagesLabel">
     <ul class="nol-teamrun-waiting-list">

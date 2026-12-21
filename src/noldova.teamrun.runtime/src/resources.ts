@@ -1038,6 +1038,14 @@ export class Resources {
     return `TeamRun could not post a ${kind} notification: ${failure}.`;
   }
 
+  public static formatStopFailed(kind: string): string {
+    return `TeamRun couldn't stop every agent (${kind}).`;
+  }
+
+  public static formatResumeFailed(kind: string): string {
+    return `TeamRun couldn't let every chat go on after agents were resumed (${kind}).`;
+  }
+
   public static formatSessionStopFailed(kind: string): string {
     return `TeamRun couldn't end the turn of a tool session a module stopped (${kind}).`;
   }

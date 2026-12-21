@@ -1493,7 +1493,7 @@ export class AcpAdapter implements IProviderAdapter {
   private async paramsOf(request: TurnRequest, initialized: JsonReader, served: ServedEndpoint | null): Promise<Record<string, JsonValue>> {
     const params: Record<string, JsonValue> = { cwd: request.workingDirectory, mcpServers: this.serversOf(request, initialized, served,
       await this.starter.readEnvironmentAsync(this.agent.baseEnvironment)) };
-    if (request.extraDirectories.length > 0 && AcpAdapter.offersSession(initialized, Resources.acpAdditionalDirectoriesField))
+    if (AcpAdapter.offersSession(initialized, Resources.acpAdditionalDirectoriesField))
       params[Resources.acpAdditionalDirectoriesField] = [...request.extraDirectories];
     const meta = { ...this.agent.sessionMeta(request.requested) ?? {}, ...this.agent.toolGate?.metaOf(initialized) ?? {} };
     if (Object.keys(meta).length > 0)

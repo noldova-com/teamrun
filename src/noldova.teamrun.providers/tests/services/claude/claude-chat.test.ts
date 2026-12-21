@@ -289,6 +289,7 @@ export class ClaudeChatTests {
       await woken;
 
       Assert.areEqual(JSON.stringify([[null, null]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
+      Assert.areEqual("server,tests", first.wakes.flatMap(t => t.endedTaskIds).join());
     }
     finally { await adapter.shutdown(); }
   }
@@ -415,6 +416,7 @@ export class ClaudeChatTests {
 
       Assert.areEqual(TurnOutcome.Completed, wake.outcome);
       Assert.areEqual(JSON.stringify([[null, null]]), JSON.stringify(first.wakes.map(t => [t.taskId, t.command])));
+      Assert.areEqual("check,lint", first.wakes.flatMap(t => t.endedTaskIds).join());
       Assert.areEqual(2, query.inputs.length);
       const prompt = JSON.stringify([ClaudeChatTests.taskEnded("`npm run check`", "completed", check),
         ClaudeChatTests.taskEnded("`npm run lint`", "failed", lint)].join(Resources.lineSeparator)).slice(1, -1);

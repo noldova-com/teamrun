@@ -278,8 +278,8 @@ describe("HistoryComponent with the work of replies to other chats on their line
     await feed.receiveAsync();
     const grouped = Required.of(feed.all("nol-teamrun-work-line .work-head")[0]).getBoundingClientRect();
 
-    expect([folded, opened, closed]).toEqual([[["1 message from Bob · 12:01 PM"], ["Running a command…"]], [["m0", "m1"], true], [["m0", "m1"], 0]]);
-    expect([outline().slice(2), feed.shownTexts(words)]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM"], ["Running a command…"]]);
+    expect([folded, opened, closed]).toEqual([[["1 message from Bob · working for 1s · 12:01 PM"], ["Running a command…"]], [["m0", "m1"], true], [["m0", "m1"], 0]]);
+    expect([outline().slice(2), feed.shownTexts(words)]).toEqual([["2 messages from Bob, Alice · working for 1s · 12:01–12:02 PM"], ["Running a command…"]]);
     AppearanceFixture.expectPixels((grouped.top + grouped.bottom) / 2, (line.top + line.bottom) / 2);
   });
 

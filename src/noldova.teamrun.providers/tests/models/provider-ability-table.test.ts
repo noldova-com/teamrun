@@ -34,6 +34,19 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
+  public givesExtraFoldersToAntigravityWithoutANoteAndNamesWhyOnlyForAProviderThatDoesNotTakeThem(): void {
+    const answers = Object.entries(ProviderAbilityTableTests.rows).map(([provider, row]) => `${provider} ${row.cellOf(ProviderAbility.ExtraFolders).answer}`
+      + ` ${String(row.cellOf(ProviderAbility.ExtraFolders).reasonAgainst())}`);
+
+    Assert.areEqual([`claude ${AbilityAnswer.Works} null`, `codex ${AbilityAnswer.Works} null`, `copilot ${AbilityAnswer.Works} null`,
+      `grok ${AbilityAnswer.Cannot} ${Resources.grokExtraFoldersAbility}`, `opencode ${AbilityAnswer.Cannot} ${Resources.opencodeExtraFoldersAbility}`,
+      `cursor ${AbilityAnswer.NotChecked} null`, `antigravity ${AbilityAnswer.Works} null`, `pi ${AbilityAnswer.Works} null`,
+      `fx ${AbilityAnswer.NotChecked} null`, `muse ${AbilityAnswer.Cannot} ${Resources.museExtraFoldersAbility}`,
+      `local ${AbilityAnswer.Works} null`, `acpAgent ${AbilityAnswer.NotChecked} null`].join("|"), answers.join("|"));
+    Assert.areEqual(Resources.antigravityExtraFoldersAbility, ProviderAbilityTable.antigravity.cellOf(ProviderAbility.ExtraFolders).detail);
+  }
+
+  @TestMethod
   public answersReadOnlyModeAsOneFxAndAnAddedAcpAgentCantGiveWithWhy(): void {
     const cells = [ProviderAbilityTable.fx, ProviderAbilityTable.acpAgent].map(t => t.cellOf(ProviderAbility.ReadOnlyMode));
 
