@@ -207,6 +207,17 @@ describe("OrganizationDetailsComponent", () => {
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([[], "Offline"]);
   });
 
+  it.each([[null, "100% used \u00B7 Limit"], [20, "100% used \u00B7 Limit"], [100, "100% used \u00B7 5h"]] as const)(
+    "shows a used-up account as used up whatever its windows say: %s%%", async (used, shown) => {
+      const windows = Object.isNull(used) ? [] : [new PlanWindow(PlanWindowName.FiveHour, used, null)];
+      await create(context => context.answer(MethodName.PlanUsageList, () =>
+        [new PlanUsage("codex", "a1", windows, SampleData.timestamp, null, true).toJson()]));
+
+      await focus("Alice");
+
+      expect(fact("Usage")).toBe(shown);
+    });
+
   it("says when a teammate has no model of its own, no usage with a percent, and nothing said yet, and that a stopped one runs nothing", async () => {
     await create(context => context.answer(MethodName.PlanUsageList, () =>
       [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, null, null, null, null, true)], SampleData.timestamp).toJson()]));

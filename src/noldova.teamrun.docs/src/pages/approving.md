@@ -11,35 +11,48 @@ This page covers what a reply shows and how you answer it.
 The header names the teammate who answered.
 Hover over its name or avatar to see the provider, model and effort.
 
-### Its activity line
+### Its name row
 
-One line says where the reply is, with a timer.
-By default it sits at the reply's end, under its newest text or step and just above its time and **Stop**, so new texts and steps appear above it:
+The reply's name row says where the reply is, with a timer.
+It follows the teammate's name and the reply's time, with **Stop** at its end while the reply works, so it stays in its place as new texts and steps come in below:
 
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
 - **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, if the provider reports it;
-- **Waiting for its turn**, behind another reply in the chat;
+- **Waiting**, in place of the time, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
 - **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
-  A reply that ran no steps has no **Worked for** line, since there's nothing to open; its stats in the footer still show its time.
+  A reply that ran no steps has no **Worked for**; its stats still show its time.
 
-A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
+After that comes a status such as **Interrupted**.
+A count of the work that still runs, such as `2 tasks running`, stands at the row's end, also beside a status.
+The row leaves out **Waiting for permission**, **Waiting for your answer** and **Failed** when the card or the red error under it already says so.
 
 ### Steps
 
-Each step a teammate takes, such as reading a file, running a command or editing a file, folds with the steps around it.
-Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
-Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+Each step a teammate takes, such as reading a file, running a command or editing a file, shows between the reply's texts.
 
-While the reply works, the step running now shows just above its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
+A single step between two texts, or before the first or after the last, has a row with its own title, such as `Run the tests`.
+Open the row to see the exact command and its output.
+A green dot beside the title means the step still runs, and a step that failed says so after its title.
+A row without an arrow has nothing more to show.
+A title too long for its row ends with "…"; hover over it to read it whole.
+
+![A reply with a step called Read the trails, closed, between its first two texts, and a step called Run the tests, opened to its input and output, above its last text](/screenshots/approving-single-step.png)
+
+Several steps in a row fold into a line that names what they did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
+Open the line to see its steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+A single step you opened stays open when a second one joins it.
+
+While the reply works, the step running now shows under its newest text or step, unless you open that line's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
-By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
-To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, the line stays there as **Worked for**, with the rest folded under it and only the last text shown below it.
-The reply's footer then keeps only its actions.
+By default, only a reply's last text shows, as **Show only a reply's last text** under Settings › TeamRun › Chat details is on.
+Everything else folds under **Working for** on the name row while the reply works, and under **Worked for** once it ends; click it to open the rest.
+Several replies under one name then read as one answer, as [Only the last text](messages.md#only-the-last-text) tells.
+Turn it off to keep every text in its place, in the order the teammate wrote it, with each run of steps between them folded on its own, as above.
+When the reply sent messages to other chats, the row counts them too, such as **Worked for 9s · 1 message to Bob**, where there's room.
 
 A command step shows the command as its input and the result as its output.
 When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
@@ -71,9 +84,12 @@ The rest of the chat stays as it was, and TeamRun keeps the saved data of both.
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
-Each file opens to its diff; **Enable word wrap** wraps long lines.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files, moved 1 file` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
+Each row ends with the lines added and removed, then `Added`, `Edited`, `Deleted` or `Moved`, each in a column of its own; a long path is cut before them.
+A picture, or another file without counted lines, shows no line numbers.
+Each file with a diff opens to it; **Enable word wrap**, at the end of an open file's path, wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
+The note leaves out the files that Finder and File Explorer write by themselves: `.DS_Store`, `Thumbs.db` and `desktop.ini`.
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### Links to files
@@ -91,7 +107,7 @@ In that row, a link in a reply from another chat names the file in that chat's f
 
 ### When a reply ends
 
-A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
+A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy** and **Show stats** beside them when you point at or focus the reply.
 **Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
@@ -107,7 +123,7 @@ A chat with no replies yet shows "No activity in this chat."
 
 The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
-![The Edited files panel with two replies from Builder, the first one's file open with its changes and the second one's closed](/screenshots/approving-edited-files.png)
+![The Edited files panel with two replies from Builder, the first one's edited file open with its changes above a moved one, and the second one's closed: an edited file, a new picture without line numbers and a deleted file](/screenshots/approving-edited-files.png)
 
 ## Plans and Plan first
 
@@ -116,6 +132,7 @@ The **Edited files** panel, beside it, lists the files each reply's tools change
 A teammate keeps work of several steps in its own plan.
 TeamRun shows it in the reply as one block, with the plan's title and its progress, such as "1 of 3".
 Opening the block shows the plan and its checklist, and the **Plans** panel lists the chat's plans.
+A plan that waits for you to approve it opens by itself; you can fold it and open it again without approving it.
 
 In the Plans panel, each plan folds to its header, which shows who wrote it, when, how many steps are done, and **Copy**.
 Choose the header, or press Enter or Space on it, to open or fold the plan.
@@ -148,7 +165,7 @@ When the provider refuses the switch, doesn't answer in time, or can't switch a 
 The same goes for a reply that was just starting when you turned Plan first on.
 The teammate's next reply then starts in a new session.
 
-![A cancelled Codex reply with its step opened: Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
+![A cancelled Codex reply whose only step says Codex didn't confirm it switched the reply to planning, so TeamRun stopped it](/screenshots/approving-plan-first-stop.png)
 
 The other providers' plan modes show only their checklist.
 
@@ -230,12 +247,15 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
+The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
+
+![A question, then a finished reply whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
 When the last one ended just before you chose the count, the panel opens it under **Finished**.
 
-![A finished reply whose header says 1 agent running, with its footer under it](/screenshots/approving-background-running.png)
+![A question, then a finished reply whose name row shows its time, how long it worked, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
 Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.
@@ -280,6 +300,8 @@ It shows:
 - who asks, such as `Codex · command`, `Claude Code · file change` or `GitHub Copilot · tool`, or, for a call to one of TeamRun's modules, the module, the tool, the teammate and its chat, such as `Git · git_commit · Codex in "Fix the login"`;
 - for a module's request, when it expires: five minutes after it was asked.
 
+Its buttons, such as **Allow once** and **Deny**, start at the card's left edge, under its details.
+
 When a request nests too deeply to show whole, the card says so above the request's text, before you open its other lines.
 If you allow it, the tool gets all of it, so deny it when you want to know first what the hidden part says.
 
@@ -295,12 +317,19 @@ A value of several lines has its name on a line of its own, and each of its line
 In a file's text and its diffs a tab shows as a tab, and other hidden characters show escaped.
 When a part can't be shown, such as a value over 4,194,304 characters (4 MiB of plain ASCII text) or one TeamRun couldn't read, the card says so above the request's text.
 It also says when Codex asks to change files without naming them: if you allow that, it can change any of them.
+When an ACP agent sends a step's input or changes before it asks about that step, and the request leaves them out, the card shows them from the step; what the request says itself comes first.
+The card's title is the request's own when it has one, and a TeamRun tool you approved runs without asking only when the request itself names it, never when only its step does.
+A request from a sub-agent takes only that sub-agent's step, even before TeamRun knows the sub-agent, and never a step of the main chat with the same id.
+The files an ACP agent's request names as its locations show on the card unless a path in its inputs or diffs is each of them, whole and the same.
+When neither the request nor its step says what the agent will do, the card says so, so you don't allow something you can't see.
 Anywhere else, a tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows by its code, as `\u{0009}` or `\u{202E}`, so a command or a commit message reads as it will run.
 When the text holds such a code itself, the card doubles its backslash, as in `\\u{0009}`, so the two never look the same; every other backslash stays as it is.
 An empty value shows as `""`, and one that holds quotes at both ends itself stands on a line of its own, after a bar.
 A detail with no label of its own shows as its value alone, with an empty line between details, and each line of a message a teammate wrote, such as a commit message, starts with a bar, `│`.
 On a Stage or Unstage card, each file gets the same bar when a name after the first starts with a space, which could look like the rest of the name above it; one file alone never gets it.
 A secret keeps its label and shows as hidden.
+
+![A Grok card to write release-notes.md that says Grok didn't say what it will do, as the request has no input and no changes, above Allow and Deny](/screenshots/approving-unsaid-request.png)
 
 A step's one-line summary can cut a command short, ending in `…`, or name only a few of a tool's inputs; the card shows them all.
 When Claude Code says why it asks, the card shows a **Why you're asked** line: the ask rule in your Claude Code settings that matches, or Claude Code's own reason.
@@ -311,6 +340,7 @@ An ACP agent may not name the tool it calls, so TeamRun recognizes its own typin
 When another server's call with those fields fails, it stays hidden too.
 A call without a name that misses one of those fields shows what was typed: TeamRun hides it once it receives that same call while the step is still open, and otherwise the text stays readable.
 After a very long reply with many such calls, a late update of an old step shows only as **An earlier step**.
+A request about such a step hides its input too, since TeamRun no longer knows whether it types.
 TeamRun can't recognize a call when the agent changes what it shows of the input, puts it more than one level inside other data, or writes the text only into the step's title or a message.
 When the teammate's own summary of such a call repeats the text, the step doesn't keep the summary either.
 When TeamRun can't read such a call, it stores nothing of what was typed, and a failed call says only that it failed, with the reason when the terminal or the computer gave one TeamRun knows.
@@ -341,7 +371,7 @@ Only **Allow once** lets the reply start.
 If you deny, the reply says the teammate didn't start, and why.
 A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
-While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
+While a request waits, its chat in the Explorer says **Waiting for permission**; the reply shows the card.
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
 It closes as denied, or as cancelled when the new mode stops the reply first.
@@ -383,9 +413,11 @@ The page, the button's name and the screenshot show on the step that ran.
 ## Questions
 
 A teammate can stop to ask you questions.
-The reply shows a card, "*name* asks you", with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The reply shows a card under the teammate's name with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
+The name above says who asks, so the card doesn't say it again; a sub-agent's card still names the sub-agent.
+**Answer** and **Skip** start at the card's left edge.
 **Answer** waits until every question has an answer; **Skip** answers none.
-While only questions wait, the reply says **Waiting for your answer**.
+While only questions wait, the reply's open step says **Waiting for your answer**.
 
 Other teammates in the same chat can start their queued replies while you decide.
 If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
@@ -428,7 +460,8 @@ The new reply then starts with a row that says what came back; open it to see mo
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
   When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
-- **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
+- **Sub-agent "Search" ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines, which look the same as a step's.
+  A sub-agent or command that didn't succeed says how it ended after its name, such as **Background command "Build" · Failed (exit code 1) ›** or **· Stopped**.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
 When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out, lost a value it needs or was edited, such as a new address under the same name, the new reply stops at once with a note that says so, and runs no tool.
@@ -438,8 +471,9 @@ The teammate's session ends with it, and your next message starts the teammate a
 ## When a reply fails
 
 A failed reply shows its reason in the chat, in the provider's own words, with the error's code when the provider gave one, such as `Internal error (code -32603)`.
+The red error says it once: the reply's header doesn't add **Failed**.
 
-- When the provider doesn't offer the chosen model, **Choose a model** opens the picker or the teammate's dialog.
+- When the provider doesn't offer the chosen model, the error says so; choose another model in the message box or in the teammate's dialog.
 - When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
@@ -456,7 +490,7 @@ More fixes are on [Troubleshooting](troubleshooting.md).
 
 ## Stop
 
-A working reply has **Stop** at the end of its footer.
+A working reply has **Stop** at the end of its name row.
 Stop ends the reply and its running sub-agents, and closes its open cards.
 On a line that several replies share, it ends each of them that runs.
 When another reply joins that line after you chose Stop, choose Stop again to end that one too.

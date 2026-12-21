@@ -85,6 +85,7 @@ For a repository with 100 or more open pull requests, it asks at most every 30 m
 
 The **Changes** view in the right dock lists the shown chat's pull requests with their checks, review and lines added and removed; choose one to open it.
 Under them, each of the chat's repositories shows its uncommitted files and lines.
+Changes without counted lines, such as only pictures, show no line numbers.
 Without the Git or GitHub module, or signed out of GitHub, the view says so.
 When a read fails, it says which, under the pull requests it could read.
 

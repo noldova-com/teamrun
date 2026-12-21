@@ -37,6 +37,22 @@ export class PlanUsageServiceTests {
   }
 
   @TestMethod
+  public async keepsAPlanUsePerLimitPoolSoOneIsUsedUpWhileAnotherHasRoom(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const window = (percent: number, pool: string): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, percent, PlanUsageServiceTests.at(1), null, null, false, null, pool);
+
+    const first = host.planUsage.record("antigravity", "acc-1", [window(100, "gemini"), window(10, "3p")], "2026-11-02T10:00:00.000Z", "Google AI Pro");
+    host.planUsage.record("antigravity", "acc-1", [window(20, "3p")], "2026-11-02T10:01:00.000Z");
+
+    Assert.areEqual("gemini true", `${first.pool} ${first.usedUp}`);
+    Assert.areEqual("gemini 100 true Google AI Pro;3p 20 false Google AI Pro",
+      host.planUsage.list().map(t => `${t.pool} ${t.windows[0]?.usedPercent} ${t.usedUp} ${t.plan}`).join(";"));
+    host.timer.advance(PlanUsageServiceTests.hour);
+    await PlanUsageServiceTests.settled();
+    Assert.areEqual("false,false", host.planUsage.list().map(t => t.usedUp).join(","));
+  }
+
+  @TestMethod
   public async letsTheStateGoAtTheResetWithNoNewReportAndPublishesIt(): Promise<void> {
     await using host = await PlanUsageServiceTests.hostAtNowAsync();
     const windows = [new PlanWindow(PlanWindowName.FiveHour, 100, PlanUsageServiceTests.at(2))];

@@ -469,8 +469,8 @@ export class Resources {
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
   public static readonly attachChatFolderDescription: string = "Attaches a folder as the main folder of a chat without a project, replacing the one it has, "
     + "after the person allows it; the chat's next reply runs in it. Name chat_id, or teammate_id for a direct report's Organization chat, "
-    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat or a turn runs in that folder "
-    + "or its repository, your own included.";
+    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat, your own included; "
+    + "a turn of another chat in that folder doesn't stop it, and a rewind there makes it wait until the rewind ends.";
   public static readonly addChatFolderDescription: string = "Adds an extra folder to a chat, after the person allows it; the chat's next reply can read and write it. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat, which opens when it doesn't exist yet.";
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
@@ -1038,6 +1038,14 @@ export class Resources {
     return `TeamRun could not post a ${kind} notification: ${failure}.`;
   }
 
+  public static formatStopFailed(kind: string): string {
+    return `TeamRun couldn't stop every agent (${kind}).`;
+  }
+
+  public static formatResumeFailed(kind: string): string {
+    return `TeamRun couldn't let every chat go on after agents were resumed (${kind}).`;
+  }
+
   public static formatSessionStopFailed(kind: string): string {
     return `TeamRun couldn't end the turn of a tool session a module stopped (${kind}).`;
   }
@@ -1083,8 +1091,8 @@ export class Resources {
   }
 
   public static formatAttachRefused(reason: string): string {
-    return `${reason} A chat's main folder changes only while no reply runs in the chat and no turn runs in that folder or its repository, `
-      + "so TeamRun didn't ask the person; attach it after this turn ends, or ask the person to.";
+    return `${reason} A chat's main folder changes only while no reply runs in that chat, `
+      + "so TeamRun didn't ask the person; attach it once that chat's reply ends, or ask the person to.";
   }
 
   public static formatProgramRefused(program: string): string {

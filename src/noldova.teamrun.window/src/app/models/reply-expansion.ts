@@ -20,13 +20,13 @@ export class ReplyExpansion {
   public readonly fileParts: WritableSignal<readonly OpenFilePart[]>;
   public readonly fileList: WritableSignal<boolean>;
   public readonly allFiles: WritableSignal<boolean>;
-  public readonly plan: WritableSignal<boolean>;
+  public readonly plan: WritableSignal<boolean | null>;
   public readonly planChoice: WritableSignal<boolean | null>;
   public readonly planFinished: WritableSignal<boolean | null>;
   public readonly handovers: WritableSignal<ReadonlySet<number>>;
 
-  public constructor() {
-    this.activity = signal(new Set());
+  public constructor(opened: readonly number[] = []) {
+    this.activity = signal(new Set(opened));
     this.activityClosed = signal(new Set());
     this.activityBodies = signal(new Set());
     this.activityChildren = signal(new Map());
@@ -35,7 +35,7 @@ export class ReplyExpansion {
     this.fileParts = signal([]);
     this.fileList = signal(false);
     this.allFiles = signal(false);
-    this.plan = signal(false);
+    this.plan = signal(null);
     this.planChoice = signal(null);
     this.planFinished = signal(null);
     this.handovers = signal(new Set());

@@ -186,7 +186,7 @@ export class ConversationMembersComponent {
   }
 
   protected description(teammate: Teammate): string {
-    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId));
+    const usedUp = this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
     const state = this.store.isTeammateProviderDisabled(teammate.id) ? [Resources.providerDisabledLabel]
       : this.store.isTeammateUnavailable(teammate.id) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === teammate.providerId);

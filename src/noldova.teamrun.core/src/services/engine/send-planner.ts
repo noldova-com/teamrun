@@ -167,6 +167,8 @@ export class SendPlanner {
     signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
     revoked: AbortSignal | null = null, waitingId: string | null = null, place: GroupPlace | null = null): Promise<MessageSendResult> {
     const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
+    const isAsked = this.state.agentStops.isStopped && Object.isNull(params.senderToken)
+      && (Object.isNull(waitingId) ? Object.isNull(marked) : this.state.agentStops.lets(waitingId));
     if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
       this.requireTurn(params.senderToken);
       await this.refuseUnrestrictedAsync(params.requested, params.requested.mode, params.providerId);
@@ -179,7 +181,7 @@ export class SendPlanner {
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
-        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place);
+        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place, isAsked);
       }
       catch (error) {
         if (!Object.isNull(allowed) || round >= Resources.sendAskRounds || !SendPlanner.isChanged(error))
@@ -194,7 +196,8 @@ export class SendPlanner {
   }
 
   private async storeAsync(plan: SendPlan, shown: string | null, params: MessageSendParams, prompt: string | null, marked: MessageSender | null,
-    outside: MessageSender | null, revoked: AbortSignal | null, waitingId: string | null, place: GroupPlace | null): Promise<MessageSendResult> {
+    outside: MessageSender | null, revoked: AbortSignal | null, waitingId: string | null, place: GroupPlace | null,
+    isAsked: boolean): Promise<MessageSendResult> {
     const { chat, folder, origin, sender, group } = plan;
     let used = plan;
     const sending = Object.isNull(origin) ? undefined : this.state.replyRuns.get(origin);
@@ -233,16 +236,18 @@ export class SendPlanner {
         const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null,
           MessageStatus.Completed, stopped ? [...details, note] : details, null, now, null, now, attachments,
           null, null, mentions.map(t => new TeammateMention(t.id, t.name)), sender ?? marked);
-        const pending: ReplyWork[] = [];
+        const prepared: ReplyWork[] = [];
         for (const participant of stopped ? [] : participants) {
-          const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + pending.length + 1, now, hop, used.turns,
+          const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + prepared.length + 1, now, hop, used.turns,
             null, null, transaction);
           if (!Object.isNull(item))
-            pending.push(item);
+            prepared.push(item);
         }
         if (!stopped && !Object.isNull(defaultReply))
-          pending.push(await this.teammateReplies.prepareDefaultReplyAsync(defaultReply, providerId, message, sequence + pending.length + 1, now, hop,
+          prepared.push(await this.teammateReplies.prepareDefaultReplyAsync(defaultReply, providerId, message, sequence + prepared.length + 1, now, hop,
             used.turns, transaction));
+        const isAwaited = params.wakeWhenDone && !Object.isNull(origin) && origin.message.chatId !== chat.id;
+        const pending = isAwaited ? prepared.map(t => t.withAwaited()) : prepared;
         const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0
           ? new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, origin.message.chatId, origin.message.id, chat.id,
             pending.map(t => t.message.id), ChatWakeState.Waiting, null, origin.hop, now)
@@ -272,6 +277,8 @@ export class SendPlanner {
       });
       sent = message;
       work = pending;
+      if (isAsked)
+        this.state.agentStops.start(pending);
       if (!Object.isNull(origin))
         for (const item of pending)
           item.sendFrom(origin);
@@ -453,7 +460,7 @@ export class SendPlanner {
   public async startingProviderOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Provider | null> {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction);
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId), new Set<string>(), current, transaction);
+    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction);
     return this.providers.findAsync(entry.providerId, transaction);
   }
 

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
@@ -83,7 +84,7 @@ export interface IChatEngine {
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
-  sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
+  sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
@@ -99,7 +100,7 @@ export interface IChatEngine {
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
   releaseProjectAsync(project: Project): Promise<void>;
-  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
   countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;

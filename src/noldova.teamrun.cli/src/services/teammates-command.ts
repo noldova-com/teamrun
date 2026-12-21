@@ -19,6 +19,8 @@ import {
   PlanUsage,
   ProjectListing,
   Provider,
+  ProviderKind,
+  ProviderKindListParams,
   type ProviderModelList,
   Teammate,
   TeammateUsage
@@ -55,6 +57,7 @@ export class TeammatesCommand extends TeamRunCommand {
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const usage = await this.client.listAsync(MethodName.TeammateUsageList, null, signal, t => TeammateUsage.fromJson(t));
     const plans = await this.client.listAsync(MethodName.PlanUsageList, null, signal, t => PlanUsage.fromJson(t));
+    const kinds = await this.client.listAsync(MethodName.ProviderKindList, new ProviderKindListParams(false).toJson(), signal, t => ProviderKind.fromJson(t));
     const listed = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
     const organizations = Object.isNull(caller) ? listed : listed.filter(t => t.placements.some(u => u.teammateId === caller));
     const rows: JsonObject[] = [];
@@ -64,8 +67,9 @@ export class TeammatesCommand extends TeamRunCommand {
       const joined = chats.filter(t => t.members.includes(teammate.id)).map(t => t.chat);
       const answering = open.some(t => t.teammateId === teammate.id);
       const used = usage.filter(t => t.teammateId === teammate.id);
-      const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind) ?? null;
-      const windows = read?.windows ?? [];
+      const pool = kinds.find(t => t.id === provider?.kind)?.limitPoolOf(teammate.model) ?? null;
+      const read = Object.isNull(provider) ? null : plans.find(t => t.providerId === provider.id && t.kind === provider.kind && t.pool === pool) ?? null;
+      const own = Object.isNull(read) ? [] : [read];
       const placed = organizations.filter(t => t.placements.some(u => u.teammateId === teammate.id));
       const model = catalogs.get(teammate.providerId)?.models.find(t => Object.isNull(teammate.model) ? t.isDefault : t.id === teammate.model);
       const bounds = model?.contextWindows ?? null;
@@ -91,7 +95,8 @@ export class TeammatesCommand extends TeamRunCommand {
           [Resources.costUsdField]: t.usage.costUsd, [Resources.contextTokensField]: t.usage.context?.usedTokens,
           [Resources.contextWindowField]: t.usage.context?.windowTokens
         })),
-        [Resources.planWindowsField]: windows.map(t => TeammatesCommand.reported(t.toJson())),
+        [Resources.planWindowsField]: own.flatMap(t => t.windows).map(t => TeammatesCommand.reported(t.toJson())),
+        [Resources.planStopsField]: Resources.planStopsOf(own),
         [Resources.organizationsField]: placed.map(t => {
           const department = TeammatesCommand.departmentOf(t, teammate.id);
           const managerId = t.managerOf(teammate.id);
@@ -111,8 +116,8 @@ export class TeammatesCommand extends TeamRunCommand {
         if (!Object.isNull(line))
           lines.push(line);
       }
-      if (windows.length > 0)
-        lines.push(Resources.formatPlanWindows(windows));
+      if (own.some(t => t.usedUp || t.windows.length > 0))
+        lines.push(Resources.formatPlans(own));
       for (const organization of placed) {
         const managerId = organization.managerOf(teammate.id);
         lines.push(Resources.formatTeammatePlace(organization.name, TeammatesCommand.departmentOf(organization, teammate.id),

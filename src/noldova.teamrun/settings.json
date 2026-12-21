@@ -56,17 +56,6 @@
       "group": "Chat details"
     },
     {
-      "name": "teamrun.showWakeReason",
-      "title": "Why a reply started",
-      "description": "Opens a reply that you didn't ask for with the line that says what started it: a background task that ended, or the compaction of a session left idle.",
-      "type": { "kind": "Boolean" },
-      "default": false,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
       "name": "teamrun.showTokenCounts",
       "title": "Token counts",
       "description": "Shows the tokens in and out in a reply's footer. Off, the footer keeps a button that shows the reply's stats, tokens included.",
@@ -80,9 +69,9 @@
     {
       "name": "teamrun.showLastTextOnly",
       "title": "Show only a reply's last text",
-      "description": "Folds everything a finished reply did before its last text under its Worked for line, its earlier texts with its steps. Off, every text shows in its place and each run of steps between them folds on its own.",
+      "description": "Shows one answer under each name: its last text, with everything before it folded under the name row, which says what it holds. The answer to your own message and whatever needs you always show. Off, every text shows in its place and each run of steps between them folds on its own.",
       "type": { "kind": "Boolean" },
-      "default": false,
+      "default": true,
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",
@@ -117,31 +106,9 @@
       "group": "Chat details"
     },
     {
-      "name": "teamrun.groupOtherChatMessages",
-      "title": "Group messages from other chats in a row",
-      "description": "Folds two or more messages in a row that come from other chats, with the replies to them that count as empty or only send messages to other chats, into one line with how many it hides, who sent them and when. The line opens to every message. A reply with something to read ends the group, and the message it answers stays in view above it. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
-      "type": { "kind": "Boolean" },
-      "default": true,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
-      "name": "teamrun.groupSentMessages",
-      "title": "Group messages sent to other chats in a row",
-      "description": "Folds two or more messages a reply sends to other chats, with nothing to read between them, into one line with how many there are and who they went to. The line opens to every message. Messages from other chats sets whether groups start folded or open. Off, each message has its own line.",
-      "type": { "kind": "Boolean" },
-      "default": true,
-      "locality": "Shared",
-      "scopes": [],
-      "page": "TeamRun",
-      "group": "Chat details"
-    },
-    {
       "name": "teamrun.emptyReplies",
       "title": "Treat as an empty reply",
-      "description": "Texts that say nothing worth reading, such as a single period. A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it, its steps, files and sent messages stay. A reply to your own message always keeps its text. When nothing but thinking came before it, a reply to a message from another chat becomes a check on that message's line, as a reply with no text always does. Point at the check to see who answered, when and how long it took, and select it to read the reply. A reply that failed, was stopped or has a note always shows its text.",
+      "description": "Texts that say nothing worth reading, such as a single period. A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it, its steps, files and sent messages stay. A reply to your own message always keeps its text. When nothing but thinking came before it, a reply to a message from another chat becomes a check on that message's line, as a reply with no text always does. On a line of several messages, or of a finished sub-agent or background command, every finished reply with no last text, or with one of these, counts as empty, with or without steps, and the line has one check for all of them. Point at it to see who answered, when and how long each took, and select it to open the line with each in its place, after its steps. A reply that failed, was stopped or has a note always shows its text.",
       "type": { "kind": "List", "maxLength": 200 },
       "default": [],
       "locality": "Shared",

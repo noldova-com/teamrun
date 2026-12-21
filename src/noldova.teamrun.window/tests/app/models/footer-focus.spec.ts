@@ -58,4 +58,22 @@ describe("FooterFocus", () => {
     expect(moved).toBe("cancel");
     expect(document.activeElement).toBe(document.body);
   });
+
+  it("goes to the reply itself when no button of the row is left", () => {
+    const reply = document.createElement("div");
+    reply.setAttribute("role", "article");
+    reply.tabIndex = -1;
+    document.body.append(reply);
+    reply.append(row);
+    row.innerHTML = footer;
+    buttonOf(".nol-message-copy").focus();
+    const copy = Required.of(FooterFocus.heldIn("m1", row));
+    buttonOf(".nol-message-copy").remove();
+    buttonOf(".cancel").remove();
+    copy.restoreIn(row);
+    const focused = document.activeElement;
+    reply.remove();
+
+    expect(focused).toBe(reply);
+  });
 });

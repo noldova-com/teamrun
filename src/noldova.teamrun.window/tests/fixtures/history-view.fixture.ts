@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { MessagePageParams, MethodName, ReadingPositionSaveParams, type Message } from "@noldova/teamrun.protocol";
 import { VirtualListComponent } from "@noldova/ui.components.angular";
 
-import type { HistoryComponent } from "../../src/app/components/history/history.component";
+import { HistoryComponent } from "../../src/app/components/history/history.component";
 import { HistoryMessageComponent } from "../../src/app/components/history-message/history-message.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
@@ -24,12 +24,12 @@ import { PartReads } from "./part-reads.fixture";
 
 export class HistoryView {
   public static readonly revealLimit: number = 30_000;
-  private readonly host: () => ComponentFixture<HistoryComponent>;
+  private readonly host: () => ComponentFixture<unknown>;
   private readonly context: () => FakeWindowPartContext;
   private readonly heldStore: () => ChatStoreService;
   private readonly observers: MutationObserver[] = [];
 
-  public constructor(host: () => ComponentFixture<HistoryComponent>, context: () => FakeWindowPartContext,
+  public constructor(host: () => ComponentFixture<unknown>, context: () => FakeWindowPartContext,
     store: () => ChatStoreService = () => TestBed.inject(ChatStoreService)) {
     this.host = host;
     this.context = context;
@@ -47,7 +47,7 @@ export class HistoryView {
     }));
   }
 
-  public fixture(): ComponentFixture<HistoryComponent> {
+  public fixture(): ComponentFixture<unknown> {
     return this.host();
   }
 
@@ -212,7 +212,9 @@ export class HistoryView {
   }
 
   public partRevealedAsync(): Promise<void> {
-    const history = this.host().componentInstance;
+    const { componentInstance, debugElement } = this.host();
+    const history = componentInstance instanceof HistoryComponent ? componentInstance
+      : debugElement.query(By.directive(HistoryComponent)).injector.get(HistoryComponent);
     const reveal = history.revealPart.bind(history);
 
     return new Promise<void>(resolve => vi.spyOn(history, "revealPart").mockImplementation((index: number, part: Element) => {

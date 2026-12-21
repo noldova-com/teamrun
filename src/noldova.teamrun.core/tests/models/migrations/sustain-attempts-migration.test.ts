@@ -30,6 +30,6 @@ export class SustainAttemptsMigrationTests {
     using directory = new TemporaryDataDirectory();
     await using context = await TestDatabase.openAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
-      new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId) VALUES ('c', 't', 'p', 'none')")), Error);
+      new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES ('c', 't', 'p', '', 'none', 'limit')")), Error);
   }
 }

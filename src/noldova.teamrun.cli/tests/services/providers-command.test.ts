@@ -7,10 +7,10 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderListModelsParams, ProviderModel, ProviderModelList }
+import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -37,6 +37,52 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async namesTheLimitPoolOfEachOfAProvidersWindows(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const window = (pool: string, used: number): PlanWindow => new PlanWindow(PlanWindowName.FiveHour, used, null, null, null, false, null, pool);
+    context.answer("teamrun.planUsageList", () => [window("gemini", 100), window("3p", 10)].map(t => new PlanUsage("codex", "a1", [t], SampleData.time).toJson()));
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: Gemini FiveHour 100% used, Claude and GPT FiveHour 10% used\n"), result.text);
+  }
+
+  @TestMethod
+  public async saysAPoolsStopInsteadOfItsWindowsWhateverTheySay(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
+    const until = "2026-10-22T05:00:00.000Z";
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [room], SampleData.time, null, true, null),
+      new PlanUsage("codex", "a1", [], SampleData.time, null, true, until, "3p")].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listProviders");
+    const rows = result.value as readonly JsonObject[];
+
+    Assert.isTrue(result.text.includes(`  plan: Gemini used up, no reset time reported, Claude and GPT used up, resets ${until}\n`), result.text);
+    Assert.areEqual(JSON.stringify([{ pool: "gemini", resetsAt: null }, { pool: "3p", resetsAt: until }]), JSON.stringify(rows[0]?.["planStops"]));
+  }
+
+  @TestMethod
+  public async saysAStopOfAnAccountThatReportsNoWindowAtAll(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [], SampleData.time, null, true, null, "gemini").toJson()]);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: Gemini used up, no reset time reported\n"), result.text);
+  }
+
+  @TestMethod
+  public async namesAWindowAloneWhenItsProvidersKindIsNotListed(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    context.answer("teamrun.providerKindList", () => []);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes("  plan: FiveHour 40% used, Weekly\n"), result.text);
+  }
+
+  @TestMethod
   public async givesEachProvidersPlanWindowsInItsJsonLeavingOutWhatTheProviderDoesNotReport(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
 
@@ -45,9 +91,10 @@ export class ProvidersCommandTests {
     Assert.areEqual(JSON.stringify({
       ...SampleData.provider.toJson(),
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
+      planStops: [],
       models: ProvidersCommandTests.models.models.map(t => t.toJson())
     }), JSON.stringify(rows[0]));
-    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], models: null }), JSON.stringify(rows[1]));
+    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], planStops: [], models: null }), JSON.stringify(rows[1]));
     Assert.areEqual("null,[]", [rows[2]?.["models"], rows[3]?.["models"]].map(t => JSON.stringify(t)).join());
   }
 
@@ -57,6 +104,7 @@ export class ProvidersCommandTests {
     context.answer("teamrun.providerList", () => [SampleData.provider.toJson(), ProvidersCommandTests.home.toJson(),
       { ...SampleData.provider.toJson(), id: "a3", label: "Old", enabled: false }, { ...SampleData.provider.toJson(), id: "a4", label: "New" }])
       .answer("teamrun.providerModelCatalog", t => ProvidersCommandTests.catalogOf(ProviderListModelsParams.fromJson(t).providerId).toJson())
+      .answer("teamrun.providerKindList", () => [new ProviderKind("claude", "Claude Code", true).toJson(), SampleData.pooledKind.toJson()])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, SampleData.time).toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], SampleData.time).toJson()]);
     return context;

@@ -17,7 +17,6 @@ import { type InstructionKey, type Provider, ProviderKind, ProviderMode, type Pr
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpModelListReader } from "../../interfaces/i-acp-model-list.reader.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
 import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
@@ -91,7 +90,6 @@ export class GrokAgent implements IAcpAgent {
   public readonly steering: IAcpSteering = new GrokSteering();
   public readonly toolGate: IAcpToolGate = new GrokToolGate();
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.grokDefaultMode, Resources.grokDefaultModeName, Resources.grokDefaultModeDescription, false, false, false, true),
     new ProviderMode(Resources.grokPlanMode, Resources.grokPlanModeName, Resources.grokPlanModeDescription, false, true),

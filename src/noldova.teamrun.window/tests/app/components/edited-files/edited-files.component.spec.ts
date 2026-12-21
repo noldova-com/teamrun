@@ -7,11 +7,13 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { DiffLine, DiffLineKind } from "@noldova/teamrun.protocol";
+import { DiffLine, DiffLineKind, FileChangeSummary, FileEdit } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
-import { userEvent } from "vitest/browser";
+import { onTestFinished } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
+import { JoinedFileEdit } from "../../../../src/app/models/joined-file-edit";
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
@@ -23,6 +25,32 @@ import { ShownPath } from "../../../fixtures/shown-path.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("EditedFilesComponent", () => {
+  const scaleProperty = "--nol-type-scale";
+  const applyScale = (scale: number): (() => void) => {
+    const root = document.documentElement;
+    const earlier = root.style.getPropertyValue(scaleProperty);
+    const restore = (): void => {
+      AppearanceFixture.reset();
+      root.style.setProperty(scaleProperty, earlier);
+    };
+    onTestFinished(restore);
+    AppearanceFixture.apply();
+    root.style.setProperty(scaleProperty, `${scale}`);
+    return restore;
+  };
+
+  it.each(["", "1.25"])("puts the page's earlier text scale \"%s\" back after a size test", earlier => {
+    const { style } = document.documentElement;
+    onTestFinished(() => AppearanceFixture.reset());
+    style.setProperty(scaleProperty, earlier);
+    const restore = applyScale(1.5);
+    const during = style.getPropertyValue(scaleProperty);
+
+    restore();
+
+    expect([during, style.getPropertyValue(scaleProperty)]).toEqual(["1.5", earlier]);
+  });
+
   it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {
     const edits = [EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")]), EditedFilesFixture.edit("b.ts", [])];
     const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
@@ -66,6 +94,7 @@ describe("EditedFilesComponent", () => {
 
     expect(PartReads.one(row, ".diff").classList.contains("wrapped")).toBe(true);
     expect(PartReads.one(row, ".diff > div").textContent).toBe("+    const value = 'a long line';");
+    await files.clickAsync(PartReads.one(Required.of(second), "button.name"));
     expect(EditedFilesFixture.buttonNamed(Required.of(second), "Enable word wrap").getAttribute("aria-pressed")).toBe("false");
     expect([...files.expansion.wrappedFiles()]).toEqual(["a.ts"]);
 
@@ -84,12 +113,15 @@ describe("EditedFilesComponent", () => {
   it("shows the wrap and expand buttons' current labels as their tooltips", async () => {
     const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")])]);
     const row = files.one("li");
-    const [wrap, expand] = [Required.of(EditedFilesFixture.iconButtons(row)[0]), EditedFilesFixture.expandButton(row)];
-
-    expect([wrap, expand, PartReads.one(row, "button.name")].map(t => t.hasAttribute("data-nol-resizes-row"))).toEqual([true, true, true]);
-    expect([await EditedFilesFixture.tooltipOfAsync(wrap), await EditedFilesFixture.tooltipOfAsync(expand)]).toEqual(["Enable word wrap", "Expand diff"]);
-    await files.clickAsync(wrap);
+    const expand = EditedFilesFixture.expandButton(row);
+    const closed = [row.querySelector(".wrap"), await EditedFilesFixture.tooltipOfAsync(expand)];
     await files.clickAsync(expand);
+    const wrap = PartReads.one(row, ".wrap");
+
+    expect(closed).toEqual([null, "Expand diff"]);
+    expect([wrap, expand, PartReads.one(row, "button.name")].map(t => t.hasAttribute("data-nol-resizes-row"))).toEqual([true, true, true]);
+    expect([await EditedFilesFixture.tooltipOfAsync(wrap), await EditedFilesFixture.tooltipOfAsync(expand)]).toEqual(["Enable word wrap", "Collapse diff"]);
+    await files.clickAsync(wrap);
     expect([await EditedFilesFixture.tooltipOfAsync(wrap), await EditedFilesFixture.tooltipOfAsync(expand)]).toEqual(["Disable word wrap", "Collapse diff"]);
   });
 
@@ -173,8 +205,118 @@ describe("EditedFilesComponent", () => {
     expect(shown).toEqual([
       ["Added 2 files +4 -0", "a.ts Added +3 -0", "b.md Added +1 -0"],
       ["Added 1 file, edited 1 file, deleted 1 file +2 -3", "a.ts Added +1 -0", "b.ts Edited +1 -1", "c.ts Deleted +0 -2"],
-      ["Edited 2 files +2 -1", "a.ts Edited +1 -1", "b.ts Edited +1 -0"]
+      ["Edited 1 file, moved 1 file +2 -1", "a.ts Edited +1 -1", "b.ts Moved +1 -0"]
     ]);
+  });
+
+  it.each(["edit move", "move edit", "move move", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])(
+    "says Moved in the top line, the row and the names a screen reader hears for the changes %s, made in one reply or in joined ones", async order => {
+      const changes = order.split(" ").map(t => ({ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "@@ -1 +1 @@\n-a\n+b" }));
+      const counts = `+${changes.length} -${changes.length}`;
+      const summaries = changes.flatMap(t => EditedFilesFixture.codexEdits([t])).map(t => FileChangeSummary.fromEdit(t));
+      for (const edits of [EditedFilesFixture.codexEdits(changes), JoinedFileEdit.of(changes.flatMap(t => EditedFilesFixture.codexEdits([t]))), JoinedFileEdit.of(summaries)]) {
+        const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
+        await files.clickAsync(files.button("button.header"));
+
+        expect(files.rowsShown()).toEqual([`Moved 1 file ${counts}`, `a.ts Moved ${counts}`]);
+        await expect.element(page.getByRole("button", { name: `Moved 1 file ${counts}`, exact: true })).toBeVisible();
+        await expect.element(page.getByRole("button", { name: `a.ts Moved ${counts}`, exact: true })).toBeVisible();
+        TestBed.resetTestingModule();
+      }
+    });
+
+  it.each([
+    ["only pictures", [{ path: "north.png", kind: "add" }, { path: "south.png", kind: "update" }],
+      ["Added 1 file, edited 1 file", "north.png Added", "south.png Edited"]],
+    ["only text files", [{ path: "a.ts", kind: "add", diff: "x\n" }, { path: "b.ts", kind: "delete", diff: "y\n" }],
+      ["Added 1 file, deleted 1 file +1 -1", "a.ts Added +1 -0", "b.ts Deleted +0 -1"]],
+    ["a picture and a text file", [{ path: "north.png", kind: "add" }, { path: "a.ts", kind: "add", diff: "x\n" }],
+      ["Added 2 files +1 -0", "north.png Added", "a.ts Added +1 -0"]],
+    ["a moved file", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "" }], ["Moved 1 file", "b.ts Moved"]],
+    ["only moved files", [{ path: "b.ts", kind: { type: "update", move_path: "c.ts" }, diff: "@@ -1 +1 @@\n-a\n+b" },
+      { path: "d.png", kind: { type: "update", move_path: "e.png" }, diff: "" }], ["Moved 2 files +1 -1", "b.ts Moved +1 -1", "d.png Moved"]],
+    ["an empty new file", [{ path: "empty.txt", kind: "add", diff: "" }], ["Added 1 file", "empty.txt Added"]]
+  ])("shows line counts only where lines were counted, folded and opened, for a card with %s", async (_, changes, expected) => {
+    const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
+    const folded = files.rowsShown();
+    await files.clickAsync(files.button("button.header"));
+
+    expect(folded).toEqual(expected.slice(0, 1));
+    expect(files.rowsShown()).toEqual(expected);
+  });
+
+  it("gives a screen reader no counts for files without lines, and ends their word where the counts would end", async () => {
+    const changes = [{ path: "north.png", kind: "add" }, { path: "south.png", kind: "add" }];
+    const pictures = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes), null, new ReplyExpansion(), true);
+    await pictures.clickAsync(pictures.button("button.header"));
+
+    await expect.element(page.getByRole("button", { name: "Added 2 files", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "north.png Added", exact: true })).toBeVisible();
+    for (const name of pictures.all("button.name"))
+      AppearanceFixture.expectPixels(EditedFilesFixture.box(PartReads.one(name, ".kind")).right, EditedFilesFixture.box(name).right);
+  });
+
+  it.each([[900, 1], [900, 1.25], [300, 1], [300, 1.25]])(
+    "lines up the numbers, the words and the arrows of all rows, closed and opened, in a card %i pixels wide at %f times the text size", async (width, scale) => {
+      applyScale(scale);
+      const lines = (kind: DiffLineKind, count: number): DiffLine[] => Array.from({ length: count }, (_, index) => new DiffLine(kind, `line ${index}`));
+      const edit = (path: string, kind: string, added: number, removed: number): FileEdit =>
+        new FileEdit(path, kind, [...lines(DiffLineKind.Added, added), ...lines(DiffLineKind.Removed, removed)]);
+      const expansion = new ReplyExpansion();
+      expansion.allFiles.set(true);
+      const files = EditedFilesFixture.render([edit("src/a-trail-map-with-quite-a-long-name.ts", "update", 12_345, 9), edit("src/lake-detour.ts", "add", 46, 0),
+        edit("docs/lake-detour.png", "add", 0, 0), edit("src/old-route.ts", "delete", 0, 992), edit("docs/old-route.png", "delete", 0, 0),
+        edit("docs/a-walk-around-the-whole-lake.md", "move", 3, 3), edit("docs/moved.png", "move", 0, 0),
+        new FileChangeSummary("build.log", "add", 1_111, 0, false, true)], null, expansion, true);
+      files.element.style.width = `${width}px`;
+      await files.clickAsync(files.button("button.header"));
+      const closed = files.columns();
+      const row = Required.of(files.all(".files > li")[5]);
+      await files.clickAsync(EditedFilesFixture.expandButton(row));
+      const opened = files.columns();
+      const card = EditedFilesFixture.box(files.element);
+      const cells = files.all(".name > .added, .name > .removed, .name > .kind, .arrow");
+      const path = PartReads.one(row, ".path");
+      const gaps = width === 900 ? [4, 4] : [1, 3];
+
+      expect(row.querySelector(".diff")).not.toBeNull();
+      expect(closed.filter(t => t.includes(" "))).toEqual([]);
+      expect(opened).toEqual(closed);
+      files.columnGaps().forEach((gap, i) => AppearanceFixture.expectPixels(gap, EditedFilesFixture.space(gaps[i] ?? 0)));
+      expect(cells.filter(t => t.scrollWidth > t.clientWidth + 1 || EditedFilesFixture.box(t).right > card.right || EditedFilesFixture.box(t).left < card.left).map(t => t.textContent)).toEqual([]);
+      expect(path.scrollWidth > path.clientWidth).toBe(width === 300);
+      const arrow = PartReads.one(EditedFilesFixture.expandButton(row), ".material-symbols-rounded");
+      AppearanceFixture.expectPixels(EditedFilesFixture.box(arrow).right, EditedFilesFixture.box(files.one(".header .chevron")).right);
+    });
+
+  it.each([640, 300, 220].flatMap(width => [1, 1.25].map(scale => [width, scale] as const)))(
+    "keeps each number of the top line whole and the two together, in a card %i pixels wide at %f times the text size", async (width, scale) => {
+      applyScale(scale);
+      const summary = (kind: string, index: number): FileChangeSummary => new FileChangeSummary(`${index}.ts`, kind, index === 0 ? 12_345 : 0, index === 0 ? 67_890 : 0, false, true);
+      const files = EditedFilesFixture.render(["update", "add", "add", "move", "move", "delete", "delete"].map(summary), null, new ReplyExpansion(), true);
+      files.element.style.width = `${width}px`;
+      const header = files.button("button.header");
+      const parts = [".totals", ".totals > .added", ".totals > .removed"].map(t => files.one(t));
+      const totals = EditedFilesFixture.box(files.one(".totals"));
+
+      await expect.element(page.getByRole("button", { name: "Added 2 files, edited 1 file, moved 2 files, deleted 2 files +12345 -67890", exact: true })).toBeVisible();
+      expect(parts.map(t => [t.textContent, t.getClientRects().length])).toEqual([["+12345-67890", 1], ["+12345", 1], ["-67890", 1]]);
+      expect(totals.right).toBeLessThanOrEqual(EditedFilesFixture.box(files.one(".chevron")).left);
+      expect([header.scrollWidth, header.scrollHeight]).toEqual([header.clientWidth, header.clientHeight]);
+    });
+
+  it("reaches Word wrap with the keyboard right after an opened file's name, and names each row by file, word and numbers", async () => {
+    const changes = [{ path: "a.ts", kind: { type: "update", move_path: "c.ts" }, diff: "@@ -1 +1 @@\n-a\n+b" }, { path: "b.ts", kind: { type: "delete" }, diff: "gone\n" }];
+    const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits(changes));
+    files.button("button.name").focus();
+    await files.pressAsync("{Enter}");
+    await files.pressAsync("{Tab}");
+    const reached = document.activeElement?.getAttribute("aria-label");
+    await files.pressAsync("{Tab}");
+
+    expect([reached, document.activeElement?.getAttribute("aria-label")]).toEqual(["Enable word wrap", "Collapse diff"]);
+    await expect.element(page.getByRole("button", { name: "a.ts Moved +1 -1", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "b.ts Deleted +0 -1", exact: true })).toBeVisible();
   });
 
   it("names a single file and offers each hidden file in the plural", () => {
@@ -304,53 +446,54 @@ describe("EditedFilesComponent", () => {
       }
     });
 
-    it("runs its header, rows and an open diff across its full width, a divider between each, the header and rows half a rem by a rem inside", async () => {
+    it("draws no stroke around the card but in forced colors, runs its header, rows and an open diff across its full width with a divider between each, and gives the header and each row the code header's height with three quarters of a rem inside", async () => {
       const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Added, "x")]),
         EditedFilesFixture.edit("b.ts", [new DiffLine(DiffLineKind.Removed, "y")])]);
       await files.clickAsync(files.one("button.name"));
       const box = EditedFilesFixture.box;
       const space = EditedFilesFixture.space;
-      const border = AppearanceFixture.measureLook("border-width");
+      const middle = EditedFilesFixture.middle;
+      const line = AppearanceFixture.measureLook("border-width");
+      const height = AppearanceFixture.measureLook("code-header-height");
+      const stroke = Number.parseFloat(getComputedStyle(files.element).borderTopWidth);
       const card = box(files.element);
       const header = files.one(".header");
       const [list, diff] = [files.one(".files"), files.one(".diff")];
       const rows = files.all(".files > li");
       const [firstRow, secondRow] = [Required.of(rows[0]), Required.of(rows[1])];
       const names = files.all("button.name");
-      const expand = EditedFilesFixture.buttonNamed(secondRow, "Expand diff");
+      const expand = PartReads.one(EditedFilesFixture.expandButton(secondRow), ".material-symbols-rounded");
       const glyph = PartReads.one(header, ".glyph");
 
-      expect(getComputedStyle(files.element).borderTopWidth).not.toBe("0px");
-      for (const part of [header, ...rows, ...names, diff]) {
-        AppearanceFixture.expectPixels(box(part).left, card.left + border);
-        expect(box(part).right).toBeLessThanOrEqual(card.right - border + 0.5);
+      AppearanceFixture.expectPixels(stroke, forcedColors === "none" ? 0 : line);
+      for (const part of [header, ...rows, diff]) {
+        AppearanceFixture.expectPixels(box(part).left, card.left + stroke);
+        AppearanceFixture.expectPixels(box(part).right, card.right - stroke);
       }
-      for (const part of [header, ...rows, diff])
-        AppearanceFixture.expectPixels(box(part).right, card.right - border);
-      AppearanceFixture.expectPixels(box(header).top, card.top + border);
-      AppearanceFixture.expectPixels(box(glyph).left - box(header).left, space(4));
-      AppearanceFixture.expectPixels(box(header).height, Math.max(box(glyph).height, box(Required.of(header.children[1])).height) + space(2) * 2);
+      AppearanceFixture.expectPixels(box(header).top, card.top + stroke);
+      AppearanceFixture.expectPixels(box(header).height, height);
+      AppearanceFixture.expectPixels(box(glyph).left - box(header).left, space(3));
       AppearanceFixture.expectPixels(box(list).top, box(header).bottom);
       for (const name of names) {
-        const path = PartReads.one(name, ".path");
-        AppearanceFixture.expectPixels(box(PartReads.one(name, "nol-file-badge")).left - box(name).left, space(4));
-        AppearanceFixture.expectPixels(box(path).top - box(name).top, space(2));
-        AppearanceFixture.expectPixels(box(name).bottom - box(path).bottom, space(2));
+        AppearanceFixture.expectPixels(box(name).height, height);
+        AppearanceFixture.expectPixels(box(PartReads.one(name, "nol-file-badge")).left - box(name).left, space(3));
+        expect(Math.abs(middle(box(PartReads.one(name, ".path"))) - middle(box(name)))).toBeLessThanOrEqual(1);
       }
-      AppearanceFixture.expectPixels(card.right - border - box(expand).right, space(4));
-      AppearanceFixture.expectPixels(box(secondRow).bottom, card.bottom - border);
-      for (const divider of [list, secondRow, diff].map(t => getComputedStyle(t))) {
+      AppearanceFixture.expectPixels(card.right - stroke - box(expand).right, space(3));
+      AppearanceFixture.expectPixels(box(secondRow).bottom, card.bottom - stroke);
+      const dividers = [list, secondRow, diff].map(t => getComputedStyle(t));
+      for (const divider of dividers) {
         expect(divider.borderTopStyle).toBe("solid");
-        AppearanceFixture.expectPixels(parseFloat(divider.borderTopWidth), border);
-        expect(divider.borderTopColor).toBe(getComputedStyle(files.element).borderTopColor);
+        AppearanceFixture.expectPixels(Number.parseFloat(divider.borderTopWidth), line);
       }
+      expect(new Set(dividers.map(t => t.borderTopColor)).size).toBe(1);
       expect([getComputedStyle(firstRow).borderTopWidth, getComputedStyle(secondRow).borderBottomWidth]).toEqual(["0px", "0px"]);
       AppearanceFixture.expectPixels(box(diff).top, box(PartReads.one(firstRow, ".file")).bottom);
-      const line = Required.of(diff.firstElementChild);
+      const first = Required.of(diff.firstElementChild);
       const text = document.createRange();
-      text.selectNodeContents(line);
-      AppearanceFixture.expectPixels(box(line).left, box(diff).left);
-      AppearanceFixture.expectPixels(text.getBoundingClientRect().left - box(diff).left, space(4));
+      text.selectNodeContents(first);
+      AppearanceFixture.expectPixels(box(first).left, box(diff).left);
+      AppearanceFixture.expectPixels(text.getBoundingClientRect().left - box(diff).left, space(3));
     });
 
     it("takes no room for its list while folded, keeps the counts, and ends its row with the chevron centred on the title and in line with the files' arrows", async () => {
@@ -358,7 +501,8 @@ describe("EditedFilesComponent", () => {
       const files = EditedFilesFixture.render(edits, null, new ReplyExpansion(), true);
       const box = EditedFilesFixture.box;
       const middle = EditedFilesFixture.middle;
-      const border = AppearanceFixture.measureLook("border-width");
+      const line = AppearanceFixture.measureLook("border-width");
+      const stroke = Number.parseFloat(getComputedStyle(files.element).borderTopWidth);
       const header = files.button("button.header");
       const chevron = PartReads.one(header, ".chevron");
       const title = Required.of(PartReads.one(header, ".glyph").nextElementSibling);
@@ -366,7 +510,7 @@ describe("EditedFilesComponent", () => {
 
       expect([files.element.querySelector(".files"), files.element.querySelector(".more"), header.querySelector(".added")?.textContent])
         .toEqual([null, null, "+4"]);
-      AppearanceFixture.expectPixels(folded, box(header).height + border * 2);
+      AppearanceFixture.expectPixels(folded, box(header).height + stroke * 2);
       const end = box(chevron).right;
       AppearanceFixture.expectPixels(middle(box(chevron)), middle(box(title)));
       await files.clickAsync(header);
@@ -376,7 +520,7 @@ describe("EditedFilesComponent", () => {
       AppearanceFixture.expectPixels(box(list).top, box(header).bottom);
       for (const [index, row] of rows.entries()) {
         expect(box(row).height).toBeGreaterThan(0);
-        AppearanceFixture.expectPixels(box(row).top, index === 0 ? box(list).top + border : box(Required.of(rows[index - 1])).bottom);
+        AppearanceFixture.expectPixels(box(row).top, index === 0 ? box(list).top + line : box(Required.of(rows[index - 1])).bottom);
       }
       expect(box(files.element).height).toBeGreaterThan(folded + box(Required.of(rows[0])).height * 3);
       const arrow = PartReads.one(EditedFilesFixture.expandButton(Required.of(rows[0])), ".material-symbols-rounded");
@@ -384,22 +528,27 @@ describe("EditedFilesComponent", () => {
         AppearanceFixture.expectPixels(right, box(arrow).right);
     });
 
-    it("puts Show more files a quarter rem inside the card's border, right under the last shown file, with no divider between them", () => {
+    it("shows Show more files as one more row of the card, as high as a file's, its words where the files' names start, a divider above it, and the card's end right under it", () => {
       const files = EditedFilesFixture.render(["a.ts", "b.ts", "c.ts", "d.ts"].map(t => EditedFilesFixture.edit(t, [])));
       const box = EditedFilesFixture.box;
-      const space = EditedFilesFixture.space;
-      const border = AppearanceFixture.measureLook("border-width");
+      const line = AppearanceFixture.measureLook("border-width");
+      const stroke = Number.parseFloat(getComputedStyle(files.element).borderTopWidth);
       const card = box(files.element);
       const list = files.one(".files");
       const last = Required.of([...list.querySelectorAll<HTMLElement>(":scope > li")].at(-1));
-      const more = files.button(".more > button");
+      const more = files.button("button.more");
+      const words = document.createRange();
+      words.selectNodeContents(more);
 
       expect([list.children.length, more.textContent?.trim()]).toEqual([3, "Show 1 more file"]);
-      AppearanceFixture.expectPixels(box(more).left - card.left, border + space(1));
-      AppearanceFixture.expectPixels(box(more).top - box(last).bottom, space(1));
-      AppearanceFixture.expectPixels(card.bottom - box(more).bottom, border + space(1));
-      expect([getComputedStyle(last).borderBottomWidth, getComputedStyle(list).borderBottomWidth, getComputedStyle(files.one(".more")).borderTopWidth])
-        .toEqual(["0px", "0px", "0px"]);
+      AppearanceFixture.expectPixels(box(more).left, card.left + stroke);
+      AppearanceFixture.expectPixels(box(more).right, card.right - stroke);
+      AppearanceFixture.expectPixels(box(more).top, box(last).bottom);
+      AppearanceFixture.expectPixels(box(more).height, box(PartReads.one(last, "button.name")).height);
+      AppearanceFixture.expectPixels(words.getBoundingClientRect().left, box(PartReads.one(last, ".path")).left);
+      AppearanceFixture.expectPixels(card.bottom - stroke, box(more).bottom);
+      expect(getComputedStyle(more).borderTopStyle).toBe("solid");
+      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(more).borderTopWidth), line);
     });
 
     it("leads the title with a file icon at the files' start, lines it up with their names, spaces each count pair, and leads each muted folder with its icon-sized type mark", async () => {
@@ -417,13 +566,13 @@ describe("EditedFilesComponent", () => {
 
       expect(glyph.textContent).toBe("edit_document");
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
-      AppearanceFixture.expectPixels(box(glyph).left, box(name).left + space(4));
+      AppearanceFixture.expectPixels(box(glyph).left, box(name).left + space(3));
       AppearanceFixture.expectPixels(box(title).left - box(glyph).right, space(2));
       AppearanceFixture.expectPixels(box(title).left, box(path).left);
       expect(Math.abs(middle(box(glyph)) - middle(box(title)))).toBeLessThanOrEqual(1);
-      for (const counts of [header, name]) {
+      for (const [counts, gap] of [[header, 1], [name, 4]] as const) {
         const [added, removed] = [PartReads.one(counts, ".added"), PartReads.one(counts, ".removed")];
-        AppearanceFixture.expectPixels(box(removed).left - box(added).right, space(1));
+        AppearanceFixture.expectPixels(box(removed).left - box(added).right, space(gap));
         AppearanceFixture.expectPixels(middle(box(removed)), middle(box(added)));
       }
       const directory = PartReads.one(path, ".directory");
@@ -447,8 +596,8 @@ describe("EditedFilesComponent", () => {
       const kind = PartReads.one(name, ".kind");
       const nameAdded = PartReads.one(name, ".added");
       expect(kind.textContent).toBe("Edited");
-      AppearanceFixture.expectPixels(box(kind).left - box(path).right, space(3));
-      AppearanceFixture.expectPixels(box(nameAdded).left - box(kind).right, space(3));
+      AppearanceFixture.expectPixels(box(nameAdded).left - box(path).right, space(3));
+      AppearanceFixture.expectPixels(box(kind).left - box(PartReads.one(name, ".removed")).right, space(4));
       AppearanceFixture.expectPixels(middle(box(kind)), middle(box(path)));
       expect([getComputedStyle(kind).fontSize, getComputedStyle(kind).color]).toEqual([getComputedStyle(path).fontSize, getComputedStyle(directory).color]);
       expect(box(path).right).toBeLessThanOrEqual(box(nameAdded).left - space(3) + 0.5);

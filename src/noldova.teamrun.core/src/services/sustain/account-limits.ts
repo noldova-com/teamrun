@@ -7,9 +7,12 @@
  */
 
 import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { PlanUsage } from "@noldova/teamrun.protocol";
 
+import { LimitStop } from "../../models/limit-stop.js";
+import { LimitedAccount } from "../../models/limited-account.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -20,17 +23,29 @@ export class AccountLimits {
     this.context = context;
   }
 
-  public async recordAsync(providerId: string, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAccountLimit, [providerId, seenAt, resetsAt]));
+  public async recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void> {
+    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAccountLimit, [account.providerId, account.pool ?? String.empty, seenAt, resetsAt]));
   }
 
-  public async resetOfAsync(providerId: string, transaction?: SqlTransaction): Promise<string | null> {
-    const [row] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectAccountLimit, [providerId]));
+  public async forgetAsync(account: LimitedAccount): Promise<void> {
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.deletePoolLimit, [account.providerId, account.pool ?? String.empty]));
+  }
+
+  public async listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>> {
+    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPoolLimits, []));
+    return new Map(rows.map((t): [LimitedAccount, LimitStop] => [
+      new LimitedAccount(t.readString(Resources.providerIdColumn), t.readString(Resources.poolColumn)),
+      new LimitStop(t.readString(Resources.seenAtColumn), t.readNullableString(Resources.resetsAtColumn))
+    ]));
+  }
+
+  public async resetOfAsync(account: LimitedAccount, transaction?: SqlTransaction): Promise<string | null> {
+    const row = await this.rowOfAsync(account, transaction);
     return row?.readNullableString(Resources.resetsAtColumn) ?? null;
   }
 
-  public async isOutAsync(providerId: string, now: number, usage: PlanUsage | null, transaction?: SqlTransaction): Promise<boolean> {
-    const [row] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectAccountLimit, [providerId]));
+  public async isOutAsync(account: LimitedAccount, now: number, usage: PlanUsage | null, transaction?: SqlTransaction): Promise<boolean> {
+    const row = await this.rowOfAsync(account, transaction);
     const seenAt = row?.readString(Resources.seenAtColumn) ?? null;
     const later = Object.isNull(usage) || (!Object.isNull(seenAt) && Date.parse(usage.readAt) <= Date.parse(seenAt)) ? null : usage;
     if (later?.usedUp === true)
@@ -39,5 +54,11 @@ export class AccountLimits {
       return false;
     const resetsAt = row.readNullableString(Resources.resetsAtColumn);
     return Object.isNull(resetsAt) ? Object.isNull(later) : Date.parse(resetsAt) > now;
+  }
+
+  private async rowOfAsync(account: LimitedAccount, transaction: SqlTransaction | undefined): Promise<DataRecord | undefined> {
+    const rows = await (transaction ?? this.context.database.connection)
+      .queryAsync(new SqlQuery(Resources.selectAccountLimit, [account.providerId, account.pool ?? String.empty]));
+    return rows[0];
   }
 }

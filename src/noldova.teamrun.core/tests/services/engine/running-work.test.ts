@@ -8,6 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -31,7 +32,9 @@ import {
   SubAgentStartParams
 } from "@noldova/teamrun.protocol";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FolderChange } from "../../fixtures/folder-change.fixture.js";
 
 @TestClass
 export class RunningWorkTests {
@@ -66,6 +69,61 @@ export class RunningWorkTests {
     ]), JSON.stringify(refused));
     Assert.isFalse(moved.hasErrors);
     Assert.areEqual(project.id, (await host.chats.findAsync(chat.id))?.projectId);
+  }
+
+  @TestMethod
+  @TestData("attach")
+  @TestData("detach")
+  @TestData("move")
+  public async refusesAChangeWhoseWaitForARewindOutlastedAReplyThatLeftABackgroundCommandRunning(change: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const activity = host.context.projectActivity;
+    const [from, to] = [await host.openProjectAsync("from"), await host.openProjectAsync("to")];
+    const chat = change === "move" ? await host.createChatAsync(from) : await host.chats.createAsync(new ChatCreateParams(null, null));
+    const [first, second] = [RunningWorkTests.folder(host, "first"), RunningWorkTests.folder(host, "second")];
+    if (change === "detach")
+      await RunningWorkTests.dispatchAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, first).toJson());
+    host.adapter.holdTurn = async (request: TurnRequest): Promise<void> => {
+      const token = SenderEnvironment.read(request.environment);
+      if (host.commands.started.length === 0 && !Object.isNull(token))
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
+    };
+    const asked = new Map([
+      ["attach", new FolderChange(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, second).toJson(), second, Resources.chatAttachChange)],
+      ["detach", new FolderChange(MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson(), host.context.chatFolders.pathOf(chat.id),
+        Resources.chatDetachChange)],
+      ["move", new FolderChange(MethodName.ChatMove, new ChatMoveParams(chat.id, to.id).toJson(), to.rootPath, Resources.chatMoveChange)]
+    ]).get(change);
+    if (Object.isUndefined(asked))
+      throw new TypeError(change);
+    const rewind = activity.enter(asked.rewound);
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+    let refused: readonly string[];
+    try {
+      const changing = RunningWorkTests.dispatchAsync(host, asked.method, asked.payload);
+      await host.until("the wait for the rewind", () => waits.mock.callCount() > 0);
+      await RunningWorkTests.sendAsync(host, chat.id);
+      await host.engine.waitForIdle();
+      activity.leave(rewind);
+      const response = await changing;
+      refused = [response.info?.name ?? "none", response.info?.message ?? "none"];
+    }
+    finally {
+      activity.leave(rewind);
+      waits.mock.restore();
+      for (const command of host.commands.started)
+        command.end(0);
+      await host.engine.waitForIdle();
+    }
+
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.formatChatWorkRunning(asked.label, [Resources.formatRunningCommand("npm test")])]), JSON.stringify(refused));
+    const kept = await host.chats.findAsync(chat.id);
+    Assert.areEqual(change === "detach" ? first : String(null), String(kept?.attachedFolder));
+    Assert.areEqual(change === "move" ? from.id : String(null), String(kept?.projectId));
   }
 
   @TestMethod

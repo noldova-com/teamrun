@@ -24,6 +24,7 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  LimitPool,
   MethodName,
   PanelName,
   PanelRequestedPayload,
@@ -3458,6 +3459,46 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(step.top - box(part(row("Home"), ".nol-teamrun-name-cell")).bottom, space(2));
         AppearanceFixture.expectPixels(step.right, menu.right);
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
+      });
+
+    it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
+      async () => {
+        const pools = [new LimitPool("first", "First", "first-"), new LimitPool("other", "Other", "")];
+        const pooled = ProviderKind.fromJson({ ...SampleData.codex.toJson(), limitPools: pools.map(t => t.toJson()) });
+        const resetsAt = "2026-10-22T13:20:00.000Z";
+        await create(t => t.answer(MethodName.ProviderKindList, () => [pooled.toJson()]));
+        for (const { id } of pools) {
+          const used = id === "first" ? 100 : 20;
+          context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+            .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
+            used === 100, used === 100 ? resetsAt : null).toJson());
+        }
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const within = (selector: string): HTMLElement => part(row("Work"), selector);
+        await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
+        const warning = within(".nol-teamrun-account-warning");
+
+        element().style.width = `calc(44rem + ${inset}px)`;
+        await settle();
+        expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
+
+        element().style.width = `calc(26rem + ${inset}px)`;
+        await settle();
+        const name = box(within(".nol-teamrun-item-name"));
+        const plan = box(within(".nol-teamrun-plan-tag"));
+        const menu = box(within(".nol-teamrun-actions-slot"));
+        const account = within(".nol-teamrun-account");
+        const limits = box(within(".nol-teamrun-limits-cell"));
+        AppearanceFixture.expectPixels(plan.left - name.right, space(2));
+        for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
+          expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
+        for (const line of [box(warning), box(account), limits])
+          AppearanceFixture.expectPixels(line.left, name.left);
+        AppearanceFixture.expectPixels(box(warning).right, menu.left);
+        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
+        expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
+          account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
+        expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
       });
 
     it("keeps the Limits column's longest figures, a reset within a day in the 12-hour format, on one line from a wide pane to a narrow one", async () => {

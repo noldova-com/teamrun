@@ -38,7 +38,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const cases: readonly (readonly [string, ClippedCase])[] = [
     ["a long message", new ClippedCase(cutText, whole, [], ".clipped-note", ".clipped-retry", "[data-message-id=m17] .nol-markdown-view",
       "Paragraph 39 of the answer.")],
-    ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle", ".nol-tool-call-toggle"], ".nol-tool-call-loading",
+    ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle"], ".nol-tool-call-loading",
       ".nol-tool-call-load-failed button", ".nol-tool-call-output", "more.txt")],
     ["a picture", new ClippedCase(drawn, picture, [], ".clipped-note", ".clipped-retry", ".nol-teamrun-image-preview", Resources.generatedImageName)],
     ["a diff", new ClippedCase(changed, diff, [], ".clipped-note", ".clipped-retry", "nol-teamrun-edited-files .header", "+2")]
@@ -58,7 +58,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     .then(() => feed.view.settleAsync());
 
   beforeEach(() => {
-    feed = new OtherChatsFeed("900px", "Second", true);
+    feed = new OtherChatsFeed("900px", "Second", true).set(Resources.showLastTextOnlySetting, false);
   });
 
   afterEach(() => feed.release());
@@ -84,6 +84,27 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     expect(lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone.")]);
     expect([feed.all(sample.retry).length, feed.all(sample.loading).length]).toEqual([0, 0]);
     expect(feed.context.count(MethodName.MessageContentRead)).toBe(2);
+  });
+
+  it("loads the rest of a long message from another chat opened on its line, says when that failed, and loads it once Retry is pressed", async () => {
+    const first = new DeferredResponse();
+    answerWith(first, whole);
+    await feed.own("Go on.", 8).reply("On it.", 8).fromWith("Bob", [cutText], 9).openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync(".work-row");
+    await Wait.until(() => expect(shownText(".work-body .clipped-note")).toBe(Resources.loadingRestLabel));
+
+    first.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m3"));
+    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    const failed = [shownText(".work-body .clipped-note").replace(Resources.retryLabel, String.empty).trim(), shownText(".work-message").includes("Paragraph 39")];
+    const [note, message] = [".work-body .clipped-note .nol-teamrun-note-line-text", ".work-message"].map(t => getComputedStyle(Required.of(feed.all(t)[0])));
+    const looks = [note?.fontSize === message?.fontSize, note?.color === getComputedStyle(Required.of(feed.all(".work-stamp")[0])).color];
+    await feed.clickAsync(".work-body .clipped-retry");
+    await Wait.until(() => expect(shownText(".work-message")).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+
+    expect(failed).toEqual([Resources.formatOutputShown(Required.of(cutText).text.length, whole.length), false]);
+    expect(looks).toEqual([true, true]);
+    expect(feed.all(".work-body .clipped-note, .work-body .clipped-retry")).toEqual([]);
   });
 
   it("shows a cut picture whole once its data has loaded, and no broken picture before", async () => {

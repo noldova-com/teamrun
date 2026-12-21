@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 
 export class ScriptedResponsesServer implements AsyncDisposable {
   public readonly conversations: string[] = [];
+  public readonly efforts: (string | null)[] = [];
   public answer: (tools: readonly string[], conversation: string) => Promise<readonly Record<string, unknown>[]> = () => Promise.resolve([this.text("Done.")]);
   private readonly server: Server;
   private answered: number = 0;
@@ -60,7 +61,8 @@ export class ScriptedResponsesServer implements AsyncDisposable {
       chunks.push(chunk as Buffer);
     if (!String(request.url).endsWith("/v1/responses"))
       return [404, "text/plain", "missing"];
-    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { tools?: { name: string }[]; input: unknown[] };
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { tools?: { name: string }[]; input: unknown[]; reasoning?: { effort?: string } };
+    this.efforts.push(body.reasoning?.effort ?? null);
     const conversation = JSON.stringify(body.input);
     this.conversations.push(conversation);
     const items = await this.answer((body.tools ?? []).map(t => t.name), conversation);

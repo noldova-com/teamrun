@@ -319,6 +319,17 @@ export class WrittenImageReaderTests {
   }
 
   @TestMethod
+  public tellsWhetherALinkOrCodeSpanNamesExactlyTheFileAndNotAnotherWithItsName(): void {
+    const reader = new WrittenImageReader();
+    const same = (root: string, path: string, ...targets: readonly string[]): string => targets.map(t => reader.isSameFile(t, path, root)).join(",");
+
+    Assert.areEqual("true,true,true,true,true,false,false,false", same("D:\\work\\app", "D:\\work\\app\\out\\chart.png", "out/chart.png", "./OUT/Chart.png",
+      "D:/work/app/out/chart.png", "old/../out/chart.png:12", "out%2Fchart.png", "old/chart.png", "chart.png", "out/chart.png.bak"));
+    Assert.areEqual("true,false,true", same("/work/app/", "out/chart.png", "/work/app/out/chart.png", "out/Chart.png", " out/chart.png#L2 "));
+    Assert.areEqual("false,false", [reader.isSameFile("chart.png", null, "/work/app"), reader.isSameFile("chart.png", "/work/app/chart.png", null)].join(","));
+  }
+
+  @TestMethod
   public findsTheLocalFileALinksAbsolutePathNamesInsideAProjectOrNot(): void {
     const reader = new WrittenImageReader();
     const targets = ["/home/a/Pictures/portrait.png", "C:\\Users\\a\\Pictures\\portrait.png", "C:/Users/a/x.png:12", "/C:/Users/a/Pictures/portrait.png",

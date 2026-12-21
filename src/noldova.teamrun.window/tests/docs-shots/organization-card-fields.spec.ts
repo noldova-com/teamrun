@@ -42,7 +42,7 @@ import { TeammateStatusStoreService } from "../../src/app/services/teammate-stat
 
 describe("the organization page's card fields docs shot", () => {
   const folder = "/work/notes";
-  const chat = "Organization · DEV9";
+  const chat = "Organization · Ray";
   const ray = new Teammate("ray", "Ray", null, "a1", Harness.Provider, null, null, "t", "t");
   const files = ["NOTE.md", "1080.md", ...Array.from({ length: 18 }, (_, index) => `${1081 + index}.md`)]
     .map(t => new TeammateDocument(`${folder}/${t}`, "c1", SampleData.timestamp));

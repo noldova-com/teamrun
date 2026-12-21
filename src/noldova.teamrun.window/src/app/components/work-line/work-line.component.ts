@@ -1,0 +1,447 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { NgTemplateOutlet } from "@angular/common";
+import {
+  afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
+} from "@angular/core";
+import "@noldova/context.core";
+import { AbilityAnswer, ContentClip, DetailKind, type Message, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
+  ToolCallViews, TooltipDirective
+} from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
+
+import { Resources } from "../../../resources";
+import { WorkEntryKind } from "../../enums/work-entry-kind";
+import { ChatLinks } from "../../models/chat-links";
+import { ClippedNote } from "../../models/clipped-note";
+import type { IRowReveal } from "../../interfaces/i-row-reveal";
+import { CopiedMoment } from "../../models/copied-moment";
+import type { ReplyExpansion } from "../../models/reply-expansion";
+import type { HeaderGroups } from "../../models/header-groups";
+import { LiveState } from "../../models/live-state";
+import { MessageHeaders } from "../../models/message-headers";
+import { LineStats } from "../../models/line-stats";
+import type { ReplyPart } from "../../models/reply-part";
+import type { ReplyStats } from "../../models/reply-stats";
+import { ReplyTools } from "../../models/reply-tools";
+import { RowBody } from "../../models/row-body";
+import { ScrollReveal } from "../../models/scroll-reveal";
+import type { SourceRows } from "../../models/source-rows";
+import type { WaitingEntry } from "../../models/waiting-entry";
+import type { WorkEntry } from "../../models/work-entry";
+import type { WorkLines } from "../../models/work-lines";
+import type { WorkRun } from "../../models/work-run";
+import { ChatLinkReferences } from "../../services/chat-link-references";
+import { ChatStoreService } from "../../services/chat-store.service";
+import { FormatterService } from "../../services/formatter.service";
+import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
+import { ClippedContentService } from "../../services/clipped-content.service";
+import { ClockService } from "../../services/clock.service";
+import { GroupActivityService } from "../../services/group-activity.service";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
+import { TimeFormatService } from "../../services/time-format.service";
+import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { CutNamesDirective } from "../cut-names.directive";
+import { EditedFilesComponent } from "../edited-files/edited-files.component";
+import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
+import { LineWorkComponent } from "../line-work/line-work.component";
+import { OutputStartDirective } from "../output-start.directive";
+import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { RowWords } from "../row-words";
+import { StatsWidthDirective } from "../stats-width.directive";
+import { TextClickDirective } from "../text-click.directive";
+
+@Component({
+  selector: "nol-teamrun-work-line",
+  imports: [ActivityBlockComponent, ButtonComponent, CutNamesDirective, EditedFilesComponent, EmptyReplyCheckComponent,
+    IconButtonComponent, LineWorkComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PopoverTriggerDirective,
+    ReplyStatsComponent, StatsWidthDirective, TextClickDirective, ToolCallComponent, TooltipDirective],
+  providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
+  templateUrl: "./work-line.component.html",
+  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../raw-output.css", "../jump-mark.css",
+    "../running-dot.css", "./work-line.component.css"],
+  host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "runningKinds() > 0 || waiting().length > 0", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
+})
+export class WorkLineComponent {
+  protected readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
+  private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
+  private readonly state: LiveState = new LiveState(this.store, this.formatter);
+  protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
+  private readonly clock: ClockService = inject(ClockService);
+  private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
+  protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
+  protected readonly copied: CopiedMoment<boolean> = new CopiedMoment<boolean>(this.clock);
+  protected readonly below: OverlaySide = OverlaySide.below;
+  protected readonly start: OverlayAlignment = OverlayAlignment.Start;
+  protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
+  protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
+  private readonly clipped: ClippedContentService = inject(ClippedContentService);
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
+  private readonly moving: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly outputs: Map<string, ToolCall> = new Map();
+
+  public readonly run: InputSignal<WorkRun> = input.required<WorkRun>();
+  public readonly headerGroups: InputSignal<HeaderGroups | null> = input.required<HeaderGroups | null>();
+  public readonly lines: InputSignal<WorkLines> = input.required<WorkLines>();
+  public readonly rows: InputSignal<SourceRows> = input.required<SourceRows>();
+  public readonly labelId: InputSignal<string | null> = input<string | null>(null);
+  public readonly flashedEntry: InputSignal<string | null> = input<string | null>(null);
+  public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
+  public readonly flashReady: OutputEmitterRef<void> = output<void>();
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.run().first.chatId));
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
+  private readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
+  protected readonly isOpen: Signal<boolean> = computed(() => this.lines().isOpen(this.run()));
+  protected readonly flashDelay: Signal<number | null> = computed(() => {
+    const start = this.flashStart();
+    return Object.isNull(start) || Object.isNull(this.flashedEntry()) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
+  });
+  protected readonly part: Signal<ReplyPart | null> = computed(() => {
+    const groups = this.headerGroups();
+    const line = this.lines().lineOf(this.run().first);
+    return Object.isNull(groups) || Object.isNull(line) ? null : groups.partUnder(line);
+  }, { equal: (a, b) => a === b || !Object.isNull(a) && !Object.isNull(b) && a.equals(b) });
+  private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
+  private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
+  protected readonly isBusy: Signal<boolean> = computed(() => this.lines().isBusy(this.run(), this.workers()));
+  private readonly now: WritableSignal<number> = signal(this.clock.now());
+  private readonly workingFor: Signal<number | null> = computed(() => {
+    const started = this.lines().startedIn(this.run(), this.workers());
+    return Object.isNull(started) ? null : Math.max(0, this.now() - started);
+  });
+  protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
+  protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
+  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.working()).length);
+  protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
+    || this.runningKinds() > 0 && (!Object.isNull(this.part()) || this.waiting().length > 0));
+  protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().entries : [],
+    ...this.lines().isWaitingOpen(this.run().waiting) ? this.run().waiting.flatMap(t => t.entries) : []]);
+  private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
+    const live = this.state.liveIn(this.working());
+    if (Object.isNull(live) || !Object.isNull(this.state.of(live)))
+      return null;
+    const isWriting = !Object.isNull(this.state.writtenOf(live));
+    return this.run().entries.findLast(t => t.message.id === live.id
+      && (!Object.isNull(t.runningCall) || isWriting && t.kind === WorkEntryKind.Note)) ?? null;
+  });
+  protected readonly isListed: Signal<boolean> = computed(() => this.isOpen() && !Object.isNull(this.liveRow()));
+  protected readonly count: Signal<string> = computed(() => {
+    const { received, sent, commands, entries } = this.run();
+    const worked = this.workedFor();
+    if (received > 0)
+      return Resources.formatGroupedCount(received);
+    if (!Object.isNull(worked))
+      return Resources.formatWorkedFor(Resources.formatDuration(worked));
+    if (sent > 0)
+      return Resources.formatWorkSent(sent);
+    if (commands === 0)
+      return entries.reduce(first => first).lead;
+    const agents = new Set(entries.filter(t => t.isSubAgent).map(t => t.sourceKey)).size;
+    if (agents === 0)
+      return Resources.formatWorkCommands(commands);
+    return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
+  });
+  protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.run().failedTasks));
+  protected readonly checked: Signal<readonly Message[]> = computed(() => this.run().failedTasks > 0 || this.isBusy() ? [] : this.run().emptyReplies);
+  protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.workedFor()) ? this.run().sent : 0));
+  protected readonly worked: Signal<string> = computed(() => {
+    const worked = this.workedFor();
+    const working = this.workingFor();
+    if (this.run().received === 0)
+      return String.empty;
+    if (!Object.isNull(working))
+      return Resources.formatGroupedWorking(Resources.formatDuration(working));
+    return Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
+  });
+  private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers()));
+  private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
+  private readonly ended: Signal<readonly string[]> = computed(() => {
+    const run = this.run();
+    const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
+    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => ids.has(t.messageId)).map(t => t.endedAt).filter(t => !Object.isNull(t));
+    return [...this.lines().endedIn(run, this.workers()), ...tasks];
+  });
+  protected readonly time: Signal<string> = computed(() => {
+    const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
+    const reply = this.part()?.last.createdAt;
+    const said = [entries.reduce((_, entry) => entry).time, ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
+    const end = Math.max(...said, ...this.isWorking() ? [this.minute()] : this.ended().map(t => Date.parse(t)));
+    return Resources.formatGroupedTimes(this.times.timeRange(entries.reduce(earliest => earliest).time, end));
+  });
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  protected readonly tools: ReplyTools = new ReplyTools(this.part, this.rows);
+  private readonly statsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild<PopoverTriggerDirective>("statsTrigger");
+  protected readonly stats: Signal<ReplyStats | null> = linkedSignal<LineStats, ReplyStats | null>({
+    source: () => new LineStats(this.tools.stats(), this.statsTrigger()?.isOpen() === true),
+    computation: (line, previous) => Object.isUndefined(previous) ? line.stats : line.shownAfter(previous.value)
+  });
+  protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
+  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
+  private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
+  private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
+  protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
+  protected readonly besideNames: Signal<string> = computed(() => [this.count(), this.sent(), this.worked(), this.failures(), this.time(), this.working().length,
+    this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
+  private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
+    { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+
+  public constructor() {
+    effect(onCleanup => {
+      if (!this.isBusy())
+        return;
+      untracked(() => this.now.set(this.clock.now()));
+      onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
+    });
+    const unread = computed(() => this.lines().unreadAround(this.run()));
+    effect(onCleanup => {
+      if (unread() === String.empty)
+        return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
+      untracked(() => void this.lines().readAroundAsync(this.run(), left.signal).catch(() => undefined));
+    });
+    effect(onCleanup => {
+      if (Object.isNull(this.tools.readableAfter()))
+        return;
+      const left = new AbortController();
+      onCleanup(() => left.abort());
+      untracked(() => void this.tools.readLaterAsync(left.signal));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.clipped.release(this);
+      this.copied.dispose();
+    });
+    effect(() => {
+      for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
+        untracked(() => this.clipped.loadShown(this, entry.message, false));
+    });
+    afterRenderEffect(() => {
+      this.shown();
+      const list = this.list()?.nativeElement;
+      if (!Object.isUndefined(list))
+        untracked(() => this.measure(list));
+    });
+    effect(onCleanup => {
+      const list = this.list()?.nativeElement;
+      if (Object.isUndefined(list))
+        return;
+      const sizes = new ResizeObserver(() => this.measure(list));
+      sizes.observe(list);
+      onCleanup(() => sizes.disconnect());
+    });
+    effect(onCleanup => {
+      if (Object.isNull(this.flashedEntry()) || !this.isOpen() || !Object.isNull(this.flashStart()))
+        return;
+      const render = untracked(() => afterNextRender(() => this.revealFlashed(), { injector: this.injector }));
+      onCleanup(() => render.destroy());
+    });
+  }
+
+  private revealFlashed(): void {
+    for (const row of this.host.querySelectorAll<HTMLElement>(`${Resources.flashedEntrySelector} > ${Resources.workRowSelector}`)) {
+      const top = row.getBoundingClientRect().top - this.host.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(row).scrollMarginBlockStart);
+      this.rowReveal?.revealAt(this.run().first.sequence, Math.max(0, top));
+      this.flashReady.emit();
+    }
+  }
+
+  protected async copy(clipboard: ClipboardWriter): Promise<void> {
+    const source = this.tools.copySource();
+    const text = Object.isNull(source) ? this.tools.copyText() : await source();
+    const isTaken = !Object.isNull(text) && await clipboard.writeTextAsync(text);
+    if (isTaken)
+      this.copied.show(true);
+  }
+
+  protected toggle(): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    const isPinned = this.isOpen() && !Object.isNull(viewport) && this.host.getBoundingClientRect().top < viewport.getBoundingClientRect().top;
+    const end = this.host.getBoundingClientRect().bottom;
+    const pinnedAt = this.head().nativeElement.getBoundingClientRect().top;
+    this.lines().toggle(this.run());
+    if (isPinned)
+      afterNextRender({
+        write: () => {
+          const closed = new ResizeObserver(() => {
+            closed.disconnect();
+            this.keepPlace(viewport, end, pinnedAt);
+          });
+          closed.observe(this.host);
+        }
+      }, { injector: this.injector });
+  }
+
+  private keepPlace(viewport: HTMLElement, end: number, pinnedAt: number): void {
+    const line = this.host.getBoundingClientRect();
+    const lift = this.head().nativeElement.getBoundingClientRect().top - line.top;
+    const top = end < viewport.getBoundingClientRect().bottom ? Math.max(pinnedAt - lift, end - line.height) : pinnedAt - lift;
+    this.rowReveal?.placeAt(this.lines().hostOf(this.run()).sequence, top - viewport.getBoundingClientRect().top);
+  }
+
+  protected toggleEntry(entry: WorkEntry): void {
+    this.lines().toggleEntry(entry, this.run().entries);
+  }
+
+  protected bodyOf(entry: WorkEntry, text: string): string {
+    const loaded = this.clipped.withLoaded(entry.message);
+    if (entry.kind !== WorkEntryKind.From || loaded === entry.message)
+      return text;
+    const wake = FormatterService.wakeReceivedOf(loaded);
+    return Object.isNull(wake) ? loaded.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator)
+      : wake.replies.filter((_, index) => entry.sourceKey === `${entry.message.id}:from:${String(index)}`).map(t => t.text).join(String.empty);
+  }
+
+  protected clipOf(entry: WorkEntry): ClippedNote | null {
+    if (entry.kind !== WorkEntryKind.From)
+      return null;
+    for (const detail of this.clipped.withLoaded(entry.message).details.filter(t => t.kind === DetailKind.Text)) {
+      const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
+      if (!Object.isUndefined(clip))
+        return new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, clip.length));
+    }
+    return null;
+  }
+
+  protected clipStateOf(entry: WorkEntry, clip: ClippedNote): ToolCallOutputState {
+    return this.clipped.stateOf(entry.message.id, [clip.sequence]);
+  }
+
+  protected retryClip(entry: WorkEntry, clip: ClippedNote): void {
+    void this.clipped.loadAsync(entry.message, [clip.sequence]);
+  }
+
+  protected isEntryOpen(entry: WorkEntry): boolean {
+    return entry.isOpenable && this.lines().isEntryOpen(entry);
+  }
+
+  protected needsOpening(entry: WorkEntry): boolean {
+    return entry.isOpenable && (!entry.isWhole || !Object.isNull(entry.text) && this.rowBody().hasLink(entry.text) || this.cut().has(entry.key) || this.lines().isEntryOpen(entry));
+  }
+
+  protected queuedOf(entry: WorkEntry): WaitingEntry | null {
+    return this.run().waiting.find(t => t.entry.key === entry.key) ?? null;
+  }
+
+  protected describe(queued: WaitingEntry): string {
+    return `${queued.lead}, ${this.timeOf(queued.entry)}`;
+  }
+
+  protected movableOf(entry: WorkEntry): number | null {
+    const sequence = entry.runningCall;
+    if (Object.isNull(sequence) || entry.kind !== WorkEntryKind.Command)
+      return null;
+    const reply = entry.message;
+    const kind = this.store.kinds().find(t => t.id === reply.provenance?.requested.kind);
+    if (kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer !== AbilityAnswer.Works)
+      return null;
+    const command = reply.details.find(t => t.sequence === sequence);
+    return FormatterService.isMovable(command) ? sequence : null;
+  }
+
+  protected isMoving(entry: WorkEntry, sequence: number): boolean {
+    return this.moving().has(`${entry.message.id}:${String(sequence)}`);
+  }
+
+  protected async moveCommand(entry: WorkEntry, sequence: number): Promise<void> {
+    const key = `${entry.message.id}:${String(sequence)}`;
+    if (this.moving().has(key))
+      return;
+    this.moving.update(t => new Set([...t, key]));
+    try {
+      await this.store.moveCommand(entry.message, sequence);
+    }
+    finally {
+      this.moving.update(t => new Set([...t].filter(u => u !== key)));
+    }
+  }
+
+  protected removeFromQueue(reply: Message): void {
+    void this.store.cancel(reply.id);
+  }
+
+  protected isCommand(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Command;
+  }
+
+  protected isNotice(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Notice;
+  }
+
+  protected isNote(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.Note || this.isNotice(entry) || entry.isThought;
+  }
+
+  protected hasFailed(entry: WorkEntry): boolean {
+    return entry.rest.startsWith(Resources.workFailedWord);
+  }
+
+  protected timeOf(entry: WorkEntry): string {
+    return this.times.time(entry.time);
+  }
+
+  protected fullTimeOf(entry: WorkEntry): string {
+    return this.times.dateTime(entry.time);
+  }
+
+  protected expansionOf(entry: WorkEntry): ReplyExpansion {
+    return this.lines().expansionOf(entry) ?? this.lines().choices.expansionFor(entry.key);
+  }
+
+  protected outputOf(entry: WorkEntry, output: string): ToolCall {
+    const known = this.outputs.get(entry.key);
+    if (known?.output === output)
+      return known;
+    const call = new ToolCall(entry.key, entry.lead, ToolCallKind.RunCommand, entry.isRunning ? ToolCallStatus.Running : ToolCallStatus.Succeeded, { output });
+    this.outputs.set(entry.key, call);
+    return call;
+  }
+
+  protected isRunning(entry: WorkEntry): boolean {
+    return entry.isRunning || entry === this.liveRow();
+  }
+
+  protected viewsOf(call: ToolCall): ToolCallViews {
+    return ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
+  }
+
+  private measure(list: HTMLElement): void {
+    const open = new Set<string | undefined>(this.shown().filter(t => this.isEntryOpen(t)).map(t => t.key));
+    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => open.has(t.dataset["entry"])
+      || RowWords.areCut(t, Resources.workRoomSelector, Resources.workArrowSelector)).map(t => t.dataset["entry"])));
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text.replace(Resources.workAddressPattern, String.empty), this.chatTitleOf);
+  }
+
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture, this.folder());
+  }
+
+  protected openFile(target: string, entry: WorkEntry): void {
+    this.links.openFile(target, entry.message, this.folder());
+  }
+}

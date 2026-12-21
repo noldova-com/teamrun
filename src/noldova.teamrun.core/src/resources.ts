@@ -11,7 +11,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  type PersonFlag, PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -217,8 +217,17 @@ export class Resources {
   public static readonly upsertDraft: string =
     "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES (?, ?, ?, ?) "
     + "ON CONFLICT (chatId) DO UPDATE SET json = excluded.json, revision = excluded.revision, updatedAt = excluded.updatedAt";
-  public static readonly discardDraft: string = "UPDATE drafts SET json = NULL, updatedAt = ? WHERE chatId = ?";
+  public static readonly raiseDraftRevision: string =
+    "INSERT INTO drafts (chatId, json, revision, updatedAt) VALUES (?, NULL, 1, ?) "
+    + "ON CONFLICT (chatId) DO UPDATE SET json = json_set(drafts.json, '$.revision', drafts.revision + 1), revision = drafts.revision + 1";
   public static readonly deleteDraft: string = "DELETE FROM drafts WHERE chatId = ?";
+  public static readonly draftWritesMigrationId: string = "20261216020000_DraftWrites";
+  public static readonly draftWritesTable: string = "draftWrites";
+  public static readonly selectDraftWrite: string = "SELECT json FROM draftWrites WHERE chatId = ? AND windowKey = ?";
+  public static readonly upsertDraftWrite: string =
+    "INSERT INTO draftWrites (chatId, windowKey, json) VALUES (?, ?, ?) ON CONFLICT (chatId, windowKey) DO UPDATE SET json = excluded.json";
+  public static readonly deleteDraftWrites: string = "DELETE FROM draftWrites WHERE chatId = ?";
+  public static readonly deleteDraftWritesOfOtherWindows: string = "DELETE FROM draftWrites WHERE windowKey NOT IN (SELECT value FROM json_each(?))";
   public static readonly approvalScopesMigrationId: string = "20261018120000_ApprovalScopes";
   public static readonly forgottenSessionsMigrationId: string = "20261018180000_ForgottenSessions";
   public static readonly addForgottenSessions: string = "ALTER TABLE providerAccounts ADD COLUMN forgottenSessions TEXT";
@@ -763,6 +772,12 @@ export class Resources {
   public static readonly selectUnjoinedRepliesByChat: string =
     `SELECT id FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND EXISTS (SELECT 1 ${Resources.stepsOfMessage})`;
   public static readonly selectUnjoinedReplyById: string = "SELECT messageId AS id FROM openReplySteps WHERE messageId = ? LIMIT 1";
+  public static readonly selectUnjoinedRepliesByIds: string =
+    "SELECT DISTINCT messageId AS id FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyStepsByIds: string =
+    "SELECT messageId AS id, json, position FROM openReplySteps WHERE messageId IN (SELECT value FROM json_each(?))";
+  public static readonly selectOpenReplyParts: string =
+    `SELECT id, json, ${Resources.headerPosition} AS position FROM messages WHERE id = ? UNION ALL SELECT messageId, json, position FROM openReplySteps WHERE messageId = ?`;
   public static readonly upsertOpenReplyStep: string =
     "INSERT INTO openReplySteps (messageId, position, json, updatedAt) SELECT id, ?, ?, ? FROM messages WHERE id = ? "
     + "ON CONFLICT (messageId, position) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -809,6 +824,20 @@ export class Resources {
   public static readonly createChangeUpdatesCoalesce: string = "CREATE TRIGGER changeUpdatesCoalesce AFTER INSERT ON __changes "
     + `WHEN new.operation = '${ChangeOperation.Update}' BEGIN DELETE FROM __changes WHERE entity = new.entity AND entityId = new.entityId `
     + `AND operation = '${ChangeOperation.Update}' AND sequence < new.sequence; END`;
+  public static readonly messageChangeIdsMigrationId: string = "20261215190000_MessageChangeIds";
+  public static readonly changesWork: string = "changes";
+  public static readonly isMessageCopy: string = `entity = '${ChangeEntity.Message}' AND operation <> '${ChangeOperation.Delete}' AND payload <> json_object('id', entityId)`;
+  public static readonly oweMessageChanges: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.changesWork}', 1 `
+    + `WHERE EXISTS (SELECT 1 FROM __changes WHERE ${Resources.isMessageCopy})`;
+  public static readonly selectOwedMessageChanges: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.changesWork}'`;
+  public static readonly advanceMessageChanges: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.changesWork}'`;
+  public static readonly selectMessageChangeStepRows: string = "SELECT sequence AS id, octet_length(payload) "
+    + "+ coalesce((SELECT octet_length(json) FROM messages WHERE id = __changes.entityId), 0) AS bytes FROM __changes WHERE sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectCopiedMessages: string = "SELECT copied.id AS id, messages.json AS json FROM "
+    + `(SELECT DISTINCT entityId AS id FROM __changes WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy}) copied `
+    + "LEFT JOIN messages ON messages.id = copied.id";
+  public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
+    + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1129,6 +1158,8 @@ export class Resources {
   public static readonly chatIdRowTables: readonly string[] = [Resources.draftsTable, Resources.readingPositionsTable];
   public static readonly chatLayoutNamesMigrationId: string = "20261025230000_ChatLayoutNames";
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
+  public static readonly unnamedTask: string = "Background work";
+  public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -1151,11 +1182,22 @@ export class Resources {
   public static readonly accountLimitsMigrationId: string = "20261112000000_AccountLimits";
   public static readonly accountLimitsTable: string = "accountLimits";
   public static readonly upsertAccountLimit: string =
-    "INSERT INTO accountLimits (providerId, seenAt, resetsAt) VALUES (?, ?, ?) ON CONFLICT (providerId) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
-  public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ?";
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES (?, ?, ?, ?) ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
+  public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
+  public static readonly deletePoolLimit: string = "DELETE FROM accountLimits WHERE providerId = ? AND pool = ?";
+  public static readonly selectPoolLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits WHERE pool <> '' ORDER BY providerId, pool";
+  public static readonly limitPoolWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Weekly];
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";
+  public static readonly limitPoolsMigrationId: string = "20261219000000_LimitPools";
+  public static readonly setAccountLimitsAside: string = "ALTER TABLE accountLimits RENAME TO formerAccountLimits";
+  public static readonly keepAccountLimits: string =
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) SELECT providerId, '', seenAt, resetsAt FROM formerAccountLimits";
+  public static readonly dropFormerAccountLimits: string = "DROP TABLE formerAccountLimits";
+  public static readonly dropSustainAttempts: string = "DROP TABLE sustainAttempts";
+  public static readonly limitPoolSeparator: string = "/";
+  public static readonly poolColumn: string = "pool";
   public static readonly sustainAttemptsMigrationId: string = "20261112010000_SustainAttempts";
   public static readonly sustainAttemptsTable: string = "sustainAttempts";
   public static readonly sustainAttemptReasonsMigrationId: string = "20261112020000_SustainAttemptReasons";
@@ -1163,10 +1205,10 @@ export class Resources {
   public static readonly sustainAttemptNoRoom: string = "noRoom";
   public static readonly addSustainAttemptReason: string = "ALTER TABLE sustainAttempts ADD COLUMN reason TEXT NOT NULL DEFAULT 'limit'";
   public static readonly insertSustainAttempt: string =
-    "INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId, reason) VALUES (?, ?, ?, ?, ?) "
-    + "ON CONFLICT (chainId, teammateId, providerId) DO UPDATE SET reason = excluded.reason WHERE excluded.reason = 'limit'";
-  public static readonly selectSustainAttempts: string = "SELECT providerId FROM sustainAttempts WHERE chainId = ? AND teammateId = ?";
-  public static readonly selectSustainAttemptsFor: string = "SELECT providerId FROM sustainAttempts WHERE chainId = ? AND teammateId = ? AND reason = ?";
+    "INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES (?, ?, ?, ?, ?, ?) "
+    + "ON CONFLICT (chainId, teammateId, providerId, pool) DO UPDATE SET reason = excluded.reason WHERE excluded.reason = 'limit'";
+  public static readonly selectSustainAttempts: string = "SELECT providerId, pool FROM sustainAttempts WHERE chainId = ? AND teammateId = ?";
+  public static readonly selectSustainAttemptsFor: string = "SELECT providerId, pool FROM sustainAttempts WHERE chainId = ? AND teammateId = ? AND reason = ?";
   public static readonly deleteSustainAttempts: string = "DELETE FROM sustainAttempts WHERE chatId = ?";
   public static readonly providerIdColumn: string = "providerId";
   public static readonly handoverSummariesMigrationId: string = "20261112030000_HandoverSummaries";
@@ -1445,6 +1487,12 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
+  public static readonly beginEmptyStatement: string = "BEGIN";
+  public static readonly savepointStatement: string = "SAVEPOINT failed";
+  public static readonly rollbackStatement: string = "ROLLBACK";
+  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
+  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
+  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
@@ -1510,6 +1558,7 @@ export class Resources {
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
+  public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
   public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
@@ -1527,6 +1576,7 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly selectAskedReplies: string = "SELECT DISTINCT messageId FROM approvals WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
@@ -1678,7 +1728,7 @@ export class Resources {
     + "rather than risk a server or an account the chat may no longer allow. The next message starts the teammate again.";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
-  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
+  public static readonly wakeSourceMessageField: string = ProtocolResources.wakeSourceMessageField;
   public static readonly kindField: string = "kind";
   public static readonly chatIdField: string = "chatId";
   public static readonly sourceMessageIdField: string = "sourceMessageId";
@@ -1823,6 +1873,7 @@ export class Resources {
   public static readonly outsideFilesField: string = "outsideFiles";
   public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
+  public static readonly fileManagerFileNames: readonly string[] = [".ds_store", "thumbs.db", "desktop.ini"];
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
   public static readonly gitSafeArguments: readonly string[] = ["-c", "core.fsmonitor=false"];
@@ -1898,7 +1949,7 @@ export class Resources {
   public static readonly throughField: string = "through";
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
-  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly storedPathField: string = "storedPath";
   public static readonly filesField: string = "files";
@@ -2222,6 +2273,10 @@ export class Resources {
     return `Every Sustain entry is out: ${entries.join(", ")}.`;
   }
 
+  public static formatStoppedPool(account: string, pool: string): string {
+    return `${account} (${pool})`;
+  }
+
   public static formatStoppedAccount(kind: string, label: string): string {
     return `${kind} · ${label}`;
   }
@@ -2373,7 +2428,7 @@ export class Resources {
   }
 
   public static formatDraftStale(chatId: string): string {
-    return `The draft of the chat "${chatId}" changed since this save read it.`;
+    return `The draft of the chat "${chatId}" changed since this write read it.`;
   }
 
   public static formatDraftFilesNotRemoved(chatId: string, reason: string): string {
@@ -2407,6 +2462,14 @@ export class Resources {
 
   public static formatMessageTextNotRemade(reason: string): string {
     return `The search index couldn't be made again: ${reason}; search isn't ready until the next search, delete or start has the reclaim carry on.`;
+  }
+
+  public static formatMessageChangesNotCut(reason: string): string {
+    return `The change feed's copies of messages couldn't all be removed: ${reason}; the next delete or start carries on.`;
+  }
+
+  public static formatMessageChangesKept(count: number): string {
+    return `The change feed keeps its copies of ${count} messages, since the stored messages are gone or can't be read.`;
   }
 
   public static formatVacuumFailed(reason: string): string {
@@ -3079,6 +3142,10 @@ export class Resources {
       + `so it may still change files: ${reason}. Stop it in the chat's background tasks; turning Plan first off and on again tries once more.`;
   }
 
+  public static formatAgentNotStopped(reason: string): string {
+    return `A stopped reply couldn't be ended cleanly: ${reason}`;
+  }
+
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string {
     return `The sub-agent ${subAgentId} couldn't be stopped cleanly, so a restart shows it as it was at its last save: ${reason}`;
   }
@@ -3098,6 +3165,16 @@ export class Resources {
 
   private static firstLineOf(text: string): string {
     return text.trim().split(Resources.lineSeparator, 1).join().trim();
+  }
+
+  public static formatWakeName(description: string | null, command: string | null): string {
+    const told = [description, command].find(t => !Object.isNull(t) && !String.isNullOrWhitespace(t));
+    return Object.isNullOrUndefined(told) ? Resources.unnamedTask : Resources.firstLineOf(told);
+  }
+
+  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
+    return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
   }
 
   public static formatWakeReceived(title: string | null): string {
@@ -3185,6 +3262,10 @@ export class Resources {
     if (lastLines.length === 0)
       return null;
     return lastLines.length <= Resources.wakeQuoteLength ? lastLines : `${Resources.ellipsis}${lastLines.slice(-Resources.wakeQuoteLength)}`;
+  }
+
+  public static formatTasksWakeReceived(count: number): string {
+    return count === 1 ? Resources.taskWakeReceived : `Woken when ${count} sub-agents or background commands of this chat ended.`;
   }
 
   public static formatSubAgentWake(description: string, subAgentId: string, status: string, summary: string | null, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {

@@ -8,48 +8,27 @@
 
 import { Injectable } from "@angular/core";
 import "@noldova/context.core";
-import { Draft } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import type { IComposerDraft } from "../interfaces/i-composer-draft";
 import type { IComposerDrafts } from "../interfaces/i-composer-drafts";
-import type { ComposerDraft } from "../models/composer-draft";
+import { ComposerDraft } from "../models/composer-draft";
+import { KeptDraft } from "../models/kept-draft";
 
 @Injectable()
 export class KeptComposerDraftService implements IComposerDrafts {
-  public restore(key: string): Promise<Draft | null> {
-    const text = KeptComposerDraftService.read().get(key);
-    return Promise.resolve(Object.isUndefined(text) ? null : new Draft(key, text, [], [], 1, new Date().toISOString()));
+  public open(key: string): IComposerDraft {
+    const text = KeptComposerDraftService.read().get(key) ?? String.empty;
+    return new KeptDraft(new ComposerDraft(key, text, []), t => KeptComposerDraftService.keep(t));
   }
 
-  public onStale(): () => void {
-    return () => undefined;
-  }
-
-  public schedule(draft: ComposerDraft): void {
-    KeptComposerDraftService.write(new Map(KeptComposerDraftService.read()).set(draft.conversationId, draft.text));
-  }
-
-  public flush(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-
-  public save(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  public drop(key: string): void {
+  private static keep(draft: ComposerDraft): void {
     const drafts = new Map(KeptComposerDraftService.read());
-    if (drafts.delete(key))
-      KeptComposerDraftService.write(drafts);
-  }
-
-  public arrivalsOf(): number {
-    return 0;
-  }
-
-  public discard(key: string): Promise<void> {
-    this.drop(key);
-    return Promise.resolve();
+    if (!draft.isEmpty)
+      drafts.set(draft.conversationId, draft.text);
+    else if (!drafts.delete(draft.conversationId))
+      return;
+    KeptComposerDraftService.write(drafts);
   }
 
   private static read(): ReadonlyMap<string, string> {

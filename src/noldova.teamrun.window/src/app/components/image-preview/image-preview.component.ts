@@ -15,7 +15,7 @@ import { ContextMenuTriggerDirective, DialogService, MenuComponent, MenuItemComp
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import { ImageOpenMode } from "../../enums/image-open-mode";
-import type { ImageDimensions } from "../../models/image-dimensions";
+import { ImageDimensions } from "../../models/image-dimensions";
 import { ImageViewerData } from "../../models/image-viewer-data";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -40,6 +40,7 @@ export class ImagePreviewComponent {
   public readonly image: InputSignal<ViewedImage> = input.required<ViewedImage>();
   public readonly images: InputSignal<readonly ViewedImage[]> = input<readonly ViewedImage[]>([]);
   public readonly showCaption: InputSignal<boolean> = input<boolean>(true);
+  public readonly isNamedAbove: InputSignal<boolean> = input<boolean>(false);
   public readonly fallback: InputSignal<string | null> = input<string | null>(null);
   public readonly settled: OutputEmitterRef<void> = output<void>();
 
@@ -62,7 +63,7 @@ export class ImagePreviewComponent {
       untracked(() => {
         this.source.set(null);
         this.failed.set(false);
-        this.size.set(this.viewer.sizeOf(image.key));
+        this.size.set(this.viewer.sizeOf(image.key) ?? (Object.isNull(image.data) ? null : ImageDimensions.ofData(image.data)));
       });
       void this.load(image, () => cancelled);
     });
@@ -88,7 +89,11 @@ export class ImagePreviewComponent {
   }
 
   private async load(image: ViewedImage, isCancelled: () => boolean): Promise<void> {
-    const decoded = await this.viewer.loadAsync(image);
+    const loading = this.viewer.loadAsync(image);
+    const size = Object.isNull(untracked(() => this.size())) ? await this.viewer.shownSizeOfAsync(image) : null;
+    if (!isCancelled() && !Object.isNull(size))
+      this.size.set(size);
+    const decoded = await loading;
     if (isCancelled())
       return;
     if (Object.isNull(decoded)) {

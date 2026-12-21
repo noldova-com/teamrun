@@ -14,6 +14,7 @@ import { ServerReply } from "./server-reply.fixture.js";
 
 export class ScriptedMessagesServer implements AsyncDisposable {
   public readonly tools: (readonly string[])[] = [];
+  public readonly efforts: (string | null)[] = [];
   public answer: (tools: readonly string[], conversation: string) => readonly Record<string, unknown>[] = () => [{ type: "text", text: "Done." }];
   private readonly server: Server;
   private answered: number = 0;
@@ -54,6 +55,7 @@ export class ScriptedMessagesServer implements AsyncDisposable {
     const body = JsonReader.parse(text);
     const tools = body.hasField("tools") ? body.readObjectArray("tools").map(t => t.readString("name")) : [];
     this.tools.push(tools);
+    this.efforts.push(body.hasField("output_config") ? body.readObject("output_config").readString("effort") : null);
     const blocks = this.answer(tools, JSON.stringify(body.readValue("messages")));
     const stop = blocks.some(t => t["type"] === "tool_use") ? "tool_use" : "end_turn";
     if (!body.hasField("stream") || !body.readBoolean("stream"))

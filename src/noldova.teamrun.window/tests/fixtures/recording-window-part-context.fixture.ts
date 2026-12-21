@@ -70,14 +70,13 @@ import { WorkingMark } from "./working-mark.fixture";
 
 export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly productName: string = "TeamRun";
-  public readonly windowKey: string = "main";
+  public windowKey: string = "main";
   public readonly isElevated: boolean = false;
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
-    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting,
-    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting, Resources.groupOtherChatMessagesSetting,
-    Resources.groupSentMessagesSetting,
+    Resources.showTokenCountsSetting,
+    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting,
     Resources.emptyRepliesSetting, Resources.groupMinutesSetting,
     Resources.messageFooterSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
@@ -344,6 +343,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
       if (index >= 0)
         this.waitingMarks.splice(index, 1);
     };
+  }
+
+  public markNote(_name: string, _note: string, _instance?: string): () => void {
+    throw new Error("The fixture keeps no notes.");
   }
 
   public isAllowed(_name: string): boolean {
