@@ -273,8 +273,16 @@
   anchor-name: --nol-teamrun-name-time;
 }
 
+.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .name-fit):not(:has(~ .line-waiting)) {
+  margin-inline-end: var(--nol-teamrun-tools-room, 0);
+}
+
 .name-work.activity-line > .line-waiting {
   margin-inline: var(--nol-space-1) var(--nol-space-2);
+}
+
+.name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
+  margin-inline-end: calc(var(--nol-space-2) + var(--nol-teamrun-tools-room, 0px));
 }
 
 .name-work.activity-line > .cancel-on-line {

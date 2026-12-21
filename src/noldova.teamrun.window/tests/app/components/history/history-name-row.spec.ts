@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -128,5 +128,25 @@ describe("HistoryComponent with a reply's time worked and status on its name row
     const [text, stop] = [".name-text", ".cancel"].map(t => Required.of(feed.all(`${row} ${t}`)[0]));
 
     expect([isWhole(Required.of(text)), isWhole(Required.of(stop))]).toEqual([true, true]);
+  });
+
+  describe.each([true, false])("with only the last text shown: %s, and an agent still running after the reply ended", isLastTextOnly => {
+    it.each(["320px", "374px", "426px", "480px", "640px", "900px"])(
+      "keeps Copy, Show stats and Stop whole, each in its own place, in a chat %s wide", async width => {
+        const agent = new SubAgent("ta", "Explore", "Read the change files against the notes", null, SubAgentStatus.Running, true, null, null, null);
+        const said = SampleData.detail(1, DetailKind.Text,
+          "An agent is reading the change files against the notes. I'll list any that are missing when it's back.");
+        feed.view.element().style.width = width;
+        await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
+          .own("Check that every change file has a line in the release notes.", 0)
+          .put(1, "m0", [new MessageDetail(0, DetailKind.SubAgent, agent.description, agent.toJson(), OtherChatsFeed.at(0)), said],
+            MessageStatus.Completed, 0, "Builder")
+          .openAsync();
+        const buttons = [".nol-message-copy", ".stats-button", ".cancel"].map(t => Required.of(feed.all(`[data-message-id=m1] ${t}`)[0]));
+        const boxes = buttons.map(t => t.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+
+        expect(buttons.map(t => isWhole(t))).toEqual([true, true, true]);
+        expect(boxes.slice(1).map((box, index) => box.left - Required.of(boxes[index]).right >= 0)).toEqual([true, true]);
+      });
   });
 });
