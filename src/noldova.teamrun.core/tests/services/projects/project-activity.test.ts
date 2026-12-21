@@ -88,42 +88,52 @@ export class ProjectActivityTests {
   }
 
   @TestMethod
-  public async waitsOnlyForRewindsOfTheGivenRootsAndRefusesThemWhereItCantWait(): Promise<void> {
+  public async waitsOnlyForRewindsOfTheGivenRootsThenHoldsThemAsTurnsInTheSameStepAndRefusesThemWhereItCantWait(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const activity = new ProjectActivity();
     const site = join(directory.path, "site");
     const other = join(directory.path, "other");
     mkdirSync(site);
     mkdirSync(other);
-    const seen: string[] = [];
     const turn = activity.enterTurn(site);
-    await activity.whenNoRewindAsync([site, other]);
+    const beside = await activity.enterTurnsAsync([site, other]);
     activity.requireNoRewind(site);
-    activity.leave(turn);
+    const whileHeld = Assert.throws(() => activity.enter(other), ServiceException).message;
+    for (const key of [turn, ...beside])
+      activity.leave(key);
     const elsewhere = activity.enter(other);
     const inside = activity.enter(join(site, "child"));
     const original = activity.whenReleasedAsync.bind(activity);
-    const again = Promise.withResolvers<string>();
+    const reached = [1, 2, 3].map(() => Promise.withResolvers<string>());
     let calls = 0;
     const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      reached[calls]?.resolve(`wait ${String(calls + 1)}`);
       calls += 1;
-      if (calls === 2)
-        again.resolve("waits again");
       return original();
     });
-    const waiting = activity.whenNoRewindAsync([site]).then(() => seen.push("site"));
-    const refusal = Assert.throws(() => activity.requireNoRewind(site), ServiceException).message;
-    activity.leave(elsewhere);
-    const first = await Promise.race([again.promise, waiting.then(() => "ended")]);
-    const whileRewound = seen.length;
-    activity.leave(inside);
-    await waiting;
-    waits.mock.restore();
+    try {
+      const waiting = activity.enterTurnsAsync([site]);
+      const ended = waiting.then(() => "ended");
+      const refusal = Assert.throws(() => activity.requireNoRewind(site), ServiceException).message;
+      activity.leave(elsewhere);
+      const afterOther = await Promise.race([reached[1]?.promise, ended]);
+      activity.leave(inside);
+      const next = activity.enter(site);
+      const afterNext = await Promise.race([reached[2]?.promise, ended]);
+      activity.leave(next);
+      const keys = await waiting;
+      const blocked = Assert.throws(() => activity.enter(site), ServiceException).message;
+      for (const key of keys)
+        activity.leave(key);
 
-    Assert.areEqual("waits again 0", `${first} ${whileRewound}`);
-    Assert.areEqual("site", seen.join());
-    Assert.areEqual(Resources.formatProjectBusy(ProjectActivity.rootOf(site)), refusal);
-    activity.requireIdle(directory.path);
+      Assert.areEqual("wait 2 wait 3", `${String(afterOther)} ${String(afterNext)}`);
+      Assert.areEqual([Resources.formatProjectBusy(ProjectActivity.rootOf(other)), Resources.formatProjectBusy(ProjectActivity.rootOf(site)),
+        Resources.formatProjectBusy(ProjectActivity.rootOf(site))].join("\n"), [whileHeld, refusal, blocked].join("\n"));
+      activity.requireIdle(directory.path);
+    }
+    finally {
+      waits.mock.restore();
+    }
   }
 
   @TestMethod
@@ -134,21 +144,39 @@ export class ProjectActivityTests {
     const other = join(directory.path, "other");
     mkdirSync(site);
     mkdirSync(other);
+    const refusalOf = (error: unknown): string => error instanceof ServiceException ? error.message : "other";
     const late = activity.enter(site);
     const unheld = activity.enter(other);
     activity.holdForRestore(late);
-    const atOnce = await activity.whenNoRewindAsync([other, site]).then(() => "waited", (error: unknown) => error instanceof ServiceException ? error.message : "other");
+    const atOnce = await activity.enterTurnsAsync([other, site]).then(() => "held", refusalOf);
     activity.leave(late);
     const rewind = activity.enter(site);
-    const waiting = activity.whenNoRewindAsync([site]).then(() => "waited", (error: unknown) => error instanceof ServiceException ? error.message : "other");
+    const waiting = activity.enterTurnsAsync([site]).then(() => "held", refusalOf);
     activity.holdForRestore(rewind);
     const once = await waiting;
     activity.leave(rewind);
     activity.leave(unheld);
-    await activity.whenNoRewindAsync([site, other]);
 
     const finishing = Resources.formatRestoreFinishing(ProjectActivity.rootOf(site));
     Assert.areEqual(`${finishing}\n${finishing}`, `${atOnce}\n${once}`);
+    activity.requireIdle(directory.path);
+  }
+
+  @TestMethod
+  public claimsExclusivelyBesideTheCallersOwnTurnsButNotBesideAnothers(): void {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const own = activity.enterTurn(join(directory.path, "child"));
+    const another = activity.enterTurn(join(directory.path, "child"));
+    const refused = Assert.throws(() => activity.enterAll([directory.path], [own]), ServiceException).message;
+    activity.leave(another);
+    const [held] = activity.enterAll([directory.path], [own]);
+    Assert.isDefined(held);
+    activity.leave(held);
+    activity.leave(own);
+
+    Assert.areEqual(Resources.formatProjectBusy(ProjectActivity.rootOf(directory.path)), refused);
+    activity.requireIdle(directory.path);
   }
 
   @TestMethod

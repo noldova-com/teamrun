@@ -598,8 +598,9 @@ export class RequestDispatcher {
       }
       case MethodName.ChatMove: {
         const params = ChatMoveParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
-        const moved = await this.engine.leaveFolderAsync(params.chatId, () => this.chats.moveAsync(params));
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
+        await guardAsync();
+        const moved = await this.engine.leaveFolderAsync(params.chatId, () => this.chats.moveAsync(params, guardAsync));
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
@@ -615,10 +616,10 @@ export class RequestDispatcher {
         return await this.chats.countFolderFilesAsync(ChatIdParams.fromJson(payload));
       case MethodName.ChatFolderAttach: {
         const params = ChatFolderAttachParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
-
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
+        await guardAsync();
         const attached = await this.engine.leaveFolderAsync(params.chatId,
-          () => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t)));
+          () => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t), guardAsync));
         return attached.toJson();
       }
       case MethodName.ChatFolderAdd:
@@ -631,8 +632,9 @@ export class RequestDispatcher {
         return (await this.chats.checkFoldersAsync(ChatIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
         const params = ChatIdParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
-        return (await this.engine.leaveFolderAsync(params.chatId, () => this.chats.detachFolderAsync(params))).toJson();
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
+        await guardAsync();
+        return (await this.engine.leaveFolderAsync(params.chatId, () => this.chats.detachFolderAsync(params, guardAsync))).toJson();
       }
       case MethodName.ChatRewind:
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();

@@ -62,6 +62,7 @@ import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessageTable } from "../messages/message-table.js";
+import { OrganizationService } from "../organization/organization.service.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { ChatFolders } from "./chat-folders.js";
 
@@ -250,33 +251,65 @@ export class ChatsService implements IChatsService {
     return moved;
   }
 
-  public async moveAsync(params: ChatMoveParams): Promise<Chat> {
+  public async moveAsync(params: ChatMoveParams, guardAsync: () => Promise<void> = ChatsService.unguardedAsync): Promise<Chat> {
     const project = await this.requireProjectAsync(params.projectId);
+    for (;;) {
+      const chat = await this.requireAsync(params.chatId);
+      await this.requireNoOpenReplyAsync(chat.id);
+      const roots = await this.rootsOfAsync(chat);
+      const moved = Object.isNull(chat.projectId)
+        ? await this.copyMoveAsync(params, project.rootPath, chat, roots, guardAsync)
+        : await this.holdingAsync([project.rootPath, ...roots], async () => {
+          await guardAsync();
+          return this.moveRecordAsync(params, roots);
+        });
+      if (!Object.isNull(moved))
+        return moved;
+    }
+  }
+
+  private async copyMoveAsync(params: ChatMoveParams, projectRoot: string, chat: Chat, roots: readonly string[],
+    guardAsync: () => Promise<void>): Promise<Chat | null> {
     const activity = this.context.projectActivity;
-    const chat = await this.requireAsync(params.chatId);
-    await this.requireNoOpenReplyAsync(chat.id);
-    if (!Object.isNull(chat.projectId)) {
-      await activity.whenNoRewindAsync([project.rootPath, ...await this.rootsOfAsync(chat)]);
-      return this.moveRecordAsync(params);
-    }
-    if (!Object.isNull(chat.attachedFolder))
-      activity.requireNoRewind(chat.attachedFolder);
-    const holds = activity.enterAll([project.rootPath, this.context.chatFolders.pathOf(chat.id)]);
-    const copies: string[] = [];
+    const folder = this.context.chatFolders.pathOf(chat.id);
+    return this.holdingAsync(roots.filter(t => t !== folder), async turns => {
+      await guardAsync();
+      const holds = activity.enterAll([projectRoot, folder], turns);
+      const copies: string[] = [];
+      try {
+        await this.requireFilesAsync(chat.id, params.expectedFiles);
+        await this.context.chatFolders.copyToAsync(chat.id, projectRoot, copies);
+        const moved = await this.moveRecordAsync(params, roots);
+        if (Object.isNull(moved))
+          await this.removeCopiesAsync(chat.id, copies);
+        return moved;
+      }
+      catch (error) {
+        await this.removeCopiesAsync(chat.id, copies);
+        throw error;
+      }
+      finally {
+        for (const hold of holds)
+          activity.leave(hold);
+      }
+    });
+  }
+
+  private async removeCopiesAsync(chatId: string, copies: readonly string[]): Promise<void> {
+    const kept = await ChatFolders.removeCopiesAsync(copies);
+    if (kept.length > 0)
+      this.log?.write(Resources.formatMoveCopiesKept(chatId, kept));
+  }
+
+  private async holdingAsync<T>(roots: readonly string[], actAsync: (turns: readonly string[]) => Promise<T>): Promise<T> {
+    const activity = this.context.projectActivity;
+    const turns = await activity.enterTurnsAsync(roots);
     try {
-      await this.requireFilesAsync(chat.id, params.expectedFiles);
-      await this.context.chatFolders.copyToAsync(chat.id, project.rootPath, copies);
-      return await this.moveRecordAsync(params);
-    }
-    catch (error) {
-      const kept = await ChatFolders.removeCopiesAsync(copies);
-      if (kept.length > 0)
-        this.log?.write(Resources.formatMoveCopiesKept(chat.id, kept));
-      throw error;
+      return await actAsync(turns);
     }
     finally {
-      for (const hold of holds)
-        activity.leave(hold);
+      for (const turn of turns)
+        activity.leave(turn);
     }
   }
 
@@ -287,20 +320,20 @@ export class ChatsService implements IChatsService {
     await this.requireNoOpenReplyAsync(chat.id);
   }
 
-  public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
+  public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>,
+    guardAsync: () => Promise<void> = ChatsService.unguardedAsync): Promise<Chat> {
     await this.requireAttachableAsync(params);
     const folder = resolve(params.folder);
-    const activity = this.context.projectActivity;
-    await activity.whenNoRewindAsync([folder, ...await this.rootsOfAsync(await this.requireAsync(params.chatId))]);
-    const hold = activity.enterTurn(folder);
-    try {
-      if (await check(folder) !== FolderState.Present)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAttached(folder), [folder]);
-      return (await this.changeFolderAsync(params.chatId, t => ChatsService.requireProjectless(t).withAttachedFolder(folder, new Date().toISOString())))
-        .withFolder(folder);
-    }
-    finally {
-      activity.leave(hold);
+    for (;;) {
+      const roots = await this.rootsOfAsync(ChatsService.requireProjectless(await this.requireAsync(params.chatId)));
+      const attached = await this.holdingAsync([folder, ...roots], async () => {
+        if (await check(folder) !== FolderState.Present)
+          throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAttached(folder), [folder]);
+        await guardAsync();
+        return this.changeFolderAsync(params.chatId, roots, t => ChatsService.requireProjectless(t).withAttachedFolder(folder, new Date().toISOString()));
+      });
+      if (!Object.isNull(attached))
+        return attached.withFolder(folder);
     }
   }
 
@@ -326,21 +359,38 @@ export class ChatsService implements IChatsService {
     return new ChatMissingFolders(params.chatId, folders.filter((_, index) => states[index] !== FolderState.Present));
   }
 
-  public async detachFolderAsync(params: ChatIdParams): Promise<Chat> {
-    const chat = await this.requireAsync(params.chatId);
-    if (Object.isNull(chat.attachedFolder))
-      return chat;
-    await this.requireNoOpenReplyAsync(chat.id);
-    await this.context.projectActivity.whenNoRewindAsync(await this.rootsOfAsync(chat));
-    return (await this.changeFolderAsync(chat.id, t => t.withAttachedFolder(null, new Date().toISOString())))
-      .withFolder(this.context.chatFolders.pathOf(chat.id));
+  public async detachFolderAsync(params: ChatIdParams, guardAsync: () => Promise<void> = ChatsService.unguardedAsync): Promise<Chat> {
+    for (;;) {
+      const chat = await this.requireAsync(params.chatId);
+      if (Object.isNull(chat.attachedFolder))
+        return chat;
+      await this.requireNoOpenReplyAsync(chat.id);
+      const roots = await this.rootsOfAsync(chat);
+      const detached = await this.holdingAsync(roots, async () => {
+        await guardAsync();
+        return this.changeFolderAsync(chat.id, roots, t => t.withAttachedFolder(null, new Date().toISOString()));
+      });
+      if (!Object.isNull(detached))
+        return detached.withFolder((await this.unattachedRootAsync(detached)) ?? this.context.chatFolders.pathOf(chat.id));
+    }
   }
 
-  private changeFolderAsync(chatId: string, change: (chat: Chat) => Chat): Promise<Chat> {
+  private changeFolderAsync(chatId: string, roots: readonly string[], change: (chat: Chat) => Chat): Promise<Chat | null> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (!await this.isAtAsync(chatId, roots, transaction))
+        return null;
       await this.requireNoOpenReplyAsync(chatId, transaction);
       return this.updateSessionAsync(chatId, t => change(t).asEdited(), transaction);
     });
+  }
+
+  private async isAtAsync(chatId: string, roots: readonly string[], transaction: SqlTransaction): Promise<boolean> {
+    const current = await this.rootsOfAsync(await this.requireAsync(chatId, transaction), transaction);
+    return current.length === roots.length && current.every((t, index) => t === roots[index]);
+  }
+
+  private static unguardedAsync(): Promise<void> {
+    return Promise.resolve();
   }
 
   private static requireProjectless(chat: Chat): Chat {
@@ -349,9 +399,11 @@ export class ChatsService implements IChatsService {
     return chat;
   }
 
-  private async moveRecordAsync(params: ChatMoveParams): Promise<Chat> {
+  private async moveRecordAsync(params: ChatMoveParams, roots: readonly string[]): Promise<Chat | null> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireProjectAsync(params.projectId, transaction);
+      if (!await this.isAtAsync(params.chatId, roots, transaction))
+        return null;
       const chat = await this.requireAsync(params.chatId, transaction);
       await this.requireNoOpenReplyAsync(chat.id, transaction);
       const now = new Date().toISOString();
@@ -368,29 +420,40 @@ export class ChatsService implements IChatsService {
       await this.deleteInAsync(params, transaction, false);
       return;
     }
-    const chat = await this.requireAsync(params.chatId);
+    for (;;) {
+      const chat = await this.requireAsync(params.chatId);
+      const roots = await this.rootsOfAsync(chat);
+      const sent = await this.deleteHoldingAsync(params, chat, roots, expectedFiles);
+      if (Object.isNull(sent))
+        continue;
+      this.drafts?.removeChatFiles(params.chatId);
+      this.drafts?.removeSentFiles(params.chatId, sent);
+      this.context.reclaimSpace();
+      return;
+    }
+  }
+
+  private deleteHoldingAsync(params: ChatIdParams, chat: Chat, roots: readonly string[], expectedFiles: number | null): Promise<readonly string[] | null> {
     const projectless = Object.isNull(chat.projectId);
-    const counts = !Object.isNull(expectedFiles) && projectless;
     const activity = this.context.projectActivity;
     const folder = this.context.chatFolders.pathOf(chat.id);
-    await activity.whenNoRewindAsync((await this.rootsOfAsync(chat)).filter(t => t !== folder));
-    const holds = projectless ? activity.enterAll([folder]) : [];
-    let sent: readonly string[];
-    try {
-      await this.requireFilesAsync(chat.id, counts ? expectedFiles : null);
-      sent = await this.table.runInTransactionAsync(async t => {
-        const paths = await this.sentPathsAsync(params.chatId, t);
-        await this.deleteInAsync(params, t, true);
-        return paths;
-      });
-    }
-    finally {
-      for (const hold of holds)
-        activity.leave(hold);
-    }
-    this.drafts?.removeChatFiles(params.chatId);
-    this.drafts?.removeSentFiles(params.chatId, sent);
-    this.context.reclaimSpace();
+    return this.holdingAsync(roots.filter(t => !projectless || t !== folder), async turns => {
+      const holds = projectless ? activity.enterAll([folder], turns) : [];
+      try {
+        await this.requireFilesAsync(chat.id, projectless && !Object.isNull(expectedFiles) ? expectedFiles : null);
+        return await this.table.runInTransactionAsync(async t => {
+          if (!await this.isAtAsync(params.chatId, roots, t))
+            return null;
+          const paths = await this.sentPathsAsync(params.chatId, t);
+          await this.deleteInAsync(params, t, true);
+          return paths;
+        });
+      }
+      finally {
+        for (const hold of holds)
+          activity.leave(hold);
+      }
+    });
   }
 
   private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, waited: boolean): Promise<void> {
@@ -802,7 +865,13 @@ export class ChatsService implements IChatsService {
     if (!Object.isNull(chat.projectId))
       return [(await this.requireProjectAsync(chat.projectId, transaction)).rootPath];
     const folder = this.context.chatFolders.pathOf(chat.id);
-    return Object.isNull(chat.attachedFolder) ? [folder] : [chat.attachedFolder, folder];
+    const inherited = await this.unattachedRootAsync(chat, transaction);
+    return [...Object.isNull(chat.attachedFolder) ? [] : [chat.attachedFolder], ...Object.isNull(inherited) ? [] : [inherited], folder];
+  }
+
+  private async unattachedRootAsync(chat: Chat, transaction?: SqlTransaction): Promise<string | null> {
+    const organizationId = chat.organizationChat?.organizationId ?? chat.place?.organizationId ?? null;
+    return Object.isNull(organizationId) ? null : (await new OrganizationService(this.context).findAsync(organizationId, transaction))?.folder ?? null;
   }
 
   private async requireReadableAsync(open: DataRecord, chatId: string, transaction: SqlTransaction): Promise<void> {
