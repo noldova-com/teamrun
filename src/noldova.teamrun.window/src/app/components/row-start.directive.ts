@@ -28,7 +28,13 @@ export class RowStartDirective {
       return;
     const sizes = new ResizeObserver(() => this.place(row));
     sizes.observe(message);
-    this.destroyRef.onDestroy(() => sizes.disconnect());
+    sizes.observe(this.host);
+    const parts = new MutationObserver(() => this.place(row));
+    parts.observe(this.host, { childList: true });
+    this.destroyRef.onDestroy(() => {
+      sizes.disconnect();
+      parts.disconnect();
+    });
   }
 
   private place(row: HTMLElement): void {
