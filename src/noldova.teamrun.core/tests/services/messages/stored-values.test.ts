@@ -545,8 +545,8 @@ export class StoredValuesTests {
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
 
-    Assert.areEqual(Resources.teammateDocumentLimit, work.documents.length);
-    Assert.areEqual(Resources.teammateDocumentLimit, trap.count(Resources.selectMessageContentData));
+    Assert.areEqual(20, work.documents.length);
+    Assert.areEqual(20, trap.count(Resources.selectMessageContentData));
   }
 
   public static withPayload(chatId: string, sequence: number, payload: JsonValue, text: string = "ran", kind: DetailKind = DetailKind.Command): Message {

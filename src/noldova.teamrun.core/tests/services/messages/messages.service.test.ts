@@ -9,7 +9,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
-import { mock } from "node:test";
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ChangeOperation, DataException } from "@noldova/context.data";
