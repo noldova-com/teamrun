@@ -6663,8 +6663,9 @@ export class ClaudeAdapterTests {
     const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
       ? [{ type: "text", text: "Title" }]
       : conversation.includes(`toolu_${tool}`) ? [{ type: "text", text: "Wrote" }]
-        : tools.includes(tool) && conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
-          ? [model.toolUse(tool, { text: "hello" })]
+        : conversation.includes("\"Started\"") && !conversation.includes("Do NOT call any tools") && !conversation.includes("Again")
+          ? [conversation.includes("toolu_ToolSearch") ? model.toolUse(tool, { text: "hello" })
+            : model.toolUse("ToolSearch", { query: `select:${tool}`, max_results: 1 })]
           : conversation.includes("toolu_Bash") ? [{ type: "text", text: "Started" }]
             : tools.includes("Bash") && conversation.includes("Start the server")
               ? [model.toolUse("Bash", { command: command.text, description: "Serve", run_in_background: true })]
