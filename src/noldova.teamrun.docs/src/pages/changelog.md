@@ -5,6 +5,28 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.33
+
+*December 20, 2026*
+
+A calmer chat: short answers stay in place, Stop agents really stops, and background work comes back in one turn.
+
+- **Short answers stay in place.**
+  While a reply works and has written nothing yet, its row is already as tall as the first line of its text, so the end of the chat no longer jumps when a short answer arrives or when the reply ends.
+- **Stop agents stops every reply.**
+  Ctrl+Shift+Period and the command now end every running reply in every chat, also one that waits for a permission, an answer or its turn.
+  Until you choose **Resume**, only a message you send starts a reply; work that ended meanwhile waits above the message box, marked **Waits for Resume**.
+- **Finished background work in one turn.**
+  When several background commands and sub-agents end while a teammate is busy, it gets them all in one turn, and the chat shows them in one line that counts the failed ones.
+- **Lines say when they still work.**
+  A line of messages from other chats says "working for" until all its replies end, and the name row counts only what is folded under it.
+- **Fewer stale notices.**
+  A reply no longer shows **Couldn't send a message** when a later step sent to the same chat, and an idle chat that compacts no longer wakes the teammate that talked to it.
+- **Local models go further.**
+  A Local models reply goes on past 24 steps, offers the thinking levels its server names, and names a chat in time even with a slow thinking model.
+- **Antigravity gets extra folders.**
+  Antigravity teammates now get a chat's extra folders. Its tools can still read and write outside them without asking, so removing a folder doesn't reliably take access away.
+
 ## 0.0.32
 
 *December 20, 2026*

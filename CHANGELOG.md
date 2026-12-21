@@ -24,8 +24,9 @@ That pull request also adds the release's notes for people who use the app to th
   Until you choose **Resume**, only a message you send starts a reply.
   Background commands go on, and the chat says which ended ones wait for **Resume**.
   Other chats' messages wait too, and the stopped replies don't start again.
-- **Extra folders for Antigravity:** Antigravity teammates now work in a chat's extra folders too, and the chat's folder menu no longer says Antigravity doesn't get them (#1792).
+- **Extra folders for Antigravity:** Antigravity teammates now get a chat's extra folders too, and the chat's folder menu no longer says Antigravity doesn't get them (#1792).
   A change of the folders takes effect on the teammate's next reply, which goes on in the same Antigravity session.
+  Antigravity's tools can still read and write outside those folders without asking, so removing a folder doesn't reliably take access away, as the folder menu's note now says (#1802).
 
 ### Fixed
 
