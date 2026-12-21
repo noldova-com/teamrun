@@ -11,6 +11,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { EventName, MessageDelivery, MethodName, type WaitingMessage, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { page } from "vitest/browser";
 
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -75,6 +76,11 @@ class ComposerScroll {
     return Math.round(failure.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(failure).lineHeight));
   }
 
+  public static trackShareOf(list: HTMLElement): number {
+    const style = getComputedStyle(list, "::-webkit-scrollbar-track");
+    return 1 - (Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom)) / list.clientHeight;
+  }
+
   public static async expectTrackBetweenCornersAsync(list: HTMLElement): Promise<void> {
     await Wait.until(() => {
       const content = Required.of(list.querySelector<HTMLElement>(".nol-teamrun-waiting-list")).getBoundingClientRect();
@@ -85,6 +91,7 @@ class ComposerScroll {
       const style = getComputedStyle(list, "::-webkit-scrollbar-track");
 
       expect([list.scrollHeight > list.clientHeight, radius > 0]).toEqual([true, true]);
+      expect(ComposerScroll.trackShareOf(list)).toBeGreaterThan(0.5);
       AppearanceFixture.expectPixels(Number.parseFloat(style.marginTop), first.getBoundingClientRect().top - content.top + radius);
       AppearanceFixture.expectPixels(Number.parseFloat(style.marginBottom), content.bottom - end + radius);
     });
@@ -92,6 +99,8 @@ class ComposerScroll {
 }
 
 describe("ComposerComponent's lists that scroll by themselves", () => {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
   let context: FakeWindowPartContext;
 
   beforeEach(() => {
@@ -101,7 +110,8 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
     context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await page.viewport(viewportWidth, viewportHeight);
     ImageViewerService.release(context);
     PlanUsageStatus.release(context);
     ChatStoreService.release(context);
@@ -160,6 +170,24 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
 
     await ComposerScroll.expectTrackBetweenCornersAsync(ComposerScroll.listOf(fixture));
   });
+
+  it.each([["the only message", 1], ["the last of two messages", 2]] as const)(
+    "keeps half of the waiting list for its track in a short, narrow panel when the failure of %s is taller than the list", async (_place, count) => {
+      await page.viewport(360, 400);
+      const list = ComposerScroll.listOf(await ComposerScroll.showAsync(context, "360px", true));
+      const failure = "TeamRun couldn't tell whether the reply got this message. ".repeat(8).trim();
+      ComposerScroll.list(context, ...[ComposerScroll.failed("w1", null), ComposerScroll.failed("w2", failure)].slice(-count));
+      await Wait.until(() => {
+        expect(list.querySelectorAll(".nol-message-content")).toHaveLength(count);
+        expect(ComposerScroll.footOf(list).getBoundingClientRect().height).toBeGreaterThan(list.clientHeight);
+        expect(ComposerScroll.trackShareOf(list)).toBeCloseTo(0.5, 1);
+      });
+      const first = Required.of(list.querySelector<HTMLElement>(".nol-message-content"));
+      const start = first.getBoundingClientRect().top - Required.of(list.querySelector<HTMLElement>(".nol-teamrun-waiting-list")).getBoundingClientRect().top;
+
+      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(list, "::-webkit-scrollbar-track").marginTop),
+        start + Number.parseFloat(getComputedStyle(first).borderTopRightRadius));
+    });
 
   it.each(ComposerScroll.layouts)("keeps the draft's own track inside the message box's rounded corner in a chat %s wide, in a panel: %s",
     async (width, inPanel) => {
