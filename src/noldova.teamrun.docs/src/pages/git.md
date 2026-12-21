@@ -87,6 +87,7 @@ The **Work** view in the right dock lists open pull requests with their checks, 
 **This chat** shows the shown chat's, a group for each of its teammates, and **All chats** shows every teammate's and every chat's.
 In **All chats** a group stays folded with its counts, unless one of its pull requests has a failing check; choose a group's name to fold or open it.
 Under the pull requests, each of the shown chat's repositories shows its uncommitted files and lines.
+Changes without counted lines, such as only pictures, show no line numbers.
 Without the Git or GitHub module, or signed out of GitHub, the view says so.
 When a read fails, it says which, under the pull requests it could read, with **Try again**.
 

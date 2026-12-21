@@ -29,7 +29,7 @@ export class ContextGaugeComponent {
 
   public readonly context: InputSignal<ContextUsage> = input.required<ContextUsage>();
   public readonly teammate: InputSignal<string> = input.required<string>();
-  public readonly trackOnly: InputSignal<boolean> = input(false);
+  public readonly textOnly: InputSignal<boolean> = input(false);
 
   protected readonly percent: Signal<number> = computed(() => this.formatter.contextPercent(this.context()));
   protected readonly compactAt: Signal<number | null> = computed(() => this.formatter.compactPercent(this.context()));
@@ -48,9 +48,9 @@ export class ContextGaugeComponent {
       + text.getBoundingClientRect().width + length(getComputedStyle(text).marginInlineEnd);
   }
 
-  public trackWidth(): number {
+  public textWidth(): number {
     const length = (value: string): number => Number.parseFloat(value) || 0;
-    const track = this.track().nativeElement;
-    return length(getComputedStyle(track).marginInlineStart) + track.getBoundingClientRect().width + length(getComputedStyle(this.text().nativeElement).marginInlineEnd);
+    const text = this.text().nativeElement;
+    return text.getBoundingClientRect().width + length(getComputedStyle(text).marginInlineEnd);
   }
 }

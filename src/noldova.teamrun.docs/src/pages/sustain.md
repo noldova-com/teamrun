@@ -31,9 +31,10 @@ Either way, a teammate that already moved stays on that account while it has usa
 
 ## Which providers it works with
 
-Sustain works only with providers whose usage limits TeamRun can read: today, Claude Code and Codex.
+Sustain works only with providers whose usage limits TeamRun can read: today, Claude Code, Codex and Antigravity.
+Antigravity's Gemini models share one set of limits and its Claude and GPT models another, so an entry on one can take over from an entry on the other.
 
-TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Antigravity, Pi, fx, Muse Code or added ACP agents yet.
+TeamRun can't read the limits of GitHub Copilot, Cursor, Grok, OpenCode, Pi, fx, Muse Code or added ACP agents yet.
 Grok and GitHub Copilot do show their plan's usage, but Sustain can't run on them yet.
 When you add an entry, they show greyed under **Can't read usage limits yet**, and can't be chosen.
 

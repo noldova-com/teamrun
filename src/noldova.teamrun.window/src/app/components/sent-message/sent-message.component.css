@@ -21,10 +21,6 @@
   line-height: var(--nol-line-label);
 }
 
-.sent-line + .sent-text {
-  margin-block-start: var(--nol-space-2);
-}
-
 .sent-toggle,
 .sent-chevron {
   display: inline-flex;

@@ -35,4 +35,13 @@ export class SessionCompaction {
     this.keptTokens = keptTokens;
     this.instructionEdits = instructionEdits;
   }
+
+  public static limitOf(windowTokens: number): number {
+    return windowTokens - Math.max(Math.floor(windowTokens * Resources.ownCompactionHeadroomShare),
+      Math.min(Resources.ownCompactionReserve, Math.floor(windowTokens / Resources.ownCompactionKeptDivisor)));
+  }
+
+  public static keptOf(windowTokens: number): number {
+    return Math.min(Resources.ownCompactionKeptTokens, Math.floor(windowTokens / Resources.ownCompactionKeptDivisor));
+  }
 }

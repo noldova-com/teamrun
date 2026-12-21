@@ -502,7 +502,7 @@ describe("OrganizationViewComponent", () => {
 
     await openMenu(one(".top .cards-show"));
     menuItem("Usage today").click();
-    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1")?.windows.length]).toEqual([1, 1]));
+    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1", null)?.windows.length]).toEqual([1, 1]));
     await fixture.whenStable();
 
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);

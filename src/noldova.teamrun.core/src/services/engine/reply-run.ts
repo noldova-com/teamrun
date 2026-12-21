@@ -7,12 +7,13 @@
  */
 
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatMemberParams,
+import { type ChatMember,
+  ChatMemberParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -136,7 +137,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly log: ILog | null;
   private readonly tasks: IBackgroundTasksService | null;
   private readonly planUsage: IPlanUsageService | null;
-  private readonly wakes: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null;
+  private readonly wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null;
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly folder: WorkFolder | null;
   private readonly sharedFailures: ReportedSharedMcpFailures;
@@ -151,6 +152,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
+  private readonly pool: string | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -158,6 +160,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private unconfirmed: string | null = null;
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
+  private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
   private gated: ModeGateItem | null = null;
@@ -188,7 +191,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     log: ILog | null = null,
     tasks: IBackgroundTasksService | null = null,
     planUsage: IPlanUsageService | null = null,
-    wakes: ((source: Message, wake: TurnWake) => Promise<WakeTurn | null>) | null = null,
+    wakes: ((source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>) => Promise<WakeTurn | null>) | null = null,
     checkpoints: ReplyCheckpoints | null = null,
     folder: WorkFolder | null = null,
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
@@ -198,7 +201,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
-    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null) {
+    releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
+    pool: string | null = null) {
+    this.pool = pool;
     this.message = message.withProvenance(provenance);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
@@ -796,7 +801,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     try {
-      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake);
+      return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, this.stoppedTasks);
     }
     finally {
       this.owedWakes?.take(this.message.chatId, wake.taskId);
@@ -1034,7 +1039,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const root = this.folder.path;
     this.windows.close(Date.now());
     const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
-    const outside = evidence.changes.filter(t => !changes.includes(t));
+    const outside = evidence.changes.filter(t => !changes.includes(t) && !ReplyRun.isFileManagerFile(t.path));
     if (changes.length > 0) {
       const outputs = this.outputKeys(root);
       const payload = {
@@ -1106,6 +1111,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       source: Resources.workingTreeSource
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
+  }
+
+  private static isFileManagerFile(path: string): boolean {
+    return Resources.fileManagerFileNames.includes(basename(path).toLowerCase());
   }
 
   private static isChangedSince(path: string, since: number): boolean {
@@ -1201,15 +1210,20 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const nativeSessionId = Object.isNull(result.nativeSessionId) ? this.provenance.nativeSessionId : result.nativeSessionId;
     const nativeTurnId = Object.isNull(result.nativeTurnId) ? this.provenance.nativeTurnId : result.nativeTurnId;
     const observed = this.provenance.withObserved(result.observed);
+    const started = this.provenance.nativeSessionId;
     this.provenance = result.isSent ? observed.withNativeSession(nativeSessionId, this.provenance.resumedNativeSession, nativeTurnId)
       : observed.withNativeSession(null, false, null);
     this.message = this.message.withProvenance(this.provenance);
     if (result.isSent)
       await this.saveMemberSessionAsync();
+    else
+      await this.restoreMemberSessionAsync(started);
     const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
+      if (!Object.isNull(result.limit) && !Object.isNull(this.pool))
+        this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
       return;
@@ -1225,7 +1239,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private usedUp(): PlanUsage | undefined {
-    return this.planUsage?.list().find(t => t.kind === this.provenance.requested.kind && t.providerId === this.provenance.providerId && t.usedUp);
+    return this.planUsage?.list().find(t => t.kind === this.provenance.requested.kind && t.providerId === this.provenance.providerId && t.pool === this.pool
+      && t.usedUp);
   }
 
   private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
@@ -1245,7 +1260,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return Resources.formatTurnFailedAgain(String(result.error));
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
-    const resetsAt = result.limit.resetsAt ?? this.usedUp()?.usedUpUntil ?? null;
+    const held = this.usedUp()?.usedUpUntil ?? null;
+    const resetsAt = Object.isNull(this.pool) ? result.limit.resetsAt ?? held : held;
     const reset = Object.isNull(resetsAt) ? null : Resources.formatUsageLimitResets(Resources.formatSustainResetTime(resetsAt, new Date()));
     return Resources.formatUsageLimitStoppedSaying(Resources.formatUsageLimitStopped(account, this.allOut ?? reset), String(result.error));
   }
@@ -1318,6 +1334,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
+    if (Object.isUndefined(this.memberBefore))
+      this.memberBefore = current;
     const account = Object.isNull(this.provenance.nativeSessionId) ? null : this.provenance.providerId;
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
@@ -1325,6 +1343,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
     if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
       await this.chats.setMemberSessionAsync(params, null, false, null);
+  }
+
+  private async restoreMemberSessionAsync(started: string | null): Promise<void> {
+    const before = this.memberBefore;
+    if (Object.isNull(this.chats) || Object.isNullOrUndefined(before))
+      return;
+    await this.chats.restoreMemberSessionAsync(started, before);
   }
 
   private async awaitDecisionAsync(approval: Approval, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
@@ -1452,6 +1477,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.run.close();
     if (!this.run.isOpen)
       await this.cancelPendingApprovalsAsync();
+    if (this.run.isStoppedAfterTurn)
+      await this.stopSubAgentsAsync().catch((error: unknown) => this.log?.write(Resources.formatAgentNotStopped(Resources.formatFailureKind(error))));
   }
 
   private async stopSubAgentsAsync(): Promise<void> {

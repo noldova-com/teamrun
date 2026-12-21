@@ -1055,7 +1055,7 @@ export class CopilotAdapterTests {
     await adapter.runTurn(request([api]), new RecordingTurnListener(), new AbortController().signal);
     await adapter.runTurn(request([]), new RecordingTurnListener(), new AbortController().signal);
 
-    Assert.areEqual(`session/new ${offered ? JSON.stringify([api]) : "null"}|session/new null`,
+    Assert.areEqual(offered ? `session/new ${JSON.stringify([api])}|session/new []` : "session/new null|session/new null",
       readFileSync(host.directory.resolve("work", "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
   }
 

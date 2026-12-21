@@ -337,7 +337,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (signal.aborted)
       return new TurnResult(this.outcomeOnAbort, sessionId, observed, null, turnId, null, null, null, this.sendsBeforeAbort);
 
-    const limit = this.limits.get(request.provider?.id ?? String.empty);
+    const account = request.provider?.id ?? String.empty;
+    const limit = this.limits.get(`${account}/${request.requested.model}`) ?? this.limits.get(account);
     if (!Object.isNullOrUndefined(limit))
       return new TurnResult(TurnOutcome.Failed, sessionId, observed, "Fixture reached its usage limit", turnId, null, limit);
 

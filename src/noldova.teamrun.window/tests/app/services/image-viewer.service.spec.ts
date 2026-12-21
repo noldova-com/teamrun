@@ -21,6 +21,7 @@ import settings from "@noldova/teamrun/settings.json";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import type { IImageClipboard } from "../../../src/app/interfaces/i-image-clipboard";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../src/app/services/image-viewer.service";
@@ -722,6 +723,25 @@ describe("ImageViewerService", () => {
       ' width="40" viewBox="0 0 120 60"', ' height="20%" viewBox="0 0 0 60"', ' viewBox="0 0 wide 60"', ""
     ].map(sizeOf))).toEqual([[120, 60], [90, 180], [40, 20], [40, 20], [300, 150], [300, 150], [300, 150]]);
     expect([unreadable.width, unreadable.height]).toEqual([300, 150]);
+  });
+
+  it("takes a loaded picture at the length its share gives, also when its second share loads, and one from another address as drawn", async () => {
+    const viewer = ImageViewerService.of(context);
+    const shares = [{ address: "data:image/png;base64,AAAA", size: new ImageDimensions(1, 1) }, { address: `data:image/png;base64,${pixels()}`, size: new ImageDimensions(1.5, 1) }];
+    context.answer(MethodName.AttachmentShare, () => {
+      const share = shares.shift();
+      return context.share(share?.address ?? String.empty, share?.size ?? null);
+    });
+    const image = attached();
+    const loaded = (await viewer.loadAsync(image))!;
+    const address = URL.createObjectURL(new Blob([Uint8Array.from(bytes(pixels()))], { type: "image/png" }));
+
+    const size = viewer.rememberSize(image, loaded);
+    const plain = viewer.rememberSize(generated(), (await ImageViewerService.decodeAsync(address))!);
+    URL.revokeObjectURL(address);
+
+    expect([size.width, size.height, viewer.sizeOf(image.key)?.width, loaded.naturalWidth]).toEqual([1.5, 1, 1.5, 3]);
+    expect([plain.width, plain.height]).toEqual([3, 2]);
   });
 
   it("remembers the sizes of the latest images it drew, forgetting the oldest past its limit", async () => {

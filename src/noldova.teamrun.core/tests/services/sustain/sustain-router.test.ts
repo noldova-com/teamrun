@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AccountLimits, SustainRouter } from "@noldova/teamrun.core";
+import { AccountLimits, LimitedAccount, SustainRouter } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
@@ -38,8 +38,8 @@ export class SustainRouterTests {
     const on = SustainRouterTests.teammate(true, false, ["off", "out", "spare", "other"]);
 
     const kept = await router.chooseAsync(on, own);
-    await limits.recordAsync("work", new Date(0).toISOString(), null);
-    await limits.recordAsync("out", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("out"), new Date(0).toISOString(), null);
     unusable.add("off");
 
     Assert.areEqual(own, kept);
@@ -56,9 +56,9 @@ export class SustainRouterTests {
     const off = SustainRouterTests.teammate(false, false, ["spare"]);
 
     const before = [await router.isOutAsync(on), await router.isOutAsync(off)];
-    await limits.recordAsync("work", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), null);
     const after = [await router.isOutAsync(on), await router.isOutAsync(off)];
-    await limits.recordAsync("spare", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("spare"), new Date(0).toISOString(), null);
 
     Assert.areEqual("false,false", before.join(","));
     Assert.areEqual("false,true", after.join(","));
@@ -73,7 +73,7 @@ export class SustainRouterTests {
     const usages = [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [3 * hour, hour]), SustainRouterTests.usage("tied", [hour]),
       SustainRouterTests.usage("unset", [null])];
     const { limits, router } = new RouterSetup(host, usages);
-    await limits.recordAsync("work", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), null);
     const own = new TeammateFallback("work", null, null);
     const choice = async (entries: readonly string[]): Promise<string> => (await router.chooseAsync(SustainRouterTests.teammate(true, true, entries), own)).providerId;
 
@@ -87,7 +87,7 @@ export class SustainRouterTests {
     const until = new Date(SustainRouterTests.hour).toISOString();
     const used = new PlanUsage("fake", "full", [new PlanWindow(PlanWindowName.FiveHour, 100, until)], new Date(0).toISOString(), null, true, until);
     const { limits, router } = new RouterSetup(host, [used, SustainRouterTests.usage("spare", [null])]);
-    await limits.recordAsync("work", new Date(0).toISOString(), new Date(2 * SustainRouterTests.hour).toISOString());
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), new Date(2 * SustainRouterTests.hour).toISOString());
     const own = new TeammateFallback("work", null, null);
     const on = SustainRouterTests.teammate(true, false, ["spare", "other"]);
 
@@ -96,9 +96,9 @@ export class SustainRouterTests {
     Assert.isNull(await router.nextAsync(on, own, new Set(["spare", "other"])));
     const free = new TeammateFallback("free", null, null);
     Assert.areEqual(free, await router.nextAsync(on, free, new Set<string>()));
-    Assert.areEqual("true,false", [await router.isAccountOutAsync("work"), await router.isAccountOutAsync("other")].join(","));
+    Assert.areEqual("true,false", [await router.isEntryOutAsync(new TeammateFallback("work", null, null)), await router.isEntryOutAsync(new TeammateFallback("other", null, null))].join(","));
     Assert.areEqual("spare", (await router.chooseAsync(SustainRouterTests.teammate(true, false, ["spare"]), new TeammateFallback("free", null, null), new Set(["free"]))).providerId);
-    Assert.areEqual([new Date(2 * SustainRouterTests.hour).toISOString(), until, "null"].join(","), [await router.resetOfAsync("work"), await router.resetOfAsync("full"), await router.resetOfAsync("spare")]
+    Assert.areEqual([new Date(2 * SustainRouterTests.hour).toISOString(), until, "null"].join(","), [await router.resetOfAsync(new TeammateFallback("work", null, null)), await router.resetOfAsync(new TeammateFallback("full", null, null)), await router.resetOfAsync(new TeammateFallback("spare", null, null))]
       .map(t => String(t)).join(","));
   }
 
@@ -108,7 +108,7 @@ export class SustainRouterTests {
     const hour = SustainRouterTests.hour;
     const { limits, router, unusable } = new RouterSetup(host, [SustainRouterTests.usage("late", [5 * hour]), SustainRouterTests.usage("soon", [hour]),
       SustainRouterTests.usage("gone", [2 * hour])]);
-    await limits.recordAsync("work", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), null);
     const own = new TeammateFallback("work", null, null);
     const on = SustainRouterTests.teammate(true, true, ["soon", "late", "gone"]);
     const choice = async (current: string | null, tried: ReadonlySet<string> = new Set<string>()): Promise<string> =>
@@ -117,10 +117,32 @@ export class SustainRouterTests {
     const kept = [await choice("late"), await choice(null), await choice("work"), await choice("late", new Set(["late"])),
       String((await router.nextAsync(on, own, new Set<string>(), "late"))?.providerId)];
     unusable.add("gone");
-    await limits.recordAsync("late", new Date(0).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("late"), new Date(0).toISOString(), null);
 
     Assert.areEqual("late,soon,soon,soon,late", kept.join(","));
     Assert.areEqual("soon,soon", [await choice("late"), await choice("gone")].join(","));
+  }
+
+  @TestMethod
+  public async movesBetweenTheLimitPoolsOfOneAccountByEachEntrysModel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const until = new Date(SustainRouterTests.hour).toISOString();
+    const usedUp = new PlanUsage("fake", "work", [new PlanWindow(PlanWindowName.FiveHour, 100, until, null, null, false, null, "gemini")], new Date(0).toISOString(), null, true, until);
+    const room = new PlanUsage("fake", "work", [new PlanWindow(PlanWindowName.FiveHour, 10, until, null, null, false, null, "3p")], new Date(0).toISOString());
+    const router = new SustainRouter(new AccountLimits(host.context), () => [usedUp, room], () => Promise.resolve(true), new ManualTimer(),
+      (_providerId, model) => Promise.resolve(model === "claude" ? "3p" : "gemini"));
+    const own = new TeammateFallback("work", "gemini-pro", null);
+    const fallback = new TeammateFallback("work", "claude", null);
+    const now = new Date(0).toISOString();
+    const teammate = new Teammate("teammate-1", "Bob", "Implement", "work", Harness.Provider, "gemini-pro", null, now, now, null, null, null, [], true, [fallback]);
+
+    Assert.areEqual(fallback, await router.chooseAsync(teammate, own));
+    Assert.isNull(await router.nextAsync(teammate, own, new Set([new LimitedAccount("work", "3p").key])));
+    Assert.areEqual("true,false", [await router.isEntryOutAsync(own), await router.isEntryOutAsync(fallback)].join(","));
+    Assert.areEqual("true,false,true", [await router.isTriedAsync(own, new Set(["work/gemini"])), await router.isTriedAsync(fallback, new Set(["work/gemini"])),
+      await router.isTriedAsync(fallback, new Set(["work"]))].join(","));
+    Assert.areEqual(`${until},null`, [await router.resetOfAsync(own), await router.resetOfAsync(fallback)].map(t => String(t)).join(","));
+    Assert.isFalse(await router.isOutAsync(teammate));
   }
 
   private static teammate(sustain: boolean, resetsSoonestFirst: boolean, fallbacks: readonly string[]): Teammate {

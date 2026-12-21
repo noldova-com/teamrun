@@ -14,12 +14,13 @@ export class SizeAudit {
     "max-height"];
   private static readonly texts: readonly string[] = ["font-size", "line-height"];
   private static readonly code: string = "pre, .nol-code-block-body, .diff";
-  private static readonly foldedCode: string = ".nol-permission-card-code";
+  private static readonly foldedCode: string = ".nol-permission-card-code, .raw-output :is(.nol-tool-call-code, .nol-tool-call-output)";
   private static readonly unsized: ReadonlyMap<string, readonly string[]> = new Map([
     [":root > body > div, .nol-mention-backdrop", ["width", "height", "max-width"]],
     [".nol-teamrun-column", ["margin-right"]],
     [".nol-tool-call-toggle", ["padding-top", "padding-bottom"]],
-    [".nol-code-block-body", ["max-height"]]
+    [".nol-code-block-body", ["max-height"]],
+    ["nol-virtual-list", ["height"]]
   ]);
   private static readonly pixels: RegExp = /(-?[\d.]+(?:e-?\d+)?)px/gu;
   private static readonly roundings: number = 0.05;

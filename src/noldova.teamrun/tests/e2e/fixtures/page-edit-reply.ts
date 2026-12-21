@@ -20,12 +20,14 @@ export class PageEditReply {
   }
 
   public async openStepsAsync(): Promise<void> {
+    await expect(this.reply.locator(".run-toggle").first()).toBeVisible({ timeout: 60_000 });
     for (const toggle of await this.reply.locator(".run-toggle").all())
       await toggle.click();
   }
 
   public async expectRunningAsync(): Promise<void> {
-    await expect(this.reply.locator(".activity-step-title")).toHaveText(PageEditReply.EDITED, { timeout: 60_000 });
+    await expect(this.reply.getByRole("button", { name: "Show stats", exact: true, includeHidden: true })).not.toBeAttached();
+    await expect(this.reply.locator(".step-live-end")).toHaveCount(0);
     await this.expectStepsAsync();
   }
 
@@ -36,6 +38,6 @@ export class PageEditReply {
 
   private async expectStepsAsync(): Promise<void> {
     for (const step of PageEditReply.STEPS)
-      await expect(this.reply.locator(".nol-tool-call-title").and(this.reply.getByText(step, { exact: true }))).toBeVisible({ timeout: 60_000 });
+      await expect(this.reply.locator(".call-title").and(this.reply.getByText(step, { exact: true }))).toBeVisible({ timeout: 60_000 });
   }
 }

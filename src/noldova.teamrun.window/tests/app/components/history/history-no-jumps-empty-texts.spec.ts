@@ -11,6 +11,7 @@ import { userEvent } from "vitest/browser";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { Resources } from "../../../../src/resources";
@@ -21,7 +22,7 @@ describe("HistoryComponent with texts and checks that change while a person read
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     for (let minute = 0; minute < 8; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
   });
@@ -56,7 +57,7 @@ describe("HistoryComponent with texts and checks that change while a person read
   });
 
   it.each([["every step folded", false, false], ["only the last text", false, true], ["every step folded", true, false], ["only the last text", true, true]])(
-    "%s: a finished task's reply that thinks and answers with a period moves nothing, with the live step %s", async (_, hasLiveStep, isLastTextOnly) => {
+    "%s: a finished task's reply that thinks and answers with a period moves only by its line's row, less the gap the last row gives up, as it starts, and back as the name row takes that line in, with the live step %s", async (_, hasLiveStep, isLastTextOnly) => {
       await feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLiveStepSetting, hasLiveStep)
         .set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Build it.", 9).replyWithStep("The build is done.", 9).openAsync();
       await feed.scrollToEndAsync();
@@ -64,13 +65,19 @@ describe("HistoryComponent with texts and checks that change while a person read
         SampleData.detail(2, DetailKind.Text, ".")];
       const parts = [new WatchedPart("line", () => feed.all(".activity-line").at(-1)),
         new WatchedPart("text", () => feed.all("[data-message-id=m17] .nol-message-header")[0])];
+      const heightOf = (selector: string): number => Required.of(feed.all(selector)[0]).getBoundingClientRect().height;
+      const asLast = heightOf("[data-message-id=m17]");
+      const starting = await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details.slice(0, 2), MessageStatus.Running, 9));
+      const room = Math.round(heightOf("nol-teamrun-work-line") - (asLast - heightOf("[data-message-id=m17]")));
       const moments = [
-        await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details.slice(0, 2), MessageStatus.Running, 9)),
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Running, 9)),
         await PartShifts.duringAsync(feed.view, parts, () => feed.putAsync(18, "m17", details, MessageStatus.Completed, 9))
       ];
 
-      expect(moments).toEqual([1, 2, 3].map(() => ["line 0 px", "text 0 px"]));
+      const moved = [`line ${room.toFixed(1)} px`, `text ${room.toFixed(1)} px`];
+      const still = ["line 0 px", "text 0 px"];
+      expect(starting).toEqual(moved);
+      expect(moments).toEqual([still, isLastTextOnly ? moved : still]);
       expect(feed.messageIds().at(-1)).toBe("m17");
     });
 

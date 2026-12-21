@@ -20,22 +20,27 @@ import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import type { StartedProcess } from "../process/started-process.js";
+import { LocalModelFacts } from "./local-model-facts.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
+import type { LocalThinking } from "./local-thinking.js";
 
 export class LlamaServerProcess {
   public readonly endpoint: LocalEndpoint;
   public readonly file: string;
   public readonly contextSize: number;
   public readonly vision: boolean;
+  public readonly thinking: LocalThinking;
   private readonly child: StartedProcess;
 
-  private constructor(child: StartedProcess, endpoint: LocalEndpoint, file: string, contextSize: number, vision: boolean) {
+  private constructor(child: StartedProcess, endpoint: LocalEndpoint, file: string, contextSize: number, vision: boolean,
+    thinking: LocalThinking) {
     this.child = child;
     this.endpoint = endpoint;
     this.file = file;
     this.contextSize = contextSize;
     this.vision = vision;
+    this.thinking = thinking;
   }
 
   public get isRunning(): boolean {
@@ -121,8 +126,9 @@ export class LlamaServerProcess {
         const endpoint = Object.isNull(port) ? null : new LocalEndpoint(`http://${LocalResources.loopback}:${port}`, key);
         if (!Object.isNull(endpoint) && await LlamaServerProcess.answersAsync(endpoint, signal)) {
           const vision = !Object.isNull(projectorFile) && await LlamaServerProcess.seesImagesAsync(endpoint, signal);
+          const thinking = await LocalModelFacts.readThinkingAsync(endpoint, modelFile, signal);
           signal.throwIfAborted();
-          return new LlamaServerProcess(child, endpoint, modelFile, contextSize, vision);
+          return new LlamaServerProcess(child, endpoint, modelFile, contextSize, vision, thinking);
         }
         if (Date.now() - started > timeout)
           throw new Error(LocalResources.formatServerSlow(timeout / 1000));

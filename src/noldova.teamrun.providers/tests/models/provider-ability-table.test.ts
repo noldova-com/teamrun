@@ -34,6 +34,20 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
+  public givesExtraFoldersToAntigravityWithoutANoteAndNamesWhyOnlyForAProviderThatDoesNotTakeThem(): void {
+    const answers = Object.entries(ProviderAbilityTableTests.rows).map(([provider, row]) => `${provider} ${row.cellOf(ProviderAbility.ExtraFolders).answer}`
+      + ` ${String(row.cellOf(ProviderAbility.ExtraFolders).reasonAgainst())}`);
+
+    Assert.areEqual([`claude ${AbilityAnswer.Works} null`, `codex ${AbilityAnswer.Works} null`, `copilot ${AbilityAnswer.Works} null`,
+      `grok ${AbilityAnswer.Cannot} ${Resources.grokExtraFoldersAbility}`, `opencode ${AbilityAnswer.Cannot} ${Resources.opencodeExtraFoldersAbility}`,
+      `cursor ${AbilityAnswer.NotChecked} null`, `antigravity ${AbilityAnswer.Works} null`, `pi ${AbilityAnswer.Works} null`,
+      `fx ${AbilityAnswer.NotChecked} null`, `muse ${AbilityAnswer.Cannot} ${Resources.museExtraFoldersAbility}`,
+      `local ${AbilityAnswer.Works} null`, `acpAgent ${AbilityAnswer.NotChecked} null`].join("|"), answers.join("|"));
+    Assert.areEqual("ACP's additionalDirectories when a session starts or resumes, but its tools can read and write outside them without asking, so removing"
+      + " a folder doesn't reliably take access away", ProviderAbilityTable.antigravity.cellOf(ProviderAbility.ExtraFolders).detail);
+  }
+
+  @TestMethod
   public answersReadOnlyModeAsOneFxAndAnAddedAcpAgentCantGiveWithWhy(): void {
     const cells = [ProviderAbilityTable.fx, ProviderAbilityTable.acpAgent].map(t => t.cellOf(ProviderAbility.ReadOnlyMode));
 

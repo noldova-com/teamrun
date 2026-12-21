@@ -20,7 +20,7 @@ export interface ILocalTurnOptions {
   readonly instructions?: string;
   readonly instructionsWithoutTools?: string;
   readonly freshPrompt?: string;
-  readonly effort?: string;
+  readonly effort?: string | null;
   readonly model?: string;
   readonly managed?: boolean;
   readonly providerless?: boolean;
@@ -32,4 +32,5 @@ export interface ILocalTurnOptions {
   readonly environment?: Readonly<Record<string, string>>;
   readonly extraDirectories?: readonly string[];
   readonly scratchDirectory?: string;
+  readonly summaryHeading?: string;
 }

@@ -139,7 +139,7 @@ describe("WorkViewComponent", () => {
 
       await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
       expect(placesOf(shown)).toEqual(["app #7 +12 −4", "web #5", "web #6"]);
-      expect(shown.texts(".state")).toEqual(["build failed Changes requested", "Checks passed Waiting for review", "Draft"]);
+      expect(shown.rows(".state")).toEqual(["build failed | Changes requested", "Checks passed | Waiting for review", "Draft"]);
       await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
       expect(shown.texts(".heading")).toEqual(["Uncommitted changes"]);
 
@@ -152,6 +152,16 @@ describe("WorkViewComponent", () => {
       headOf(shown, "Scout").click();
       await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
     });
+
+  it("shows no line counts for a pull request and a repository whose changed files have no lines", async () => {
+    created = [];
+    put("app", 7, ReferenceState.Open, "feature", [], new HostChanges(0, 0, 1, "feature", "main", "a".repeat(40)));
+    totals = new DiffTotals(1, 0, 0);
+    const shown = await showAsync();
+
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 1 file"]));
+    await Wait.until(() => expect(placesOf(shown)).toEqual(["app #7"]));
+  });
 
   it("has no heading for a lone teammate in this chat", async () => {
     created = [];
@@ -223,7 +233,7 @@ describe("WorkViewComponent", () => {
       throw PullRequestSamples.failure("Git failed.");
     });
     context.emitModule("git.changed", new GitChanged(folder).toJson());
-    await Wait.until(() => expect(shown.texts(".repositories > li")).toEqual(["repo Couldn't read changes. Try again"]));
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | Couldn't read changes. Try again"]));
     expect(context.lines.some(t => t.includes("Git failed."))).toBe(true);
     context.answerModule("git.diffTotals", () => new DiffTotals(4, 4, 4).toJson());
     action(shown, "Try again");

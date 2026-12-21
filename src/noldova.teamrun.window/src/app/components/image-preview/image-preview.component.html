@@ -14,10 +14,12 @@ LICENSE file in the root directory of this source tree.
         <img class="nol-teamrun-image" [src]="source" [alt]="image().name" [width]="size.width" [height]="size.height">
       }
     </button>
-    @if (showCaption()) {
+    @if (showCaption() && !isNamedAbove()) {
       <figcaption class="nol-teamrun-image-caption" data-truncates [nolTooltip]="image().name" [nolTooltipTruncated]="true">{{ image().name }}</figcaption>
     }
   </figure>
+} @else if (failed() && isNamedAbove()) {
+  <p class="nol-teamrun-image-failed" role="status">{{ resources.previewLoadFailed }}</p>
 } @else if (tried().length > 0) {
   <p class="nol-teamrun-image-failed" role="status">{{ resources.formatImageLoadFailedAt(image().name, tried()) }}</p>
 } @else if (fallback() !== null) {

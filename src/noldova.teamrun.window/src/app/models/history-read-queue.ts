@@ -14,8 +14,8 @@ export class HistoryReadQueue {
   private waiting: readonly HistoryReadTurn[] = [];
   private isPicking: boolean = false;
 
-  public async runAsync<T>(start: number, abort: AbortSignal, read: () => Promise<T>): Promise<T> {
-    const turn = new HistoryReadTurn(start, abort);
+  public async runAsync<T>(start: number, abort: AbortSignal, read: () => Promise<T>, isAsked: () => boolean = () => false): Promise<T> {
+    const turn = new HistoryReadTurn(start, abort, isAsked);
     this.waiting = [...this.waiting, turn];
     abort.addEventListener("abort", () => this.leave(turn), { once: true });
     this.schedule();
@@ -52,10 +52,15 @@ export class HistoryReadQueue {
       turn.give(false);
     const waiting = this.waiting.filter(t => !t.abort.aborted).toSorted((a, b) => a.start - b.start);
     while (this.running.size < Resources.historyReadsAtOnce && waiting.length > 0)
-      for (const chosen of waiting.splice(Math.floor(waiting.length / 2), 1)) {
+      for (const chosen of waiting.splice(HistoryReadQueue.nextIn(waiting), 1)) {
         this.running.add(chosen);
         chosen.give(true);
       }
     this.waiting = waiting;
+  }
+
+  private static nextIn(waiting: readonly HistoryReadTurn[]): number {
+    const asked = waiting.findIndex(t => t.isAsked());
+    return asked >= 0 ? asked : Math.floor(waiting.length / 2);
   }
 }
