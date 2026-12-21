@@ -867,7 +867,8 @@ export class Resources {
   public static readonly oweCompaction: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.compactWork}', 1 `
     + "WHERE EXISTS (SELECT 1 FROM messages) ON CONFLICT (work) DO NOTHING";
   public static readonly selectMessageContentIds: string = "SELECT id, hash FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
-  public static readonly insertMessageContent: string = "INSERT INTO messageContents (hash, length, data) VALUES (?, ?, unhex(?)) ON CONFLICT (hash) DO NOTHING";
+  public static readonly insertMessageContent: string = "INSERT INTO messageContents (hash, length, data) VALUES (?, ?, unhex(?)) "
+    + "ON CONFLICT (hash) DO NOTHING";
   public static readonly selectMessageContentData: string = "SELECT id, hex(data) AS data FROM messageContents WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContentUses: string =
     "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
@@ -876,7 +877,8 @@ export class Resources {
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
   public static readonly selectOwedCompaction: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.compactWork}'`;
   public static readonly advanceCompaction: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.compactWork}'`;
-  public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?";
+  public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages "
+    + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
     + `AND instr(json, '${Resources.storedMarker}') = 0 AND NOT (${Resources.isOpenReply}) `
     + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
@@ -1619,7 +1621,8 @@ export class Resources {
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')`;
   public static readonly lengthColumn: string = "length";
   public static readonly selectStoredDetail: string = `SELECT detail AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS detail, `
-    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
+    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
+    + `WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;

@@ -4661,7 +4661,7 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221100000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
-  /** The work of storing the long values of older messages once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
+  /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail, its content id and its length. */
   public static readonly storedValuesField: string;
@@ -6012,7 +6012,7 @@ export declare class Resources {
    * Selects the array or object at a path in a message's detail, as `text`: the value's path twice, the detail's sequence path, `id` and the sequence.
    */
   public static readonly selectMessageCut: string;
-  /** Reads a message's detail by its sequence when the detail keeps stored values: the detail's path, its sequence's path, the message's id and the sequence. */
+  /** Reads a message's detail by its sequence when it keeps stored values: the detail's path, its sequence's path, the message's id and the sequence. */
   public static readonly selectStoredDetail: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `chatId`, `sequence`.

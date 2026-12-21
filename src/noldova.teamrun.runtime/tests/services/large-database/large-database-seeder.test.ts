@@ -97,8 +97,8 @@ export class LargeDatabaseSeederTests {
       + "(SELECT sum(octet_length(json)) FROM messages) AS bytes";
     {
       using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
-      await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)),
-        moduleFolder);
+      const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder));
+      await using context = DatabaseContext.attach(options, moduleFolder);
       const [seeded] = await context.database.connection.queryAsync(new SqlQuery(counts));
       Assert.isDefined(seeded);
       context.reclaimOwedSpace();
@@ -116,7 +116,8 @@ export class LargeDatabaseSeederTests {
     const after = (await SeededChat.readAsync(directory)).messages.map(t => JSON.stringify(t.toJson()));
     Assert.areEqual(before.length, after.length);
     Assert.isTrue(before.every((t, i) => t === after[i]));
-    Assert.isTrue(["\"tool\":\"Write\"", "\"source\":\"workingTree\"", "teamrun_send_message", "\"changesNote\":true"].every(t => before.some(u => u.includes(t))));
+    const kinds = ["\"tool\":\"Write\"", "\"source\":\"workingTree\"", "teamrun_send_message", "\"changesNote\":true"];
+    Assert.isTrue(kinds.every(t => before.some(u => u.includes(t))));
   }
 
   @TestMethod
