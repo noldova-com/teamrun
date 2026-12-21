@@ -9,7 +9,8 @@
 import type { ITurnListener } from "@noldova/teamrun.core";
 
 export interface ISharedTurnOptions {
-  readonly mode?: string;
+  readonly mode?: string | null;
+  readonly planFirst?: boolean;
   readonly resume?: string | null;
   readonly key?: string;
   readonly keys?: Readonly<Record<string, string>>;

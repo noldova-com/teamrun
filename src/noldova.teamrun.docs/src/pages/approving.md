@@ -150,7 +150,7 @@ Once a reply ends, a step it left in progress shows as not done.
 With **Plan first** on for a chat (see [Permissions and plans](permissions.md#plan-first)), each teammate first plans in its provider's plan mode, which changes nothing, and waits for your approval:
 
 - **Claude** and **Grok** hand over their plan and ask you to approve it on a card.
-- **Cursor**'s plan card asks you to **Approve plan** or **Keep planning**.
+- On **Cursor** and **Local models**, the plan card asks you to **Approve plan** or **Keep planning**.
 - **Codex** ends its planning turn with its plan, and **OpenCode** and **GitHub Copilot** with an answer, which becomes the plan.
   The plan card then shows **Approve plan**.
   Approving sends "Go ahead with the plan." for you, and the teammate goes on in its usual mode.

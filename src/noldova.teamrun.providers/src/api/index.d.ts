@@ -14647,6 +14647,8 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly modes: readonly ProviderMode[];
   public readonly defaultMode: string | null;
   public readonly explorerMode: string;
+  public readonly planMode: string;
+  public readonly planExitKind: string;
   public readonly takesTeamRunTools: boolean;
   /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
@@ -14683,6 +14685,12 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @throws Error when the session has no file.
    */
   public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  /**
+   * Switches the sessions' running turns to the plan mode at once: a tool that changes something is refused from then on, and the model is told
+   * with its next tool result.
+   * @returns The sessions whose turn hasn't begun its work yet, so it can't switch.
+   */
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
   /**
    * Refuses only a server that names the variable of TeamRun's own sender token.

@@ -61,7 +61,8 @@ export class SharedChat implements AsyncDisposable {
     const values = new SharedMcpValues(new Map(servers.map(t => [t.name, new Map([["SHARED_KEY", options.keys?.[t.name] ?? key], ["SHARED_TOKEN", "saved-token"]])])));
     const provider = options.providerless === true ? null : new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null,
       "2026-12-20T00:00:00Z", true, false, null, null, this.server.address);
-    const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null, options.mode ?? "ask"),
+    const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null,
+      Object.isUndefined(options.mode) ? "ask" : options.mode, options.planFirst === true),
       options.resume ?? null, [], null, null, {}, false, null, servers, null, undefined, values, null, options.isolated === true);
     return this.adapter.runTurn(request, options.listener ?? this.listener, options.signal ?? new AbortController().signal);
   }
