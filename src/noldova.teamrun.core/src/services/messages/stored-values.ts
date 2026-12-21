@@ -194,7 +194,7 @@ export class StoredValues {
 
   private static cut(value: JsonValue): JsonValue {
     if (Object.isString(value))
-      return value.slice(0, Resources.storedHeadLength);
+      return value.slice(0, Resources.storedItemHeadLength);
     if (Array.isArray(value))
       return value.map(t => StoredValues.cut(t));
     return StoredValues.isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, StoredValues.cut(item)])) : value;

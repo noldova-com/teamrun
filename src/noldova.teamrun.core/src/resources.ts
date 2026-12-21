@@ -849,6 +849,7 @@ export class Resources {
   public static readonly dataColumn: string = "data";
   public static readonly storedValueLength: number = 2048;
   public static readonly storedHeadLength: number = 200;
+  public static readonly storedItemHeadLength: number = 64;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedMarker: string = "\"storedValues\":";
   public static readonly storedSizeOf: string =

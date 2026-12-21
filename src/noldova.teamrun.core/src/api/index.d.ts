@@ -4685,6 +4685,8 @@ export declare class Resources {
   public static readonly storedValueLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
+  /** The characters each string of a stored list of objects keeps in its place, so the list's objects and their short fields stay in the message. */
+  public static readonly storedItemHeadLength: number;
   /** The zstd level stored values are compressed at. */
   public static readonly storedCompressionLevel: number;
   /** The text a stored message's JSON holds when one of its details keeps values in `messageContents`. */
