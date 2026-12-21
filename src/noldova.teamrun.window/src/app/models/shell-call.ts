@@ -29,7 +29,7 @@ export class ShellCall {
   }
 
   private static unquoted(word: string): string {
-    return word.replaceAll(Resources.shellWordParts, (part: string, single?: string, double?: string, escaped?: string) =>
-      single ?? double?.replaceAll(Resources.shellDoubleQuotedEscapes, "$1") ?? escaped ?? part);
+    return word.replaceAll(Resources.shellWordParts, (_part: string, single?: string, double?: string, escaped?: string) =>
+      single ?? double?.replaceAll(Resources.shellDoubleQuotedEscapes, "$1") ?? String(escaped));
   }
 }
