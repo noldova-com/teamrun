@@ -15,7 +15,7 @@ import { GitHubLooks } from "@noldova/git.github.window";
 import { CheckState, ReferenceState } from "@noldova/git.hosting.protocol";
 import { DiffScope, DiffScopeKind, DiffTotals, GitChanged, GitDiffParams, GitNames, ProtocolException } from "@noldova/git.protocol";
 import { NameOrder } from "@noldova/teamrun.protocol";
-import { ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarSize, ChoicePillsComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { TeammateSourceState } from "../../enums/teammate-source-state";
@@ -58,6 +58,7 @@ export class WorkViewComponent {
   private reading: number = 0;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly byline: AvatarSize = AvatarSize.Byline;
   protected readonly scopes: readonly SelectOption[] = [new SelectOption(WorkScope.ThisChat, Resources.workThisChatLabel),
     new SelectOption(WorkScope.AllChats, Resources.workAllChatsLabel)];
   protected readonly openMask: string = PullRequestLooks.groupOf(ReferenceState.Open, 1).mask;
@@ -77,7 +78,8 @@ export class WorkViewComponent {
     const named = NameOrder.sort(groups.filter(t => t.total > 0 || t.unread.length > 0), t => t.name);
     return [...named.filter(t => t.failing > 0), ...named.filter(t => t.failing === 0)];
   });
-  protected readonly isHeadless: Signal<boolean> = computed(() => !this.isAllChats() && this.groups().length === 1 && !Object.isNull(this.groups()[0]!.teammate));
+  protected readonly isHeadless: Signal<boolean> = computed(() => !this.isAllChats() && this.groups().length === 1
+    && !Object.isNull(this.groups()[0]!.teammate));
   protected readonly failures: Signal<readonly SourceFailure[]> = computed(() => {
     const access = this.isSignedOut() ? null : this.teammateLists.accessFailure();
     if (!this.hasAccess())

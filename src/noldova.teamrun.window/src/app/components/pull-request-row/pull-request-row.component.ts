@@ -45,7 +45,8 @@ export class PullRequestRowComponent {
   });
   protected readonly lines: Signal<string | null> = computed(() => {
     const changes = this.item().item.changes;
-    return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : Resources.formatLineTotals(changes.additions, changes.deletions);
+    return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null
+      : Resources.formatLineTotals(changes.additions, changes.deletions);
   });
 
   public constructor() {

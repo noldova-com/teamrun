@@ -147,7 +147,19 @@
   outline-offset: calc(var(--nol-border-width) * -1);
 }
 
+@container nol-teamrun-work (width > 0rem) {
+  .place,
+  .state {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
 @container nol-teamrun-work (width >= 60rem) {
+  .icon {
+    margin-top: 0.3125rem;
+  }
+
   .text {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;

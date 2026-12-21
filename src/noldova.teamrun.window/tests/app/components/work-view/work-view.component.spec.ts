@@ -358,6 +358,7 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect([shown.texts(".note"), shownGroups(shown)]).toEqual([["Couldn't read the pull requests teammates opened: closed Try again"],
       ["Scout: Change 7, web #5"]]));
     expect(PartReads.one(shown.element, ".group").querySelectorAll("li")).toHaveLength(2);
+    expect(shown.element.querySelectorAll(".head .nol-avatar-byline")).toHaveLength(1);
     context.answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson());
     action(shown, "Try again");
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, web #5", "First: 1"]));

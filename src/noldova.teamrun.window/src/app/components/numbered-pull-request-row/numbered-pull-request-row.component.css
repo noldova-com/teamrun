@@ -58,6 +58,17 @@
   outline-offset: calc(var(--nol-border-width) * -1);
 }
 
+@container nol-teamrun-work (width >= 60rem) {
+  :host {
+    align-items: center;
+    min-height: 1.5rem;
+  }
+
+  .icon {
+    margin-top: 0;
+  }
+}
+
 @media (forced-colors: active) {
   .icon {
     forced-color-adjust: none;

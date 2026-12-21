@@ -24,7 +24,7 @@ LICENSE file in the root directory of this source tree.
   <section class="group" [attr.aria-label]="group.name">
     @if (!isHeadless()) {
       <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
-        <nol-teamrun-teammate-avatar [teammate]="group.teammate" [decorative]="true" />
+        <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
         <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
         <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         @if (!isOpen(group)) {
@@ -62,7 +62,7 @@ LICENSE file in the root directory of this source tree.
   </section>
 }
 @if (lines().length > 0) {
-  <section class="uncommitted" [attr.aria-label]="resources.chatUncommittedHeading">
+  <section class="uncommitted" [class.is-headless]="isHeadless()" [attr.aria-label]="resources.chatUncommittedHeading">
     <h3 class="heading">{{ isAllChats() ? resources.workUncommittedThisChatHeading : resources.chatUncommittedHeading }}</h3>
     <ul class="repositories">
       @for (repository of lines(); track repository.folder) {
