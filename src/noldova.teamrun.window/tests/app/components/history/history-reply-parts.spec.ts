@@ -35,7 +35,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
   });
 

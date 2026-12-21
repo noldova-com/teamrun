@@ -108,6 +108,7 @@ If the provider shares thoughts, you can also see the first sentence of the late
 
 ![A reply's name row says Working for 12s, and its running step stands in its row of steps and says Running a command](/screenshots/chats-activity-live.png)
 
+With **Show only a reply's last text** on, as it is unless you turned it off, open the reply's name row to show the summary of its steps.
 When the steps fold into a summary, open it to see the steps in order.
 
 ![A folded summary reports two commands and one thought](/screenshots/chats-activity-folded.png)

@@ -20,6 +20,8 @@ test("an agent's command runs in a terminal tied to its chat, shows in the panel
   const command = RunningCommand.commandOf(shellFile, programFile, RunningCommand.beatFileOf(app));
   const page = await ChatDocks.sendCommandAsync(app, command);
 
+  await page.locator(".activity-toggle").first().click();
+  await expect(page.locator(".run-toggle").first()).toBeVisible({ timeout: 60_000 });
   for (const toggle of await page.locator(".run-toggle").all())
     await toggle.click();
   const step = page.getByRole("button", { name: /^Run in / }).first();
