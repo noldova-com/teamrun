@@ -119,6 +119,10 @@
   margin-inline-start: auto;
 }
 
+.nol-teamrun-running-tasks.starts-row {
+  margin-inline-start: 0;
+}
+
 .activity-toggle,
 .run-toggle,
 .run-note,

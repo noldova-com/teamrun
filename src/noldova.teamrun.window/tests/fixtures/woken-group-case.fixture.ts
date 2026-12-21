@@ -11,11 +11,9 @@ import type { OtherChatsFeed } from "./other-chats-feed.fixture";
 export class WokenGroupCase {
   public readonly build: (feed: OtherChatsFeed) => OtherChatsFeed;
   public readonly replies: readonly string[];
-  public readonly isOnLines: boolean;
 
-  public constructor(build: (feed: OtherChatsFeed) => OtherChatsFeed, replies: readonly string[], isOnLines: boolean) {
+  public constructor(build: (feed: OtherChatsFeed) => OtherChatsFeed, replies: readonly string[]) {
     this.build = build;
     this.replies = replies;
-    this.isOnLines = isOnLines;
   }
 }

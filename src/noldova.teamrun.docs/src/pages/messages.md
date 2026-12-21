@@ -177,8 +177,9 @@ While it works, the line says what it does, such as **Running a command…**, or
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
 While any reply in the line works or asks for a permission, the line says **working for** and the time since the first one started, and shows no check; its range runs to the current minute.
 Only once all of them ended does it say **worked for** with the total time of the replies in the line, and the check; a reply that stays on a row of its own, such as one that asked for a permission, keeps its time there.
-While background tasks or sub-agents of its replies run, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
-The count stays there once the reply ended, for as long as the work runs.
+While background tasks or sub-agents of its replies run and no name of theirs stands over the line, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
+Under a name, the name row counts them.
+The count stays once the reply ended, for as long as the work runs.
 Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
 ![A line of five messages from Bob and Carol that says working for 1s and Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
@@ -228,7 +229,8 @@ A reply that failed, was stopped, waits for your approval or has a note shows it
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 The name row's time and buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
-A reply that a message from another chat or a task's end woke stays under the name too, also while its background tasks run: the line above it counts them, or with **Show only a reply's last text** on, the name row counts them for all the replies under it.
+A reply that a message from another chat or a task's end woke stays under the name too, also while its background tasks run.
+The name row counts the running tasks of all the replies under it, such as **2 tasks running**, and in a narrow chat the count goes to the next line, under the name.
 
 **Messages from other chats** also sets whether groups start folded or open.
 

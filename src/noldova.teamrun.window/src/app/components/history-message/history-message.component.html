@@ -57,7 +57,7 @@ LICENSE file in the root directory of this source tree.
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
   }
   @if (hasRunningWork()) {
-    <nol-teamrun-running-work nolMessageHeader class="nol-teamrun-running-tasks" [replies]="workingMembers()" />
+    <nol-teamrun-running-work nolMessageHeader nolTeamrunRowStart class="nol-teamrun-running-tasks" [replies]="workingMembers()" />
   }
   @if (footerLabelled(); as labelled) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" nolTeamrunStatsWidth [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(labelled.label)"
