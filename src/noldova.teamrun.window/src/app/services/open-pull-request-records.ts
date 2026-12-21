@@ -33,7 +33,7 @@ export class OpenPullRequestRecords {
   private readonly pushed: PushedPullRequests;
   private readonly watch: PullRequestWatch;
   private readonly access: PullRequestAccess;
-  private readonly entries: Set<PullRequestRecordEntry> = new Set();
+  private readonly entries: Map<PullRequestRecordEntry, PullRequestRecord> = new Map();
   private readonly repositoryReads: WritableSignal<number> = signal(0);
   private readonly release: () => void;
 
@@ -57,13 +57,13 @@ export class OpenPullRequestRecords {
   }
 
   public set(entry: PullRequestRecordEntry, record: PullRequestRecord): void {
-    this.entries.add(entry);
+    this.entries.set(entry, record);
     entry.record.set(record);
     for (const repository of record.repositories)
       this.pushed.readsOf(repository);
     for (const pullRequest of record.pullRequests)
       this.pushed.expect(new PushedRepository(pullRequest.host, pullRequest.path), pullRequest.head.number, pullRequest.recordedAt);
-    this.followOpen(entry);
+    this.followOpen(entry, record);
   }
 
   public drop(entry: PullRequestRecordEntry): void {
@@ -77,8 +77,6 @@ export class OpenPullRequestRecords {
   public stop(): void {
     this.access.stop();
     this.release();
-    for (const entry of [...this.entries])
-      this.drop(entry);
   }
 
   public listOf(entry: PullRequestRecordEntry, record: PullRequestRecord | null = entry.record()): OpenPullRequestList {
@@ -97,14 +95,14 @@ export class OpenPullRequestRecords {
   }
 
   private onRepositoryRead(): void {
-    for (const entry of this.entries)
-      this.followOpen(entry);
+    for (const [entry, record] of this.entries)
+      this.followOpen(entry, record);
     this.repositoryReads.update(t => t + 1);
   }
 
-  private followOpen(entry: PullRequestRecordEntry): void {
+  private followOpen(entry: PullRequestRecordEntry, record: PullRequestRecord): void {
     const previous = entry.followed();
-    entry.followed.set((entry.record()?.pullRequests ?? []).filter(t => this.repositoryOf(t).open?.has(t.head.number) === true).map(t => {
+    entry.followed.set(record.pullRequests.filter(t => this.repositoryOf(t).open?.has(t.head.number) === true).map(t => {
       const branch = new PullRequestBranch(t.host, t.path, t.head.branch);
       return new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number));
     }));

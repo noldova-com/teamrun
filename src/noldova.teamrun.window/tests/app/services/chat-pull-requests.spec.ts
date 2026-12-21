@@ -111,6 +111,18 @@ describe("ChatPullRequests", () => {
     expect(context.requestCount(pullRequestMethod)).toBe(2);
   });
 
+  it("reads a followed chat again when asked, and nothing for one nobody follows", async () => {
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    const reads = context.requests.length;
+    lists.readAgain("c1");
+    expect(context.requests.length).toBe(reads);
+
+    pullRequests.set("noldova-com/app:feature", PullRequestSamples.item("app", 8, ReferenceState.Open, 2));
+    lists.readAgain("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 8"]));
+  });
+
   it("says which module isn't installed, when GitHub is signed out, and when signing in fails, and shows them once signed in", async () => {
     signIn = HostSignIn.signedOut().toJson();
     context.emitModule("git-github.signInChanged", signIn);

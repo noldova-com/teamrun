@@ -235,6 +235,28 @@ describe("TeammateOpenPullRequests", () => {
     expect([first().numbered.map(t => t.label), names(first)]).toEqual([["app #1"], []]);
   });
 
+  it("reads only a failed repository or number again when asked", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "two"), PullRequestSamples.recorded("lib", 4, "four")], [app, lib], []);
+    context.answerModule(headsMethod, t => {
+      const { path } = PullRequestHeadsQuery.fromJson(t);
+      if (path === "noldova-com/lib")
+        throw PullRequestSamples.failure("offline");
+      return PullRequestSamples.heads("app", [1, 2]).toJson();
+    }).answerModule(referenceMethod, () => {
+      throw PullRequestSamples.failure("busy");
+    });
+    const list = lists.follow("t1");
+    const unread = ["Couldn't read the open pull requests of noldova-com/lib for the pushed branches: offline", "Couldn't read noldova-com/app #1: busy"];
+    await Wait.until(() => expect(list().failures).toEqual(unread));
+
+    context.answerModule(referenceMethod, () => PullRequestSamples.item("app", 1, ReferenceState.Open).toJson());
+    list().unread[1]?.retry?.();
+    await Wait.until(() => expect([names(list), list().failures]).toEqual([["app 1"], unread.slice(0, 1)]));
+    context.answerModule(headsMethod, t => PullRequestSamples.heads(PullRequestHeadsQuery.fromJson(t).path.replace("noldova-com/", ""), [1, 4]).toJson());
+    list().unread[0]?.retry?.();
+    await Wait.until(() => expect([names(list), list().failures]).toEqual([["lib 4", "app 1"], []]));
+  });
+
   it("says a repository the account isn't signed in for needs a sign-in", async () => {
     heads.set("noldova-com/lib", HostPullRequestHeads.signedOut());
     const list = lists.follow("t1");

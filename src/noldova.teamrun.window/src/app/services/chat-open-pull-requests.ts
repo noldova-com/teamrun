@@ -76,7 +76,7 @@ export class ChatOpenPullRequests {
   public listsWithout(isLeftOut: (url: string) => boolean): ReadonlyMap<string, OpenPullRequestList> {
     const lists = new Map<string, OpenPullRequestList>();
     for (const [chatId, entry] of this.entries()) {
-      const record = entry.record()?.without(isLeftOut) ?? null;
+      const record = entry.record()?.without(isLeftOut);
       if (record?.isEmpty === false)
         lists.set(chatId, this.records.listOf(entry, record));
     }

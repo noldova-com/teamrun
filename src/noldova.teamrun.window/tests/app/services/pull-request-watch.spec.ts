@@ -263,6 +263,18 @@ describe("PullRequestWatch", () => {
     expect(context.requestCount(method)).toBe(4);
   });
 
+  it("reads one branch again when asked, and none that nobody follows", async () => {
+    const read = watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect([context.requestCount(method), read()?.failure]).toEqual([2, null]));
+
+    state = ReferenceState.Merged;
+    watch.readAgain(third);
+    watch.readAgain(feature);
+    await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Merged));
+    expect(context.requests.map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature", "fix", "feature"]);
+  });
+
   it("drops a read that ends after no chat follows its branch any more", async () => {
     const answer = new DeferredResponse();
     context.answerModule(method, () => answer.promise);

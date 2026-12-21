@@ -196,6 +196,22 @@ describe("WorkViewComponent", () => {
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["First: Change 5, Change 6", "Scout: Change 7"]));
   });
 
+  it("shows a teammate's new name, and names one it doesn't know Default", async () => {
+    created = [];
+    members = [member("t1"), member("t9")];
+    records.set("t9", [PullRequestSamples.recorded("web", 5, "page")]);
+    created.push(PullRequestSamples.created("c1", "web", 5, "page"));
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "Default: Change 5"]));
+
+    choose(shown, "All chats");
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Scout: Change 7"));
+    context.answer(MethodName.TeammateList, () => ["Ranger", "Builder"].map((name, index) =>
+      new Teammate(`t${index + 1}`, name, null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson()));
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(shownGroups(shown)[0]).toBe("Ranger: Change 7"));
+  });
+
   it("holds back a pull request until it knows whose it is, and says why when it can't know", async () => {
     const asked = new DeferredResponse();
     context.answer(MethodName.TeammatePullRequestList, () => asked.promise);
