@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
 import {
-  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
-  MessageStatus, type PersonFlag, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
+  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender, type MessageSendResult,
+  MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
 export class Resources {
@@ -55,6 +56,7 @@ export class Resources {
   public static readonly flagForPersonCommand: string = "teamrun.flagForPerson";
   public static readonly removeFlagCommand: string = "teamrun.removeFlag";
   public static readonly lineValue: string = "line";
+  public static readonly answerValue: string = "answer";
   public static readonly flagIdValue: string = "flagId";
   public static readonly flagOutsideTurn: string = "Only a teammate's running turn flags something for the person or removes a flag.";
 
@@ -128,6 +130,10 @@ export class Resources {
   public static readonly contextTokensField: string = "contextTokens";
   public static readonly contextWindowField: string = "contextWindowTokens";
   public static readonly planWindowsField: string = "planWindows";
+  public static readonly planStopsField: string = "planStops";
+  public static readonly poolField: string = "pool";
+  public static readonly resetsAtField: string = "resetsAt";
+  public static readonly unknownReset: string = "no reset time reported";
   public static readonly modelsField: string = "models";
   public static readonly chosenContextWindowField: string = "contextWindow";
   public static readonly contextWindowsField: string = "contextWindows";
@@ -433,9 +439,18 @@ export class Resources {
     return `${Resources.detailIndent}model: ${Resources.formatModel(model)}`;
   }
 
-  public static formatPlanWindows(windows: readonly PlanWindow[]): string {
-    const described = windows.map(t => Object.isNull(t.usedPercent) ? t.name : `${t.name} ${t.usedPercent}% used`);
-    return `${Resources.detailIndent}plan: ${described.join(Resources.listSeparator)}`;
+  public static formatPlans(plans: readonly PlanUsage[], pools: readonly LimitPool[] = []): string {
+    const described = plans.flatMap(t => {
+      const pool = pools.find(u => u.id === t.pool)?.displayName;
+      if (t.usedUp && !Object.isNull(t.pool))
+        return [[pool, "used up,", Object.isNull(t.usedUpUntil) ? Resources.unknownReset : `resets ${t.usedUpUntil}`]];
+      return t.windows.map(u => [pool, u.name, Object.isNull(u.usedPercent) ? undefined : `${u.usedPercent}% used`]);
+    });
+    return `${Resources.detailIndent}plan: ${described.map(t => t.filter(u => !Object.isUndefined(u)).join(" ")).join(Resources.listSeparator)}`;
+  }
+
+  public static planStopsOf(plans: readonly PlanUsage[]): readonly JsonObject[] {
+    return plans.filter(t => t.usedUp).map(t => ({ [Resources.poolField]: t.pool, [Resources.resetsAtField]: t.usedUpUntil }));
   }
 
   private static formatIds(ids: readonly string[]): string {

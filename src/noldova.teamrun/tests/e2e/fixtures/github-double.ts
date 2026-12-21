@@ -21,28 +21,30 @@ const accessTokenUrl = "https://github.com/login/oauth/access_token";
 const verificationUri = process.env["TEAMRUN_GITHUB_DOUBLE_VERIFICATION"] ?? "https://github.com/login/device";
 const userUrl = "https://api.github.com/user";
 const login = "octo-e2e";
+const hour = 3_600_000;
+const daysAgo = (days: number, later: number = 0): string => new Date(Date.now() - (days * 24 + 6) * hour + later).toISOString();
 const author = { login, avatar_url: null, html_url: "https://github.com/octo-e2e" };
 const items: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ["https://api.github.com/repos/octocat/hello-world/issues/7", {
     state: "open", state_reason: null, title: "Add a README", html_url: "https://github.com/octocat/hello-world/issues/7",
-    created_at: "2026-12-08T10:00:00Z", comments: 3, user: author }],
+    created_at: daysAgo(5), comments: 3, user: author }],
   ["https://api.github.com/repos/octocat/hello-world/issues/42", {
     state: "open", state_reason: null, title: "Fix the greeting", html_url: "https://github.com/octocat/hello-world/pull/42",
-    created_at: "2026-12-09T15:30:00Z", comments: 2, user: author, pull_request: {} }],
+    created_at: daysAgo(4), comments: 2, user: author, pull_request: {} }],
   ["https://api.github.com/repos/octocat/hello-world/pulls/42", {
     state: "open", merged_at: null, draft: false, title: "Fix the greeting", html_url: "https://github.com/octocat/hello-world/pull/42",
-    created_at: "2026-12-09T15:30:00Z", comments: 2, user: author, additions: 12, deletions: 3, changed_files: 2,
+    created_at: daysAgo(4), comments: 2, user: author, additions: 12, deletions: 3, changed_files: 2,
     head: { ref: "fix-greeting", sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b" }, base: { ref: "main" } }],
   ["https://api.github.com/repos/octocat/hello-world/actions/runs/9001", {
     name: "CI", status: "completed", conclusion: "success", html_url: "https://github.com/octocat/hello-world/actions/runs/9001", actor: author,
-    head_branch: "fix-greeting", head_sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", run_started_at: "2026-12-10T09:00:00Z",
-    updated_at: "2026-12-10T09:04:12Z" }],
+    head_branch: "fix-greeting", head_sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", run_started_at: daysAgo(3),
+    updated_at: daysAgo(3, 252_000) }],
   ["https://api.github.com/repos/octocat/hello-world/actions/runs/9001/jobs?per_page=100", { total_count: 2, jobs: [
     { name: "build", status: "completed", conclusion: "success", html_url: "https://github.com/octocat/hello-world/actions/runs/9001/job/1" },
     { name: "test", status: "completed", conclusion: "success", html_url: "https://github.com/octocat/hello-world/actions/runs/9001/job/2" }] }],
   ["https://api.github.com/repos/octocat/hello-world/commits/4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", {
     sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", html_url: "https://github.com/octocat/hello-world/commit/4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
-    commit: { message: "Fix the greeting\n\nSay hello to the person by name.", author: { name: "Octo E2E", date: "2026-12-10T08:55:00Z" } }, author,
+    commit: { message: "Fix the greeting\n\nSay hello to the person by name.", author: { name: "Octo E2E", date: daysAgo(3) } }, author,
     stats: { additions: 12, deletions: 3 }, files: [{ filename: "src/greeting.ts" }, { filename: "tests/greeting.test.ts" }] }]
 ]);
 const realFetch = globalThis.fetch;

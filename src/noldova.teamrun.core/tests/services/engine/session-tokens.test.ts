@@ -8,7 +8,7 @@
 
 import { inspect } from "node:util";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SessionTokens } from "@noldova/teamrun.core";
 
 @TestClass
@@ -240,6 +240,46 @@ export class SessionTokensTests {
     Assert.isNull(tokens.find(expiring));
     Assert.isNull(tokens.find(revoked));
     Assert.isNull(tokens.find(unowned));
+  }
+
+  @TestMethod
+  @TestData("found")
+  @TestData("replaced")
+  @TestData("untouched")
+  public issuesANewTokenForAnExpiredKeptOneOfTheSameOwnerOnlyUntilItIsRevoked(after: string): void {
+    let now = 0;
+    const tokens = new SessionTokens(() => now);
+    tokens.open("turn-1", "c1/t1");
+    const kept = tokens.issueKept("turn-1");
+    tokens.close("turn-1");
+    now = Resources.sessionTokenLifetime;
+    tokens.open("turn-2", "c1/t1");
+    tokens.open("other", "c1/t2");
+    if (after === "found")
+      tokens.find(kept);
+    if (after === "replaced")
+      tokens.issue("other");
+
+    const refused = [tokens.renew(kept, "other"), tokens.renew(kept, "never opened")];
+    const renewed = tokens.renew(kept, "turn-2");
+    const reached = [tokens.find(renewed ?? String.empty), tokens.find(kept), tokens.ownerOf(kept)];
+    const isAdopted = tokens.adopt(kept, "turn-2");
+    tokens.revoke(kept);
+
+    Assert.areEqual("[null,null]", JSON.stringify(refused));
+    Assert.areEqual(JSON.stringify(["turn-2", null, null]), JSON.stringify(reached));
+    Assert.isFalse(isAdopted);
+    Assert.isNull(tokens.renew(kept, "turn-2"));
+  }
+
+  @TestMethod
+  public issuesNoNewTokenForOneThatIsNotKeptOrHasNoOwner(): void {
+    const tokens = new SessionTokens(() => 0);
+    tokens.open("turn", "c1/t1");
+
+    const renewed = [tokens.issue("turn"), tokens.issueKept("never opened"), "never issued"].map(t => tokens.renew(t, "turn"));
+
+    Assert.areEqual("[null,null,null]", JSON.stringify(renewed));
   }
 
   @TestMethod

@@ -29,7 +29,8 @@ import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDet
   UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
-import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { EditPatch } from "../../models/edit-patch.js";
@@ -226,10 +227,12 @@ export class ClaudeTurn {
     if (ClaudePlan.isPlanTool(toolName))
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const summary = ClaudeTurn.summarize(toolName, payload);
+    const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
+    const typed = TypedCallReader.read(payload, toolName);
     const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text,
-      { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent },
-        ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
-      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason));
+      { tool: toolName, input: payload, ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
+      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason),
+      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);

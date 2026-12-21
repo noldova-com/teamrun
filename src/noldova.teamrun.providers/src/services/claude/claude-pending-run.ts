@@ -20,7 +20,9 @@ export class ClaudePendingRun {
   public readonly written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public isReleasing: boolean = false;
   public isWritten: boolean = false;
+  public isReceived: boolean = false;
   public isTaken: boolean = false;
+  public awaitsRun: boolean = false;
   public isDropped: boolean = false;
   public isSent: boolean = false;
   public isOwnTurn: boolean = false;
@@ -48,8 +50,14 @@ export class ClaudePendingRun {
     this.written.resolve();
   }
 
+  public noteWork(): void {
+    this.hadWork = true;
+    this.awaitsRun = false;
+  }
+
   public noteRun(followsTask: boolean): void {
     this.ranAfterWrite = this.isWritten;
+    this.awaitsRun = false;
     this.followsTask = followsTask;
     this.hadWork = false;
   }

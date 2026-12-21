@@ -77,7 +77,10 @@ import {
   DataFolder,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
+  DraftState,
+  DraftWriteId,
   ChatRenameParams,
   ChatResponderParams,
   ChatResponder,
@@ -99,6 +102,7 @@ import {
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
   MessageIdParams,
+  MessageIdsParams,
   MessageListParams,
   ReplyPage,
   ReplySummary,
@@ -1344,6 +1348,20 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsNoPageOfMessagesWhenItsRequestIsCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const request = new Request("r", MethodName.MessagePage, new MessagePageParams(chat.id, null, null, 5).toJson());
+    const controller = new AbortController();
+
+    const read = await host.dispatcher.dispatch(request, controller.signal);
+    controller.abort();
+    const refused = await host.dispatcher.dispatch(request, controller.signal);
+
+    Assert.areEqual("false true", `${String(read.hasErrors)} ${String(refused.hasErrors)}`);
+  }
+
+  @TestMethod
   public async stopsASignInWhenItsRequestsSignalAborts(): Promise<void> {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
@@ -1515,6 +1533,24 @@ export class RequestDispatcherTests {
     Assert.areEqual("Cancelled", RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
     Assert.isTrue(idle.hasErrors);
     Assert.areEqual(ErrorCode.Conflict, idle.info?.name);
+  }
+
+  @TestMethod
+  public async stopsTheRunningRepliesThroughTheCatalog(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.adapter.requested(1);
+
+    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.RunningRepliesStop, new MessageIdsParams([reply.id]).toJson()));
+
+    Assert.areEqual(MessageStatus.Cancelled, RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
+    Assert.isFalse(idle.hasErrors);
+    Assert.areEqual(0, RequestDispatcherTests.objects(idle.payload).length);
   }
 
   @TestMethod
@@ -2046,19 +2082,22 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
 
-    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi", [file]).toJson()));
-    const read = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson()));
-    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard, new DraftDiscardParams(chat.id, saved.revision).toJson());
-    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson());
-    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new ChatIdParams("missing").toJson()));
+    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave,
+      new DraftSaveParams(chat.id, "Hi", [file], 0, new DraftWriteId("main", "save-1")).toJson()));
+    const read = DraftState.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new DraftReadParams(chat.id, "main").toJson()));
+    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard,
+      new DraftDiscardParams(chat.id, saved.revision, new DraftWriteId("main", "discard-1")).toJson());
+    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new DraftReadParams(chat.id, "main").toJson());
+    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new DraftReadParams("missing", "main").toJson()));
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi").toJson()));
 
-    Assert.areEqual(JSON.stringify(saved.toJson()), JSON.stringify(read.toJson()));
+    Assert.areEqual(JSON.stringify(saved.toJson()), JSON.stringify(read.draft?.toJson()));
+    Assert.areEqual("save-1", read.lastWrite?.id);
     Assert.areEqual(1, saved.attachments.length);
-    Assert.isNull(discarded);
-    Assert.isNull(empty);
+    Assert.areEqual(JSON.stringify({ revision: 2, draft: null, lastWrite: { id: "discard-1", revision: 2, attachments: [] } }), JSON.stringify(discarded));
+    Assert.areEqual(JSON.stringify(discarded), JSON.stringify(empty));
     Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
     Assert.areEqual(MethodName.DraftSave, unsupported.info?.arguments[0]);

@@ -190,7 +190,8 @@ export class TeamRunChanges {
 
   public static readonly flag: IToolDescriptor = TeamRunChanges.changing(Resources.removeFlagTool, Resources.flagTool, Resources.flagTitle,
     Resources.flagDescription, { [Resources.lineArgument]: { type: "string", minLength: 1, maxLength: ProtocolResources.maximumPersonFlagLength,
-      description: Resources.flagLineDescription } }, [Resources.lineArgument]);
+      description: Resources.flagLineDescription }, [Resources.suggestedAnswerArgument]: { type: "string", minLength: 1,
+      maxLength: ProtocolResources.maximumPersonFlagLength, description: Resources.suggestedAnswerDescription } }, [Resources.lineArgument]);
 
   public static readonly removeFlag: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.removeFlagTool, Resources.removeFlagTitle,
     Resources.removeFlagDescription, { [Resources.flagIdArgument]: TeamRunChanges.text(Resources.flagIdDescription) }, [Resources.flagIdArgument]);

@@ -282,6 +282,21 @@ export class AcpSubAgentsTests {
   }
 
   @TestMethod
+  public async keepsTheSubAgentsNameInTheHiddenVersionOfItsRequestToTypeText(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+
+    await AcpSubAgentsTests.play([AcpSubAgentsTests.copilotSpawn("a"), AcpSubAgentsTests.copilotCall("view", "agent-1"),
+      AcpSubAgentsTests.copilotAsk("keys", "agent-1", { kind: "other", title: "teamrun__terminal_write", rawInput: { terminal_id: "t1", keys: "hunter2" } })],
+      listener, true, "Copilot");
+
+    const hidden = JsonReader.fromValue(listener.asks[0]?.hidden?.payload ?? null);
+    Assert.areEqual("Task a", hidden.readString(Resources.subAgentField));
+    Assert.areEqual("••••••••", hidden.readObject("toolCall").readObject("rawInput").readString("keys"));
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
+  }
+
+  @TestMethod
   public async runsACopilotSubAgentInTheBackgroundUntilTheTurnEndsAndLeavesTheSessionsTextToTheReply(): Promise<void> {
     const listener = new RecordingTurnListener();
 
@@ -855,9 +870,10 @@ export class AcpSubAgentsTests {
     return AcpSubAgentsTests.copilotUpdate({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed", rawOutput: { content: `${id} done` } });
   }
 
-  private static copilotAsk(toolCallId: string, agentId: string): JsonObject {
+  private static copilotAsk(toolCallId: string, agentId: string, call: JsonObject = {}): JsonObject {
     return { id: `ask-${toolCallId}`, method: "session/request_permission", params: { toolCall: { toolCallId, kind: "execute", title: "Run",
-      _meta: { "github.com/copilot": { agentId } } }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
+      _meta: { "github.com/copilot": { agentId } }, ...call },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
   }
 
   private static async play(messages: readonly JsonObject[], listener: RecordingTurnListener, ends: boolean = true, provider: string = "Grok",

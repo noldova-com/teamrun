@@ -11,6 +11,7 @@ import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, Mes
   ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
+import type { GroupPlace } from "../models/group-place.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
 import type { SendAllowance } from "../models/send-allowance.js";
@@ -24,7 +25,8 @@ export interface IEngineCallbacks {
   requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate>;
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
-    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, waitingId?: string | null): Promise<MessageSendResult>;
+    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, waitingId?: string | null,
+    place?: GroupPlace | null): Promise<MessageSendResult>;
   refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;

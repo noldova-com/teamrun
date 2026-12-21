@@ -12,7 +12,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
@@ -34,6 +34,10 @@ export class LocalAdapterTests {
   private static readonly MADE: string = "made.txt";
   private static readonly OWN_MODULES: string = "$env:PSModulePath = \"$PSHOME\\Modules\"; ";
   private static readonly MAKE: string = LocalAdapterTests.shell(`echo made > ${LocalAdapterTests.MADE}`, `echo made > ${LocalAdapterTests.MADE}`);
+  private static readonly SWITCH: readonly unknown[] = [["off", "on"], null, "off", { off: "Thinking off", on: "Thinking on" }];
+  private static readonly ROOM_MADE: string =
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.";
+  private static readonly NO_ROOM: string = "Stopped: this reply no longer fits the model's context, even without its earlier work.";
   private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
@@ -260,14 +264,346 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async stopsAReplyThatKeepsCallingToolsAfterItsStepsAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync(...Array.from({ length: 30 }, () => ({ calls: [{ name: "list_files", arguments: { path: "." } }] })));
+  @TestData(["none", "low", "high"], null, '[["none"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData([], null, '[[{"enable_thinking":false}]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  public async asksATitleOrASummaryAtTheModelsLowestThinkingUnlessTheTeammateChoseALevelAsync(levels: readonly string[], effort: string | null, sent: string,
+    prompt: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "An answer." });
+    turn.server.tellLevels(...levels);
+
+    await turn.askIsolatedAsync({ isolated: true, effort, prompt });
+
+    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.levelsOf([...turn.server.bodies, ...turn.server.summaryBodies])));
+  }
+
+  @TestMethod
+  public async goesOnPastTwentyFourToolStepsUntilTheModelAnswersAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(30, "missing"), { text: "All read." });
 
     const outcome = (await turn.runAsync({})).outcome;
 
     Assert.areEqual(TurnOutcome.Completed, outcome);
-    Assert.areEqual(24, turn.server.bodies.length);
-    Assert.areEqual("Stopped after 24 tool steps in one reply.", turn.listener.details.at(-1)?.text);
+    Assert.areEqual(31, turn.server.bodies.length);
+    Assert.areEqual("All read.", turn.listener.details.at(-1)?.text);
+    Assert.areEqual(0, LocalAdapterTests.notesOf(turn).length);
+  }
+
+  @TestMethod
+  public async stopsAReplyWhoseToolCallsRepeatWithTheSameResultAndNamesTheCallAsync(): Promise<void> {
+    const list = { calls: [{ name: "list_files", arguments: { path: "." } }] };
+    const other = { calls: [{ name: "list_files", arguments: { path: "gone" } }] };
+    await using turn = await LocalTurn.startAsync(list, list, list, list, other, ...Array.from({ length: 30 }, () => list));
+
+    const outcome = (await turn.runAsync({})).outcome;
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(10, turn.server.bodies.length);
+    Assert.areEqual(JSON.stringify(["Stopped: the model called list_files 5 times in a row and got the same result each time."]),
+      JSON.stringify(LocalAdapterTests.notesOf(turn)));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async countsACallAsTheSameHoweverItsArgumentsAreWrittenAsync(native: boolean): Promise<void> {
+    const written = ['{"path":"gone","more":{"a":[1,null],"b":true}}', '{ "more": { "b": true, "a": [1, null] }, "path": "gone" }'];
+    const answers = Array.from({ length: 12 }, (_, index) => LocalAdapterTests.calling(native, String(written[index % 2]), '{"path":"."}'));
+    await using turn = await LocalTurn.startAsync(...native ? [] : [{ error: "Failed to parse tool call" }], ...answers);
+
+    await turn.runAsync({});
+
+    Assert.areEqual(native ? 5 : 6, turn.server.bodies.length);
+    Assert.areEqual("Stopped: the model called list_files 5 times in a row and got the same result each time.", LocalAdapterTests.notesOf(turn).at(-1));
+  }
+
+  @TestMethod
+  @TestData({}, [])
+  @TestData({ a: 1 }, [["a", 1]])
+  public async goesOnWhenTheArgumentsSwitchBetweenAnObjectAndAListAsync(object: object, list: readonly unknown[]): Promise<void> {
+    const calls = Array.from({ length: 6 }, (_, index) => ({ calls: [{ name: "list_files", arguments: { path: "gone", more: index % 2 === 0 ? object : list } }] }));
+    await using turn = await LocalTurn.startAsync(...calls, { text: "Done." });
+
+    await turn.runAsync({});
+
+    Assert.areEqual(7, turn.server.bodies.length);
+    Assert.areEqual("Done.", turn.listener.details.at(-1)?.text);
+  }
+
+  @TestMethod
+  public async goesOnWhileOnlyTheMiddleOfALongResultChangesAsync(): Promise<void> {
+    const read = { calls: [{ name: "read_file", arguments: { path: "report" } }] };
+    await using turn = await LocalTurn.startAsync(...Array.from({ length: 8 }, () => read), { text: "All read." });
+    turn.server.countTokens = () => {
+      writeFileSync(turn.directory.resolve("report"), `${"a".repeat(20_000)}${String(turn.server.bodies.length)}${"b".repeat(20_000)}`);
+      return 10;
+    };
+
+    await turn.runAsync({ contextWindow: 4096 });
+
+    const sent = [2, 3].map(t => String(turn.server.messages(t).at(-1)?.["content"]));
+    Assert.areEqual(sent[0], sent[1]);
+    Assert.areEqual("All read.", turn.listener.details.at(-1)?.text);
+  }
+
+  @TestMethod
+  public async stopsARepeatedCallThoughTheContextIsShortenedBetweenAsync(): Promise<void> {
+    const read = { calls: [{ name: "read_file", arguments: { path: "big0" } }] };
+    await using turn = await LocalTurn.startAsync(...Array.from({ length: 12 }, () => read));
+    turn.server.countTokens = t => Math.ceil(t.length / 4);
+    LocalAdapterTests.fill(turn, 1, 12_000);
+
+    await turn.runAsync({ contextWindow: 4096 });
+
+    Assert.isTrue(turn.server.summaries.length > 0, "no summary");
+    Assert.areEqual(5, turn.server.bodies.length);
+    Assert.isTrue(LocalAdapterTests.notesOf(turn).at(-1)?.startsWith("Stopped: the model called read_file 5 times") === true);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async makesRoomInAFullContextMidReplyAndGoesOnFromASummaryAsync(counts: boolean): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(12, "big"), { text: "All read." });
+    turn.server.countTokens = t => counts ? Math.ceil(t.length / 4) : null;
+    LocalAdapterTests.fill(turn, 12, 12_000);
+
+    const outcome = (await turn.runAsync({ prompt: "Read them all.", contextWindow: 4096, instructions: "Be brief." })).outcome;
+
+    const sizes = [...turn.server.bodies.map(t => JSON.stringify(t)), ...turn.server.summaries].map(t => t.length / 4);
+    const last = turn.server.messages(12);
+    const notes = LocalAdapterTests.notesOf(turn);
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(13, turn.server.bodies.length);
+    Assert.isTrue(Math.max(...sizes) < 4096, JSON.stringify(sizes));
+    Assert.isTrue(turn.server.summaries.length > 1, String(turn.server.summaries.length));
+    Assert.areEqual(JSON.stringify(turn.server.summaries.map(() => LocalAdapterTests.ROOM_MADE)), JSON.stringify(notes));
+    Assert.isFalse(String(turn.server.summaries[0]).includes(LocalAdapterTests.SUMMARY_HEADING));
+    Assert.isTrue(turn.server.summaries.slice(1).every(t => t.includes(LocalAdapterTests.SUMMARY_HEADING)));
+    Assert.isTrue(turn.server.summaries.every(t => t.includes("The message being answered:\\nRead them all.")));
+    Assert.isTrue(String(last[0]?.["content"]).startsWith(`Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}`), String(last[0]?.["content"]));
+    Assert.isTrue(String(last[0]?.["content"]).endsWith("Summary of the work."));
+    Assert.isTrue(String(last[1]?.["content"]).endsWith("Read them all."));
+    Assert.areEqual("assistant", last[2]?.["role"]);
+    Assert.isTrue(String(last.at(-1)?.["content"]).includes("big11"), String(last.at(-1)?.["content"]).slice(0, 200));
+  }
+
+  @TestMethod
+  @TestData(4096)
+  @TestData(null)
+  public async makesRoomAndAsksAgainWhenTheServerRefusesTheRequestForItsSizeAsync(contextWindow: number | null): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(40, "some"), { text: "All read." });
+    turn.server.countTokens = () => null;
+    turn.server.contextSize = 4096;
+    LocalAdapterTests.fill(turn, 40, 200);
+
+    const outcome = (await turn.runAsync(Object.isNull(contextWindow) ? {} : { contextWindow })).outcome;
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual("All read.", turn.listener.details.findLast(t => t.kind === DetailKind.Text)?.text);
+    Assert.isTrue(turn.server.summaries.length > 0, "no summary");
+    Assert.isTrue(turn.server.bodies.length > 41, String(turn.server.bodies.length));
+    Assert.isTrue(turn.server.summaries.some(t => t.includes("[Earlier messages are left out here.]")), String(turn.server.summaries.map(t => t.length)));
+    Assert.isTrue(LocalAdapterTests.notesOf(turn).every(t => t === LocalAdapterTests.ROOM_MADE), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+  }
+
+  @TestMethod
+  public async cutsAResultLargerThanTheContextForTheModelAndShowsThePersonTheWholeAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(1, "big"), { text: "Read." });
+    LocalAdapterTests.fill(turn, 1, 60_000);
+
+    await turn.runAsync({ contextWindow: 4096 });
+
+    const sent = String(turn.server.messages(1).at(-1)?.["content"]);
+    const shown = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
+    Assert.isTrue(sent.length < 4096, String(sent.length));
+    Assert.isTrue(/\n\[\d+ characters are left out here\.\]\n/u.test(sent), sent.slice(0, 300));
+    Assert.isTrue(Number(shown[0]?.length) > 49_000, String(shown[0]?.length));
+    Assert.areEqual(0, turn.server.summaries.length);
+  }
+
+  @TestMethod
+  public async summarizesEarlierTurnsWithTheirImagesBeforeTheFirstRequestThatWouldNotFitAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." }, { text: "Third." });
+    turn.seeImages();
+    turn.server.countTokens = () => null;
+    turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 }, modalities: { vision: true } });
+    const attachments = LocalAdapterTests.attach(turn).filter(t => t.mediaType.startsWith("image/"));
+
+    const first = await turn.runAsync({ prompt: "First picture.", attachments });
+    await turn.runAsync({ prompt: "Second picture.", attachments, resume: first.nativeSessionId });
+    const before = turn.server.summaries.length;
+    await turn.runAsync({ prompt: "Third picture.", attachments, resume: first.nativeSessionId });
+
+    const roles = turn.server.messages(2).map(t => String(t["role"]));
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([before, turn.server.summaries.length]));
+    Assert.isTrue(["First picture.", "assistant:\\nFirst.", "Second picture."].every(t => String(turn.server.summaries[0]).includes(t)),
+      turn.server.summaries[0]);
+    Assert.areEqual(JSON.stringify(["system", "user"]), JSON.stringify(roles));
+    Assert.isTrue(JSON.stringify(turn.server.messages(2)[1]).includes("data:image/png"));
+  }
+
+  @TestMethod
+  @TestData({ text: " " }, "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.", 0)
+  @TestData({ reasoning: "Weighing what matters.", text: "Summary of the work." },
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.", 1)
+  public async summarizesBeforeARequestThatWouldNotFitAndShowsTheSummaryAsThinkingAsync(summary: ILocalChatServerAnswer, note: string, answered: number):
+    Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." }, { text: "Third." });
+    turn.seeImages();
+    turn.server.countTokens = () => null;
+    turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 }, modalities: { vision: true } });
+    const attachments = LocalAdapterTests.attach(turn).filter(t => t.mediaType.startsWith("image/"));
+    const first = await turn.runAsync({ prompt: "First picture.", attachments });
+    await turn.runAsync({ prompt: "Second picture.", attachments, resume: first.nativeSessionId });
+    turn.server.summary = summary;
+    const thinking = turn.listener.thinking;
+
+    await turn.runAsync({ prompt: "Third picture.", attachments, resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([note]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+    Assert.areEqual(JSON.stringify([1, 2 + answered]), JSON.stringify([turn.server.summaries.length, turn.server.bodies.length]));
+    Assert.isTrue(turn.listener.thinking >= thinking + 2 * answered, `${String(thinking)} ${String(turn.listener.thinking)}`);
+  }
+
+  @TestMethod
+  public async endsWithANoteWhenTheMessageAloneOrTheShortenedReplyStillDoesNotFitAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    turn.server.contextSize = 5;
+
+    const alone = await turn.runAsync({ prompt: "Too long." });
+    const aloneSummaries = turn.server.summaries.length;
+    const shortened = await turn.runAsync({ prompt: "Too long again.", resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([alone.outcome, shortened.outcome]));
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([aloneSummaries, turn.server.summaries.length]));
+    Assert.areEqual(JSON.stringify([LocalAdapterTests.NO_ROOM, LocalAdapterTests.ROOM_MADE, LocalAdapterTests.NO_ROOM]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+    Assert.areEqual(4, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async readsTheSizeRefusalsOfOtherModelServersAsync(): Promise<void> {
+    const refusals = ["This model's maximum context length is 4096 tokens. However, your messages resulted in 5000 tokens.", "context_length_exceeded",
+      "Trying to keep the first 5000 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens",
+      "The number of tokens to keep from the initial prompt is greater than the context length."];
+    await using turn = await LocalTurn.startAsync(...refusals.map(error => ({ error })));
+
+    const outcomes = [];
+    for (const _ of refusals)
+      outcomes.push((await turn.runAsync({})).outcome);
+
+    Assert.areEqual(JSON.stringify(refusals.map(() => TurnOutcome.Completed)), JSON.stringify(outcomes));
+    Assert.areEqual(refusals.length, LocalAdapterTests.notesOf(turn).length);
+  }
+
+  @TestMethod
+  public async endsWithANoteAndKeepsTheSessionWhenTheModelWritesNoSummaryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "After." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    turn.server.contextSize = 5;
+
+    turn.server.summary = { text: " " };
+    const silent = await turn.runAsync({ prompt: "Second question.", resume: first.nativeSessionId });
+    turn.server.summary = { error: "Out of memory" };
+    const failed = await turn.runAsync({ prompt: "Third question.", resume: first.nativeSessionId });
+    turn.server.contextSize = null;
+    await turn.runAsync({ prompt: "Fourth question.", resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([silent.outcome, failed.outcome]));
+    Assert.areEqual(JSON.stringify(["Stopped: this reply filled the model's context, and the model wrote no summary to go on from.",
+      `Stopped: this reply filled the model's context, and asking the model for a summary failed: The model's server answered 500: ${JSON.stringify({ error: {
+        message: "Out of memory" } })}`]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+    Assert.areEqual("user First question.", `${String(turn.server.messages(3)[0]?.["role"])} ${String(turn.server.messages(3)[0]?.["content"])}`);
+  }
+
+  @TestMethod
+  @TestData(1)
+  @TestData(10)
+  public async asksForASummaryOfLessWhenTheServerRefusesItForItsSizeAsync(refused: number): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "After." });
+    turn.server.countTokens = () => null;
+    const first = await turn.runAsync({ prompt: "First question. ".repeat(1500) });
+    turn.server.contextSize = 8000;
+    turn.server.refusedSummaries = refused;
+
+    const second = await turn.runAsync({ prompt: "Second question.", resume: first.nativeSessionId });
+
+    const sizes = turn.server.summaries.map(t => t.length);
+    Assert.areEqual(TurnOutcome.Completed, second.outcome);
+    Assert.areEqual(Math.min(refused + 1, 4), sizes.length);
+    Assert.isTrue(sizes.every((t, index) => index === 0 || t < Number(sizes[index - 1])), JSON.stringify(sizes));
+    Assert.areEqual(JSON.stringify([refused === 1 ? LocalAdapterTests.ROOM_MADE : LocalAdapterTests.NO_ROOM]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+  }
+
+  @TestMethod
+  @TestData("alone", null)
+  @TestData("silent", { text: " " })
+  @TestData("failed", { error: "Out of memory" })
+  public async resumesAndForksAfterAReplyThatFoundNoRoomAsync(reason: string, summary: ILocalChatServerAnswer | null): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const first = Object.isNull(summary) ? null : await turn.runAsync({ prompt: "First question." });
+    turn.server.contextSize = 5;
+    turn.server.summary = summary ?? turn.server.summary;
+
+    const stopped = await turn.runAsync({ prompt: "Too long.", resume: first?.nativeSessionId ?? null });
+    turn.server.contextSize = null;
+    const fork = await turn.adapter.forkSession(new ForkRequest(turn.provider, turn.directory.path, String(stopped.nativeSessionId), String(stopped.nativeTurnId),
+      new RequestedSettings("local", null, null)));
+    for (const session of [String(stopped.nativeSessionId), String(fork.nativeSessionId)])
+      await turn.runAsync({ prompt: "Go on.", resume: session });
+
+    const [resumed, forked] = [2, 1].map(t => turn.server.messages(turn.server.bodies.length - t));
+    Assert.areEqual(JSON.stringify(["Too long.", LocalAdapterTests.notesOf(turn)[0], "Go on."]), JSON.stringify(resumed?.slice(-3).map(t => t["content"])), reason);
+    Assert.areEqual(JSON.stringify(resumed), JSON.stringify(forked));
+  }
+
+  @TestMethod
+  public async putsEachSummaryInPlaceOfTheLastHoweverThePersonEditsItsHeadingAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(12, "big"), { text: "All read." }, { text: "After." });
+    turn.server.countTokens = t => Math.ceil(t.length / 4);
+    LocalAdapterTests.fill(turn, 12, 12_000);
+
+    const first = await turn.runAsync({ prompt: "Read them all.", contextWindow: 4096, instructions: "Be brief.", summaryHeading: "So far:" });
+    const summaries = turn.server.summaries.length;
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, String(first.nativeSessionId), turn.directory.path, "All of it.", 0,
+      new Map([[InstructionKey.LocalSummary, "Until now:"]])), new AbortController().signal);
+    await turn.runAsync({ prompt: "Go on.", resume: first.nativeSessionId });
+
+    Assert.isTrue(summaries > 1, String(summaries));
+    Assert.isTrue(turn.server.summaries.slice(1).every(t => t.split("So far:").length === 2), turn.server.summaries.at(-1));
+    Assert.areEqual("Be brief.\n\nSo far:\n\n", String(turn.server.messages(12)[0]?.["content"]).slice(0, 20));
+    Assert.areEqual(2, String(turn.server.messages(12)[0]?.["content"]).split("So far:").length);
+    Assert.areEqual("Be brief.\n\nUntil now:\n\nAll of it.", turn.server.messages(13)[0]?.["content"]);
+  }
+
+  @TestMethod
+  public async stopsWhileTheModelWritesTheSummaryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    const stop = new AbortController();
+    turn.server.contextSize = 5;
+    turn.server.beforeSummary = () => stop.abort();
+
+    const stopped = await turn.runAsync({ prompt: "Second question.", resume: first.nativeSessionId, signal: stop.signal });
+
+    Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
+    Assert.areEqual(0, LocalAdapterTests.notesOf(turn).length);
+    Assert.areEqual(2, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async asksAnIsolatedQuestionOnceWhateverItsSizeAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.contextSize = 5;
+
+    const result = await turn.askIsolatedAsync({ isolated: true, contextWindow: 2048 });
+
+    Assert.areEqual(TurnOutcome.Failed, result?.outcome);
+    Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify([turn.server.bodies.length, turn.server.summaries.length]));
   }
 
   @TestMethod
@@ -406,6 +742,151 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify(["Thinking it over.", "Answer."]),
       JSON.stringify(turn.listener.details.filter(t => t.kind === DetailKind.Reasoning || t.kind === DetailKind.Text).map(t => t.text)));
     Assert.isTrue(turn.listener.thinking > 0);
+  }
+
+  @TestMethod
+  public async offersExactlyTheLevelsALlamaServerNamesAndMarksNoneAsRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    turn.server.tellLevels("low", "medium", "high", "xhigh", "max");
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "same", false: "same" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "thinks", false: "answers" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.rendered = { true: "thinks" };
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.tell("POST", "/apply-template", {});
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    turn.server.tellLevels("none", "low", "low", " ", 5, "high");
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+
+    const names = { xhigh: "Extra high" };
+    const five = [["low", "medium", "high", "xhigh", "max"], null, null, names];
+    Assert.areEqual(JSON.stringify([five, five, [["off", "low", "medium", "high", "xhigh", "max"], null, null, { off: "Thinking off", ...names }], five, five,
+      [["off", "low", "high"], null, null, { off: "Thinking off" }]]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersThinkingOnAndOffWithOffChosenWhenAServerNamesNoLevelsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    for (const capabilities of [{}, { reasoning_effort_levels: [] }, { reasoning_effort_levels: "low" }, null, ["low"], "low"]) {
+      turn.server.tell("GET", "/props", { default_generation_settings: {}, chat_template_caps: capabilities });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+
+    Assert.areEqual(JSON.stringify(Array.from({ length: 7 }, () => LocalAdapterTests.SWITCH)), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersTheLevelsOllamaNamesWithItsDefaultRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    for (const thinking of [{ values: ["low", "medium", "high"], default: "medium" }, { values: [false, "low", "high"], default: false },
+      { values: [true, false], default: true }, { values: [false], default: false }, { values: [true] }, { values: ["low", "high"], default: "gone" },
+      { values: [] }, { values: [5] }, { values: "low" }, {}, "low"]) {
+      turn.server.tell("POST", "/api/show", { capabilities: ["completion", "thinking"], thinking });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+
+    const off = { off: "Thinking off" };
+    Assert.areEqual(JSON.stringify([[["low", "medium", "high"], "medium", null, {}], [["off", "low", "high"], "off", null, off],
+      LocalAdapterTests.SWITCH, [["off"], null, "off", off], [["on"], null, null, { on: "Thinking on" }], [["low", "high"], null, null, {}],
+      ...Array.from({ length: 5 }, () => LocalAdapterTests.SWITCH)]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async offersTheLevelsLmStudioNamesWithItsDefaultRecommendedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.tell("GET", "/api/v0/models/fake-model", { type: "llm" });
+    const listed: unknown[] = [];
+
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    for (const model of [{ key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["off", "low", "high"], default: "low" } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["off", "on"], default: "on" } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: ["low", "high"] } } },
+      { key: LocalChatServer.MODEL, capabilities: { reasoning: { allowed_options: [] } } }, { key: LocalChatServer.MODEL, capabilities: { reasoning: {} } },
+      { key: LocalChatServer.MODEL, capabilities: {} }, { key: LocalChatServer.MODEL },
+      { key: "other", capabilities: { reasoning: { allowed_options: ["low"] } } }, {}]) {
+      turn.server.tell("GET", "/api/v1/models", { models: [model] });
+      listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+    }
+    turn.server.tell("GET", "/api/v1/models", {});
+    listed.push(await LocalAdapterTests.levelsOfAsync(turn));
+
+    Assert.areEqual(JSON.stringify([LocalAdapterTests.SWITCH, [["off", "low", "high"], "low", null, { off: "Thinking off" }], LocalAdapterTests.SWITCH,
+      [["low", "high"], null, null, {}], ...Array.from({ length: 7 }, () => LocalAdapterTests.SWITCH)]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async sendsTheChosenLevelToALlamaServerThatNamesItAndNothingWhenNoneIsChosenAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.tellLevels("low", "medium", "high", "xhigh", "max");
+
+    for (const effort of ["max", "low", undefined, "off", "on", "minimal"])
+      await turn.runAsync(Object.isUndefined(effort) ? {} : { effort });
+
+    Assert.areEqual(JSON.stringify([["max"], ["low"], [], ["low"], [], []]), JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["max", "low", null, "low", null, null]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async turnsThinkingOffTheWayTheServerTakesItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+
+    turn.server.rendered = { true: "thinks", false: "answers" };
+    turn.server.tellLevels("low", "high");
+    await turn.runAsync({ effort: "off" });
+    turn.server.tellLevels("none", "high");
+    await turn.runAsync({ effort: "off" });
+    turn.server.tellLevels("custom");
+    turn.server.rendered = null;
+    await turn.runAsync({ effort: "off" });
+    turn.server.facts.clear();
+    turn.server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [true, false] } });
+    await turn.runAsync({ effort: "off" });
+    await turn.runAsync({ effort: "on" });
+    await turn.runAsync({ effort: "high" });
+    turn.server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: ["low", "high"], default: "high" } });
+    await turn.runAsync({});
+
+    Assert.areEqual(JSON.stringify([[{ enable_thinking: false }], ["none"], [], ["none"], ["medium"], ["medium"], []]),
+      JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["off", "off", null, "off", "on", "on", "high"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async asksAModelWithoutNamedLevelsToThinkOnlyWhenALevelOtherThanOffIsChosenAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+
+    await turn.runAsync({});
+    await turn.runAsync({ effort: "off" });
+    await turn.runAsync({ effort: "high" });
+
+    Assert.areEqual(JSON.stringify([[{ enable_thinking: false }], [{ enable_thinking: false }], [{ enable_thinking: true }]]),
+      JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["off", "off", "on"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
+  }
+
+  @TestMethod
+  public async offersTheLevelsOfAModelItsOwnServerRanOnceThatServerNamedThemAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync();
+    LocalAdapterTests.download(turn);
+    turn.server.tellLevels("low", "high");
+
+    const before = await LocalAdapterTests.levelsOfAsync(turn, turn.managedProvider);
+    const outcome = (await turn.runAsync({ managed: true, effort: "high" })).outcome;
+    const after = await LocalAdapterTests.levelsOfAsync(turn, turn.managedProvider);
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(JSON.stringify([LocalAdapterTests.SWITCH, [["low", "high"], null, null, {}]]), JSON.stringify([before, after]));
+    Assert.areEqual(JSON.stringify([["high"]]), JSON.stringify(LocalAdapterTests.askedOf(turn)));
+    Assert.areEqual(JSON.stringify(["on", "high"]), JSON.stringify(turn.listener.observations.map(t => t.effort)));
   }
 
   @TestMethod
@@ -980,6 +1461,20 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async replacesTheSummaryOfASessionSavedBeforeItsStartWasMarkedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Answer." });
+    const folder = join(turn.models.path, "local-sessions");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "earlier.json"), JSON.stringify([{ role: "system", content: `Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nOld work.` }]));
+
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, "earlier", turn.directory.path, "All the work.", 0),
+      new AbortController().signal);
+    await turn.runAsync({ resume: "earlier" });
+
+    Assert.areEqual(`Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work.`, turn.server.messages(0)[0]?.["content"]);
+  }
+
+  @TestMethod
   public async keepsTheSystemMessageAndPutsTheSummaryInItInPlaceOfAnEarlierOneWhenItCompactsASessionAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
     const first = await turn.runAsync({ prompt: "First question.", instructions: "Be brief." });
@@ -1209,6 +1704,21 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForACallThatTypesAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "terminal_write", arguments: { terminal_id: "t1", keys: "hunter2" } },
+      { name: "teamrun_rename", arguments: { name: "Parser" } }] });
+    const host = new LocalToolHost();
+    host.tools.push({ name: "terminal_write" });
+    turn.listener.decisions.push("allow", "allow");
+
+    await turn.runAsync({ mode: null, tools: new TurnTools(host, []) });
+
+    Assert.areEqual(JSON.stringify([{ tool: "terminal_write", input: { terminal_id: "t1", keys: "hunter2" } },
+      { summary: "terminal_write", payload: { tool: "terminal_write", input: { terminal_id: "t1", keys: "••••••••" } } }, null]),
+      JSON.stringify([turn.listener.asks[0]?.payload, ...turn.listener.asks.map(t => t.hidden)]));
+  }
+
+  @TestMethod
   public async keepsNoTextTypedOnTheComputerInItsStepsAndStillTypesItAsync(): Promise<void> {
     const text = "hunter&<2>\"'\\é";
     const input = { text, summary: "Types the name" };
@@ -1340,6 +1850,38 @@ export class LocalAdapterTests {
 
     const outputs = turn.listener.details.map(t => UsageValues.fieldOf(t.payload, "output")).filter(t => Object.isString(t));
     Assert.areEqual(JSON.stringify(["There's no tool terminal_write."]), JSON.stringify(outputs));
+  }
+
+  private static reads(count: number, name: string): readonly ILocalChatServerAnswer[] {
+    return Array.from({ length: count }, (_, index) => ({ calls: [{ name: "read_file", arguments: { path: `${name}${String(index)}` } }] }));
+  }
+
+  private static calling(native: boolean, ...inputs: readonly string[]): ILocalChatServerAnswer {
+    return native ? { events: inputs.map((t, index) => ({ choices: [{ delta: { tool_calls: [{ index, id: `call-${String(index)}`, function: { name: "list_files", arguments: t } }] } }] })) }
+      : { text: inputs.map(t => `<tool_call>\n{"name": "list_files", "arguments": ${t}}\n</tool_call>`).join("\n") };
+  }
+
+  private static fill(turn: LocalTurn, count: number, length: number): void {
+    for (const name of ["big", "some"])
+      for (let index = 0; index < count; index++)
+        writeFileSync(turn.directory.resolve(`${name}${String(index)}`), `${name}${String(index)} `.repeat(Math.ceil(length / 6)).slice(0, length));
+  }
+
+  private static notesOf(turn: LocalTurn): readonly string[] {
+    return turn.listener.details.filter(t => t.kind === DetailKind.Note && Object.isNull(t.payload)).map(t => t.text);
+  }
+
+  private static async levelsOfAsync(turn: LocalTurn, provider: Provider = turn.provider): Promise<readonly unknown[]> {
+    const [model] = (await turn.adapter.listModels(provider)).models;
+    return Object.isUndefined(model) ? [] : [model.effortLevels, model.defaultEffort, model.configuredEffort, model.effortNames];
+  }
+
+  private static askedOf(turn: LocalTurn): readonly (readonly unknown[])[] {
+    return LocalAdapterTests.levelsOf(turn.server.bodies);
+  }
+
+  private static levelsOf(bodies: readonly Record<string, unknown>[]): readonly (readonly unknown[])[] {
+    return bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
@@ -1623,7 +2165,8 @@ class LocalTurn implements AsyncDisposable {
     return new TurnRequest(this.providerOf(options), this.directory.path, options.prompt ?? "Go.", requested, options.resume ?? null, options.attachments ?? [],
       options.instructions ?? null, options.freshPrompt ?? null, options.environment ?? {}, false, options.tools ?? null, [], null, undefined,
       SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, options.scratchDirectory ?? null,
-      options.extraDirectories ?? []);
+      options.extraDirectories ?? [], undefined, undefined, Object.isUndefined(options.summaryHeading) ? undefined
+        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]));
   }
 
   private providerOf(options: ILocalTurnOptions): Provider | null {

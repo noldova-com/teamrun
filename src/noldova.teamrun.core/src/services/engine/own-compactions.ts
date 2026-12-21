@@ -50,15 +50,6 @@ export class OwnCompactions {
     this.log = log;
   }
 
-  public static thresholdOf(windowTokens: number): number {
-    return windowTokens - Math.max(Math.floor(windowTokens * Resources.ownCompactionHeadroomShare),
-      Math.min(Resources.ownCompactionReserve, Math.floor(windowTokens / Resources.ownCompactionKeptDivisor)));
-  }
-
-  public static keptTokensOf(windowTokens: number): number {
-    return Math.min(Resources.ownCompactionKeptTokens, Math.floor(windowTokens / Resources.ownCompactionKeptDivisor));
-  }
-
   public static estimateOf(text: string): number {
     return Math.ceil(text.length / Resources.charactersPerToken);
   }
@@ -166,7 +157,7 @@ export class OwnCompactions {
     if (Object.isNull(window) || !this.compactsItself(requested.kind, window))
       return;
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
-    if (used < OwnCompactions.thresholdOf(window))
+    if (used < SessionCompaction.limitOf(window))
       return;
     await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal,
       (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal));
@@ -189,7 +180,7 @@ export class OwnCompactions {
       if (!Object.isUndefined(adapter.compactSessionAsync)) {
         const edits = await this.context.instructionEdits.readTextsAsync();
         await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary, edits),
-          OwnCompactions.keptTokensOf(window), edits), limited);
+          SessionCompaction.keptOf(window), edits), limited);
       }
       return new SummaryPrompt(prompt.through, summary);
     }

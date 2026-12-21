@@ -29,4 +29,12 @@ export class SessionCompactionTests {
     Assert.throws(() => new SessionCompaction(null, "session-1", "D:/work", "Summary.", -1), ArgumentOutOfRangeException);
     Assert.throws(() => new SessionCompaction(null, "session-1", "D:/work", "Summary.", 1.5), ArgumentOutOfRangeException);
   }
+
+  @TestMethod
+  public leavesRoomForTheNextAnswerAndKeepsAQuarterOfTheWindow(): void {
+    const windows = [4096, 64_000, 128_000, 200_000];
+
+    Assert.areEqual(JSON.stringify([3072, 48_000, 108_800, 170_000]), JSON.stringify(windows.map(t => SessionCompaction.limitOf(t))));
+    Assert.areEqual(JSON.stringify([1024, 16_000, 20_000, 20_000]), JSON.stringify(windows.map(t => SessionCompaction.keptOf(t))));
+  }
 }

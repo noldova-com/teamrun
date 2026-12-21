@@ -40,6 +40,21 @@ export class StepPaceTests {
   }
 
   @TestMethod
+  public async hearsAStopThatArrivesWhileItLetsTheEventLoopTurnAndWaitsForNothingWithoutASignal(): Promise<void> {
+    const stop = new AbortController();
+    let isTurned = false;
+    setImmediate(() => isTurned = true);
+
+    await StepPace.hearStopAsync();
+    const isTurnedWithoutSignal = isTurned;
+    await StepPace.hearStopAsync(stop.signal);
+    setImmediate(() => stop.abort());
+
+    await Assert.throwsAsync(() => StepPace.hearStopAsync(stop.signal), DOMException);
+    Assert.areEqual("false true", `${String(isTurnedWithoutSignal)} ${String(isTurned)}`);
+  }
+
+  @TestMethod
   public async restsNoLongerThanItsLimitAfterAStepTheComputerSleptIn(): Promise<void> {
     const timer = new ManualTimer();
 

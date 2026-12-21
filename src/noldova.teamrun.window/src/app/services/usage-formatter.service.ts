@@ -90,13 +90,16 @@ export class UsageFormatterService {
     return UsageFormatterService.ordered(usage).map(t => this.lineOf(t));
   }
 
-  public limitsOf(usage: PlanUsage): readonly UsageMeter[] {
-    return UsageFormatterService.shownOf(usage).map(t => this.meterOf(t));
+  public limitsOf(usage: PlanUsage, pool: string | null = null): readonly UsageMeter[] {
+    const meters = UsageFormatterService.isStoppedUnread(usage) ? [this.stopMeterOf(usage)] : UsageFormatterService.shownOf(usage).map(t => this.meterOf(t));
+    return Object.isNull(pool) ? meters : meters.map(t => new UsageMeter(Resources.formatPoolLimit(pool, t.label), t.percent, t.text, t.level,
+      Resources.formatPoolLine(pool, t.description)));
   }
 
-  public otherLines(usage: PlanUsage): readonly string[] {
-    const shown = UsageFormatterService.shownOf(usage);
-    return UsageFormatterService.ordered(usage).filter(t => !shown.includes(t)).map(t => this.lineOf(t));
+  public otherLines(usage: PlanUsage, pool: string | null = null): readonly string[] {
+    const shown = UsageFormatterService.isStoppedUnread(usage) ? [] : UsageFormatterService.shownOf(usage);
+    const lines = UsageFormatterService.ordered(usage).filter(t => !shown.includes(t)).map(t => this.lineOf(t));
+    return Object.isNull(pool) ? lines : lines.map(t => Resources.formatPoolLine(pool, t));
   }
 
   public isNearLimit(usage: PlanUsage): boolean {
@@ -112,12 +115,13 @@ export class UsageFormatterService {
     return Object.isNull(until) || Date.parse(until) <= this.clock.now() ? null : this.usedUpResetOf(Date.parse(until));
   }
 
-  public usedUpNote(usage: PlanUsage | null): string | null {
+  public usedUpNote(usage: PlanUsage | null, pool: string | null = null): string | null {
     if (Object.isNull(usage) || !usage.usedUp)
       return null;
     const window = UsageFormatterService.ordered(usage).find(t => t.isUsedUp) ?? null;
-    const until = usage.usedUpUntil ?? window?.resetsAt ?? null;
-    const what = Object.isNull(window) ? Resources.usedUpLabel : Resources.formatLimitUsedUp(Resources.planWindowLabels[window.name]);
+    const until = usage.usedUpUntil ?? (Object.isNull(usage.pool) ? window?.resetsAt : null) ?? null;
+    const limit = Object.isNull(window) ? Resources.usedUpLabel : Resources.formatLimitUsedUp(Resources.planWindowLabels[window.name]);
+    const what = Object.isNull(pool) ? limit : Resources.formatPoolLine(pool, limit);
     return Object.isNull(until) ? what : Resources.formatUsedUpNote(what, this.usedUpResetOf(Date.parse(until)));
   }
 
@@ -139,12 +143,14 @@ export class UsageFormatterService {
   }
 
   public planStatus(usage: PlanUsage | null, provider: string): StatusBarItemState {
-    if (Object.isNull(usage) || usage.windows.length === 0 && !Object.isNull(usage.plan))
+    if (Object.isNull(usage) || !usage.usedUp && usage.windows.length === 0 && !Object.isNull(usage.plan))
       return UsageFormatterService.hidden;
-    const near = this.isNearLimit(usage);
-    const text = usage.windows.length === 0 ? Resources.noUsageReportedLabel : UsageFormatterService.shownOf(usage)
+    const stop = Object.isNull(usage.pool) ? null : this.usedUpLabel(usage);
+    const near = !Object.isNull(stop) || this.isNearLimit(usage);
+    const text = !Object.isNull(stop) ? stop : usage.windows.length === 0 ? Resources.noUsageReportedLabel : UsageFormatterService.shownOf(usage)
       .map(t => Resources.formatPlanShort(Resources.planWindowShortLabels[t.name], UsageFormatterService.figureOf(t, true))).join(Resources.titleSeparator);
-    const tooltip = Resources.formatSentences([provider, ...(near ? [Resources.nearPlanLimitLabel] : []), ...this.planLines(usage)]);
+    const tooltip = Resources.formatSentences([provider, ...(near ? [stop ?? Resources.nearPlanLimitLabel] : []),
+      ...Object.isNull(stop) || usage.windows.length > 0 ? this.planLines(usage) : []]);
     return new StatusBarItemState(text, { icon: near ? Resources.planLimitGlyph : Resources.planUsageGlyph, tooltip, command: Resources.showProvidersCommand });
   }
 
@@ -177,10 +183,18 @@ export class UsageFormatterService {
     return Object.isNull(usage.context) ? null : Resources.formatShortContext(this.contextPercent(usage.context));
   }
 
+  private stopMeterOf(usage: PlanUsage): UsageMeter {
+    const state = this.usedUpState(usage.usedUpUntil);
+    return new UsageMeter(Resources.stoppedLimitLabel, 0, state, UsageLevel.Critical, state);
+  }
+
   private meterOf(window: PlanWindow): UsageMeter {
     const label = Resources.planWindowShortLabels[window.name];
-    if (window.unlimited || !Object.isNull(window.balance))
-      return new UsageMeter(label, null, UsageFormatterService.figureOf(window, true), UsageLevel.Normal, this.lineOf(window));
+    if (window.unlimited || !Object.isNull(window.balance)) {
+      const text = UsageFormatterService.figureOf(window, true);
+      const isWhole = label === Resources.planWindowLabels[window.name];
+      return new UsageMeter(label, null, text, UsageLevel.Normal, isWhole ? String.empty : this.lineOf(window));
+    }
     const used = UsageFormatterService.shownPercent(window) ?? UsageFormatterService.countPercent(window);
     const left = Math.max(0, Resources.wholePercent - used);
     const level = UsageFormatterService.levelOf(used);
@@ -289,6 +303,10 @@ export class UsageFormatterService {
     return [...usage.windows].sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
   }
 
+  private static isStoppedUnread(usage: PlanUsage): boolean {
+    return usage.usedUp && !usage.windows.some(t => t.isUsedUp);
+  }
+
   private static shownOf(usage: PlanUsage): readonly PlanWindow[] {
     return UsageFormatterService.ordered(usage).toSorted((a, b) => Number(b.isUsedUp) - Number(a.isUsedUp))
       .slice(0, Resources.shownPlanWindows);
@@ -299,12 +317,16 @@ export class UsageFormatterService {
     if (window.unlimited)
       return Resources.unlimitedPlanLabel;
     if (!Object.isNull(window.balance))
-      return Resources.formatBalanceLeft(UsageFormatterService.count(window.balance));
+      return UsageFormatterService.balanceLeft(window.balance);
     if (Object.isNull(window.used))
       return short ? Resources.formatShortPercent(percent!) : Resources.formatPercentUsed(percent!);
     const used = UsageFormatterService.count(window.used);
     const allowance = UsageFormatterService.count(window.allowance!);
     return short ? Resources.formatShortCount(used, allowance, percent) : Resources.formatCountUsed(used, allowance, percent);
+  }
+
+  private static balanceLeft(balance: number): string {
+    return balance > 0 && balance < 1 ? Resources.lessThanOneLeft : Resources.formatBalanceLeft(UsageFormatterService.count(Math.floor(balance)));
   }
 
   private static countPercent(window: PlanWindow): number {

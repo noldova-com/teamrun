@@ -24,6 +24,10 @@ export class ClaudeMessageState {
     return this.state === Resources.claudeMessageStartedState;
   }
 
+  public get isCompleted(): boolean {
+    return this.state === Resources.claudeMessageCompletedState;
+  }
+
   public get isDropped(): boolean {
     return Resources.claudeMessageDroppedStates.includes(this.state);
   }

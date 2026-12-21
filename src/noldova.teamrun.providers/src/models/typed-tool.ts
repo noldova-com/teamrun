@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { Resources as ProtocolResources, TypedSummary } from "@noldova/teamrun.protocol";
+import { TypedSummary } from "@noldova/teamrun.protocol";
 
 import type { ITypedTool } from "../interfaces/i-typed-tool.js";
 import type { TypedToolWords } from "./typed-tool-words.js";
@@ -30,11 +30,6 @@ export class TypedTool implements ITypedTool {
     this.texts = texts;
     this.flags = flags;
     this.words = words;
-  }
-
-  public get copies(): readonly string[] {
-    const summary = ProtocolResources.typedSummaryFields.get(this.name);
-    return Object.isUndefined(summary) ? [this.typed] : [this.typed, summary];
   }
 
   public isWhole(input: JsonObject): boolean {

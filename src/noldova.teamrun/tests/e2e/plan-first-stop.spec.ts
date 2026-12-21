@@ -29,9 +29,6 @@ test("A running reply whose provider can't switch it to planning stops with a no
 
   await expect(reply.getByText("Cancelled", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("Escape");
-  await reply.getByRole("button", { name: "1 step", exact: true }).click();
-  const step = reply.getByRole("button", { name: NOTE, exact: true });
-  await step.click();
-  await expect(step).toHaveAttribute("aria-expanded", "true");
+  await expect(reply.locator(".run-text").and(reply.getByText(NOTE, { exact: true }))).toBeVisible();
   expect(app.unexpectedFailures).toEqual([]);
 });

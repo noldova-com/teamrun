@@ -11,7 +11,7 @@ import type { Server } from "node:http";
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
@@ -53,6 +53,7 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IApprovalsService,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -63,6 +64,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IPreparedCommand,
+  IMessagesService,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
@@ -83,6 +85,7 @@ import type {
   ProviderKindRegistry,
   RememberedAppGrant,
   RequestDispatcher,
+  RunningReply,
   SharedMcpAccess,
   TeammateCommand,
   ToolCallRecord,
@@ -105,6 +108,7 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ServedCall,
   SharedMcpAccount,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
@@ -490,6 +494,18 @@ export interface IReplyRuns {
   readonly activeRunCount: number;
 
   /**
+   * The replies running now, without the queued ones.
+   */
+  readonly runningReplies: readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, or other work that outlives a reply may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
    * Waits until no reply runs.
    */
   waitForIdle(): Promise<void>;
@@ -590,6 +606,12 @@ export declare class Resources {
   public static formatSharedMcpRefreshFailed(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
+  /** The log line for waiting answers that couldn't be read, with why. */
+  public static formatWaitingAnswersUnread(reason: string): string;
+  /** The running work of a teammate's reply, such as "Alice is replying.". */
+  public static formatReplyWork(teammate: string): string;
+  /** The tray menu's row for a reply that waits for the person, such as "Alice waits for you in Release plan". */
+  public static formatWaitingAnswer(teammate: string, chat: string): string;
   /** The log line for lasting work whose stop failed, with its description and why. */
   public static formatLastingWorkNotStopped(description: string, reason: string): string;
   /** The setting that turns outside sessions on, `teamrun.outsideSessions`. */
@@ -1048,6 +1070,10 @@ export declare class Resources {
   public static readonly lineArgument: string;
   /** The description of `teamrun_flag_for_person`'s `line`. */
   public static readonly flagLineDescription: string;
+  /** The argument with a flag's suggested answer: `suggested_answer`. */
+  public static readonly suggestedAnswerArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `suggested_answer`. */
+  public static readonly suggestedAnswerDescription: string;
   /** The name of the tool that takes a flag back. */
   public static readonly removeFlagTool: string;
   /** The title of `teamrun_remove_flag`. */
@@ -1598,6 +1624,14 @@ export declare class Resources {
   public static readonly replyAwake: string;
   /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
   public static readonly lastingWorkEvents: ReadonlySet<string>;
+  /** The events after which what waits for the person's answer is read again: an approval's start or change, and a deleted chat. */
+  public static readonly waitingAnswerEvents: ReadonlySet<string>;
+  /** How the tray's menu counts the commands that run in the background. */
+  public static readonly commandKind: WorkKind;
+  /** How the tray's menu counts sub-agents. */
+  public static readonly subAgentKind: WorkKind;
+  /** How the tray's menu counts replies. */
+  public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
@@ -1739,6 +1773,20 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatSessionStopFailed(kind: string): string;
+
+  /**
+   * The log line for a stop of every agent that TeamRun couldn't carry out to its end.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatStopFailed(kind: string): string;
+
+  /**
+   * The log line for a resume of every agent that couldn't let each chat go on.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatResumeFailed(kind: string): string;
 
   /**
    * The log line for an error the MCP endpoint's server raised once it listened.
@@ -2650,13 +2698,15 @@ export declare class PersonFlagTool implements IToolHandler {
    * @param descriptor The tool's descriptor.
    * @param handler The method's handler.
    * @param senders The source of the calling turn's token.
-   * @param argument The tool's one argument.
+   * @param argument The tool's required argument.
    * @param field The method's parameter that takes it.
+   * @param optionals The tool's optional arguments, each with the method's parameter that takes it; none by default.
    */
-  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string);
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string,
+    optionals?: ReadonlyMap<string, string>);
 
   /**
-   * Calls the method with the argument.
+   * Calls the method with the arguments.
    * @param call The call.
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
@@ -3522,8 +3572,8 @@ export declare class HostedMigrations {
 
 /**
  * The method `teamrun.attachmentShare`: it shares the attachment the method it wraps finds, through Noldova Desktop's
- * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers only the share's grant, so neither the file's
- * path nor its bytes reach the window, which loads the file by the grant's address.
+ * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers the share's grant and, for a picture, the
+ * size it shows at, so neither the file's path nor its bytes reach the window, which loads the file by the grant's address.
  */
 export declare class FileShareMethod implements IMethodHandler {
   /**
@@ -3536,7 +3586,7 @@ export declare class FileShareMethod implements IMethodHandler {
   /**
    * Shares the attachment the method answers with the asking page, as its own media type.
    * @param request The window part's request.
-   * @returns An `AttachmentShare` with the share's grant.
+   * @returns An `AttachmentShare` with the share's grant and the size a picture shows at, null when it can't be read.
    * @throws MethodFailureException whatever the method throws, and Noldova Desktop's refusals of the share as they are: `Unauthorized` outside
    * a request from a window's page, `InvalidParams` for a file outside the module's folders, `NotFound` for one that can't be read, and
    * `Conflict` when the window holds 256 live grants and shares.
@@ -3578,11 +3628,13 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * Initializes the method.
    * @param method The method that sends the message.
    * @param engine The engine that checks the requested mode.
-   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
+   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there, and a request
+   * that carries no message, such as Send now for a waiting message, reads as none and goes on unchecked.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
+   * outside, a send without a sender token as from the command line, or a Send now as one the person didn't ask for in the window; by
+   * default, the method answers every client.
    */
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
     outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**
@@ -3745,27 +3797,6 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
    * @returns The connection.
    */
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection;
-}
-
-/**
- * A served tool call in flight: its tool and input.
- */
-export declare class ServedCall {
-  /**
-   * The tool's name.
-   */
-  public readonly tool: string;
-  /**
-   * The call's input.
-   */
-  public readonly input: JsonObject;
-
-  /**
-   * Initializes the call.
-   * @param tool The tool's name.
-   * @param input The call's input.
-   */
-  public constructor(tool: string, input: JsonObject);
 }
 
 /**
@@ -4042,13 +4073,52 @@ export declare class ReplyWork implements IEventListener, Disposable {
   public constructor(context: IRuntimePartContext, engine: IReplyRuns);
 
   /**
-   * Begins the work when a reply runs, and ends it when none does. Once begun, the work also ends when the engine's
-   * replies have all ended, completed, failed or stopped, without waiting for another event.
+   * Begins a piece of work for each reply that runs, or one that isn't counted while replies are only queued or finishing, and ends
+   * each when its reply does. Once begun, the work also ends when the engine's replies have all ended, completed, failed or stopped,
+   * without waiting for another event.
    */
   public onEvent(): void;
 
   /**
+   * Leaves the replies that wait for the person out of the count of running work, and keeps their work so a quit still asks.
+   * @param messageIds The message ids of the replies that wait.
+   */
+  public setWaiting(messageIds: ReadonlySet<string>): void;
+
+  /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Lists in Noldova Desktop's tray menu each reply that waits for the person's answer, and leaves it out of the count of running work.
+ */
+export declare class WaitingAnswers implements IEventListener, Disposable {
+  /**
+   * Initializes the list.
+   * @param context The part's context, which lists what waits and logs.
+   * @param approvals The approvals, which say which replies wait.
+   * @param messages The messages, which say whose reply waits and in which chat.
+   * @param chats The chats, which give the chat's title.
+   * @param replies The work of the running replies, which leaves the waiting ones out of its count.
+   */
+  public constructor(context: IRuntimePartContext, approvals: IApprovalsService, messages: IMessagesService, chats: IChatsService, replies: ReplyWork);
+
+  /**
+   * Reads what waits again after one of `Resources.waitingAnswerEvents`.
+   * @param event The event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Reads what waits again, once more after a read under way. A read that fails is logged, and the list stays as it was.
+   * @returns A promise that settles once no read is left to do.
+   */
+  public refresh(): Promise<void>;
+
+  /**
+   * Empties the list and reads nothing more.
    */
   public [Symbol.dispose](): void;
 }

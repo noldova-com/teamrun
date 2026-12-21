@@ -174,6 +174,7 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
+  A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**, or else at the lowest of them.
   When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
   Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
 
@@ -195,7 +196,7 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
 - **Update:** TeamRun updates a Codex it installed; one installed by npm or Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
 - **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
-  Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
+  Until then, TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
 - **API key:** a provider whose **Signs in with** names an OpenAI key from **Settings › API keys** runs on that key instead of its ChatGPT sign-in, and its row says "Runs on the API key" and the key's name.
@@ -221,6 +222,7 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
   Leave it empty to use your Codex sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
+  A model whose server names thinking levels of its own offers them, with **Thinking off** when the server takes it as a level; with none chosen, the model thinks at its own default.
   If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
 ![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
@@ -261,9 +263,10 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
   The CLI keeps its sign-in in your computer's keychain, which TeamRun never reads: TeamRun asks the CLI whether it is signed in.
 - **One per computer:** that one sign-in is shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer, and **Sign out** signs your own `agy` out too.
   This was seen on macOS; on Linux and Windows it is assumed the same, but not yet checked.
-- **Models:** Antigravity names its models only once it has answered, so until its first reply, TeamRun uses its default model and says its models aren't listed yet.
-  They show after that reply, or on **Refresh models**.
-  A model offers Antigravity's thinking levels, Low, Medium, High and Extra, as its effort.
+- **Models:** they're listed as soon as you're signed in, Gemini models and others such as Claude's, and **Refresh models** reads them again.
+  Each model offers the thinking levels it takes, of Low, Medium, High and Extra, as its effort.
+- **Limits:** the provider's row shows your plan and two sets of five-hour and weekly limits, one for the Gemini models and one for the Claude and GPT models.
+  A model is used up only when its own set is, so a teammate on a Claude model goes on while the Gemini models wait for their reset.
 
 ## Cursor
 
@@ -358,7 +361,11 @@ With no server, it runs model files on this computer with llama-server.
   It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
 - **Context:** a server's model runs with the context the server set for it.
   When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
-- **Thinking:** each model offers **Thinking off**, the default, and **Thinking on** as its effort.
+- **Thinking:** a model whose server names its thinking levels offers exactly those as its effort, such as **Low**, **Medium**, **High** and **Extra high**, and the chosen one goes with each request.
+  llama-server, Ollama and LM Studio name them.
+  **Thinking off** is among them only when the model can turn its thinking off.
+  With no level chosen, such a model thinks at its own default, marked **recommended** when the server names it, as Ollama and LM Studio can.
+  A model whose server names no levels offers **Thinking off**, the default, and **Thinking on**.
 - **Unencrypted addresses:** for an `http://` address that isn't on this computer, such as one on your network, the dialog and the provider's row warn: "This address isn't on this computer and isn't https://, so chats go over the network unencrypted."
   An address on this computer is `localhost`, one starting `127.` or `[::1]`.
 
@@ -374,14 +381,23 @@ Leave **Server address** empty to run GGUF model files with llama-server, which 
 
 TeamRun starts llama-server itself, reachable from this computer only, and each model shows as **On this PC**, with its size and "started by TeamRun".
 A model file runs with the context you choose in the teammate's **Context window**, from 2,048 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
+Its thinking levels show once llama-server has run it, and until then it offers **Thinking off** and **Thinking on**.
 With no file in the folder, a turn says no local model was found, and asks for a GGUF file in the models folder or a server's address on the provider.
 
 ### What a Local models teammate does
 
 - **Modes:** **Ask**, the default, asks before it changes a file or runs a command; **Read only** reads files only; **Allow all** changes files and runs commands without asking.
 - **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools, but no shared MCP servers.
-- **Limits:** a reply stops after 24 tool steps, and a command after 120 seconds.
-- **Not offered:** plan mode, sub-agents, background commands, its own commands, and chat titles.
+- **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
+  When the same tool calls give the same results five times in a row, the reply stops and says which call it was.
+  When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary, and a line in the reply says so.
+  A tool result too large for the context is cut in the middle for the model, and you still see it whole.
+- **Limits:** a command stops after 120 seconds.
+- **Chat titles:** the model names a new chat.
+  Without a chosen level, it's asked with thinking off where the model can turn thinking off, or else at the lowest level it names, so the title comes soon.
+  A model whose levels TeamRun can't rank thinks as its server sets.
+  A summary TeamRun asks it for, at a handover or a compaction, goes the same way when the teammate has no level chosen; with one chosen, it uses that level.
+- **Not offered:** plan mode, sub-agents, background commands, and its own commands.
 - **Compaction:** TeamRun compacts its session: see [Sessions TeamRun compacts](#sessions-teamrun-compacts).
 
 ### Sessions TeamRun compacts
@@ -402,5 +418,5 @@ The summary's instructions are **Summary of a chat** and **Summary of a chat: no
 
 ## When a model isn't offered
 
-When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one; its **Choose a model** opens the teammate's dialog or the composer's model picker.
+When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one in the teammate's dialog or the composer's model picker.
 The Teammates table marks a model missing from the provider's current list **Not in catalog**.

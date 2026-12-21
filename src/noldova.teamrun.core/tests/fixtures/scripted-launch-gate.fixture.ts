@@ -10,11 +10,13 @@ import type { ILaunchGate } from "@noldova/teamrun.core";
 export class ScriptedLaunchGate implements ILaunchGate {
   public readonly started: string[] = [];
   private readonly looks: boolean[];
+  private readonly confirms: boolean;
   private current: boolean;
 
-  public constructor(current: boolean, looks: readonly boolean[] = []) {
+  public constructor(current: boolean, looks: readonly boolean[] = [], confirms: boolean = true) {
     this.current = current;
     this.looks = [...looks];
+    this.confirms = confirms;
   }
 
   public get looksLeft(): number {
@@ -31,8 +33,8 @@ export class ScriptedLaunchGate implements ILaunchGate {
     return Promise.resolve(restricts);
   }
 
-  public startedAsync(session: string): Promise<void> {
+  public startedAsync(session: string): Promise<boolean> {
     this.started.push(session);
-    return Promise.resolve();
+    return Promise.resolve(this.confirms);
   }
 }

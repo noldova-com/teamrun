@@ -38,6 +38,16 @@ describe("HistoryReadQueue", () => {
     expect(outcomes.map(t => t.status === "fulfilled" ? t.value : t.reason instanceof DOMException ? t.reason.name : "other")).toEqual(["AbortError", 50, 100]);
   });
 
+  it("runs the read that holds the message asked for first, then the middle one of the others", async () => {
+    const queue = new HistoryReadQueue();
+    const started: number[] = [];
+
+    await Promise.all([0, 50, 100, 150].map(start =>
+      queue.runAsync(start, new AbortController().signal, () => Promise.resolve(started.push(start)), () => start === 0)));
+
+    expect(started).toEqual([0, 100, 150, 50]);
+  });
+
   it("starts the next read as soon as the running read's place is left, without waiting for its answer", async () => {
     const queue = new HistoryReadQueue();
     const left = new AbortController();

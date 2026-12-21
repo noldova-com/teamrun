@@ -25,7 +25,7 @@ import { UsageFormatterService } from "../../services/usage-formatter.service";
   providers: [ChatStoreService.provider, TeammateStatusStoreService.provider],
   host: { "class": "nol-teamrun-teammate-status", "[class.for-you]": "tone() === 'for-you'", "[class.waiting]": "tone() === 'waiting'", "[class.stopped]": "tone() === 'stopped'" },
   templateUrl: "./teammate-status.component.html",
-  styleUrl: "./teammate-status.component.css"
+  styleUrls: ["../running-dot.css", "./teammate-status.component.css"]
 })
 export class TeammateStatusComponent {
   private readonly statuses: TeammateStatusStoreService = inject(TeammateStatusStoreService);
@@ -41,7 +41,7 @@ export class TeammateStatusComponent {
   protected readonly shown: Signal<TeammateStatus> = computed(() => this.status() ?? this.statuses.statusOf(this.teammateId())());
   protected readonly label: Signal<string> = computed(() => {
     const teammate = this.shown() === TeammateStatus.UsageLimit && Object.isNull(this.status()) ? this.chats.teammate(this.teammateId()) : null;
-    const until = Object.isNull(teammate) ? null : this.usage.usedUpTimeOf(this.chats.planUsageOfProvider(teammate.providerId));
+    const until = Object.isNull(teammate) ? null : this.usage.usedUpTimeOf(this.chats.planUsageOfProvider(teammate.providerId, teammate.model));
     return Object.isNull(until) ? Resources.teammateStatusLabels[this.shown()] : Resources.formatUsageLimitUntil(until);
   });
   protected readonly note: Signal<string | null> = computed(() => {
@@ -57,6 +57,7 @@ export class TeammateStatusComponent {
     const chatId = this.chatId();
     return this.shown() === TeammateStatus.ForYou && (Object.isNull(chatId) ? this.statuses.isWorking(this.teammateId()) : this.chats.isWorking(chatId));
   });
+  protected readonly pulses: Signal<boolean> = computed(() => this.works() || this.shown() === TeammateStatus.Working);
   protected readonly spoken: Signal<string> = computed(() => this.shown() === TeammateStatus.ForYou
     ? Resources.formatFlagStatus(this.label(), this.works(), this.note()) : this.label());
   protected readonly image: string = Resources.imageRole;

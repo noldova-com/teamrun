@@ -29,10 +29,6 @@ export class TypedBatchTool implements ITypedTool {
     this.words = words;
   }
 
-  public get copies(): readonly string[] {
-    return [this.list, this.summary, ...this.actions.flatMap(t => Object.isNull(t.typed) ? [] : [t.typed])];
-  }
-
   public isWhole(input: JsonObject): boolean {
     const items = input[this.list];
     return Array.isArray(items) && items.every(t => TypedBatchTool.isJsonObject(t) && this.actions.some(action => action.isWhole(t)))

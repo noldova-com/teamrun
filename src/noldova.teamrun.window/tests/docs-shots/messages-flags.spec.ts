@@ -12,6 +12,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { Chat, ChatListParams, DetailKind, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, PersonFlag, Teammate, TeammatePlacement,
   OrganizationParent } from "@noldova/teamrun.protocol";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+import { page } from "vitest/browser";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
@@ -43,6 +44,8 @@ describe("the messages page's docs shots of what teammates flag for the person",
     SampleData.provenance, at, at, at, [], "ada", "Ada");
   const running = (id: string, chatId: string, teammateId: string): Message =>
     new Message(id, chatId, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, at, at, null, [], teammateId, teammateId);
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
   let context: FakeWindowPartContext;
 
   const showAsync = async <T>(component: Type<T>, width: string, height: string, inputs: Readonly<Record<string, unknown>> = {}): Promise<ComponentFixture<T>> => {
@@ -76,7 +79,8 @@ describe("the messages page's docs shots of what teammates flag for the person",
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await page.viewport(viewportWidth, viewportHeight);
     DocsShot.hideColumn();
     ChatDetails.release(context);
     ChatStoreService.release(context);
@@ -88,6 +92,20 @@ describe("the messages page's docs shots of what teammates flag for the person",
     await Wait.until(() => expect(element.querySelector("nol-teamrun-person-flags .line")?.textContent?.trim()).toBe(flags[0]?.line));
     await Wait.until(() => expect(element.textContent).toContain("Two drafts are ready: a round one"));
     await DocsShot.takeAsync("messages-flags", element);
+  });
+
+  it("shows a suggested answer selected under the draft and the quoted line, in light and dark", async () => {
+    SampleFlags.listIn(context, new PersonFlag("f1", "c1", "ada", "m2", 1, "Round or square: which logo?", at, "The round one."));
+    await page.viewport(1200, 1500);
+    const element = (await showAsync(ConversationComponent, "560px", "450px", { instance: "c1", title: "Pick the logo" })).nativeElement as HTMLElement;
+    await Wait.until(() => expect(element.textContent).toContain("Two drafts are ready: a round one"));
+    const box = Required.of(element.querySelector<HTMLTextAreaElement>(".nol-teamrun-composer-text"));
+    box.value = "Thanks, both look good.";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    Required.of(element.querySelector<HTMLButtonElement>("nol-teamrun-person-flags .answer")).click();
+    await Wait.until(() => expect([box.value.startsWith("Thanks, both look good.\n\n> Round or square: which logo?\n\n"),
+      box.value.slice(box.selectionStart, box.selectionEnd), document.activeElement === box]).toEqual([true, "The round one.", true]));
+    await DocsShot.takeAsync("messages-flags-answer", element);
   });
 
   it("shows the blue dot of a teammate that's done and of one still at work, beside the green one, in light and dark", async () => {

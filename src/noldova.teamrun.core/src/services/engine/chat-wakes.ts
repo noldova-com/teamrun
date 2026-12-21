@@ -11,20 +11,24 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
-import type { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { ReplyOrder } from "./reply-order.js";
 
 export class ChatWakes {
   private readonly context: DatabaseContext;
+  private readonly messages: IMessagesService;
   private readonly log: ILog | null;
   private readonly skipped: Set<string> = new Set();
   private readonly changed: () => void;
 
-  public constructor(context: DatabaseContext, log: ILog | null, changed: () => void) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void) {
     this.context = context;
+    this.messages = messages;
     this.log = log;
     this.changed = changed;
   }
@@ -39,14 +43,17 @@ export class ChatWakes {
     this.changed();
   }
 
-  public async updateAsync(wake: ChatWake, transaction: SqlTransaction): Promise<void> {
+  public async updateAsync(changed: ChatWake, transaction: SqlTransaction): Promise<void> {
+    const wake = changed.state === ChatWakeState.Ready && Object.isNull(changed.place)
+      ? await this.placeLastAsync(changed, transaction) : changed;
     await transaction.executeAsync(new SqlQuery(Resources.updateChatWake,
       [wake.state, JSON.stringify(wake.toJson()), new Date().toISOString(), wake.id]));
     this.changed();
   }
 
   public async listAsync(state: ChatWakeState, transaction?: SqlTransaction): Promise<readonly ChatWake[]> {
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatWakes, [state]))).flatMap(t => {
+    const wakes = (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(state === ChatWakeState.Ready
+      ? Resources.selectReadyChatWakes : Resources.selectChatWakes, [state]))).flatMap(t => {
       try {
         return [ChatWake.fromJson(JsonReader.parse(t.readString(Resources.jsonColumn)).toJson())];
       }
@@ -58,5 +65,11 @@ export class ChatWakes {
         return [];
       }
     });
+    return state === ChatWakeState.Ready ? ReplyOrder.sortWakes(wakes) : wakes;
+  }
+
+  private async placeLastAsync(wake: ChatWake, transaction: SqlTransaction): Promise<ChatWake> {
+    const ready = (await this.listAsync(ChatWakeState.Ready, transaction)).filter(t => t.chatId === wake.chatId);
+    return wake.withPlace(await this.messages.nextSequenceAsync(wake.chatId, transaction), Math.max(0, ...ready.map(t => ReplyOrder.rankOf(t))) + 1);
   }
 }

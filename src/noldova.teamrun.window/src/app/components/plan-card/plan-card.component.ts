@@ -9,7 +9,7 @@ import { Component, computed, effect, ElementRef, inject, input, type InputSigna
   from "@angular/core";
 import type { ReplyPlan } from "@noldova/teamrun.protocol";
 import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, type LinkOpenEvent, type MentionCandidate, type MessageAuthor, type Plan, PlanComponent, type ShellRun,
-  ShellRunOutputDirective, type ShellRunState } from "@noldova/ui.components.angular";
+  ShellRunOutputDirective, type ShellRunState, TooltipDirective } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
@@ -20,7 +20,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
 
 @Component({
   selector: "nol-teamrun-plan-card",
-  imports: [AvatarComponent, ButtonComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective],
+  imports: [AvatarComponent, ButtonComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective, TooltipDirective],
   host: { "[class.open]": "isOpen()", "[class.selected]": "selected()", "[class.authored]": "author() !== null" },
   templateUrl: "./plan-card.component.html",
   styleUrl: "./plan-card.component.css"
@@ -56,7 +56,7 @@ export class PlanCardComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly byline: AvatarSize = AvatarSize.Byline;
-  protected readonly title: Signal<string> = computed(() => this.formatter.planTitle(this.plan()));
+  protected readonly title: Signal<string> = computed(() => this.isOpen() ? Resources.planTitle : this.formatter.planTitle(this.plan()));
   protected readonly progress: Signal<string | null> = computed(() => this.formatter.planProgress(this.plan()));
   protected readonly checklist: Signal<Plan | null> = computed(() => this.formatter.checklistOf(this.plan()));
   protected readonly isOpen: Signal<boolean> = computed(() => !this.collapsible() || this.open());

@@ -44,6 +44,7 @@ export class ImageViewerService {
   private readonly copyingSignal: WritableSignal<boolean> = signal(false);
   private readonly generated: Map<string, KeptImage> = new Map();
   private readonly sizes: Map<string, KeptSize> = new Map();
+  private readonly lengths: WeakMap<HTMLImageElement, number> = new WeakMap();
   private readonly reads: Map<string, KeptRead> = new Map();
   private readonly missed: Map<string, readonly string[]> = new Map();
   private readonly tabs: Map<string, Set<string>> = new Map();
@@ -137,13 +138,14 @@ export class ImageViewerService {
     const read = Object.isNull(image.data) ? this.readOf(image) : null;
     if (Object.isNull(read))
       return ImageViewerService.decodeOrNullAsync(await this.readAsync(image));
-    const [url, element] = await read.drawAsync(async t => [t, await ImageViewerService.decodeOrNullAsync(t)] as const);
+    const [url, element] = await read.drawAsync(async t => [t, await this.decodeReadAsync(read, t)] as const);
     if (!Object.isNull(element) || Object.isNull(url) || !read.isShare)
       return element;
     read.release();
     if (!Object.isNull(image.messageId))
       return ImageViewerService.decodeOrNullAsync(await this.contentOfAsync(image));
-    return await this.readOf(image)?.drawAsync(t => ImageViewerService.decodeOrNullAsync(t)) ?? null;
+    const renewed = this.readOf(image);
+    return await renewed?.drawAsync(t => this.decodeReadAsync(renewed, t)) ?? null;
   }
 
   public async saveAsync(image: ViewedImage): Promise<boolean> {
@@ -179,14 +181,29 @@ export class ImageViewerService {
     return this.sizes.get(key)?.size ?? null;
   }
 
+  public async shownSizeOfAsync(image: ViewedImage): Promise<ImageDimensions | null> {
+    const read = this.readOf(image);
+    await read?.url;
+    return read?.shownSize ?? null;
+  }
+
   public missedPathsOf(image: ViewedImage): readonly string[] {
     return Object.isNull(image.conversationId) ? [] : this.store.chatPathsOf(image.conversationId, this.missed.get(image.key) ?? []);
   }
 
   public rememberSize(image: ViewedImage, element: HTMLImageElement): ImageDimensions {
-    const size = ImageViewerService.naturalSizeOf(element);
+    const natural = ImageViewerService.naturalSizeOf(element);
+    const length = this.lengths.get(element) ?? ImageViewerService.dataSizeOf(element.src)?.length;
+    const size = Object.isUndefined(length) ? natural : natural.withLength(length);
     ImageViewerService.remember(this.sizes, image.key, new KeptSize(image.conversationId, size), Resources.imageSizeLimit);
     return size;
+  }
+
+  private async decodeReadAsync(read: KeptRead, url: string | null): Promise<HTMLImageElement | null> {
+    const element = await ImageViewerService.decodeOrNullAsync(url);
+    if (!Object.isNull(element) && !Object.isNull(read.shownSize))
+      this.lengths.set(element, read.shownSize.length);
+    return element;
   }
 
   private readOf(image: ViewedImage): KeptRead | null {
@@ -211,6 +228,7 @@ export class ImageViewerService {
           this.reads.delete(image.key);
         return null;
       }
+      read.shownSize = ImageDimensions.ofData(content.data);
       if (isKept) {
         read.bytes = ImageViewerService.byteLengthOf(content.data);
         ImageViewerService.bound(this.reads, t => t.bytes, 0);
@@ -301,6 +319,10 @@ export class ImageViewerService {
 
   private static byteLengthOf(data: string): number {
     return Math.floor(data.replace(Resources.base64PaddingPattern, String.empty).length * 3 / 4);
+  }
+
+  private static dataSizeOf(url: string): ImageDimensions | null {
+    return url.startsWith(Resources.dataUrlStart) ? ImageDimensions.ofData(url.slice(url.indexOf(Resources.dataUrlSeparator) + 1)) : null;
   }
 
   private static viewBoxSizeOf(url: string): ImageDimensions | null {

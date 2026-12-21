@@ -95,11 +95,11 @@ describe("the messages page's docs shot of steps that call TeamRun's own tools",
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(texts(".activity-toggle, .run-toggle")).toHaveLength(1), MarkdownWait.coldImport);
-    reply()?.querySelector<HTMLElement>(".activity-toggle, .run-toggle")?.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-title").slice(0, 6)).toEqual(["Listed the teammates", "Read a chat's messages", "Checked the Git status",
+    await Wait.until(() => expect(texts(".activity-toggle, .run-toggle, .step-live-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    reply()?.querySelector<HTMLElement>(".activity-toggle, .run-toggle, .step-live-toggle")?.click();
+    await Wait.until(() => expect(texts(".call-title").slice(0, 6)).toEqual(["Listed the teammates", "Read a chat's messages", "Checked the Git status",
       "Read the changes", "Started a sub-agent", "Committed changes"]), MarkdownWait.coldImport);
-    await Wait.until(() => expect(texts(".nol-tool-call-title, .activity-step-title")).toContain("Sending a message to Bob and Ana"));
+    await Wait.until(() => expect(texts(".call-title, .activity-step-title").join(" ")).toContain("Sending a message to Bob and Ana"));
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))

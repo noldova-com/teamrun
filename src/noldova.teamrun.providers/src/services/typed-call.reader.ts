@@ -49,6 +49,10 @@ export class TypedCallReader {
     return TypedCallReader.toolOf(name).mayCarry(input);
   }
 
+  public static quotedNameIn(text: string): string | null {
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => text.includes(JSON.stringify(t.name)))?.name ?? null;
+  }
+
   public static parsed(input: JsonValue): JsonValue {
     return Object.isString(input) ? TypedCallReader.parse(input) ?? input : input;
   }
@@ -74,22 +78,12 @@ export class TypedCallReader {
     return !Object.isNull(call.name) && Object.isNull(call.text) && Object.isNull(TypedCallReader.toolOf(call.name).words);
   }
 
-  public static withoutCopies(value: JsonValue, name: string): JsonValue {
-    if (Array.isArray(value))
-      return value.map(t => TypedCallReader.withoutCopies(t, name));
-    if (!TypedCallReader.isJsonObject(value))
-      return value;
-    const copies = TypedCallReader.toolOf(name).copies;
-    return Object.fromEntries(Object.entries(value).filter(([field]) => !copies.includes(field) && !Resources.typedInputFields.includes(field))
-      .map(([field, entry]) => [field, TypedCallReader.withoutCopies(entry, name)]));
-  }
-
   public static isJsonObject(value: JsonValue): value is JsonObject {
     return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static written(call: TypedCall): TypedCall {
-    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text);
+    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text, JSON.stringify(call.endedInput));
   }
 
   private static readObject(value: JsonObject, name: string | null, dispatcher: TypedDispatcher | undefined): TypedCall {
@@ -108,8 +102,9 @@ export class TypedCallReader {
     const call = TypedCallReader.read(value[dispatcher.input] ?? null, name);
     if (!call.isTyped)
       return new TypedCall(null, value, null);
-    const kept = Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name);
-    return new TypedCall(name, { ...Object.fromEntries(kept), ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text);
+    const kept = Object.fromEntries(Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name));
+    return new TypedCall(name, { ...kept, ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text,
+      { ...kept, [dispatcher.input]: call.endedInput });
   }
 
   private static routedNameOf(value: JsonObject, dispatcher: TypedDispatcher): string | null {

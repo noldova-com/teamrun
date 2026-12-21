@@ -39,6 +39,7 @@ export class WaitingLinePart {
     this.clock = clock;
     this.fixture = TestBed.createComponent(WaitingLineComponent);
     this.fixture.componentRef.setInput("note", note);
+    this.fixture.componentRef.setInput("noteId", "m9");
     this.fixture.componentRef.setInput("historyChatId", WaitingLinePart.historyChatId);
     this.fixture.componentRef.setInput("labelId", "line-1");
     this.fixture.autoDetectChanges();

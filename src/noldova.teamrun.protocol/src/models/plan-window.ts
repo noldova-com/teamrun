@@ -21,9 +21,10 @@ export class PlanWindow {
   public readonly allowance: number | null;
   public readonly unlimited: boolean;
   public readonly balance: number | null;
+  public readonly pool: string | null;
 
   public constructor(name: PlanWindowName, usedPercent: number | null, resetsAt: string | null, used: number | null = null, allowance: number | null = null,
-    unlimited: boolean = false, balance: number | null = null) {
+    unlimited: boolean = false, balance: number | null = null, pool: string | null = null) {
     if (!Object.isNull(usedPercent) && (!Number.isFinite(usedPercent) || usedPercent < 0))
       throw new ArgumentException(Resources.usedPercentInvalid, Resources.usedPercentField);
     if (!Object.isNull(resetsAt))
@@ -34,6 +35,8 @@ export class PlanWindow {
       throw new ArgumentException(Resources.balanceInvalid, Resources.balanceField);
     if (unlimited === [usedPercent, used, balance].some(t => !Object.isNull(t)))
       throw new ArgumentException(Resources.planWindowValueMismatch, Resources.unlimitedField);
+    if (!Object.isNull(pool))
+      ArgumentException.throwIfNullOrWhitespace(pool, Resources.poolField);
 
     this.name = name;
     this.usedPercent = usedPercent;
@@ -42,6 +45,7 @@ export class PlanWindow {
     this.allowance = allowance;
     this.unlimited = unlimited;
     this.balance = balance;
+    this.pool = pool;
   }
 
   public get isUsedUp(): boolean {
@@ -59,7 +63,7 @@ export class PlanWindow {
     return new PlanWindow(reader.readOneOf(Resources.nameField, Object.values(PlanWindowName)), PlanWindow.readNullableNumber(reader, Resources.usedPercentField),
       reader.readNullableString(Resources.resetsAtField), PlanWindow.readNullableNumber(reader, Resources.usedField),
       PlanWindow.readNullableNumber(reader, Resources.allowanceField), reader.readBoolean(Resources.unlimitedField),
-      PlanWindow.readNullableNumber(reader, Resources.balanceField));
+      PlanWindow.readNullableNumber(reader, Resources.balanceField), reader.hasField(Resources.poolField) ? reader.readNullableString(Resources.poolField) : null);
   }
 
   public toJson(): JsonObject {
@@ -70,7 +74,8 @@ export class PlanWindow {
       [Resources.usedField]: this.used,
       [Resources.allowanceField]: this.allowance,
       [Resources.unlimitedField]: this.unlimited,
-      [Resources.balanceField]: this.balance
+      [Resources.balanceField]: this.balance,
+      [Resources.poolField]: this.pool
     };
   }
 

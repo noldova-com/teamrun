@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
@@ -14,9 +16,9 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
-  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ChatMemberParams,
-  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail,
-  MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
+  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams, ChatMemberParams,
+  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail, MessageIdParams,
+  MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -209,6 +211,56 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async showsACompactReplyAsRunningWhileItsSummaryIsWrittenSoTheChatsStopEndsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await held.reached.promise;
+    const during = await host.messages.findAsync(reply.id);
+
+    const stopping = host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    const stopped = await stopping;
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Running, during?.status);
+    Assert.areEqual(`${reply.id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.areEqual(0, compactions.length);
+  }
+
+  @TestMethod
+  public async keepsThePersonsOwnEditsAtARewindPastACompactReplyStoppedWhileItsSummaryWasWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    const first = await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await host.engine.waitForIdle();
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await held.reached.promise;
+    await host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    await host.engine.waitForIdle();
+    writeFileSync(join(folder, "own.md"), "mine\n");
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+
+    Assert.isNull(scope.wholeFolderReason);
+    Assert.areEqual("false mine\n", `${existsSync(join(folder, "notes.md"))} ${readFileSync(join(folder, "own.md"), "utf8")}`);
+  }
+
+  @TestMethod
   public async compactsASessionPastItsThresholdAfterATurnItsToolStartedItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -292,6 +344,33 @@ export class OwnCompactionsTests {
     Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
     Assert.areEqual(0, compactions.length);
     Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async showsAReplyThatWaitsForTheCompactionAsRunningSoTheChatsStopEndsItAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, held.reached.promise]);
+    host.adapter.usage = null;
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice and next?", alice)).replies;
+    Assert.isDefined(reply);
+    while (OwnCompactionsTests.dueAt(host, Resources.ownCompactionWaitLimit) === 0)
+      await host.timer.delayed;
+    const during = await host.messages.findAsync(reply.id);
+
+    const stopped = await host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Running, during?.status);
+    Assert.areEqual(`${reply.id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
   }
 
   @TestMethod

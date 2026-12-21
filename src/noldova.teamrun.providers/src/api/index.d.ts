@@ -32,6 +32,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  McpEndpoint,
   MovableCommand,
   PlanReading,
   ProfileSearch,
@@ -55,13 +56,21 @@ import type {
   TurnSteer,
   TurnTools,
   TurnWake,
+  UsageLimit,
   WakeReach,
   WakeTurn
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import type { AcpAgentListing, AcpLocalCommandAddParams, ApprovalQuestion, ProviderSignInCommand, QuestionAnswer, SharedMcpSecret } from "@noldova/teamrun.protocol";
+import type {
+  AcpAgentListing,
+  AcpLocalCommandAddParams,
+  ApprovalQuestion,
+  ProviderSignInCommand,
+  QuestionAnswer,
+  SharedMcpSecret
+} from "@noldova/teamrun.protocol";
 import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
 
 /**
@@ -2902,6 +2911,7 @@ export declare class Resources {
   public static readonly acpAgentInfoField: string;
   public static readonly acpVersionField: string;
   public static readonly acpModelCategory: string;
+  public static readonly acpMessageIdField: string;
   public static readonly acpThoughtLevelCategory: string;
   public static readonly acpResourceLinkType: string;
   public static readonly acpSessionCapabilitiesField: string;
@@ -4572,8 +4582,6 @@ export declare class Resources {
    * so it doesn't list these threads, and a later resume keeps the source the thread was created with.
    */
   public static readonly codexHiddenSessionSource: string;
-  /** The Codex kind's notice while the Codex chats TeamRun starts would show in the Codex app, and when TeamRun downloads what keeps them out. */
-  public static readonly codexThreadsListedNotice: string;
   public static readonly helpArgument: string;
   public static readonly windowsExecutableExtension: string;
   /**
@@ -6547,12 +6555,20 @@ export declare class Resources {
   public static readonly typedCallDone: string;
   /** What a failed `browser_type` step keeps when its error may repeat the typed text. */
   public static readonly typedCallFailed: string;
+  /** What an ended request keeps in place of a typing call's input that can't be read. */
+  public static readonly unreadTypedInput: string;
+  /** The summary an ended request keeps when its typing call names no tool. */
+  public static readonly unnamedTypedCall: string;
   /** The MCP server of TeamRun's tools, `teamrun`. */
   public static readonly typedServer: string;
   /** The agents' own tools that call MCP tools: Grok's `use_tool`, Antigravity's `call_mcp_tool` and the `mcp` tool of Pi's MCP adapter. */
   public static readonly typedDispatchers: readonly TypedDispatcher[];
-  /** The fields beside a typing call's input that may hold a copy of it. */
-  public static readonly typedInputFields: readonly string[];
+  /** The values a typing ACP call keeps of its `sessionUpdate`, `status` and `kind`: ACP's own. Any other is left out. */
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]>;
+  /** The fields of such a call's `_meta` that may name its tool, kept only when they hold a name TeamRun knows. */
+  public static readonly acpTypedMetaFields: readonly string[];
+  /** TeamRun's words for an agent's option that allows such a call once, since the agent's own name for it may repeat the text. */
+  public static readonly acpAllowOnceLabel: string;
   public static readonly terminalAwaitingSecretKey: string;
   public static readonly terminalNameKey: string;
   public static readonly terminalShellNameKey: string;
@@ -8143,6 +8159,13 @@ export declare class Resources {
   public static formatClaudeServerNotSet(name: string, error: string): string;
 
   /**
+   * Formats why Claude Code didn't take TeamRun's server with a new token: it didn't answer in time.
+   * @param timeout How long it was waited for, in milliseconds.
+   * @returns The text.
+   */
+  public static formatClaudeServersTimedOut(timeout: number): string;
+
+  /**
    * Formats the log line for a shared MCP server Claude was still connecting when the turn ended.
    * @param name The server's name.
    * @returns The text.
@@ -8889,6 +8912,9 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatToolWithCommand(tool: string, command: string): string;
+
+  /** The label of one of several options of a kind while its request waits: TeamRun's words, then the agent's. */
+  public static formatOptionInAgentsWords(label: string, words: string): string;
 
   /**
    * Formats Grok's title for an `execute` tool call: Execute and the command in backticks, which already shows it.
@@ -10729,6 +10755,23 @@ export declare class ClaudeChat {
    * no endpoint.
    */
   public adopts(tools: TurnTools | null): boolean;
+
+  /**
+   * Gives the chat's query a new token for TeamRun's tools in place of one the tools refuse because it expired, so its background tasks run on. The
+   * servers the query has are sent again with it, and the old token is revoked once Claude Code took the new one.
+   * @param tools The turn's or wake's tools.
+   * @param signal Ends the wait for Claude Code's answer.
+   * @returns Whether the query has the new token. It hasn't when the chat has no token, an earlier wake's tools refused it, it is another member's or was
+   * revoked, or Claude Code refused the servers, didn't answer in time or ended; the chat then keeps its old token, and why Claude Code didn't take the new
+   * one is logged.
+   */
+  public renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean>;
+
+  /**
+   * Revokes the token the chat holds, as it closes.
+   * @param endpoint The endpoint that issued it.
+   */
+  public revokeToken(endpoint: McpEndpoint): void;
 
   /**
    * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
@@ -13004,8 +13047,6 @@ export declare class TypedToolWords {
 export interface ITypedTool {
   /** The tool's name, without the server's. */
   readonly name: string;
-  /** The fields that may repeat the input beside it, such as in a call's metadata. */
-  readonly copies: readonly string[];
   /** What the step says in place of the result, or `null` when the step may keep the result. */
   readonly words: TypedToolWords | null;
 
@@ -13042,8 +13083,6 @@ export declare class TypedTool implements ITypedTool {
   public readonly words: TypedToolWords | null;
 
   public constructor(name: string, target: string, typed: string, texts: readonly string[], flags: readonly string[], words?: TypedToolWords | null);
-
-  public get copies(): readonly string[];
 
   public isWhole(input: JsonObject): boolean;
 
@@ -13097,8 +13136,6 @@ export declare class TypedBatchTool implements ITypedTool {
 
   public constructor(name: string, list: string, summary: string, actions: readonly TypedAction[], words: TypedToolWords);
 
-  public get copies(): readonly string[];
-
   public isWhole(input: JsonObject): boolean;
 
   public isFitting(input: JsonObject): boolean;
@@ -13135,8 +13172,11 @@ export declare class TypedCall {
   public readonly input: JsonValue;
   /** The text typed into a page, only for `TurnDetail.typed`, or `null`. */
   public readonly text: string | null;
+  /** The input an ended request keeps: `input`, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(name: string | null, input: JsonValue, text: string | null);
+  /** @param endedInput `input`, or fixed words when it is `null`, by default. */
+  public constructor(name: string | null, input: JsonValue, text: string | null, endedInput?: JsonValue);
 
   /** Whether the call types text with one of TeamRun's tools. */
   public get isTyped(): boolean;
@@ -13176,6 +13216,9 @@ export declare class TypedCallReader {
    */
   public static mayCarry(name: string, input: JsonObject): boolean;
 
+  /** The typing tool whose name a text holds in quotes, as Codex's request names the tool it asks for, or `null`. */
+  public static quotedNameIn(text: string): string | null;
+
   /** The value a text of JSON holds; any other value, or a text that isn't JSON, as it came. */
   public static parsed(input: JsonValue): JsonValue;
 
@@ -13192,15 +13235,14 @@ export declare class TypedCallReader {
   /** Whether a call is a `browser_type` whose input isn't the tool's, so that its step keeps no input, result or error and pairs with no record. */
   public static isUnreadPage(call: TypedCall): boolean;
 
-  /** A value beside a typing call's input, such as its metadata, without the fields that may repeat the input. */
-  public static withoutCopies(value: JsonValue, name: string): JsonValue;
-
   /** Whether a JSON value is an object, not an array. */
   public static isJsonObject(value: JsonValue): value is JsonObject;
 }
 
 /**
- * An ACP tool call without the text it types, split before its fields are cut, titled or noted. A call that names no tool counts as
+ * An ACP tool call without the text it types, split before its fields are cut, titled or noted. Of a typing call it keeps only its id,
+ * ACP's own values of its other fields, the names that tell its tool, its input without the text and, once it ended, what it may keep of its
+ * output. A call that names no tool counts as
  * `terminal_write` when its input is an object with both `terminal_id` and `keys` at its top.
  */
 export declare class AcpTypedCall {
@@ -13212,8 +13254,10 @@ export declare class AcpTypedCall {
   public readonly isUnread: boolean;
   /** Whether the call is one of a typing tool of TeamRun's, so that its typed text was taken out. */
   public readonly isTyped: boolean;
+  /** The input an ended request keeps, with fixed words for what can't be read. */
+  public readonly endedInput: JsonValue;
 
-  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean);
+  public constructor(tool: JsonObject, text: string | null, isUnread: boolean, isTyped: boolean, endedInput: JsonValue);
 
   /**
    * @param tool The call's merged updates, or a request's tool call.
@@ -13226,6 +13270,12 @@ export declare class AcpTypedCall {
 
   /** Reads an update of a step the turn dropped and can't tell anything about: it keeps `Resources.acpLateStepFields` and no text of the agent's. */
   public static late(tool: JsonObject): AcpTypedCall;
+
+  /**
+   * Gives the call as its ended request keeps it: with `endedInput`, and without any output, whatever its status, since an agent may
+   * repeat the typed text there.
+   */
+  public ended(): JsonObject;
 }
 
 /** An ACP tool call on hold, with the typed text that may be TeamRun's, kept only in memory. */
@@ -13238,6 +13288,37 @@ export declare class AcpHeldCall {
   public readonly name: string | null;
 
   public constructor(id: string, tool: JsonObject, name: string | null);
+}
+
+/**
+ * Keeps what a turn's open ACP steps said of themselves, as they came and in memory only, so a permission request that names a step and leaves out
+ * a field is asked with the step's. Each step is kept by its sub-agent's session and its own id, so a step of the main session whose id starts with
+ * a sub-agent's session never meets that sub-agent's step. Only `Resources.acpAskedCallFields` are kept, and a step's go once it completed or failed.
+ */
+export declare class AcpSentCalls {
+  /**
+   * Takes a step's update from its provider; a field it leaves out or has as `null` stays as it was.
+   * @param key The step's key in its turn, by which `forget` drops it.
+   * @param scope The step's sub-agent's session or agent, or `null` for the main session.
+   * @param id The step's id as the provider gave it, with or without its sub-agent's session before it.
+   * @param update The update, its text neither cut nor hidden.
+   */
+  public note(key: string, scope: string | null, id: string, update: JsonObject): void;
+
+  /**
+   * Adds to a request's call each field that it leaves out, or has empty, and its step said.
+   * @param scope The session or agent the request comes from, or `null` for the main session.
+   * @param id The id of the step the request names.
+   * @param request The request's call as it came.
+   * @returns The completed call, or `request` itself when the step adds nothing.
+   */
+  public complete(scope: string | null, id: string, request: JsonObject): JsonObject;
+
+  /** Drops what each step noted with this key said. */
+  public forget(key: string): void;
+
+  /** Drops what every step said. */
+  public clear(): void;
 }
 
 /**
@@ -13276,8 +13357,11 @@ export declare class AcpServedCalls {
    */
   public read(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined, isDenied: boolean, isActive: boolean): AcpTypedCall;
 
-  /** Reads a request's call for a note, holding nothing. */
-  public hide(tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
+  /**
+   * Reads a request's call for a note, holding nothing. A step known to type stays one, also after `known` was dropped, and a request for a late
+   * step, which may have typed, keeps none of its input.
+   */
+  public hide(id: string, tool: JsonObject, mcp: AcpMcpTool | null, known: JsonObject | undefined): AcpTypedCall;
 
   /** Drops what is kept of a step but that it types, so a step on hold, and its later updates, stay hidden. Only the limit or `clear` drops that. */
   public forget(id: string): void;
@@ -15501,7 +15585,6 @@ export declare class CopilotAgent implements IAcpAgent {
   public readonly planMode: string;
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   public readonly launchMode: string | null;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * Initializes the agent.
@@ -15679,11 +15762,6 @@ export interface IAcpAgent {
    * `authenticate`; only a turn or a sign-in does.
    */
   readonly interactiveSignIn: boolean;
-  /**
-   * Keeps the models each fresh turn's session names, for agents that name them only in a signed-in session; a model listing then reads the
-   * kept ones and starts no agent, so it never signs in. `null` when a listing asks the agent itself.
-   */
-  readonly turnModels: IAcpModelStore | null;
   /**
    * The permission modes the agent lists, from its published shapes; a turn sets the listed mode the teammate or chat chose, an unrestricted
    * one included, and the default otherwise, and fails when the session runs an unrestricted mode it didn't choose. Empty when the agent lists none.
@@ -15970,6 +16048,28 @@ export interface IAcpAgent {
    * @returns The error to fail the turn with, or `null` when the chunk is ordinary text.
    */
   readRefusal?(text: string): Error | null;
+
+  /**
+   * Tells whether a message chunk is, whole, the agent's own notice of a used-up limit, as Antigravity's is. The turn holds such a chunk back until
+   * something follows it or the prompt ends.
+   * @param text The chunk's text.
+   * @returns Whether it is.
+   */
+  isLimitNotice?(text: string): boolean;
+
+  /**
+   * The names of levels the `thought_level` option can leave out, since it names only the current model's; the option's own names come first.
+   */
+  readonly levelNames?: Readonly<Record<string, string>>;
+
+  /**
+   * Reads the levels each model takes, for an agent whose `thought_level` option names only the current model's.
+   * @param session The answer to `session/new`.
+   * @param models The ids of the models the `model` option names.
+   * @param levels The levels the option names, in order; none when the current model takes none.
+   * @returns The levels by model id; a model it leaves out takes the option's.
+   */
+  readLevels?(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
 
   /**
    * Readies a new provider's empty profile folder before its sign-in terminal can open, as the agent's first launch would.
@@ -16260,19 +16360,20 @@ export interface IAcpSignOutReader {
 }
 
 /**
- * Keeps a provider's models, as a turn's session named them, for its model listings.
+ * What a turn that an agent's limit notice ended fails with.
  */
-export interface IAcpModelStore {
-  /**
-   * Replaces the provider's kept models.
-   * @throws Error when they can't be written; the turn that names them goes on.
-   */
-  keep(provider: Provider | null, models: readonly ProviderModel[]): void;
+export declare class AcpLimitStop {
+  /** The failure's text: the notice without its mark. */
+  public readonly message: string;
+  /** The limit, with its reset. */
+  public readonly limit: UsageLimit;
 
   /**
-   * Returns the provider's kept models, or `null` when none are kept or they can't be read.
+   * Initializes the stop.
+   * @param message The failure's text.
+   * @param limit The limit.
    */
-  read(provider: Provider | null): readonly ProviderModel[] | null;
+  public constructor(message: string, limit: UsageLimit);
 }
 
 /**
@@ -16806,8 +16907,7 @@ export declare class AcpAdapter implements IProviderAdapter {
   /**
    * Reads the models `initialize` advertises, without a prompt and without `authenticate`; none when the agent names them only in a session's config
    * options. Signed out, with no models and no agent started, when the agent's own check says so; otherwise signed in when `initialize`
-   * offers its saved sign-in method. An agent with `turnModels` starts nothing and lists the models its provider's last fresh turn kept, or none,
-   * awaiting a turn, before the first. An agent TeamRun doesn't authenticate opens a `session/new` instead: signed out, with no models, when it
+   * offers its saved sign-in method. An agent TeamRun doesn't authenticate opens a `session/new` instead: signed out, with no models, when it
    * refuses with `-32000`, and otherwise signed in, with the values of its `model` config option, if any, each with the descriptor's efforts.
    * Every list names the agent's modes and default mode.
    */
@@ -16913,7 +17013,7 @@ export declare class AcpAdapter implements IProviderAdapter {
    * A resume uses `session/resume` when the agent prefers and advertises it, and `session/load` otherwise.
    * A resume that the agent refuses starts a fresh session on the request's fresh prompt, with a note naming the cause, as `AcpSessionOpener` does.
    * When the agent exits during the resume, the fresh session opens in a new process, unless the adapter shut down meanwhile.
-   * A fresh session's `model` config option is kept as the provider's models when the agent has `turnModels`; a failure to keep them doesn't fail the turn.
+   * A turn whose last message is one chunk the agent's `isLimitNotice` reads fails with the limit `readLimitStop` returns, without that text.
    * A session with config options gets the requested model and effort through `session/set_config_option`, and fails before the prompt when it offers neither,
    * except an effort the agent takes at launch;
    * a session without them switches a resumed session's model with `session/set_model`.
@@ -16960,6 +17060,17 @@ export declare class AcpAdapter implements IProviderAdapter {
    * @returns `null` when the model isn't missing as far as the adapter knows, or whether a fresh listing confirms it missing; it never rejects.
    */
   protected checkUnavailableModel(provider: Provider | null, model: string): Promise<boolean> | null;
+
+  /**
+   * Decides whether the limit notice that ended a completed turn is the agent's own, and reports the plan use it tells.
+   * @param notice The notice, as `AcpTurn.heldNotice` holds it.
+   * @param answer The answer to `session/prompt`.
+   * @param provider The turn's provider, or `null`.
+   * @param model The turn's model, or `null` for the default.
+   * @param listener Receives the plan use.
+   * @returns What the turn fails with, or `null` when the notice is ordinary text, as it is here.
+   */
+  protected readLimitStop(notice: string, answer: JsonReader, provider: Provider | null, model: string | null, listener: ITurnListener): Promise<AcpLimitStop | null>;
 
   /**
    * Reports the plan use after a failed turn, before the failure is reported; never for a stopped turn or one that failed before its client
@@ -17050,7 +17161,6 @@ export declare class GrokAgent implements IAcpAgent {
   public readonly takesUnlistedModes: boolean;
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   public readonly launchMode: string | null;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * The kind's profile folder is the person's own Grok home, and its own MCP servers show as Grok's to run.
@@ -17148,7 +17258,6 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean;
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   public readonly launchMode: string | null;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * @param id The kind's id, which TeamRun keeps with its providers, chats and messages, such as the registry agent's id.
@@ -17287,7 +17396,6 @@ export declare class OpencodeAgent implements IAcpAgent {
   public readonly planMode: string;
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   public readonly launchMode: string;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * An `OpencodeLevelReader` that runs `opencode models --verbose` with the session's environment.
@@ -17423,7 +17531,6 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly launchMode: string | null;
   /** Cursor's Allow all, which TeamRun carries out by allowing each permission request Cursor sends, since Cursor has no mode that asks for nothing. */
   public readonly allowAllMode: string;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * The kind's profile names `CURSOR_CONFIG_DIR` as its variable, set to the profile folder, and Cursor's data, XDG config and app-data folders
@@ -17578,7 +17685,6 @@ export declare class FxAgent implements IAcpAgent {
   /** `-32600`, with which fx's `initialize` asks the person to run `fx login`. */
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   public readonly launchMode: string | null;
-  public readonly turnModels: IAcpModelStore | null;
 
   /**
    * The kind's profile is the person's own `.fx` in the home folder that `HOME`, or `USERPROFILE` on Windows, names: its usual folder and a
@@ -17672,6 +17778,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null;
   public readonly account: IAcpAccountReader | null;
   public readonly toDos: IAcpToDoReader | null;
+  public readonly levelNames: Readonly<Record<string, string>>;
   /** `null`: Antigravity asks its questions as `elicitation/create` forms, which every ACP turn reads. */
   public readonly questions: IAcpQuestionReader | null;
   public readonly authMeta: JsonObject | null;
@@ -17710,10 +17817,6 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly permissionSwitch: AcpPermissionSwitch | null;
   /** TeamRun's YOLO mode, which `launch` starts with `--dangerously-skip-permissions` while the session stays in Antigravity's Default mode. */
   public readonly launchMode: string;
-  /**
-   * Keeps the models a fresh session names in the profile's `.teamrun-models.json`, so the provider's listing reads them after a restart.
-   */
-  public readonly turnModels: IAcpModelStore;
 
   /**
    * @param locate Finds the Antigravity CLI for a launch, given the provider's chosen path or `null` for none, or `null` when it isn't there;
@@ -17738,6 +17841,44 @@ export declare class AntigravityAgent implements IAcpAgent {
    */
   public launch(provider: Provider | null, requested?: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
     environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+
+  /**
+   * Makes the launch of `agy usage --json`, which prints the account's limits. The CLI takes no `--gemini-dir` for it, so it reads and writes its own files
+   * in the person's own home.
+   * @param provider The provider, or `null`.
+   * @param environment The environment its own is built from.
+   * @throws Error when the CLI isn't installed or the profile isn't a TeamRun-managed one.
+   */
+  public usageLaunch(provider: Provider | null, environment: NodeJS.ProcessEnv): AcpLaunch;
+
+  /**
+   * The name of the person's Google plan, such as `Google AI Pro`, as the last session read named it, or `null` when it named none.
+   */
+  public get planName(): string | null;
+
+  /**
+   * Reads how long after a limit notice the limit resets, from its `Resets in 3h20m50s`.
+   * @param notice A text `isLimitNotice` accepts.
+   * @returns The milliseconds, or `null` when the text names no time.
+   */
+  public static resetDelayOf(notice: string): number | null;
+
+  /**
+   * Tells whether a message chunk is, whole, the CLI's `Individual quota reached` notice, with its mark, the line breaks around it and, where it names one,
+   * its reset.
+   */
+  public isLimitNotice(text: string): boolean;
+
+  /**
+   * Keeps the plan's name a session's answer carries in `_meta.antigravity.tier`.
+   */
+  public readSession(session: JsonReader): void;
+
+  /**
+   * Reads each model's levels from the session's `models.availableModels`, whose ids are a model's with one of the levels, such as `gemini-4-neon-high`;
+   * a model listed with no level takes none. Each id belongs to the longest model id it starts with, whichever model is current.
+   */
+  public readLevels(session: JsonReader, models: readonly string[], levels: readonly string[]): ReadonlyMap<string, readonly string[]>;
 
   /**
    * @returns `null`: only Antigravity knows whether it is signed in, which `signInProbe` asks. TeamRun never reads its credentials.
@@ -18641,7 +18782,7 @@ export declare class CodexKeyDelivery {
  * Picks the app-server a Codex start runs so the threads it creates are recorded with `Resources.codexHiddenSessionSource` and stay out of the
  * Codex app's lists: `codex app-server --session-source app-server` when the installed Codex's `app-server --help` names the option; otherwise
  * the downloaded app server of the installed Codex's version, when `CodexAppServerDownload` holds it and it wasn't refused; otherwise
- * `codex app-server`. It starts a version's download only from `readNotice`, which `CodexInstaller` calls when it reads Codex's latest version, as
+ * `codex app-server`. It starts a version's download only from `startDownload`, which `CodexInstaller` calls when it reads Codex's latest version, as
  * Noldova Desktop's Check for updates setting allows and whenever the person chooses Check for updates, and after it installs or updates Codex. What it
  * read is kept per stamp of the Codex executable, and read again when the stamp changes or the last read found neither the option nor the version.
  */
@@ -18662,12 +18803,11 @@ export declare class CodexAppServerProgram {
    */
   public choose(command: ProcessCommand, environment: NodeJS.ProcessEnv, signal: AbortSignal): Promise<CodexServerChoice>;
   /**
-   * `Resources.codexThreadsListedNotice` while the threads a start creates would show in the Codex app: the installed Codex's `app-server --help`
-   * doesn't name the option, and its version's download isn't in place or was refused, or its version can't be read; `null` otherwise.
-   * @param downloads Whether to start the version's download when it isn't in place, as when the installer checks Codex's latest version.
+   * Starts the download of the installed Codex's version, without waiting for it, when its `app-server --help` doesn't name the option, its version can
+   * be read and the download isn't in place.
    */
-  public readNotice(command: ProcessCommand, environment: NodeJS.ProcessEnv, downloads: boolean): Promise<string | null>;
-  /** Stops the reads and downloads `readNotice` started; the adapter calls it at shutdown. */
+  public startDownload(command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<void>;
+  /** Stops the reads and downloads `startDownload` started; the adapter calls it at shutdown. */
   public stop(): void;
   /** Stops using a downloaded program that failed to start, for the rest of the run, and logs why. */
   public refuse(program: string, reason: string): void;
@@ -18733,8 +18873,8 @@ export declare class CodexInstaller implements IProviderKindInstallation {
    * `InstallRename.moveAsync`; a move back that still fails is thrown as `Resources.formatCodexReleaseSetAside`.
    * @param unpackTimeout How long tar may take, in milliseconds.
    * @param channelTimeout How long `readVersions` may wait for the release, in milliseconds.
-   * @param serverProgram Reads the versions' `notice` through `CodexAppServerProgram.readNotice`, starting the app server's download when
-   * `readVersions` checks the latest version and after an install; `null`, the default, gives no notice and downloads nothing.
+   * @param serverProgram Starts the app server's download when `readVersions` checks the latest version and after an install; `null`, the default,
+   * downloads nothing.
    */
   public constructor(locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv, channels: readonly string[],
     home: string, binDirectory: string, target: string | null, platform: string, extractor: LocatedExecutable | null, runner: CommandRunner,
@@ -18765,7 +18905,7 @@ export declare class CodexInstaller implements IProviderKindInstallation {
   /**
    * Reads the installed Codex's version and the latest release's, which is `null` when no release can be read in time, and without reading
    * a release when no Codex is installed, the one installed isn't a standalone install, or without `checksLatest`. With a `serverProgram` and an
-   * installed Codex, its `notice` is `CodexAppServerProgram.readNotice`'s, which starts the app server's download with `checksLatest`.
+   * installed Codex, `checksLatest` also starts the app server's download, `CodexAppServerProgram.startDownload`.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
@@ -18897,6 +19037,29 @@ export declare class AntigravityAdapter extends AcpAdapter {
   public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
     environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
     timings: ProviderTimings, timer?: ITimer, log?: ILog | null);
+
+  /**
+   * Lists the models, whose session names the plan, then reads the limits with `agy usage --json`.
+   * @returns The limits and the plan, or `null` when the CLI is signed out or can't say.
+   */
+  public override readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
+
+  /**
+   * Stops the reads of the limits that still run, and then the adapter.
+   */
+  public override shutdown(): Promise<void>;
+
+  /**
+   * Reads the limits after a completed reply, without holding the reply.
+   * @returns Once the read has started.
+   */
+  protected override reportPlanUsage(client: AcpClient, provider: Provider | null, listener: ITurnListener, reply: string): Promise<void>;
+
+  /**
+   * Reads the limits again: the notice is the CLI's own unless the answer counts the reply's tokens and the model's pool has room. The pool is then
+   * reported used up, even when the limits can't be read, until the latest of the notice's reset and those of its used-up windows.
+   */
+  protected override readLimitStop(notice: string, answer: JsonReader, provider: Provider | null, model: string | null, listener: ITurnListener): Promise<AcpLimitStop | null>;
 }
 
 /**
@@ -18973,31 +19136,19 @@ export declare class AntigravityProfile {
    * @returns The hidden home.
    */
   public prepareHiddenHome(): string;
-
-  /**
-   * Reads the models kept in `.teamrun-models.json`, or `null` when the file is missing or isn't a list of models.
-   */
-  public readModels(): readonly ProviderModel[] | null;
-
-  /**
-   * Replaces `.teamrun-models.json` atomically with the models; the profile must be prepared.
-   */
-  public keepModels(models: readonly ProviderModel[]): void;
 }
 
 /**
- * Keeps each Antigravity provider's models in its profile, as `AntigravityProfile` reads and writes them.
+ * Reads what `agy usage --json` prints.
  */
-export declare class AntigravityModelStore implements IAcpModelStore {
+export declare class AntigravityUsageReader {
   /**
-   * @param defaultProfileDirectory The profile of the provider-less teammate.
-   * @param tempRoot The agent's temporary root, which the profile names but these files don't use.
+   * Reads the five-hour and weekly limits of each limit pool, the five-hour one first, with the share used and the reset once there is one.
+   * Pools and windows TeamRun doesn't know are left out.
+   * @param output What the command printed.
+   * @returns The windows, or `null` when the output can't be read or holds none.
    */
-  public constructor(defaultProfileDirectory: string, tempRoot: string);
-
-  public keep(provider: Provider | null, models: readonly ProviderModel[]): void;
-
-  public read(provider: Provider | null): readonly ProviderModel[] | null;
+  public static read(output: string): readonly PlanWindow[] | null;
 }
 
 /**
@@ -20035,6 +20186,11 @@ export declare class AcpTurn implements IAcpClientListener {
   public get refusal(): Error | null;
 
   /**
+   * The limit notice, read by the function `holdNotices` set, that nothing has followed yet, or `null`.
+   */
+  public get heldNotice(): string | null;
+
+  /**
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
@@ -20172,6 +20328,23 @@ export declare class AcpTurn implements IAcpClientListener {
    * @param refusalOf Reads a chunk's text, returning the error it stands for or `null`.
    */
   public watchRefusals(refusalOf: (text: string) => Error | null): void;
+
+  /**
+   * Holds back each message chunk of the main agent that opens its message and that a function reads as a limit notice, until something follows it. A
+   * message is known by its `messageId`, and without one a chunk right after other text continues that text.
+   * @param isNotice Tells whether a chunk's text is one.
+   */
+  public holdNotices(isNotice: (text: string) => boolean): void;
+
+  /**
+   * Leaves the held notice out of the turn's text.
+   */
+  public dropNotice(): void;
+
+  /**
+   * Adds the held notice, if any, to the turn's text.
+   */
+  public releaseNoticeAsync(): Promise<void>;
 
   /**
    * Ends delivery at the prompt response boundary. A prompt that ended with `end_turn` first ends the sub-agents that end with their turn, such as

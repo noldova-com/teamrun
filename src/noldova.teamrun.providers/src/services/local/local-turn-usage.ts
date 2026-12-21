@@ -18,6 +18,11 @@ export class LocalTurnUsage {
     this.window = window;
   }
 
+  public addSummary(promptTokens: number | null, completionTokens: number | null): void {
+    this.inputTokens += promptTokens ?? 0;
+    this.outputTokens += completionTokens ?? 0;
+  }
+
   public add(promptTokens: number | null, completionTokens: number | null): ReplyUsage | null {
     if (Object.isNull(promptTokens) || Object.isNull(completionTokens))
       return null;

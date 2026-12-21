@@ -16,10 +16,8 @@ export class ChatRewindParams {
   public readonly messageId: string;
   public readonly restoreFiles: boolean;
   public readonly emptyTexts: readonly string[] | null;
-  public readonly askingReplyIds: readonly string[];
 
-  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts: readonly string[] | null = null,
-    askingReplyIds: readonly string[] = []) {
+  public constructor(chatId: string, messageId: string, restoreFiles: boolean, emptyTexts: readonly string[] | null = null) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
@@ -27,7 +25,6 @@ export class ChatRewindParams {
     this.messageId = messageId;
     this.restoreFiles = restoreFiles;
     this.emptyTexts = emptyTexts;
-    this.askingReplyIds = askingReplyIds;
   }
 
   public static fromJson(value: unknown, path?: string): ChatRewindParams {
@@ -36,8 +33,7 @@ export class ChatRewindParams {
       reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.messageIdField),
       reader.readBoolean(Resources.restoreFilesField),
-      reader.hasField(Resources.emptyTextsField) ? reader.readStringArray(Resources.emptyTextsField) : null,
-      reader.hasField(Resources.askingReplyIdsField) ? reader.readStringArray(Resources.askingReplyIdsField) : []);
+      reader.hasField(Resources.emptyTextsField) ? reader.readStringArray(Resources.emptyTextsField) : null);
   }
 
   public toJson(): JsonObject {
@@ -45,8 +41,7 @@ export class ChatRewindParams {
       [Resources.chatIdField]: this.chatId,
       [Resources.messageIdField]: this.messageId,
       [Resources.restoreFilesField]: this.restoreFiles,
-      ...Object.isNull(this.emptyTexts) ? {} : { [Resources.emptyTextsField]: [...this.emptyTexts] },
-      ...this.askingReplyIds.length === 0 ? {} : { [Resources.askingReplyIdsField]: [...this.askingReplyIds] }
+      ...Object.isNull(this.emptyTexts) ? {} : { [Resources.emptyTextsField]: [...this.emptyTexts] }
     };
   }
 }

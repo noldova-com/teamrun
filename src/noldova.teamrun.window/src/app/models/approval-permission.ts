@@ -34,6 +34,7 @@ import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
 import { ApprovalDetail } from "./approval-detail";
 import { ApprovalInputs } from "./approval-inputs";
+import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class ApprovalPermission {
@@ -49,17 +50,17 @@ export class ApprovalPermission {
   };
 
   public static toRequest(approval: Approval, requesterName: string, answer: ApprovalAnswer | null, providerName: string | null = null,
-    chatTitle: string | null = null): PermissionRequest {
+    chatTitle: string | null = null, hiddenKeys: string | null = null): PermissionRequest {
     const requester = new PermissionRequester(requesterName, Resources.approvalRequesterKind);
     const options = approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
       t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
     if (approval.kind === ApprovalKind.Permission)
-      return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle);
+      return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle, hiddenKeys);
     const subAgent = ApprovalPermission.subAgentOf(approval);
     const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
     const summary = ApprovalPermission.shownSummaryOf(approval);
     const inputs = new ApprovalInputs(approval, summary);
-    const heading = UnseenCharacters.escape(inputs.title);
+    const heading = hiddenKeys ?? UnseenCharacters.escape(inputs.title);
     const lines = [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading,
       ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
       ...inputs.details.map(t => t.text)];
@@ -67,6 +68,7 @@ export class ApprovalPermission {
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
     const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
+      ...ApprovalPermission.isUnsaid(approval) ? [Resources.formatApprovalUnsaid(ApprovalPermission.namedOf(providerName))] : [],
       ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
@@ -103,8 +105,21 @@ export class ApprovalPermission {
   }
 
   private static filesUnnamedOf(providerName: string | null): string {
-    return Resources.formatApprovalFilesUnnamed(Object.isNull(providerName) || String.isNullOrWhitespace(providerName)
-      ? Resources.approvalUnnamedProvider : providerName);
+    return Resources.formatApprovalFilesUnnamed(ApprovalPermission.namedOf(providerName));
+  }
+
+  private static namedOf(providerName: string | null): string {
+    return Object.isNull(providerName) || String.isNullOrWhitespace(providerName) ? Resources.approvalUnnamedProvider : providerName;
+  }
+
+  private static isUnsaid(approval: Approval): boolean {
+    const toolCall = ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalToolCallField] : undefined;
+    return ApprovalPermission.isJsonObject(toolCall)
+      && [Resources.approvalRawInputField, Resources.approvalCallContentField].every(t => ApprovalPermission.isEmpty(toolCall[t] ?? null));
+  }
+
+  private static isEmpty(value: JsonValue): boolean {
+    return Object.isNull(value) || Object.isString(value) && String.isNullOrWhitespace(value) || Object.isObject(value) && Object.keys(value).length === 0;
   }
 
   private static isWithoutFiles(approval: Approval): boolean {
@@ -136,9 +151,7 @@ export class ApprovalPermission {
       return value.includes(Resources.lineBreak)
         ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalDetail.marked(value)].join(Resources.lineBreak)
         : Resources.formatPermissionDetail(detail.label, value);
-    if (detail.kind !== PermissionDetailKind.AgentText)
-      return value;
-    return ApprovalDetail.marked(value);
+    return detail.kind === PermissionDetailKind.AgentText || Resources.lineStartingWithSpace.test(value) ? ApprovalDetail.marked(value) : value;
   }
 
   private static isShownBare(detail: PermissionDetail): boolean {
@@ -146,12 +159,12 @@ export class ApprovalPermission {
   }
 
   private static permissionOf(approval: Approval, requester: PermissionRequester, options: readonly PermissionOption[],
-    answer: ApprovalAnswer | null, chatTitle: string | null): PermissionRequest {
+    answer: ApprovalAnswer | null, chatTitle: string | null, hiddenKeys: string | null): PermissionRequest {
     const payload = PermissionPayload.fromJson(approval.payload);
-    const details = payload.details.map(t => ApprovalPermission.textOf(t));
+    const details = payload.details.filter(t => Object.isNull(hiddenKeys) || !HiddenKeys.isKeys(t)).map(t => ApprovalPermission.textOf(t));
     const separator = payload.details.some(t => ApprovalPermission.isShownBare(t)) ? Resources.permissionBlockSeparator : Resources.lineBreak;
     const chat = Object.isNull(chatTitle) ? null : UnseenCharacters.escape(chatTitle);
-    return new PermissionRequest(approval.id, requester, UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
+    return new PermissionRequest(approval.id, requester, hiddenKeys ?? UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chat) },
       ...details.length > 0 ? { details: details.join(separator) } : {},
       ...approval.isPartial ? { description: Resources.approvalPartialNote } : {},

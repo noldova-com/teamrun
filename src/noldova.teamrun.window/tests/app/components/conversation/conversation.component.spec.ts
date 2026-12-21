@@ -12,6 +12,7 @@ import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
+  AttachmentInput,
   ChatFolderAttachParams,
   Chat,
   ChatListParams,
@@ -166,10 +167,10 @@ describe("ConversationComponent", () => {
     await Wait.until(() => expect(element().querySelector(`${Resources.subAgentStepSelector} nol-tool-call`)).not.toBeNull());
     await settle();
     const press = (target: Element | null): boolean => target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })) ?? false;
-    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] nol-tool-call`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
+    const outside = [`${Resources.subAgentStepSelector}[data-step="2"] .call-row`, ".history strong", "nol-teamrun-composer", ".nol-virtual-list-viewport"]
       .map(t => element().querySelector(t));
 
-    expect(outside.every(t => !Object.isNull(t))).toBe(true);
+    expect(outside.map(t => !Object.isNull(t))).toEqual([true, true, true, true]);
     expect(press(element().querySelector(`${Resources.subAgentStepSelector}[data-step="1"] nol-tool-call`))).toBe(true);
     expect(store().subAgentFocus()?.step).toBe(1);
     for (const target of outside) {
@@ -205,7 +206,7 @@ describe("ConversationComponent", () => {
     beforeEach(async () => {
       cancel = new DeferredResponse();
       context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, running], false, false).toJson())
-        .answer(MethodName.ChatCancel, () => cancel.promise);
+        .answer(MethodName.RunningRepliesStop, () => cancel.promise);
       shown.set(true);
       await Wait.until(() => expect(store().runningReplyOf("c1")?.id).toBe("m2"));
       await settle();
@@ -219,12 +220,12 @@ describe("ConversationComponent", () => {
     ])("stops it once on Escape from %s, and leaves Escape alone while it stops and once nothing runs", async (_, target) => {
       expect(press(target())).toBe(false);
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
 
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       await Wait.until(() => expect(store().runningReplyOf("c1")).toBeNull());
       expect(press(target())).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("stops it once on Escape from the page only while its tab is in view and its chat is selected, not from outside the chat", async () => {
@@ -246,10 +247,10 @@ describe("ConversationComponent", () => {
       await settle();
 
       expect([fromOutside, hidden, unselected]).toEqual([true, true, true]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(document.body)).toBe(false);
       expect(press(document.body)).toBe(true);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("stops it once on Escape from the page after a click in its history while an opened project sets its chat aside", async () => {
@@ -263,7 +264,7 @@ describe("ConversationComponent", () => {
 
       expect([store().selectedConversationId(), store().shownConversationId()]).toEqual([null, "c1"]);
       expect(press(document.body)).toBe(false);
-      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.RunningRepliesStop)).toEqual({ messageIds: ["m2"] });
     });
 
     it("leaves Escape from the page alone once the last click or focus was outside TeamRun or on no element, and takes it after one in any TeamRun view", async () => {
@@ -283,22 +284,22 @@ describe("ConversationComponent", () => {
       view.parentElement!.remove();
 
       expect([afterBlank, afterDocument]).toEqual([true, true]);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(document.body)).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
-      const first = store().stop("c1");
+      await Wait.until(() => expect(element().querySelector("nol-teamrun-history-message .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      const first = store().stopRunning("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
-      expect(await store().stop("c1")).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-history-message .cancel")).click();
+      expect(await store().stopRunning("c1")).toBe(false);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
       cancel.resolve([SampleData.withStatus(running, MessageStatus.Cancelled).toJson()]);
       expect(await first).toBe(true);
@@ -316,9 +317,9 @@ describe("ConversationComponent", () => {
       expect(owners.map(t => press(t))).toEqual(owners.map(() => true));
       expect(held.map(t => press(plain, t))).toEqual(held.map(() => true));
       expect(press(used)).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(0);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
       expect(press(placed("<div contenteditable=\"false\"><button data-focus></button></div>"))).toBe(false);
-      expect(context.count(MethodName.ChatCancel)).toBe(1);
+      expect(context.count(MethodName.RunningRepliesStop)).toBe(1);
     });
   });
 
@@ -374,7 +375,7 @@ describe("ConversationComponent", () => {
     it.each([
       { reply: "a finished reply's footer row", status: MessageStatus.Completed },
       { reply: "a running reply's row with Stop", status: MessageStatus.Running }
-    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+    ])("keeps $reply whole in the history, its last row space-3 of room under it, and a space step between the history and the composer's top edge", async ({ status }) => {
       const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
       replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
@@ -382,13 +383,17 @@ describe("ConversationComponent", () => {
       shown.set(true);
       await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
       await settle();
-      const gap = (): number => {
-        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
-        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
-          - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+      const fits = (): boolean[] => {
+        const last = Required.of([...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1));
+        const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
+        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport")).getBoundingClientRect();
+        const gap = Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top - history.bottom;
+        const room = Number.parseFloat(getComputedStyle(last).paddingBlockEnd);
+        const under = viewport.bottom - MessageGlyphs.footerRowBottomOf(Required.of(last.querySelector(".nol-message-footer")));
+        return [Math.abs(gap - AppearanceFixture.measureLook("space-4")) < 1, Math.abs(room - AppearanceFixture.measureLook("space-3")) < 1, under >= 0];
       };
 
-      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
+      await Wait.until(() => expect(fits()).toEqual([true, true, true]));
     });
 
     it("starts the history right under the teammate row, with no line between them", async () => {
@@ -424,27 +429,31 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each([1_400, 600])("lines the waiting list's title, chips and menus up with the reply text's edges, %d px wide", async width => {
-      element().style.width = `${width}px`;
-      shown.set(true);
-      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
-      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
-        new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1"), SampleData.timestamp),
-        new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
-      ]).toJson());
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
-      await settle();
-      const start = WaitingListEdges.replyTextStartOf(element());
-      const end = WaitingListEdges.replyColumnEndOf(element());
-      const starts = [...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-title"), ...WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-delivery")];
-      const ends = WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-menu");
+    it.each([1_400, 600])("ends each waiting bubble and its Waiting at the reply column's end, and starts a file count at the message box's, %d px wide",
+      async width => {
+        element().style.width = `${width}px`;
+        shown.set(true);
+        await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+        const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
+          new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1", [file]),
+            SampleData.timestamp),
+          new WaitingMessage("w2", MessageDelivery.Queue, new MessageSendParams("c1", "then the docs", SampleData.provenance.requested, "a1"), SampleData.timestamp)
+        ]).toJson());
+        await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(2));
+        await settle();
+        const end = WaitingListEdges.replyColumnEndOf(element());
+        const start = WaitingListEdges.startsOf(element(), ".nol-teamrun-composer-card");
+        const ends = [...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-bubble .nol-message-content"),
+          ...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-state")];
+        const starts = WaitingListEdges.startsOf(element(), ".nol-teamrun-waiting-files");
 
-      for (const edge of starts)
-        AppearanceFixture.expectPixels(edge, start);
-      for (const edge of ends)
-        AppearanceFixture.expectPixels(edge, end);
-      expect([starts.length, ends.length]).toEqual([3, 2]);
-    });
+        for (const edge of ends)
+          AppearanceFixture.expectPixels(edge, end);
+        for (const edge of starts)
+          AppearanceFixture.expectPixels(edge, start[0] ?? Number.NaN);
+        expect([ends.length, starts.length, start.length]).toEqual([4, 1, 1]);
+      });
   });
 
   it("shows its conversation while its tab is open, even while another document covers it, and no longer once the tab closes", async () => {

@@ -717,6 +717,41 @@ describe("ReplyApprovalsComponent", () => {
       AppearanceFixture.expectPixels(content, 6 * Number.parseFloat(style.lineHeight));
     });
 
+    it("starts each file of a narrow Stage card with a bar at one edge when a later name starts with spaces, and not the rest of a wrapped name", async () => {
+      const long = "notes/a-long-trail-name-that-goes-on-past-the-edge-of-a-narrow-card-and-wraps.md";
+      context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m2", ApprovalKind.Permission, "git.stage", "Stage 2 files", { module: "git",
+        subject: "teamrun", risk: "Low", details: [{ label: "Files", kind: "Code", value: `${long}\n    b.md`, isBare: true }] }, SampleData.approval.options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
+      await render();
+      root().style.width = "20rem";
+      const details = required(".nol-permission-card-code");
+      const range = document.createRange();
+      const walker = document.createTreeWalker(details, NodeFilter.SHOW_TEXT);
+      const rows = new Map<number, string>();
+      const bars: DOMRect[] = [];
+      for (let node = walker.nextNode(); !Object.isNull(node); node = walker.nextNode())
+        for (const [index, character] of [...node.textContent ?? ""].entries()) {
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const box = range.getBoundingClientRect();
+          if (character === "\n" || box.width === 0)
+            continue;
+          rows.set(Math.round(box.top), `${rows.get(Math.round(box.top)) ?? ""}${character}`);
+          if (character === "\u2502")
+            bars.push(box);
+        }
+      const drawn = [...rows.entries()].sort(([a], [b]) => a - b).map(([, text]) => text);
+      const edge = details.getBoundingClientRect();
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      expect(drawn.length).toBeGreaterThan(2);
+      expect([drawn.map(t => t.startsWith("\u2502")), drawn.at(-1)]).toEqual([drawn.map((_, i) => i === 0 || i === drawn.length - 1), "\u2502     b.md"]);
+      expect(drawn.slice(0, -1).join("").replaceAll(" ", "")).toBe(`\u2502${long}`);
+      expect(bars).toHaveLength(2);
+      AppearanceFixture.expectPixels(bars[0]!.left, bars[1]!.left);
+      expect(bars.every(t => t.left >= edge.left && t.right <= edge.right && t.top >= edge.top && t.bottom <= edge.bottom)).toBe(true);
+    });
+
     it("names under a served call's title its module, its tool, the teammate and the chat, never the action's ID, as the design draws it", async () => {
       context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m2", ApprovalKind.Permission, "git.commit", "Commit 2 files to dev8/1719-gemini-folder-trust",
         { module: "git", subject: "teamrun", risk: "Medium", details: [], servedTool: "git_commit", servedInput: { message: "Name the chat's folder" } },

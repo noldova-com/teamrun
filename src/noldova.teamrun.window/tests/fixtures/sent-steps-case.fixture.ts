@@ -11,11 +11,11 @@ import type { MessageDetail } from "@noldova/teamrun.protocol";
 export class SentStepsCase {
   public readonly name: string;
   public readonly details: readonly MessageDetail[];
-  public readonly lines: number;
+  public readonly work: readonly string[];
 
-  public constructor(name: string, details: readonly MessageDetail[], lines: number = 1) {
+  public constructor(name: string, details: readonly MessageDetail[], work: readonly string[] = []) {
     this.name = name;
     this.details = details;
-    this.lines = lines;
+    this.work = work;
   }
 }

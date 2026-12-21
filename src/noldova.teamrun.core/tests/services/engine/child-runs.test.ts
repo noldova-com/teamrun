@@ -34,6 +34,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import {
+  HiddenRequest,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -147,6 +148,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([chat.id, null, "TeamRun", text]),
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
     Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed]), JSON.stringify([woken.inReplyTo, woken.status]));
+    Assert.isFalse(woken.isChatStarted);
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id,
       wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 1", text: `…${lines.slice(-20).join("\n").slice(-2000)}` }, wakeReplyId: woken.id }),
@@ -1752,7 +1754,8 @@ export class ChildRunsTests {
       const listener = other.lastListener;
       Assert.isNotNull(listener);
       await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
-        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow]));
+        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow],
+        false, new HiddenRequest("Run hidden", { command: null })));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -1762,6 +1765,9 @@ export class ChildRunsTests {
       await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
     await host.engine.waitForIdle();
 
+    const ended = await host.approvals.findAsync(pending[0]?.id ?? String.empty);
+    Assert.areEqual(JSON.stringify(["Run hidden", null, "Check the tests", "Dana"]), JSON.stringify([ended?.summary,
+      ...["command", "subAgent", "subAgentTeammate"].map(t => JsonReader.fromValue(ended?.payload).toJson()[t])]));
     const row = started[0];
     const child = other.requests[0];
     Assert.isDefined(row);

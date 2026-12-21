@@ -105,7 +105,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ApprovalScope);
     Assert.isDefined(api.PermissionDetail);
     Assert.isDefined(api.PermissionDetailKind);
+    Assert.isDefined(api.HiddenRequest);
     Assert.isDefined(api.PermissionPayload);
+    Assert.isDefined(api.ServedCall);
     Assert.isDefined(api.TypedSummary);
     Assert.isDefined(api.PermissionRisk);
     Assert.isDefined(api.ApprovalStatus);
@@ -132,10 +134,13 @@ export class ProtocolApiTests {
     Assert.isDefined(api.MessageDelivery);
     Assert.isDefined(api.WaitingMessage);
     Assert.isDefined(api.WaitingMessagesPayload);
+    Assert.isDefined(api.WaitingNotice);
+    Assert.isDefined(api.WaitingNoticeKind);
     Assert.isDefined(api.WaitingMessageAddParams);
     Assert.isDefined(api.WaitingMessageEditParams);
     Assert.isDefined(api.WaitingMessageIdParams);
     Assert.isDefined(api.ContextUsage);
+    Assert.isDefined(api.LimitPool);
     Assert.isDefined(api.PlanUsage);
     Assert.isDefined(api.PlanUsageParams);
     Assert.isDefined(api.PlanWindow);
@@ -209,6 +214,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.LinkedFile);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
+    Assert.isDefined(api.DraftReadParams);
+    Assert.isDefined(api.DraftState);
+    Assert.isDefined(api.DraftWrite);
+    Assert.isDefined(api.DraftWriteId);
     Assert.isDefined(api.DraftSaveParams);
     Assert.isDefined(api.ChatPosition);
     Assert.isDefined(api.ReadingPositionSaveParams);
@@ -226,6 +235,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ContentRange);
     Assert.isDefined(api.CutRange);
     Assert.isDefined(api.MessageIdParams);
+    Assert.isDefined(api.MessageIdsParams);
     Assert.isDefined(api.MessageListParams);
     Assert.isDefined(api.MessageSendParams);
     Assert.isDefined(api.MessageSendResult);
@@ -238,7 +248,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
+    Assert.isDefined(api.ImageHeader);
+    Assert.isDefined(api.ImageHeaderReader);
     Assert.isDefined(api.WrittenImageReader);
     Assert.isDefined(api.FileEdit);
     Assert.isDefined(api.DiffLine);

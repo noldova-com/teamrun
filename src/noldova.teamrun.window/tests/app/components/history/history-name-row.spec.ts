@@ -1,0 +1,132 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { VisibleText } from "../../../fixtures/visible-text.fixture";
+import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+import { Resources } from "../../../../src/resources";
+
+describe("HistoryComponent with a reply's time worked and status on its name row", () => {
+  const row = "[data-message-id=m1] .nol-message-header";
+  const worked = Resources.formatWorkedFor(Resources.formatDuration(1_000));
+  let feed: OtherChatsFeed;
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed();
+  });
+
+  afterEach(() => feed.release());
+
+  const shownAsync = async (width: string, status: MessageStatus, isLastTextOnly: boolean): Promise<void> => {
+    feed.view.element().style.width = width;
+    const note = new MessageDetail(0, DetailKind.Note, "TeamRun stopped this reply.", null, OtherChatsFeed.at(0));
+    await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).own("Start the dev server.", 0).put(1, "m0", [note], status, 0, "Claude Code \u00b7 Work").openAsync();
+  };
+  const nameText = (): HTMLElement => Required.of(feed.all(`${row} .name-text`)[0]);
+  const statusText = (): HTMLElement => Required.of(feed.all(`${row} .header-chip .nol-chip-text`)[0]);
+  const middleOf = (selector: string): number => {
+    const box = Required.of(feed.all(`${row} ${selector}`)[0]).getBoundingClientRect();
+    return (box.top + box.bottom) / 2;
+  };
+  const isWhole = (part: HTMLElement): boolean => {
+    const box = part.getBoundingClientRect();
+    return box.width > 0 && part.scrollWidth <= part.clientWidth && box.right <= feed.view.element().getBoundingClientRect().right;
+  };
+
+  describe.each([true, false])("with only the last text shown: %s", isLastTextOnly => {
+    it.each([MessageStatus.Interrupted, MessageStatus.Cancelled, MessageStatus.Failed].flatMap(status => ["260px", "320px", "374px", "426px", "480px"].map(width => [status, width] as const)))(
+      "shows the status %s and the time worked whole in a chat %s wide", async (status, width) => {
+        await shownAsync(width, status, isLastTextOnly);
+        const [text, chip] = [nameText(), statusText()];
+
+        expect([isWhole(text), isWhole(chip), [worked, Resources.shortWorkOf(worked)].includes(text.textContent)]).toEqual([true, true, true]);
+      });
+
+    it("keeps the name, the time, the full time worked and the status on one line in a chat of a normal width", async () => {
+      await shownAsync("900px", MessageStatus.Interrupted, isLastTextOnly);
+      const [text, chip] = [nameText(), statusText()];
+      const middles = [".nol-message-author", ".nol-message-time", ".name-text", ".header-chip"].map(t => Required.of(feed.all(`${row} ${t}`)[0]).getBoundingClientRect())
+        .map(t => (t.top + t.bottom) / 2);
+
+      expect([text.textContent, isWhole(text), isWhole(chip)]).toEqual([worked, true, true]);
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+      expect(chip.getBoundingClientRect().left - text.getBoundingClientRect().right).toBeLessThan(120);
+    });
+  });
+
+  it.each([[true, "BUTTON"], [false, "DIV"]] as const)("puts every text of the name row on one baseline, with only the last text shown: %s", async (isLastTextOnly, parent) => {
+    await shownAsync("900px", MessageStatus.Interrupted, isLastTextOnly);
+    const text = nameText();
+    const baselines = [".nol-message-author", ".nol-message-time", ".name-dot", ".name-text", ".header-chip .nol-chip-text"]
+      .map(t => VisibleText.edgesOf(Required.of(feed.all(`${row} ${t}`)[0])).baseline);
+
+    expect(text.closest(".name-work > *")?.tagName).toBe(parent);
+    expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.05);
+  });
+
+  it("centers a status tag and the arrow on the text each belongs to", async () => {
+    await shownAsync("900px", MessageStatus.Interrupted, true);
+
+    expect(Math.abs(middleOf(".header-chip") - middleOf(".nol-chip-text"))).toBeLessThan(0.05);
+    expect(Math.abs(middleOf(".activity-chevron") - middleOf(".name-text"))).toBeLessThan(0.05);
+  });
+
+  it("centers a running reply's green dot on the time it has worked", async () => {
+    await feed.own("Run the tests.", 0).put(1, "m0", [WorkingGroup.command("Run the tests")], MessageStatus.Running, 0).openAsync();
+
+    expect(Math.abs(middleOf(".activity-dot") - middleOf(".name-text"))).toBeLessThan(0.05);
+  });
+
+  describe.each([true, false])("with only the last text shown: %s, and the status after the last button", isLastTextOnly => {
+    const text = SampleData.detail(2, DetailKind.Text, "The build is done.");
+    const parts: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["nothing", []], ["a text", [text]], ["a command", [WorkingGroup.testing]],
+      ["a command and a text", [WorkingGroup.testing, text]]]);
+
+    it.each([MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.AwaitingApproval].flatMap(status => [...parts.keys()]
+      .flatMap(part => [true, false].map(hasTokens => [status, part, hasTokens] as const))))(
+      "puts the status %s one space-2 after what stands before it, in a reply with %s, its token counts shown: %s", async (status, part, hasTokens) => {
+        await feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).set(Resources.showTokenCountsSetting, hasTokens)
+          .set(Resources.messageFooterSetting, Resources.messageFooterAlways).own("Build it.", 0).put(1, "m0", Required.of(parts.get(part)), status, 0)
+          .measured(12_000, 3_400).openAsync();
+        const before = [".nol-message-author", ".nol-message-time", ".name-text", ".activity-chevron", ".nol-message-copy", ".stats-button", ".cancel"]
+          .flatMap(t => feed.all(`[data-message-id=m1] ${t}`)).map(t => t.getBoundingClientRect().right);
+        const chip = Required.of(feed.all(`${row} .header-chip`)[0]).getBoundingClientRect();
+
+        expect(feed.all("[data-message-id=m1] .stats-button").map(t => t.textContent.includes(" out")))
+          .toEqual(status === MessageStatus.AwaitingApproval ? [] : [hasTokens]);
+        AppearanceFixture.expectPixels(chip.left - Math.max(...before), AppearanceFixture.measureLook("space-2"));
+      });
+  });
+
+  it("shows TeamRun's own note that its row holds whole without an arrow, and one with more to say with an arrow that opens the rest", async () => {
+    const noted = (text: string): MessageDetail => new MessageDetail(0, DetailKind.Note, text, null, OtherChatsFeed.at(0));
+    const whole = `TeamRun stopped this reply because ${"the mode change timed out, ".repeat(8)}as it did before.`;
+    const reasons = "TeamRun stopped this reply.\nThe mode change timed out.";
+    await feed.set(Resources.showLastTextOnlySetting, false).own("Start the dev server.", 0).put(1, "m0", [noted(whole)], MessageStatus.Interrupted, 0)
+      .own("Try it again.", 1).put(3, "m2", [noted(reasons)], MessageStatus.Interrupted, 1).openAsync();
+    const toggles = feed.all(".run-toggle");
+    await feed.clickAsync("[data-message-id=m3] .run-toggle");
+
+    expect([feed.shownTexts(".run-note"), toggles.map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"])]).toEqual([[whole], ["m3"]]);
+    expect(feed.all("[data-message-id=m1] :is(.run-chevron, .call)")).toEqual([]);
+    expect(feed.all("[data-message-id=m3] .call-body")[0]?.textContent).toContain("The mode change timed out.");
+  });
+
+  it("keeps the time of a running reply and its Stop whole beside the name in a narrow chat", async () => {
+    feed.view.element().style.width = "320px";
+    await feed.own("Run the tests.", 0).put(1, "m0", [WorkingGroup.command("Run the tests")], MessageStatus.Running, 0, "Claude Code \u00b7 Work").openAsync();
+    const [text, stop] = [".name-text", ".cancel"].map(t => Required.of(feed.all(`${row} ${t}`)[0]));
+
+    expect([isWhole(Required.of(text)), isWhole(Required.of(stop))]).toEqual([true, true]);
+  });
+});
