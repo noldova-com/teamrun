@@ -472,13 +472,13 @@ describe("WaitingLineComponent", () => {
     counts.push(decided());
     part.clock.advance(guard);
     part.button(1, "Deny").click();
-    await Wait.until(() => expect(part.buttonsOf(2)).toEqual([Resources.answerLineReview, "Deny"]));
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual([Resources.answerLineReview, "Deny"]));
     counts.push(decided());
-    part.button(2, Resources.answerLineReview).click();
+    part.button(1, Resources.answerLineReview).click();
     await part.fixture.whenStable();
     const opened = [part.root.querySelector(".nol-teamrun-answer-card")];
     await part.passGuardAsync();
-    part.button(2, Resources.answerLineReview).click();
+    part.button(1, Resources.answerLineReview).click();
     await part.fixture.whenStable();
 
     expect([counts, opened, part.root.querySelectorAll(".nol-teamrun-answer-card").length]).toEqual([[0, 1, 2], [null], 1]);
@@ -538,7 +538,7 @@ describe("WaitingLineComponent", () => {
     const early = [part.context.count(MethodName.ApprovalDecide), option().getAttribute("aria-disabled")];
     await part.passGuardAsync();
     option().click();
-    await Wait.until(() => expect(outcomeOf(1)).toBeDefined());
+    await Wait.until(() => expect(part.rows()).toHaveLength(1));
 
     expect([early, part.context.parametersOf(MethodName.ApprovalDecide), part.context.count(MethodName.ApprovalDecide)]).toEqual([[0, null],
       { approvalId: "a2", optionId: "allow" }, 1]);
@@ -827,6 +827,7 @@ describe("WaitingLineComponent", () => {
   it("folds answered requests in a row, keeps the run open when the line is drawn again, and closes the card in it with the run", async () => {
     const answered = [command, ask("a3", ApprovalKind.Command, "npm test")].map(t => t.withDecision("allow", later));
     part = await WaitingLinePart.createAsync(note, answered);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
     const run = (): HTMLElement => PartReads.one(part.root, ".nol-teamrun-answer-run");
     const cards = (): number => part.root.querySelectorAll("nol-permission-card").length;
     await part.showAsync(1);
@@ -839,7 +840,7 @@ describe("WaitingLineComponent", () => {
     const again = TestBed.createComponent(WaitingLineComponent);
     again.componentRef.setInput("note", note);
     again.componentRef.setInput("noteId", "m9");
-    again.componentRef.setInput("historyChatId", WaitingLinePart.historyChatId);
+    again.componentRef.setInput("historyChatId", SampleData.conversation.id);
     again.autoDetectChanges();
     await again.whenStable();
     seen.push([undefined, PartReads.one(PartReads.elementOf(again.nativeElement), ".nol-teamrun-answer-run").getAttribute("aria-expanded"), cards()]);

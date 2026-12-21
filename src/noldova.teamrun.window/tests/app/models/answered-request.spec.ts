@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, QuestionOption } from "@noldova/teamrun.protocol";
 
 import { AnsweredRequest } from "../../../src/app/models/answered-request";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -17,8 +17,9 @@ describe("AnsweredRequest", () => {
   const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
     new ApprovalOption("session", "Allow here", ApprovalOutcome.Approved, ApprovalScope.Session),
     new ApprovalOption("never", "Not here", ApprovalOutcome.Denied, ApprovalScope.Session)];
+  const questions = [new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)];
   const ask = (kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
-    new Approval("a", "m2", kind, "native", summary, payload, options, ApprovalStatus.Pending, null, at, null);
+    new Approval("a", "m2", kind, "native", summary, payload, options, ApprovalStatus.Pending, null, at, null, kind === ApprovalKind.Question ? questions : []);
   const read = (approval: Approval, words: string = approval.summary, keys: string | null = null, folder: string | null = null): AnsweredRequest =>
     new AnsweredRequest(approval, words, keys, folder, "/work");
 

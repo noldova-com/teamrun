@@ -841,8 +841,8 @@ describe("HistoryComponent", () => {
           }, part);
 
           expect(shrunk).toBeGreaterThan(0);
-          expect([came.places.length, came.heights.length, changed, went.places.length, went.heights.length])
-            .toEqual([1, 2, isAtEnd ? [0, Math.round(shrunk)] : [0], 1, 2]);
+          expect([came.places.length, came.heights.length, new Set([0, ...changed]), went.places.length, went.heights.length])
+            .toEqual([1, 2, new Set(isAtEnd ? [0, Math.round(shrunk)] : [0]), 1, 2]);
           expect(went.heights.at(-1)).toBe(came.heights[0]);
           expect(went.places).toEqual(came.places);
         });

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, QuestionOption } from "@noldova/teamrun.protocol";
 
 import { AnswerLineGroup } from "../../../src/app/models/answer-line-group";
 import { AnswerLineRow } from "../../../src/app/models/answer-line-row";
@@ -15,8 +15,10 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 describe("AnswerLineGroup", () => {
   const at = SampleData.timestamp;
   const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once), new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
+  const questions = [new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)];
   const ask = (id: string, kind: ApprovalKind = ApprovalKind.Command): Approval =>
-    new Approval(id, "m2", kind, "native", `Request ${id}`, null, options, ApprovalStatus.Pending, null, at, null);
+    new Approval(id, "m2", kind, "native", `Request ${id}`, kind === ApprovalKind.Permission ? { module: "browser", subject: null, risk: "High", details: [] } : null,
+      options, ApprovalStatus.Pending, null, at, null, kind === ApprovalKind.Question ? questions : []);
   const answered = (id: string, kind: ApprovalKind = ApprovalKind.Command, option: string = "allow"): Approval => ask(id, kind).withDecision(option, at);
   const groupsOf = (approvals: readonly Approval[], aloneId: string = ""): readonly AnswerLineGroup[] =>
     AnswerLineGroup.of(AnswerLineRow.of(approvals, "/w"), t => t.approval.id === aloneId);
