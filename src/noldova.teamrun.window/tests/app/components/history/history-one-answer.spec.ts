@@ -332,6 +332,19 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       expect([during, names(), marked()]).toEqual([[String(isOpen || opens)], [String(isOpen || opens)], []]);
     });
 
+  it("opens the name to a folded reply that wrote no text when a link shows it", async () => {
+    asked();
+    checked(2, "The links work.").put(3, "m1", [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at),
+      command(1)], MessageStatus.Completed, 2);
+    await checked(4, "The tests pass.").openAsync();
+    const before = toggles().map(t => t.getAttribute("aria-expanded"));
+
+    feed.view.store().focusMessage(new MessageFocus("c1", "m3", 3, false, null, null));
+
+    await Wait.until(() => expect(toggles().map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]));
+    expect(before).toEqual(["false"]);
+  });
+
   it("keeps the reading place when the setting changes", async () => {
     feed.view.element().style.height = "220px";
     asked();

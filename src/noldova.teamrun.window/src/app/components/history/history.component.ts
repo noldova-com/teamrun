@@ -190,18 +190,21 @@ export class HistoryComponent implements IRowReveal {
         return;
       source.revision();
       const message = source.find(id);
-      const run = Object.isNull(message) ? null : rows.work.runOf(message);
+      if (Object.isNull(message))
+        return;
+      const run = rows.work.runOf(message);
+      const first = (run?.first ?? message).sequence;
       const folds = this.nameFolds();
-      const name = Object.isNull(message) || Object.isNull(folds) ? null : folds.closedNameOver(message);
-      if (!Object.isNull(message) && !Object.isNull(folds) && !Object.isNull(name))
+      const name = Object.isNull(folds) ? null : folds.closedNameOver(message);
+      if (!Object.isNull(folds) && !Object.isNull(name))
         untracked(() => {
           folds.setOpen(name, true);
-          this.revealAt((run?.first ?? message).sequence, 0);
+          this.revealAt(first, 0);
         });
-      if (!Object.isNull(message) && !Object.isNull(run) && rows.isFolded(message))
+      if (!Object.isNull(run) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
-          this.revealAt(run.first.sequence, 0);
+          this.revealAt(first, 0);
         });
     });
   }
