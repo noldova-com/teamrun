@@ -1733,6 +1733,8 @@ export declare class Resources {
   public static readonly lineField: string;
   /** The wire name of a flag's id in the parameters that name one. */
   public static readonly flagIdField: string;
+  /** The line a provider puts before a PowerShell script to have its output in UTF-8, matched in time that grows in step with the script's length. */
+  public static readonly powerShellEncodingLinePattern: RegExp;
   public static readonly mentionMarker: string;
   public static readonly mentionEscape: string;
   public static readonly mentionBacktick: string;

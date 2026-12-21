@@ -125,6 +125,12 @@ describe("AnswerLineRow", () => {
       ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to a terminal", "t1"]]);
   });
 
+  it("joins a command's lines, however many spaces stand in it", () => {
+    const spaces = " ".repeat(200_000);
+
+    expect(`npm${spaces}run${spaces}\n\n  build`.replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText)).toBe(`npm${spaces}run build`);
+  });
+
   it("keeps a reply's requests in the order it gets them", () => {
     const rows = AnswerLineRow.of([ask("b", ApprovalKind.Command, "b", null, options, later), ask("c", ApprovalKind.Command, "c"),
       ask("a", ApprovalKind.Command, "a")], "/w");

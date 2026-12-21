@@ -25,6 +25,8 @@ export class Resources {
     ["\"", ["\""]], ["'", ["'"]], ["“", ["”"]], ["‘", ["’"]], ["„", ["“", "”"]],
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
   ]);
+  public static readonly powerShellEncodingLinePattern: RegExp =
+    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[^;\n{}]+(?:;[ \t]*)?(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
   public static readonly mentionQuoteWordPattern: RegExp = /[\p{L}\p{M}\p{Nd}_]/u;
   public static readonly modelFilePathPattern: RegExp = /^(?:\/|[A-Za-z]:[\\\/]|\\\\)/u;
   public static readonly modelFileNamePattern: RegExp = /[^\\\/]+$/u;

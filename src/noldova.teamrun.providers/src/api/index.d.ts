@@ -6288,7 +6288,6 @@ export declare class Resources {
   public static readonly powerShellNames: readonly string[];
   public static readonly powerShellFlags: readonly string[];
   public static readonly powerShellScriptFlags: readonly string[];
-  public static readonly powerShellEncodingLinePattern: RegExp;
   public static readonly cmdShellName: string;
   public static readonly cmdFlags: readonly string[];
   public static readonly cmdScriptFlags: readonly string[];

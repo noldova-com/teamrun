@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+
 import { Resources } from "../../resources";
 
 export class ShellCall {
@@ -23,7 +25,7 @@ export class ShellCall {
     if (Object.isUndefined(script))
       return null;
     const plain = Resources.shellQuotedWord.test(script) ? ShellCall.unquoted(script) : script;
-    return Object.isUndefined(powerShell) ? plain : plain.replace(Resources.powerShellEncodingLine, String.empty);
+    return Object.isUndefined(powerShell) ? plain : plain.replace(ProtocolResources.powerShellEncodingLinePattern, String.empty);
   }
 
   private static unquoted(word: string): string {

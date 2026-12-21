@@ -1355,7 +1355,7 @@ export class Resources {
   public static readonly answerLineHistorySelector: string = "nol-teamrun-history";
   public static readonly answerLineGuardMilliseconds: number = 500;
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
-  public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
+  public static readonly answerLineBreaks: RegExp = /(?<!\s)\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
   public static readonly posixShellCall: RegExp = /^(?:[^\s'"]*\/)?(?:bash|zsh|sh)(?:\.exe)?\s+-l?c\s+((?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\])+)\s*$/u;
   public static readonly powerShellCall: RegExp =
@@ -1364,8 +1364,6 @@ export class Resources {
   public static readonly shellQuotedWord: RegExp = /^(?:'[^']*'|"(?:\\[^]|[^"\\])*")$/u;
   public static readonly shellWordParts: RegExp = /'([^']*)'|"((?:\\[^]|[^"\\])*)"|\\([^])/gu;
   public static readonly shellDoubleQuotedEscapes: RegExp = /\\([$`"\\\n])/gu;
-  public static readonly powerShellEncodingLine: RegExp =
-    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
   public static readonly folderSeparator: RegExp = /^[\\/]$/u;
   public static readonly answerLineSpace: string = " ";
   public static readonly answerLineSpaces: RegExp = /( )/u;
