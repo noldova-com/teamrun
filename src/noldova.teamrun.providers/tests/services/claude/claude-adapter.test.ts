@@ -23,7 +23,7 @@ import {
   TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
-  type Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
+  Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -3391,6 +3391,18 @@ export class ClaudeAdapterTests {
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(host.createProvider("acc-2", "missing"))));
     writeFileSync(join(provider.profileDir, ".claude.json"), JSON.stringify({ theme: "dark" }));
     Assert.areEqual("", listed(await adapter.listOwnMcpServers(provider)));
+  }
+
+  @TestMethod
+  public tellsWhichModelNamesAnUpdateCanMoveAndThatAModelServersNeverDo(): void {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const served = Provider.fromJson({ ...provider.toJson(), serverAddress: "http://127.0.0.1:11434" });
+
+    const answers = ["opus", "opus[1m]", "default", "claude-opus-5-5", "claude-opus-5-5[1m]"].map(t => adapter.isMovingModel(provider, t));
+
+    Assert.areEqual("true,true,false,false,false false", `${answers.join()} ${adapter.isMovingModel(served, "opus")}`);
   }
 
   @TestMethod

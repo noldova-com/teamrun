@@ -34,6 +34,10 @@ export class ClaudeModelRows {
     return rows;
   }
 
+  public static isMoving(id: string): boolean {
+    return id !== Resources.claudeDefaultModel && !ClaudeModelRows.isExact(id);
+  }
+
   private static defaultRowsOf(model: ModelInfo, exactId: string | null, models: readonly ModelInfo[]): readonly ClaudeModelRow[] {
     const same = Object.isNull(exactId) ? [] : ClaudeModelRows.namedBy(exactId, models);
     const shared = same.find(t => ClaudeModelRows.isExact(t.value)) ?? same[0];

@@ -905,7 +905,8 @@ export class RequestDispatcher {
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryLimitsUnread(number, kindName), [ProtocolResources.fallbacksField]);
       const list = provider.enabled ? await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)) : null;
       const listed = Object.isNull(entry.model) || Object.isNull(list) ? undefined : ProviderModel.findIn(list.models, entry.model);
-      const isKept = kept.some(t => t.providerId === entry.providerId && t.model === entry.model);
+      const isSameModel = (other: TeammateFallback): boolean => other.providerId === entry.providerId && other.model === entry.model;
+      const isKept = fallbacks.slice(0, index).filter(isSameModel).length < kept.filter(isSameModel).length;
       if (!isKept && !Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryModelUnlisted(entry.model, kindName), [ProtocolResources.fallbacksField]);
       const earlier = entries.findIndex(t => t.equals(entry)) + 1;

@@ -104,10 +104,11 @@ export class ProviderKindsService implements IProviderKindsService {
   }
 
   public async exactModelAsync(providerId: string, model: string | null): Promise<string | null> {
-    if (Object.isNull(model) || this.catalogs.get(providerId)?.models.some(t => t.id === model) === true)
+    const provider = Object.isNull(model) ? null : await this.providers.findAsync(providerId);
+    if (Object.isNull(model) || Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))
       return model;
-    const provider = await this.providers.findAsync(providerId);
-    if (Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))
+    const isListed = this.catalogs.get(providerId)?.models.some(t => t.id === model) === true;
+    if (isListed && this.registry.get(provider.kind).isMovingModel?.(provider, model) !== true)
       return model;
     const list = await this.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
     return Object.isNull(list) || list.partial ? model : ProviderModel.exactIdIn(list.models, model);

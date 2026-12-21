@@ -54,6 +54,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
+  public isMovingModel?: (provider: Provider, model: string) => boolean;
   public compactsOwnSessionAt?: (windowTokens: number) => boolean;
   public releaseProviderAsync?: (provider: Provider) => Promise<void>;
   public lastListener: ITurnListener | null = null;

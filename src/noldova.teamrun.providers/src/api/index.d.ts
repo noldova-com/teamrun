@@ -9496,6 +9496,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
 
   /**
+   * Says whether a model id is one of Claude Code's names without a version, such as `opus`, which an update moves to a newer model.
+   * @param provider The provider the model is chosen for.
+   * @param model The model's id.
+   * @returns Whether the id has no version; `false` for a provider with a model server, whose ids stay.
+   */
+  public isMovingModel(provider: Provider, model: string): boolean;
+
+  /**
    * Says whether Claude Code compacts its own session in a model window of this size: it takes an auto-compact window of 100,000 tokens or more,
    * so in a smaller window, such as a model server's, it never compacts and TeamRun compacts the session itself.
    * @param windowTokens The model's context length in tokens.

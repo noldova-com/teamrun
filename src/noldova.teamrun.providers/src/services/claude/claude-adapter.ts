@@ -828,6 +828,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
+  public isMovingModel(provider: Provider, model: string): boolean {
+    return Object.isNull(provider.serverAddress) && ClaudeModelRows.isMoving(model);
+  }
+
   public compactsOwnSessionAt(windowTokens: number): boolean {
     return windowTokens >= Resources.claudeAutoCompactWindowMinimum;
   }

@@ -845,6 +845,15 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
 
   /**
+   * Says whether a model id is a name the provider can move to another model, such as `opus`, so a choice of it is read again before it is saved.
+   * Without it, an id the provider lists never moves.
+   * @param provider The provider the model is chosen for.
+   * @param model The model's id.
+   * @returns Whether the id can come to mean another model.
+   */
+  isMovingModel?(provider: Provider, model: string): boolean;
+
+  /**
    * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
    * Without it, the provider's Compacts on its own ability decides.
    * @param windowTokens The model's context length in tokens.
@@ -2750,7 +2759,7 @@ export interface IProviderKindsService {
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
   /**
-   * The exact id to save for a chosen model: when the last catalog read has no model under that id, reads the provider's catalog now and takes the
+   * The exact id to save for a chosen model: when the last catalog read has no model under that id, or the id can move, reads the provider's catalog now and takes the
    * model that lists the name in its `movingIds`.
    * @param providerId The provider.
    * @param model The chosen model, or null for the provider default.
