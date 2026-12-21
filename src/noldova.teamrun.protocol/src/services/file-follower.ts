@@ -77,9 +77,10 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
       for (const key of row.past.replaced)
         if (!taken.has(key))
           file.replace(key);
-      this.keepLeftPaths(file);
       return { file, taken };
     });
+    for (const { file } of joined)
+      this.keepLeftPaths(file);
     for (const { file, taken } of joined)
       for (const other of taken.values())
         this.merge(file, other);
@@ -105,7 +106,8 @@ export class FileFollower<T extends FileEdit | FileChangeSummary> {
 
   private joinedFileOf(row: T, taken: ReadonlyMap<string, FollowedFile<T>>, name: string): FollowedFile<T> {
     const key = FilePathKey.of(row.startPath);
-    const known = taken.get(key) ?? (row.past.isNew ? undefined : this.byLeftPath.get(key));
+    const isInItsPlace = row.past.isNew && row.past.replaced.includes(key);
+    const known = isInItsPlace ? undefined : taken.get(key) ?? (row.past.isNew ? undefined : this.byLeftPath.get(key));
     if (!Object.isUndefined(known))
       return known;
     const file = new FollowedFile<T>(row.startPath, row.kind, row.past.birth, row.past.identityIn(name));

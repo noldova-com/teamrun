@@ -19,10 +19,12 @@ type Row = FileEdit | FileChangeSummary;
 export class FileFollowerTests {
   private static readonly paths: readonly string[] = ["a", "b", "c"];
   private static readonly stepCount: number = 4;
+  private static readonly shownCount: number = 12;
 
   private readonly reader: FileChangeReader = new FileChangeReader();
   private readonly edits: Map<string, readonly FileEdit[]> = new Map();
   private readonly counts: Map<string, readonly FileChangeSummary[]> = new Map();
+  private readonly differences: string[] = [];
 
   @TestMethod
   public showsTheSameFilesHoweverTheStepsOfAReplyAreSplitIntoSeveral(): void {
@@ -37,15 +39,21 @@ export class FileFollowerTests {
         const name = parts.map(t => t.join(", ")).join(" | ");
         const full = this.reader.trailsOf(parts.map(t => this.editsOf(t)));
         const counted = this.reader.trailsOf(parts.map(t => this.countsOf(t)));
-        Assert.areEqual(expected, FileFollowerTests.linesOf(full), name);
-        Assert.areEqual(totals, FileFollowerTests.totalsOf(counted), `${name}, counts`);
+        this.compare(expected, FileFollowerTests.linesOf(full), name);
+        this.compare(totals, FileFollowerTests.totalsOf(counted), `${name}, counts`);
         const identities = full.map(t => t.past.identity);
-        Assert.areEqual(identities.length, new Set(identities).size, name);
-        Assert.areEqual(identities.join(), counted.map(t => t.past.identity).join(), name);
+        this.compare(String(identities.length), String(new Set(identities).size), `${name}, different identities`);
+        this.compare(identities.join(), counted.map(t => t.past.identity).join(), `${name}, identities`);
       }
       this.checkIdentity(steps);
     }
     Assert.isTrue(count > 1_000);
+    Assert.areEqual(String.empty, this.differences.slice(0, FileFollowerTests.shownCount).join("\n"), `${this.differences.length} differences`);
+  }
+
+  private compare(expected: string | undefined, actual: string | undefined, name: string): void {
+    if (expected !== actual)
+      this.differences.push(`${name}: expected "${expected}", not "${actual}"`);
   }
 
   private checkIdentity(steps: readonly string[]): void {
@@ -58,9 +66,9 @@ export class FileFollowerTests {
     const before = identityAt(this.reader.trailsOf([this.editsOf(earlier)], ["r1"]), from);
     const grown = identityAt(this.reader.trailsOf([this.editsOf(steps)], ["r1"]), to ?? from);
     const joined = identityAt(this.reader.trailsOf<Row>([this.editsOf(earlier), this.countsOf([last])], ["r1", "r2"]), to ?? from);
-    Assert.areEqual(grown, joined, steps.join(", "));
+    this.compare(grown, joined, `${steps.join(", ")}, joined identity`);
     if (!Object.isUndefined(before) && !Object.isUndefined(grown))
-      Assert.areEqual(before, grown, steps.join(", "));
+      this.compare(before, grown, `${steps.join(", ")}, grown identity`);
   }
 
   private editsOf(steps: readonly string[]): readonly FileEdit[] {
