@@ -58,15 +58,63 @@ class ShortReplyCase {
   }
 }
 
+class NameFrame {
+  public readonly top: number;
+  public readonly height: number;
+
+  public constructor(top: number, height: number) {
+    this.top = top;
+    this.height = height;
+  }
+}
+
+class NamePlace {
+  private readonly isUp: boolean;
+  private startTop: number | null = null;
+  private startHeight: number = 0;
+  private tallest: number = 0;
+  private lastTop: number = 0;
+  private lastHeight: number = 0;
+
+  public constructor(isUp: boolean) {
+    this.isUp = isUp;
+  }
+
+  public see(top: number, height: number): readonly string[] {
+    const faults: string[] = [];
+    if (Object.isNull(this.startTop)) {
+      this.startTop = top;
+      this.startHeight = height;
+      this.lastTop = top;
+      this.lastHeight = height;
+    }
+    this.tallest = Math.max(this.tallest, height);
+    const drift = top - this.startTop;
+    const growth = this.isUp ? 0 : Math.ceil(this.tallest - this.startHeight);
+    if (drift >= 0.5)
+      faults.push(`the name line moved down by ${drift.toFixed(1)} px`);
+    if (drift <= -growth - 0.5)
+      faults.push(`the name line moved up by ${(-drift).toFixed(1)} px while the row grew by ${growth.toFixed(1)} px`);
+    const step = top - this.lastTop;
+    const grown = this.isUp ? 0 : Math.ceil(Math.max(0, height - this.lastHeight));
+    if (step >= 0.5)
+      faults.push(`the name line moved back down by ${step.toFixed(1)} px from one frame to the next`);
+    if (step <= -grown - 0.5)
+      faults.push(`the name line moved up by ${(-step).toFixed(1)} px from one frame to the next while the row grew by ${grown.toFixed(1)} px`);
+    this.lastTop = top;
+    this.lastHeight = height;
+    return faults;
+  }
+}
+
 class ReplyFrames {
   private readonly feed: OtherChatsFeed;
   private readonly isUp: boolean;
   private readonly isLastTextOnly: boolean;
   private readonly frames: string[] = [];
   private readonly faults: string[] = [];
+  private readonly namePlace: NamePlace;
   private frame: number = 0;
-  private startNameTop: number | null = null;
-  private startHeight: number = 0;
   private textOffset: number | null = null;
   private height: number = 0;
   private readTop: number | null = null;
@@ -78,6 +126,7 @@ class ReplyFrames {
     this.feed = feed;
     this.isUp = isUp;
     this.isLastTextOnly = isLastTextOnly;
+    this.namePlace = new NamePlace(isUp);
   }
 
   public async duringAsync(moment: ReplyMoment, change: () => Promise<void>): Promise<void> {
@@ -153,18 +202,9 @@ class ReplyFrames {
     const loss = this.height - row.height;
     if (loss >= 0.5)
       this.fault(`the row lost ${loss.toFixed(1)} px`);
-    const nameTop = name.top - view.top;
-    if (Object.isNull(this.startNameTop)) {
-      this.startNameTop = nameTop;
-      this.startHeight = row.height;
-    }
     this.height = Math.max(this.height, row.height);
-    const drift = nameTop - this.startNameTop;
-    const growth = this.isUp ? 0 : Math.ceil(this.height - this.startHeight);
-    if (drift >= 0.5)
-      this.fault(`the name line moved down by ${drift.toFixed(1)} px`);
-    if (drift <= -growth - 0.5)
-      this.fault(`the name line moved up by ${(-drift).toFixed(1)} px while the row grew by ${growth.toFixed(1)} px`);
+    for (const fault of this.namePlace.see(name.top - view.top, row.height))
+      this.fault(fault);
     if (Object.isUndefined(text)) {
       if (this.isTextSeen && !this.isLastTextOnly)
         this.fault("the text disappeared");
@@ -188,6 +228,30 @@ class ReplyFrames {
     this.readTop = readTop;
   }
 }
+
+describe("The short reply's name line check", () => {
+  const faultsOf = (isUp: boolean, ...frames: readonly NameFrame[]): readonly string[] => {
+    const place = new NamePlace(isUp);
+    return frames.flatMap(t => place.see(t.top, t.height));
+  };
+  const at = (top: number, height: number): NameFrame => new NameFrame(top, height);
+
+  it("fails a name line that bounces back down and up again after its row grew, at the chat's end", () => {
+    expect(faultsOf(false, at(300, 80), at(240, 140), at(260, 140), at(240, 140))).toEqual([
+      "the name line moved back down by 20.0 px from one frame to the next",
+      "the name line moved up by 20.0 px from one frame to the next while the row grew by 0.0 px"]);
+  });
+
+  it("passes a name line that moves up with its row's growth at the chat's end, rounded up to the whole pixel the list scrolls by", () => {
+    expect(faultsOf(false, at(300, 80), at(284, 95.3), at(284, 95.7), at(276, 103.2))).toEqual([]);
+  });
+
+  it("fails any move of the name line while the reader is scrolled up", () => {
+    expect(faultsOf(true, at(300, 80), at(300, 140), at(299, 140))).toEqual([
+      "the name line moved up by 1.0 px while the row grew by 0.0 px",
+      "the name line moved up by 1.0 px from one frame to the next while the row grew by 0.0 px"]);
+  });
+});
 
 describe("HistoryComponent with a short reply", () => {
   const one = "You're welcome.";
