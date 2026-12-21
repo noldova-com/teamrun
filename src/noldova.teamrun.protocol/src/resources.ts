@@ -255,8 +255,9 @@ export class Resources {
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffHunkPrefix: string = "@@";
-  public static readonly diffRemovedFilePrefix: string = "---";
-  public static readonly diffAddedFilePrefix: string = "+++";
+  public static readonly diffHunkPattern: RegExp = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
+  public static readonly diffRemovedFilePrefix: string = "--- ";
+  public static readonly diffAddedFilePrefix: string = "+++ ";
   public static readonly lineSeparator: string = "\n";
   public static readonly contentField: string = "content";
   public static readonly addKind: string = "add";

@@ -2435,6 +2435,11 @@ export declare class Resources {
    * The diffHunkPrefix protocol value.
    */
   public static readonly diffHunkPrefix: string;
+
+  /**
+   * The diffHunkPattern protocol value, whose groups are the old and the new line count of a hunk's header.
+   */
+  public static readonly diffHunkPattern: RegExp;
   /**
    * The diffRemovedFilePrefix protocol value.
    */

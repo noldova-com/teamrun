@@ -209,6 +209,17 @@ describe("EditedFilesComponent", () => {
     ]);
   });
 
+  it("counts and colors changed lines whose text starts like a file header", async () => {
+    const diff = "--- a/query.sql\n+++ b/query.sql\n@@ -1,3 +1,3 @@\n keep\n--- total\n---count;\n+++ total\n+++count;";
+    const files = EditedFilesFixture.render(EditedFilesFixture.codexEdits([{ path: "query.sql", kind: "update", diff }]), null, new ReplyExpansion(), true);
+    await files.clickAsync(files.button("button.header"));
+    await files.clickAsync(EditedFilesFixture.expandButton(files.one(".files > li")));
+
+    expect(files.rowsShown()).toEqual(["Edited 1 file +2 -2", "query.sql Edited +2 -2"]);
+    expect(files.all(".diff .added-line").map(t => t.textContent.trim())).toEqual(["+++ total", "+++count;"]);
+    expect(files.all(".diff .removed-line").map(t => t.textContent.trim())).toEqual(["--- total", "---count;"]);
+  });
+
   it.each(["edit move", "move edit", "move move", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit", "move move move"])(
     "says Moved in the top line, the row and the names a screen reader hears for the changes %s, made in one reply or in joined ones", async order => {
       const changes = order.split(" ").map(t => ({ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "@@ -1 +1 @@\n-a\n+b" }));

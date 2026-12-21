@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DetailKind, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
+import { DetailKind, type DiffLine, DiffLineKind, FileChangeReader, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class FileChangeReaderTests {
@@ -324,6 +324,73 @@ export class FileChangeReaderTests {
 
     Assert.areEqual("true,true,true,true", some.join(","));
     Assert.areEqual("false,false,false,false,false", none.join(","));
+  }
+
+  @TestMethod
+  public countsTheLinesOfAGitDiffAsGitDoesWhenTheirTextStartsLikeAFileHeader(): void {
+    const query = ["diff --git a/query.sql b/query.sql", "index c2c61ef..491ed3a 100644", "--- a/query.sql", "+++ b/query.sql",
+      "@@ -1,5 +1,5 @@", "--- first", "---", "+++ first", "+++", " line 3", " line 4", " line 5",
+      "@@ -11,8 +11,8 @@ line 10", " line 11", " line 12", " line 13", "-++index;", "-++ b/fake", "+--index;", "+-- a/fake", " line 16", " line 17", " line 18",
+      "@@ -27,4 +27,4 @@ line 26", " line 27", " line 28", " line 29", "---- last", "++++ last"];
+    const two = ["diff --git a/two.sql b/two.sql", "index 55995aa..d58adb9 100644", "--- a/two.sql", "+++ b/two.sql",
+      "@@ -1,2 +1,3 @@", " keep", "--- total", "+++ total", "++++", "\\ No newline at end of file"];
+
+    Assert.areEqual("5:5", FileChangeReaderTests.countsOf(query.join("\n")));
+    Assert.areEqual("2:1", FileChangeReaderTests.countsOf(two.join("\n")));
+    Assert.areEqual("7:6", FileChangeReaderTests.countsOf([...query, ...two, String.empty].join("\n")));
+    Assert.areEqual([...query, ...two].filter(t => /^(?:@@ |--- a\/|\+\+\+ b\/)/u.test(t)).join("|"),
+      FileChangeReaderTests.linesOf([...query, ...two].join("\n")).filter(t => t.kind === DiffLineKind.Meta).map(t => t.text).join("|"));
+    Assert.areEqual("-- first|--|++index;|++ b/fake|--- last|-- total",
+      FileChangeReaderTests.linesOf([...query, ...two].join("\n")).filter(t => t.kind === DiffLineKind.Removed).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public takesALineInsideAHunkByItsFirstCharacterWhereverItStands(): void {
+    const texts = ["++", "--", "+++", "---", "++index;", "--index;", "++ b/a.sql", "-- a/a.sql", "+++ b/a.sql", "--- a/a.sql", "@@ -1 +1 @@"];
+    const hunk = (at: number, line: string): readonly string[] => [`@@ -10,${line.startsWith("-") ? 3 : 2} +10,${line.startsWith("+") ? 3 : 2} @@`,
+      ...[" one", " two"].toSpliced(at, 0, line)];
+    const file = (at: number, line: string): readonly string[] => ["--- a/a.sql", "+++ b/a.sql", ...hunk(at, line), ...hunk(at, line)];
+
+    for (const text of texts)
+      for (const at of [0, 1, 2]) {
+        const added = [...file(at, `+${text}`), ...file(at, `+${text}`)].join("\n");
+        const removed = [...file(at, `-${text}`), ...file(at, `-${text}`)].join("\n");
+        Assert.areEqual("4:0", FileChangeReaderTests.countsOf(added), `+${text} at ${at}`);
+        Assert.areEqual("0:4", FileChangeReaderTests.countsOf(removed), `-${text} at ${at}`);
+        for (const diff of [added, removed]) {
+          Assert.areEqual(8, FileChangeReaderTests.linesOf(diff).filter(t => t.kind === DiffLineKind.Meta).length);
+          Assert.areEqual(4, FileChangeReaderTests.linesOf(diff).filter(t => t.text === text && t.kind !== DiffLineKind.Meta).length);
+        }
+      }
+  }
+
+  @TestMethod
+  public countsSuchLinesWithoutAHunkOrItsLineCountsAndAfterCountsThatDontFit(): void {
+    const cases: readonly (readonly [string, readonly string[], string])[] = [
+      ["1:1", ["--- total", "+++ sum"], "Removed,Added"],
+      ["2:2", ["---", "--- a", "+++ b", "+++"], "Removed,Removed,Added,Added"],
+      ["1:1", ["@@", "--- total", "+++ sum", " end"], "Meta,Removed,Added,Context"],
+      ["1:1", ["@@ -1 +1 @@", "--- total", "+++ sum"], "Meta,Removed,Added"],
+      ["2:2", ["@@", "-a", "+b", "--- a/b", "+++ b/b", "@@", "-a", "+b"], "Meta,Removed,Added,Meta,Meta,Meta,Removed,Added"],
+      ["1:1", ["@@ -1 +1 @@", "--- total", "\\ No newline at end of file", "+++ sum", "\\ No newline at end of file"], "Meta,Removed,Context,Added,Context"],
+      ["1:1", ["@@ -1,3 +1,3 @@", " a", "", "--- total", "+++ sum", "--- a/b", "+++ b/b", "@@ -0,0 +0,0 @@"], "Meta,Context,Removed,Added,Meta,Meta,Meta"],
+      ["2:2", ["@@ -1 +1 @@", "-a", "+b", "--- c", "+++ d"], "Meta,Removed,Added,Removed,Added"],
+      ["2:2", ["@@ -1,9 +1,9 @@", "-a", "+b", "@@ -20 +20 @@", "--- c", "+++ d"], "Meta,Removed,Added,Meta,Removed,Added"]
+    ];
+
+    for (const [counts, lines, kinds] of cases) {
+      Assert.areEqual(counts, FileChangeReaderTests.countsOf(lines.join("\n")), lines.join("|"));
+      Assert.areEqual(kinds, FileChangeReaderTests.linesOf(lines.join("\n")).map(t => t.kind).join(","), lines.join("|"));
+    }
+  }
+
+  private static linesOf(diff: string): readonly DiffLine[] {
+    return new FileChangeReader().editsOf(FileChangeReaderTests.message([{ changes: [{ path: "a.sql", kind: "update", diff }] }])).flatMap(t => t.lines);
+  }
+
+  private static countsOf(diff: string): string {
+    return new FileChangeReader().editsOf(FileChangeReaderTests.message([{ changes: [{ path: "a.sql", kind: "update", diff }] }]))
+      .map(t => `${t.additions}:${t.deletions}`).join(",");
   }
 
   private static message(payloads: readonly JsonValue[]): Message {
