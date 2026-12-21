@@ -17,14 +17,14 @@ LICENSE file in the root directory of this source tree.
   </ul>
 }
 @if (messages().length > 0) {
-  <section class="nol-teamrun-waiting" [attr.aria-label]="resources.waitingMessagesLabel">
+  <section #section class="nol-teamrun-waiting" [attr.aria-label]="resources.waitingMessagesLabel">
     <ul class="nol-teamrun-waiting-list">
       @for (waiting of messages(); track waiting.id) {
         @let line = firstLineOf(waiting);
         <li class="nol-teamrun-waiting-row">
           <nol-message class="nol-teamrun-waiting-bubble" [author]="author" [time]="timeOf(waiting)" [blocks]="blocksOf(waiting)" [key]="waiting.id"
             [layout]="layout" [hanging]="true" [actionsShown]="false" [footer]="false" [copyable]="false" [timeFormat]="clockTime" [mentions]="mentions()" />
-          <div class="nol-teamrun-waiting-foot">
+          <div #foot class="nol-teamrun-waiting-foot">
             @if (countsFilesBelow(waiting)) {
               <span class="nol-teamrun-waiting-files">{{ resources.formatFileCount(waiting.message.attachments.length) }}</span>
             }

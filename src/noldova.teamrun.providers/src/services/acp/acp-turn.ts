@@ -807,14 +807,19 @@ export class AcpTurn implements IAcpClientListener {
     const before = diff.hasField(Resources.acpOldTextField) ? diff.readNullableString(Resources.acpOldTextField) : null;
     const after = diff.readString(Resources.acpNewTextField);
     const lines = [
-      ...String.isNullOrEmpty(before) ? [] : before.split(Resources.lineSeparator).map(t => `${Resources.diffRemovedPrefix}${t}`),
-      ...after.length === 0 ? [] : after.split(Resources.lineSeparator).map(t => `${Resources.diffAddedPrefix}${t}`)
+      ...AcpTurn.linesOf(before ?? String.empty).map(t => `${Resources.diffRemovedPrefix}${t}`),
+      ...AcpTurn.linesOf(after).map(t => `${Resources.diffAddedPrefix}${t}`)
     ];
     return {
       [Resources.pathField]: diff.readNonBlankString(Resources.pathField),
       [Resources.kindField]: String.isNullOrEmpty(before) ? Resources.addChangeKind : Resources.updateChangeKind,
       [Resources.diffField]: lines.join(Resources.lineSeparator)
     };
+  }
+
+  private static linesOf(text: string): readonly string[] {
+    const lines = text.split(Resources.lineSeparator);
+    return lines.at(-1) === String.empty ? lines.slice(0, -1) : lines;
   }
 
   private async denyAsync(key: string): Promise<void> {

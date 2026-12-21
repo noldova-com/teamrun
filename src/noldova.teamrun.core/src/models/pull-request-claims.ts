@@ -11,9 +11,11 @@ import type { CreatedPullRequest } from "@noldova/teamrun.protocol";
 export class PullRequestClaims {
   public readonly created: readonly CreatedPullRequest[];
   public readonly undecided: readonly string[];
+  public readonly isGiven: boolean;
 
-  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[]) {
+  public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean) {
     this.created = [...created];
     this.undecided = [...undecided];
+    this.isGiven = isGiven;
   }
 }

@@ -22,6 +22,7 @@ import { FormatterService } from "../services/formatter.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
+import { LiveReplies } from "./live-replies";
 import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
 import type { ReplyExpansion } from "./reply-expansion";
@@ -131,6 +132,7 @@ export class WorkLines {
     equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
   });
 
+  public readonly live: LiveReplies;
   public readonly shape: Signal<string> = computed(() =>
     [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
 
@@ -138,6 +140,7 @@ export class WorkLines {
     private readonly formatter: FormatterService, private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
     private readonly receivedOf: (message: Message) => WakeReceived | null, private readonly runningOf: (chatId: string) => readonly BackgroundTask[],
     private readonly canJoin: (message: Message) => boolean, private readonly emptyRepliesOn: (messages: readonly Message[]) => readonly Message[]) {
+    this.live = new LiveReplies(formatter, runningOf);
   }
 
   public runOf(message: Message): WorkRun | null {
@@ -240,14 +243,11 @@ export class WorkLines {
   }
 
   public isLive(run: WorkRun, workers: readonly Message[]): boolean {
-    const answers = this.answersIn(run, workers);
-    const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
-    return answers.some(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
+    return this.live.workingIn(this.answersIn(run, workers)).length > 0;
   }
 
   public startedIn(run: WorkRun, workers: readonly Message[]): number | null {
-    const starts = this.answersIn(run, workers).map(t => t.startedAt).filter(t => !Object.isNull(t));
-    return starts.length === 0 || !this.isLive(run, workers) ? null : Math.min(...starts.map(t => Date.parse(t)));
+    return this.live.startedIn(this.answersIn(run, workers));
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
@@ -255,8 +255,7 @@ export class WorkLines {
   }
 
   public workingIn(run: WorkRun, workers: readonly Message[] = []): readonly Message[] {
-    const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
-    return [...run.replies, ...workers].filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
+    return this.live.workingIn([...run.replies, ...workers]);
   }
 
   public isOpen(run: WorkRun): boolean {

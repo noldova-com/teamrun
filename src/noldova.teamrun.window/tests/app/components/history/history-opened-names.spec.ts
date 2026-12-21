@@ -117,9 +117,10 @@ describe("HistoryComponent with Show only a reply's last text on and a name open
       const brightTexts = (): readonly string[] => views().filter(t => getComputedStyle(t).color === bright).map(t => t.textContent.trim());
       const closed = views().map(t => t.textContent.trim());
       const closedBright = brightTexts();
+      const closedRows = rowsOf().length;
       await openNamesAsync();
 
-      expect(views().length).toBeGreaterThan(closed.length);
+      expect(rowsOf().length).toBeGreaterThan(closedRows);
       expect([closedBright, brightTexts()]).toEqual([closed, closed]);
     });
 

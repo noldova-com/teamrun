@@ -65,7 +65,8 @@ export class CreatedPullRequestsTests {
 
     Assert.areEqual(JSON.stringify([{ chatId: "c1", host: "github.com", path: "noldova-com/app", number: 7, branch: "feature",
       url: "https://github.com/noldova-com/app/pull/7", createdAt: "2026-12-11T08:00:00.000Z" }]), JSON.stringify(store.kept.map(t => t.toJson())));
-    Assert.areEqual([EventName.PullRequestCreated].join(), events.events.map(t => t.name).join());
+    Assert.areEqual([EventName.PullRequestCreated, EventName.TeammatePullRequestsChanged, EventName.TeammatePullRequestsChanged].join(),
+      events.events.map(t => t.name).join());
     Assert.areEqual(JSON.stringify(store.kept[0]?.toJson()), JSON.stringify(events.events[0]?.payload));
     Assert.areEqual(0, log.lines.length);
   }
