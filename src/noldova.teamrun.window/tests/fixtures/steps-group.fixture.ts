@@ -241,16 +241,17 @@ export class StepsGroup {
       const before = this.members[index - 1];
       const command = this.commands.get(index) ?? null;
       const isFolded = isLastTextOnly && !Object.isUndefined(before) && !member.staysInLine
-        && (!member.keepsName(before) || member.isUnderCommand && !member.isLate && !before.isOther);
+        && (member.isUnderCommand ? !member.isLate && !before.isOther : !member.keepsName(before));
+      const named = (): StepsPart => Required.of(isLastTextOnly && !member.staysInLine ? parts.findLast(t => !t.isLine) : parts.at(-1));
       if (isLastTextOnly && member.isUnderChat && !member.staysInLine && !Object.isUndefined(before) && !member.keepsName(before))
-        Required.of(parts.at(-1)).received++;
+        named().received++;
       if ((member.isUnderChat || member.isUnderCommand || member.staysInLine) && !isFolded)
         parts.push(new StepsPart(`line above ${member.staysInLine ? "the end" : id}`, minute, true, command));
       else if (!Object.isNull(command))
-        Required.of(parts.at(-1)).workers.push(command);
+        named().workers.push(command);
       if (!member.staysInLine && member.keepsName(before))
         parts.push(new StepsPart(id, minute, false));
-      Required.of(parts.at(-1)).add(member, minute, Required.of(this.texts[index]), Required.of(this.works[index]), this.checks.get(index) ?? null);
+      named().add(member, minute, Required.of(this.texts[index]), Required.of(this.works[index]), this.checks.get(index) ?? null);
     }
     return parts;
   }

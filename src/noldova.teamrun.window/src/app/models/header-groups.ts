@@ -25,7 +25,7 @@ export class HeaderGroups {
     const isWhole = ChatDetails.lastTextOnly();
     const runs: Message[][][] = [];
     const runOf = new Map<string, Message[][]>();
-    const lines = new NameLines((last, line) => this.trails(last, line));
+    const lines = new NameLines(this.headers);
     for (const message of this.rows.source.held) {
       const line = this.rows.work.runOf(message);
       if (!Object.isNull(line))
@@ -51,9 +51,10 @@ export class HeaderGroups {
     return new Map(runs.flatMap(run => {
       const end = run.reduce((_, t) => t).reduce((_, t) => t).sequence;
       const under = lines.of(run);
-      const counted = this.countedIn(run.flat(), under);
+      const folding = isWhole ? under.filter(t => t.isOwn).map(t => t.run) : [];
+      const counted = this.countedIn(run.flat(), under.flatMap(t => t.replies));
       return run.flatMap((members, index) => {
-        const part = this.partWith(members, index, end, isWhole ? under : [], counted);
+        const part = this.partWith(members, index, end, folding, index === 0 ? counted : []);
         return members.map((t): [string, ReplyPart] => [t.id, part]);
       });
     }));
@@ -111,12 +112,14 @@ export class HeaderGroups {
       isReplies ? this.unreadBeyond(last, 1) : null, groupEnd, lines, counted);
   }
 
-  private countedIn(replies: readonly Message[], lines: readonly WorkRun[]): readonly Message[] {
-    return replies.some(t => t.author === MessageAuthor.User) ? [] : [...new Set([...replies.flatMap(t => [t, ...this.groups.followersOf(t)]), ...lines.flatMap(t => t.replies)])];
-  }
-
-  private trails(last: Message, line: WorkRun): boolean {
-    return line.replies.length > 0 && line.replies.every(t => !this.headers.keepsName(last, t));
+  private countedIn(replies: readonly Message[], onLines: readonly Message[]): readonly Message[] {
+    if (replies.some(t => t.author === MessageAuthor.User))
+      return [];
+    const counted = new Set<Message>();
+    for (const reply of replies)
+      if (!counted.has(reply))
+        [reply, ...this.groups.followersOf(reply)].forEach(t => counted.add(t));
+    return [...new Set([...counted, ...onLines])];
   }
 
   private unreadBeyond(edge: Message, step: -1 | 1): number | null {

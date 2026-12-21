@@ -9,18 +9,20 @@
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
+import type { MessageHeaders } from "./message-headers";
+import { NameLine } from "./name-line";
 import type { WorkRun } from "./work-run";
 
 export class NameLines {
-  private readonly lines: Map<readonly (readonly Message[])[], WorkRun[]> = new Map();
+  private readonly lines: Map<readonly (readonly Message[])[], readonly NameLine[]> = new Map();
   private passed: WorkRun[] = [];
   private run: readonly (readonly Message[])[] | null = null;
   private last: Message | null = null;
 
-  public constructor(private readonly trails: (last: Message, line: WorkRun) => boolean) {
+  public constructor(private readonly headers: MessageHeaders) {
   }
 
-  public of(run: readonly (readonly Message[])[]): readonly WorkRun[] {
+  public of(run: readonly (readonly Message[])[]): readonly NameLine[] {
     return this.lines.get(run) ?? [];
   }
 
@@ -30,10 +32,11 @@ export class NameLines {
   }
 
   public join(run: readonly (readonly Message[])[], message: Message): void {
-    if (run === this.run)
-      this.keep(this.passed);
-    else
+    const last = this.last;
+    if (run !== this.run)
       this.end();
+    else if (!Object.isNull(last))
+      this.keep(this.passed.map(t => new NameLine(t, t.replies.filter(u => this.headers.isSameAuthor(last, u)))));
     this.passed = [];
     this.run = run;
     this.last = message;
@@ -42,13 +45,13 @@ export class NameLines {
   public end(): void {
     const last = this.last;
     if (!Object.isNull(last))
-      this.keep(this.passed.filter(t => this.trails(last, t)));
+      this.keep(this.passed.map(t => new NameLine(t, t.replies.filter(u => !this.headers.keepsName(last, u)))).filter(t => t.replies.length > 0));
     this.passed = [];
     this.run = null;
     this.last = null;
   }
 
-  private keep(lines: readonly WorkRun[]): void {
+  private keep(lines: readonly NameLine[]): void {
     if (!Object.isNull(this.run) && lines.length > 0)
       this.lines.set(this.run, [...this.of(this.run), ...lines]);
   }
