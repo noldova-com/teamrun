@@ -125,11 +125,15 @@ export class PackageBuilder {
     else
       await this.compileAsync(manifest, PackageBuilder.SOURCE_FOLDER, this.layout.locateSource(manifest, PackageBuilder.SOURCE_FOLDER), output);
     await this.stampResourcesAsync(output);
-    await writeFile(path.join(output, PackageBuilder.MANIFEST_FILE), this.versions.stampManifest(manifest, await readFile(this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE), "utf8")));
+    await writeFile(path.join(output, PackageBuilder.MANIFEST_FILE), await this.stampManifestAsync(manifest));
     for (const { source, entry } of this.listCopies(manifest))
       await copyFile(source, path.join(output, entry));
     if (!buildsItself)
       await this.copyDeclarationsAsync(path.dirname(declarations), output);
+  }
+
+  public async stampManifestAsync(manifest: PackageManifest): Promise<string> {
+    return this.versions.stampManifest(manifest, await readFile(this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE), "utf8"));
   }
 
   public async packSourceAsync(manifest: PackageManifest): Promise<void> {

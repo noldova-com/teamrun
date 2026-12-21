@@ -103,6 +103,7 @@ export class PackageBuild {
       const archive = this.layout.locateArchive(manifest, versions.version);
       const isCurrent = !forced.includes(manifest.name) && await PackageBuild.isCurrentAsync(this.layout.locateRecord(manifest), inputs, artifacts);
       if (!isCurrent) {
+        await installer.requireInstallableAsync(manifest, await builder.stampManifestAsync(manifest));
         await builder.compileSourceAsync(manifest);
         await builder.packSourceAsync(manifest);
         await installer.installAsync(manifest, archive);

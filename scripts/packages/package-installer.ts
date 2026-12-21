@@ -28,6 +28,10 @@ export class PackageInstaller {
   private static readonly OPTIONAL_FIELD: string = "optional";
   private static readonly VERSION_FIELD: string = "version";
   private static readonly SCOPE_MARK: string = "@";
+  private static readonly SCRIPTS_SECTION: string = "scripts";
+  private static readonly UNSUPPORTED_FIELDS: readonly string[] = ["bin", "optionalDependencies", "bundleDependencies", "bundledDependencies"];
+  private static readonly UNSUPPORTED_SCRIPTS: readonly string[] = ["preinstall", "install", "postinstall"];
+  private static readonly REMOVE_RETRIES: number = 5;
 
   private readonly layout: BuildLayout;
   private readonly archives: ArchiveReader = new ArchiveReader();
@@ -36,16 +40,21 @@ export class PackageInstaller {
     this.layout = layout;
   }
 
+  public async requireInstallableAsync(manifest: PackageManifest, stamped: string): Promise<void> {
+    const fields: unknown = JSON.parse(stamped);
+    const unsupported = PackageInstaller.listUnsupported(fields);
+    if (unsupported.length > 0)
+      throw new PackageException(`${manifest.directory}/${PackageInstaller.MANIFEST_FILE} has ${unsupported.join(", ")}, which the build's own install doesn't handle, though npm does where the app installs the package. `
+        + "Teach PackageInstaller to handle it first.");
+    const unmet = await this.findUnmetAsync(fields);
+    if (unmet.length > 0)
+      throw new PackageException(`${manifest.name} can't be built, since the root's node_modules doesn't hold what it asks for:\n${unmet.join("\n")}`);
+  }
+
   public async installAsync(manifest: PackageManifest, archive: string): Promise<void> {
     const files = await this.archives.readAsync(archive);
-    const packed = files.get(`${PackageInstaller.ARCHIVE_PREFIX}${PackageInstaller.MANIFEST_FILE}`);
-    if (Object.isUndefined(packed))
-      throw new PackageException(`${archive} holds no ${PackageInstaller.MANIFEST_FILE}.`);
-    const unmet = await this.findUnmetAsync(JSON.parse(packed.toString("utf8")));
-    if (unmet.length > 0)
-      throw new PackageException(`Installing ${manifest.name} failed, since the root's node_modules doesn't hold what it asks for:\n${unmet.join("\n")}`);
     const folder = this.layout.locateInstalled(manifest.name);
-    await rm(folder, { recursive: true, force: true });
+    await PackageInstaller.removeAsync(folder);
     for (const [entry, content] of files) {
       const file = path.join(folder, ...entry.slice(PackageInstaller.ARCHIVE_PREFIX.length).split("/"));
       await mkdir(path.dirname(file), { recursive: true });
@@ -56,7 +65,7 @@ export class PackageInstaller {
   public async removeOthersAsync(packages: readonly PackageManifest[]): Promise<void> {
     for (const name of await this.listInstalledAsync())
       if (PackageNaming.isOwn(name) && packages.every(t => t.name !== name))
-        await rm(this.layout.locateInstalled(name), { recursive: true, force: true });
+        await PackageInstaller.removeAsync(this.layout.locateInstalled(name));
   }
 
   private async listInstalledAsync(): Promise<readonly string[]> {
@@ -71,11 +80,11 @@ export class PackageInstaller {
     return names;
   }
 
-  private async findUnmetAsync(packed: unknown): Promise<readonly string[]> {
-    const meta = JsonFields.read(packed, PackageInstaller.PEER_META_SECTION);
+  private async findUnmetAsync(fields: unknown): Promise<readonly string[]> {
+    const meta = JsonFields.read(fields, PackageInstaller.PEER_META_SECTION);
     const unmet: string[] = [];
     for (const section of PackageInstaller.SECTIONS)
-      for (const [name, asked] of Object.entries(JsonFields.record(JsonFields.read(packed, section)))) {
+      for (const [name, asked] of Object.entries(JsonFields.record(JsonFields.read(fields, section)))) {
         const version = await this.readVersionAsync(name);
         const isOptional = JsonFields.read(JsonFields.read(meta, name), PackageInstaller.OPTIONAL_FIELD) === true;
         if (Object.isNull(version) ? !isOptional : !PackageInstaller.isMet(String(asked), version))
@@ -87,6 +96,18 @@ export class PackageInstaller {
   private async readVersionAsync(name: string): Promise<string | null> {
     const file = path.join(this.layout.locateInstalled(name), PackageInstaller.MANIFEST_FILE);
     return existsSync(file) ? String(JsonFields.read(JSON.parse(await readFile(file, "utf8")), PackageInstaller.VERSION_FIELD)) : null;
+  }
+
+  private static async removeAsync(folder: string): Promise<void> {
+    await rm(folder, { recursive: true, force: true, maxRetries: PackageInstaller.REMOVE_RETRIES });
+  }
+
+  private static listUnsupported(fields: unknown): readonly string[] {
+    const scripts = JsonFields.record(JsonFields.read(fields, PackageInstaller.SCRIPTS_SECTION));
+    return [
+      ...PackageInstaller.UNSUPPORTED_FIELDS.filter(t => !Object.isUndefined(JsonFields.read(fields, t))),
+      ...PackageInstaller.UNSUPPORTED_SCRIPTS.filter(t => t in scripts).map(t => `${PackageInstaller.SCRIPTS_SECTION}.${t}`)
+    ];
   }
 
   private static isMet(asked: string, version: string): boolean {

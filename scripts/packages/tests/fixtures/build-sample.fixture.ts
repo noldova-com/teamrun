@@ -6,15 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
 
+import { ArchiveReader } from "../../archive.reader.ts";
 import { PackageBuild } from "../../package-build.ts";
 import { PackageException } from "../../package.exception.ts";
 import { ProcessRunner } from "../../../processes/process-runner.ts";
 import { NpmCommand } from "../../../toolchain/npm-command.ts";
+import { JsonFields } from "../../../totals/json-fields.ts";
 
 export class BuildSample {
   private static readonly PREFIX: string = "package-build-";
@@ -24,6 +26,8 @@ export class BuildSample {
   private static readonly FOLDER_START: string = "noldova.teamrun.";
   private static readonly VERSION_PLACEHOLDER: string = "__VERSION__";
   private static readonly ARCHIVES_FOLDER: string = "_packages";
+  private static readonly ARCHIVE_START: string = "noldova-teamrun.";
+  private static readonly ARCHIVE_PREFIX: string = "package/";
   private static readonly STALE_FOLDER: string = "stale";
   private static readonly MANIFEST_NAME: string = "package.json";
   private static readonly DEPENDENCY_FOLDER: string = "node_modules";
@@ -68,7 +72,7 @@ export class BuildSample {
   }
 
   public writePackage(id: string, dependencies: readonly string[], value: number, peers: Readonly<Record<string, string>> = {}, optional: readonly string[] = []): void {
-    const source = path.join(this.root, "src", `${BuildSample.FOLDER_START}${id}`, "src");
+    const source = this.locateSource(id);
     mkdirSync(path.join(source, "api"), { recursive: true });
     BuildSample.writeJson(path.join(source, "..", BuildSample.MANIFEST_NAME), {
       name: `${BuildSample.SCOPE}${id}`, version: BuildSample.VERSION_PLACEHOLDER, private: true,
@@ -78,6 +82,35 @@ export class BuildSample {
     BuildSample.writeJson(path.join(source, "tsconfig.json"), BuildSample.PROJECT);
     writeFileSync(path.join(source, "index.ts"), `export const value: number = ${value};\n`);
     writeFileSync(path.join(source, "api", "index.d.ts"), "export declare const value: number;\n");
+  }
+
+  public writeFields(id: string, fields: Readonly<Record<string, unknown>>): void {
+    const file = path.join(this.locateSource(id), "..", BuildSample.MANIFEST_NAME);
+    BuildSample.writeJson(file, { ...JsonFields.record(JSON.parse(readFileSync(file, "utf8"))), ...fields });
+  }
+
+  public writeSource(id: string, text: string): void {
+    writeFileSync(path.join(this.locateSource(id), "index.ts"), text);
+  }
+
+  public writeDeclaration(id: string, name: string): void {
+    writeFileSync(path.join(this.locateSource(id), "api", name), "export declare const more: number;\n");
+  }
+
+  public removeDeclaration(id: string, name: string): void {
+    rmSync(path.join(this.locateSource(id), "api", name));
+  }
+
+  public readInstalled(id: string): ReadonlyMap<string, string> {
+    const folder = this.locateInstalled(`${BuildSample.SCOPE}${id}`);
+    const files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter(t => statSync(path.join(folder, t)).isFile());
+    return new Map(files.map((t): [string, string] => [t.split(path.sep).join("/"), readFileSync(path.join(folder, t), "utf8")]));
+  }
+
+  public async readPackedAsync(id: string): Promise<ReadonlyMap<string, string>> {
+    const archive = path.join(this.root, BuildSample.ARCHIVES_FOLDER, `${BuildSample.ARCHIVE_START}${id}-${BuildSample.VERSION}.tgz`);
+    const files = await new ArchiveReader().readAsync(archive);
+    return new Map([...files].map(([name, content]): [string, string] => [name.slice(BuildSample.ARCHIVE_PREFIX.length), content.toString("utf8")]));
   }
 
   public async packStaleAsync(id: string, peer: string): Promise<void> {
@@ -109,6 +142,10 @@ export class BuildSample {
 
   public remove(): void {
     rmSync(this.root, { recursive: true, force: true });
+  }
+
+  private locateSource(id: string): string {
+    return path.join(this.root, "src", `${BuildSample.FOLDER_START}${id}`, "src");
   }
 
   private locateInstalled(name: string): string {
