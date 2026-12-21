@@ -149,6 +149,7 @@ describe("HistoryComponent", () => {
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
       .answer(MethodName.MessagePage, t => listed.pageOf(t));
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
     TestBed.configureTestingModule({

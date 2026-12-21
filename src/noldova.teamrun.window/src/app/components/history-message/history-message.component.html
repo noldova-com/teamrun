@@ -23,7 +23,7 @@ LICENSE file in the root directory of this source tree.
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (hasNameWork()) {
-    <div #line nolMessageHeader class="activity-line name-work">
+    <div #line nolMessageHeader nolTeamrunRowStart class="activity-line name-work">
       @if (isWorkActive()) {
         <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens() ? line : null"
           aria-hidden="true"></span>

@@ -270,7 +270,7 @@ While a reply waits for your answer, your message to another teammate goes ahead
 Background commands and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **3 background tasks ended · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.
 
-![Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
+![Lead's name row opened on a row that counts its background work, and Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
 
 ![The same row opened, with a closed row for the unit tests, the sub-agent that checked the links and the build that failed](/screenshots/messages-notices-opened.png)
 
@@ -444,7 +444,7 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 
 ### Only the last text
 
-With **Show only a reply's last text** on, under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
+With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
 The last text shows, and the rest folds under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, and the one before it shows.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.

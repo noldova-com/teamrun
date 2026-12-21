@@ -29,7 +29,9 @@ describe("HistoryComponent with messages from other chats", () => {
   afterEach(() => feed.release());
 
   it("replaces an empty reply with a check on the From line it answers, which says who answered, when and for how long, and opens the line with the reply in it", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, [" . "]).from("Bob", "Ready.", 2).reply(" . ", 3);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, [" . "]).from("Bob", "Ready.", 2).reply(" . ", 3);
     await feed.openAsync();
     const folded = feed.rows();
     const check = Required.of(feed.all(".empty-reply")[0]);
@@ -52,7 +54,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("shows a reply with other words or to the person, and hides one with steps only while its text is listed", async () => {
-    feed = new OtherChatsFeed().from("Bob", "One.", 0).reply("ok then", 0).own("Two?", 1).reply("ok", 1)
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "One.", 0).reply("ok then", 0).own("Two?", 1).reply("ok", 1)
       .from("Bob", "Three.", 2).replyWithStep("ok", 2).own("Four?", 3).reply("", 3)
       .from("Bob", "Five.", 4).reply("", 4).own("Six?", 5);
     feed.set(Resources.emptyRepliesSetting, ["ok"]);
@@ -167,7 +169,9 @@ describe("HistoryComponent with messages from other chats", () => {
   it.each([["no text", ""], ["a period", "."]])("folds a finished task's replies that only thought and have %s into the line, and opens the line at one a search names",
     async (_, text) => {
       const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
-      feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("Started.", 0).claudeWake(text, 1).claudeWake(text, 2, [step]);
+      feed = new OtherChatsFeed()
+        .set(Resources.showLastTextOnlySetting, false)
+        .set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("Started.", 0).claudeWake(text, 1).claudeWake(text, 2, [step]);
       await feed.openAsync();
       const listed = [feed.messageIds(), feed.lines().map(t => t.split(" · ")[0])];
       await feed.showAsync(2, text);
@@ -210,7 +214,7 @@ describe("HistoryComponent with messages from other chats", () => {
     ["a note of a kind this version doesn't know", t => t.own("And now?", 9).noted("laterVersion", "The lake detour is marked.", 9),
       "nol-teamrun-usage-hand-off-line p", "nol-teamrun-usage-hand-off-line p", false]
   ])("shows the whole buttons of %s when it's the last row, with a last reply's space under it", async (_, end, line, buttons, opensGroup) => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     for (let minute = 0; minute < 8; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
     end(feed);
@@ -236,7 +240,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("folds From lines in a row with their empty replies and the answered one into one line above the reply, and opens to every message in order", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 2).reply(".", 2).from("Alice", "Second.", 2).reply(".", 2)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 2).reply(".", 2).from("Alice", "Second.", 2).reply(".", 2)
       .from("Bob", "Third?", 3).reply("Yes.", 3);
     await feed.openAsync();
     await Wait.until(() => expect([feed.lines(), feed.outline()]).toEqual([["3 messages from Bob, Alice · 12:02–12:03 PM"], ["Lead | 12:03 PM | Yes."]]),
@@ -256,7 +262,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("starts a line open with Messages from other chats on Open, and a click still folds it", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 2).from("Alice", "Second?", 2).reply("Yes.", 3);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, "Open").from("Bob", "First.", 2).from("Alice", "Second?", 2).reply("Yes.", 3);
     const open = ["2 messages from Bob, Alice · 12:02 PM", "12:02 PM | From Bob · First.", "12:02 PM | From Alice · Second?"];
     await feed.openAsync();
     await Wait.until(() => expect([feed.lines(), feed.outline()]).toEqual([open, ["Lead | 12:03 PM | Yes."]]), MarkdownWait.coldImport);
@@ -269,7 +277,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("opens every line as Messages from other chats changes to Open, and keeps the one opened by hand open once it's Folded again", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 2).from("Alice", "Second.", 2).own("Here.", 3).from("Carol", "Third.", 4);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bob", "First.", 2).from("Alice", "Second.", 2).own("Here.", 3).from("Carol", "Third.", 4);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const byHand = ["2 messages from Bob, Alice · 12:02 PM", "12:02 PM | From Bob · First.", "12:02 PM | From Alice · Second.",
@@ -283,7 +293,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("shows the same view when a line is closed and opened again, with the line opened before it grew and an empty reply in it", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:01 PM", "12:01 PM | From Bob · First."]), MarkdownWait.coldImport);
@@ -304,7 +314,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it.each([10, 0])("keeps two messages from other chats ten minutes apart, with only quiet work between them, on one line with Group messages within at %i", async minutes => {
-    feed = new OtherChatsFeed().set(Resources.groupMinutesSetting, minutes).from("Bob", "First.", 1).replyWith(SendSteps.sent(0, "Dan"), 1).from("Alice", "Second.", 11);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.groupMinutesSetting, minutes).from("Bob", "First.", 1).replyWith(SendSteps.sent(0, "Dan"), 1).from("Alice", "Second.", 11);
     await feed.openAsync();
     const lines = feed.lines();
 
@@ -313,7 +325,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("splits lines at a reply that leaves them, folds the answered message into the line above its reply, and keeps them under an old saved off value of the removed grouping setting", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2).from("Bob", "Third.", 3).from("Alice", "Fourth.", 4);
     await feed.openAsync();
     await Wait.until(() => expect([feed.lines(), feed.outline()]).toEqual([["2 messages from Bob, Alice · 12:01–12:02 PM",
       "2 messages from Bob, Alice · 12:03–12:04 PM"],
@@ -325,7 +339,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("keeps the gap under an opened line what it is under its folded line, and every line head's height", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 2).reply("Yes.", 2).from("Alice", "Second.", 3);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "First.", 2).reply("Yes.", 2).from("Alice", "Second.", 3);
     await feed.openAsync();
     const boxes = (selector: string): DOMRect[] => feed.all(selector).map(t => t.getBoundingClientRect());
     const [lines, heads] = [boxes("nol-teamrun-work-line"), boxes(".work-open")];
@@ -340,7 +354,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("names the answering teammate on each of its replies between the lines, and after another teammate, the person or a long pause", async () => {
-    feed = new OtherChatsFeed().from("Bob", "a", 0).reply("A", 0).from("Alice", "b", 1).reply("B", 1).from("Bob", "c", 2).from("Alice", "d", 2).reply("D", 2)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bob", "a", 0).reply("A", 0).from("Alice", "b", 1).reply("B", 1).from("Bob", "c", 2).from("Alice", "d", 2).reply("D", 2)
       .from("Bob", "e", 3).reply("E", 3, "Dana").from("Bob", "f", 4).reply("F", 4, "Dana").own("g", 5).reply("G", 5, "Dana")
       .from("Bob", "h", 30).reply("H", 30, "Dana");
     await feed.openAsync();
@@ -354,7 +370,9 @@ describe("HistoryComponent with messages from other chats", () => {
     async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)),
       SampleData.detail(1, DetailKind.Text, "Second.")];
-    feed = new OtherChatsFeed().own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).reply("Third.", 2).from("Carol", "Also?", 3)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).reply("Third.", 2).from("Carol", "Also?", 3)
       .put(5, "m0", steps, MessageStatus.Completed, 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Second."), MarkdownWait.coldImport);
@@ -383,7 +401,7 @@ describe("HistoryComponent with messages from other chats", () => {
     async ({ size, format, shown }) => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(55)),
       SampleData.detail(1, DetailKind.Text, "Third.")];
-    feed = new OtherChatsFeed("600px").set(Resources.timeFormatSetting, format)
+    feed = new OtherChatsFeed("600px").set(Resources.showLastTextOnlySetting, false).set(Resources.timeFormatSetting, format)
       .own("Go.", 55).reply("First.", 55).from("Bob", "More?", 55).put(3, "m0", steps, MessageStatus.Completed, 55);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
     await feed.openAsync();
@@ -404,7 +422,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("keeps one column of times and one of texts for every message an opened line lists, wherever its sender's name ends", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "a", 2).reply(".", 2).own("b", 3)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "a", 2).reply(".", 2).own("b", 3)
       .from("Alexandria", "c", 4).reply(".", 4).from("Al", "d", 10).reply("Yes", 10);
     await feed.openAsync();
     for (let index = 0; index < feed.all(".work-open").length; index++)
@@ -421,7 +441,9 @@ describe("HistoryComponent with messages from other chats", () => {
 
   it.each(["13.75rem", "24rem", "60rem"])("cuts long sender names before their line's time and wraps them beside each message's time, with none covered or cut, in a chat %s wide",
     async width => {
-      feed = new OtherChatsFeed(width, "Coordination-of-the-release-notes and every page they name").from("Bartholomew-Featherstonehaugh-Cholmondeley", "a", 2)
+      feed = new OtherChatsFeed(width, "Coordination-of-the-release-notes and every page they name")
+        .set(Resources.showLastTextOnlySetting, false)
+        .from("Bartholomew-Featherstonehaugh-Cholmondeley", "a", 2)
         .reply("", 2).own("b", 3).from("Alexandria of the second platform team", "c", 658).reply("", 658)
         .from("Bartholomew-Featherstonehaugh-Cholmondeley", "d", 719).reply("Yes.", 719);
       await feed.openAsync();
@@ -435,7 +457,9 @@ describe("HistoryComponent with messages from other chats", () => {
     });
 
   it("opens the line a search hit's message is folded in, and marks the empty reply a hit names in it", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First word.", 1).reply("ok", 1)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First word.", 1).reply("ok", 1)
       .from("Alice", "Second.", 2).own("Third.", 3);
     await feed.openAsync();
     const at = feed.messageAt(0).createdAt;
@@ -453,7 +477,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("opens the line a search hit's message is folded in, and marks the message", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "First.", 1).from("Alice", "Second?", 2).reply("Yes.", 2);
     await feed.openAsync();
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Second?", feed.messageAt(1).createdAt, 1), "second");
 
@@ -463,7 +487,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("gives a finished task's wake that carries a note a wake line of its own, outside every line", async () => {
-    feed = new OtherChatsFeed().own("Run the tests.", 0).woken([], 1, ["The reply was stopped."],
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Run the tests.", 0).woken([], 1, ["The reply was stopped."],
       { wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 0", text: "3 passed" } });
     await feed.openAsync();
 
@@ -472,7 +496,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("flashes only the reply a search hit names among the replies of a wake that carries a note", async () => {
-    feed = new OtherChatsFeed().own("Ask the team.", 0).woken(["Bob", "Carol"], 1, ["The reply was stopped."]);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Ask the team.", 0).woken(["Bob", "Carol"], 1, ["The reply was stopped."]);
     await feed.openAsync();
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "Carol answers.", feed.messageAt(1).createdAt, 1), "carol answers");
 
@@ -481,14 +505,14 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("shows a reply with no text that answers no message, with no check on the line above it", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).unasked("", 2);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "First.", 1).unasked("", 2);
     await feed.openAsync();
 
     expect([feed.messageIds(), feed.all(".empty-reply").length]).toEqual([["m1"], 0]);
   });
 
   it("keeps the row a reader is on where it was as each setting changes how the messages above it show", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]);
     for (let minute = 0; minute < 6; minute++)
       feed.from("Bob", "First.", minute).reply(".", minute).from("Alice", "Second?", minute).reply("Yes.", minute);
     feed.own("Here.", 10).reply("A long answer. ".repeat(400), 10);
@@ -510,7 +534,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("keeps the rows under an open message's text in place, not the text, when the messages from other chats fold while a reader is in the text", async () => {
-    feed = new OtherChatsFeed().set(Resources.otherChatMessagesSetting, "Open").own("First?", 0).reply("Yes.", 0).own("Second?", 0).reply("Yes.", 0).own("Third?", 0).reply("Yes.", 0)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.otherChatMessagesSetting, "Open").own("First?", 0).reply("Yes.", 0).own("Second?", 0).reply("Yes.", 0).own("Third?", 0).reply("Yes.", 0)
       .fromWithNote("Alice", "A long message. ".repeat(60), "Alice's message was cut.", 1)
       .own("Here.", 2).reply("Yes.", 2);
     for (let minute = 3; minute < 12; minute++)
@@ -527,7 +553,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("keeps the words a reader is on in a long answer, under its name, where they were as the empty replies above it come and go", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First?", 1).reply("Yes.", 1).from("Bob", "Second.", 2).reply(".", 2)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First?", 1).reply("Yes.", 1).from("Bob", "Second.", 2).reply(".", 2)
       .from("Alice", "Third?", 2).reply("A long answer. ".repeat(400), 2).own("Fourth.", 3).reply("Another long answer. ".repeat(300), 3);
     await feed.openAsync();
     await feed.scrollToAsync("m5", 300);
@@ -544,7 +572,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("never groups a message with a note under it, so the note always shows", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).fromWithNote("Alice", "Second.", "Alice's message was cut.", 1).from("Bob", "Third.", 2);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bob", "First.", 1).fromWithNote("Alice", "Second.", "Alice's message was cut.", 1).from("Bob", "Third.", 2);
     await feed.openAsync();
 
     expect([feed.lines(), feed.outline()]).toEqual([["1 message from Bob · 12:01 PM", "1 message from Bob · 12:02 PM"], ["From Alice | 12:01 PM"]]);
@@ -554,7 +584,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("never folds a message that brings two replies back with a note, so why no reply started always shows", async () => {
-    feed = new OtherChatsFeed().woken(["Bob", "Alice"], 1, ["The chain stopped after 10 hand-offs."]);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).woken(["Bob", "Alice"], 1, ["The chain stopped after 10 hand-offs."]);
     await feed.openAsync();
 
     expect(feed.outline()).toEqual(["From Bob | 12:01 PM", "From Alice | 12:01 PM"]);
@@ -562,7 +592,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it.each(["", "ok"])("shows one check on the line a task's wake joins for the empty reply \"%s\" to its own wake, and the next reply's name", async text => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).replyWithStep("Started.", 0)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).replyWithStep("Started.", 0)
       .taskWake(text, 1, "m1").from("Bob", "First?", 2).reply("Yes.", 2);
     await feed.openAsync();
     await Wait.until(() => expect(feed.rows().at(-1)).toBe("Lead | 12:02 PM | Yes."), MarkdownWait.coldImport);
@@ -577,7 +609,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("opens the line at the empty reply to a task a search hit names, with no row of its own, and keeps a task's reply with words as before", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).taskWake("ok", 1).taskWake("Passed.", 2);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).own("Go.", 0).taskWake("ok", 1).taskWake("Passed.", 2);
     await feed.openAsync();
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m0", "m4"]));
     await feed.view.store().showMessage(new ChatSearchHit("c1", "p1", "Chat", "m2", "ok", feed.messageAt(2).createdAt, 2), "ok");
@@ -587,7 +621,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("names each row of the feed by its first line shown, with a line closed and open", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).woken(["Alice", "Carol"], 2).reply("Yes.", 2);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "First.", 1).woken(["Alice", "Carol"], 2).reply("Yes.", 2);
     await feed.openAsync();
     const closed = [feed.lines().length, feed.unlabelled()];
     await feed.clickAsync(".work-open");
@@ -597,7 +631,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("opens the group of the empty reply a search hit names and marks it there, for a single message and in a group already open", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1).own("Next.", 2)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1).own("Next.", 2)
       .from("Bob", "Second.", 3).reply("ok", 3).from("Alice", "Third.", 4);
     await feed.openAsync();
     await feed.clickAsync(".work-open", 1);
@@ -615,7 +651,9 @@ describe("HistoryComponent with messages from other chats", () => {
       "The provider stopped.", true],
     ["a failure", [SampleData.detail(0, DetailKind.Text, "ok")], MessageStatus.Failed, "Failed", true]
   ])("shows a reply whose only words are an empty text when it also has %s", async (_, details, status, shown, isTextShown) => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1, status);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1, status);
     await feed.openAsync();
 
     await Wait.until(() => expect(feed.all("[data-message-id=m1]")[0]?.textContent).toContain(shown), MarkdownWait.coldImport);
@@ -628,14 +666,18 @@ describe("HistoryComponent with messages from other chats", () => {
     ["a file change", [SampleData.detail(0, DetailKind.Text, "ok"), new MessageDetail(1, DetailKind.FileChange, "Edit: a.ts",
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)]]
   ])("keeps a reply whose only words are an empty text on the line when it also has %s", async (_, details) => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).replyWith(details, 1);
     await feed.openAsync();
 
     await Wait.until(() => expect([feed.outline(), feed.messageIds(), feed.lines().map(t => t.startsWith("1 message from Bob · "))]).toEqual([[], [], [true]]));
   });
 
   it("keeps a reply that only changed files on the line, and reaches its files from the opened line", async () => {
-    feed = new OtherChatsFeed().from("Bob", "First.", 1).replyWith([new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts",
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .from("Bob", "First.", 1).replyWith([new MessageDetail(0, DetailKind.FileChange, "Edit: a.ts",
       { tool: "Edit", title: "Edited a.ts", input: { file_path: "a.ts", old_string: "a", new_string: "b" } }, SampleData.timestamp)], 1);
     await feed.openAsync();
     await Wait.until(() => expect([feed.outline(), feed.messageIds(), feed.lines().map(t => t.startsWith("1 message from Bob · "))]).toEqual([[], [], [true]]));
@@ -645,7 +687,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("shows a reply whose only words are an empty text when it asked for an approval", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["ok"]).from("Bob", "First.", 1).reply("ok", 1);
     const asked = new Approval("ap1", "m1", ApprovalKind.Command, "exec", "run tests", null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null);
     feed.context.answer(MethodName.ApprovalList, () => [asked.toJson()]);
@@ -657,7 +701,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("keeps an opened line open as a message joins it, and a line its check opened as a message joins it", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:01 PM", "12:01 PM | From Bob · First."]), MarkdownWait.coldImport);
@@ -684,7 +728,9 @@ describe("HistoryComponent with messages from other chats", () => {
     const sent = [SampleData.detail(0, DetailKind.Note, "The session was reset."), ...SendSteps.sent(1, "Dan"),
       SendSteps.call(3, "teamrun_send_message", { chat_id: "c9", text: "Hi." }),
       new MessageDetail(4, DetailKind.Note, "No chat c9.", { toolUseId: "tu-3", isError: true }, SampleData.timestamp)];
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "One.", 1).thought("", 1, sent).from("Bob", "Two.", 2).thought("", 2, sent)
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "One.", 1).thought("", 1, sent).from("Bob", "Two.", 2).thought("", 2, sent)
       .from("Bob", "Three.", 3).reply(".", 3).from("Alice", "Four.", 4).reply("Yes.", 4);
     await feed.openAsync();
     await Wait.until(() => expect(feed.outline().at(-1)).toContain("Yes."), MarkdownWait.coldImport);
@@ -700,7 +746,9 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("lists an empty reply in an opened line, and its check closes the line again", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1).reply(".", 1).woken(["Bob", "Alice"], 2).reply("Yes.", 2);
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .set(Resources.emptyRepliesSetting, ["."]).from("Bob", "First.", 1).reply(".", 1).woken(["Bob", "Alice"], 2).reply("Yes.", 2);
     const rows = ["3 messages from Bob, Alice | 12:01–12:02 PM | check", "Lead | 12:02 PM | Yes."];
     await feed.openAsync();
     await Wait.until(() => expect(feed.rows()).toEqual(rows), MarkdownWait.coldImport);
@@ -714,7 +762,7 @@ describe("HistoryComponent with messages from other chats", () => {
   });
 
   it("joins messages read later, and the empty reply between them, to the line they belong to", async () => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]).holdEarlier();
     for (let index = 0; index < 98; index++)
       feed.own("Before.", 0);
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).reply(".", 2).from("Bob", "Third.", 3);

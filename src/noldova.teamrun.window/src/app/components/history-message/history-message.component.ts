@@ -171,6 +171,7 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
+import { RowStartDirective } from "../row-start.directive";
 import { RunningWorkComponent } from "../running-work/running-work.component";
 import { RowWords } from "../row-words";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
@@ -186,7 +187,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     FileBadgeComponent,
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, SpinnerComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
-    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingLineComponent,
     WakeLineComponent
@@ -326,9 +327,9 @@ export class HistoryMessageComponent implements OnInit {
     const folds = this.nameFolds();
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
-  private readonly foldable: Signal<ReadonlySet<number>> = computed(() => this.formatter.foldedTextsIn(this.message(), this.segments()));
+  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments()));
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
-    source: () => new ReplyFoldSource(this.message().id, new ReplyFold(ChatDetails.lastTextOnly(), this.foldable()), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
+    source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
       || previous.source.fold.isLastTextOnly !== source.fold.isLastTextOnly ? source.fold
       : previous.value.withNewFolds(source.fold, previous.source.lastKey)

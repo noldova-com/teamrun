@@ -25,6 +25,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { OrganizationChatComponent } from "../../../../src/app/components/organization-chat/organization-chat.component";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { OrganizationScope } from "../../../../src/app/services/organization-scope";
@@ -72,6 +73,8 @@ describe("OrganizationChatComponent", () => {
   };
   const create = async (target: OrganizationTarget, prepare: (data: TeammateFixture) => void = () => undefined): Promise<void> => {
     context = SampleData.createContext();
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
+    ChatDetails.register(context);
     const data = new TeammateFixture(context);
     data.teammates.push(data.reviewer);
     prepare(data);
@@ -150,6 +153,7 @@ describe("OrganizationChatComponent", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await fixture?.whenStable();
+    ChatDetails.release(context);
     OrganizationStoreService.release(context);
     ChatStoreService.release(context);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);

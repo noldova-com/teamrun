@@ -29,6 +29,7 @@ import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../fixtures/organization-chats.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { SendSteps } from "../fixtures/send-steps.fixture";
 import { Wait } from "../fixtures/wait.fixture";
@@ -105,6 +106,8 @@ describe("the messages page's docs shot of a message sent to another chat and th
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(texts(".activity-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
     await Wait.until(() => expect([texts(".run-toggle .run-text, .run-note").length, texts(".sent-toggle")]).toEqual([1, ["Reply to Bob"]]),
       MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".sent-chat")).toEqual(["· Operations"]), MarkdownWait.coldImport);

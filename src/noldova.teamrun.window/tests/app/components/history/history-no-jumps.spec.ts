@@ -29,7 +29,7 @@ describe("HistoryComponent with replies that change while a person reads", () =>
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     for (let minute = 0; minute < 8; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
   });

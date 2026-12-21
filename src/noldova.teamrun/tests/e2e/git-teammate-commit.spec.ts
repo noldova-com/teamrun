@@ -10,6 +10,7 @@ import { expect, type Locator } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { GitRepository } from "./fixtures/git-repository.ts";
+import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const MESSAGE: string = "Say what the site is";
@@ -117,7 +118,7 @@ test("a teammate's commit asks with Git's card, message and files bare and Git's
     expect(Math.abs(option.top - (before?.top ?? Number.NaN)), "the options on one row").toBeLessThan(TOLERANCE_REM);
     expect(option.left >= (before?.right ?? Number.NaN), "the options in order").toBe(true);
   }
-  await testInfo.attach("commit-card", { body: await card.screenshot(), contentType: "image/png" });
+  await testInfo.attach("commit-card", { body: await PointerPlace.shotAsync(card), contentType: "image/png" });
   expect(repository.git("log", "--format=%s")).toBe("Start the site");
 
   await card.getByRole("button", { name: "Allow once", exact: true }).click();

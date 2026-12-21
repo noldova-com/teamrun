@@ -15,6 +15,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent keeping a found step or plan in view", () => {
   const count = 40;
@@ -60,7 +61,7 @@ describe("HistoryComponent keeping a found step or plan in view", () => {
   const boxOf = (row: number, kind: typeof kinds[number]): DOMRect => feed.view.boxOf(feed.view.slotOf(row)?.querySelector(selectors[kind]));
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
   });
 
   afterEach(() => feed.release());
