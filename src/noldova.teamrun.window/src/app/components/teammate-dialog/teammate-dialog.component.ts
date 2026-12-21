@@ -409,7 +409,11 @@ export class TeammateDialogComponent {
   }
 
   private async loadChatSettings(teammate: Teammate | null): Promise<void> {
-    const listed = Object.isNull(teammate) ? [] : await this.store().listTeammateChatSettings(teammate.id);
+    if (Object.isNull(teammate)) {
+      this.chatSettings.set([]);
+      return;
+    }
+    const listed = await this.store().listTeammateChatSettings(teammate.id);
     if (teammate === this.teammate())
       this.chatSettings.set(listed);
   }
