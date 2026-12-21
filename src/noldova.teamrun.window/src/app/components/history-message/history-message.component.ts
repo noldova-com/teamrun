@@ -623,22 +623,26 @@ export class HistoryMessageComponent implements OnInit {
     const members = this.nameMembers();
     return this.formatter.liveOf(members.reduce(first => first), members.slice(1));
   });
+  private readonly nameWorking: Signal<number | null> = computed(() =>
+    Object.isNull(this.nameLive()) ? this.rows()?.work.live.startedIn(this.hasRunningWork() ? this.workingMembers() : this.nameMembers()) ?? null : null);
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || !Object.isNull(this.nameWorking())
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
-    return this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
+    const working = this.nameWorking();
+    return Object.isNull(working) ? this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive())
+      : Resources.formatWorkingFor(Resources.formatDuration(Math.max(0, this.now() - working)));
   });
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const worked = this.nameWorked();
     const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
-    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(this.nameWorking()) || counts.length === 0;
     const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
@@ -1099,7 +1103,7 @@ export class HistoryMessageComponent implements OnInit {
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (!this.isWorkActive() || !this.isShown())
+      if (!this.isWorkActive() && Object.isNull(this.nameWorking()) || !this.isShown())
         return;
       this.now.set(this.clock.now());
       onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));

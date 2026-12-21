@@ -115,7 +115,7 @@ describe("HistoryComponent with replies the person didn't start", () => {
       const isWrapped = box.top >= label.bottom - 0.5;
       const edge = Required.of(header().querySelector(".nol-message-author")).getBoundingClientRect().left;
       places.add(isWrapped ? "wrapped" : "beside");
-      if (!worked.startsWith(Resources.formatWorkedFor(String.empty)) || text().scrollWidth > text().clientWidth || !apart(label, box)
+      if (!worked.startsWith(Resources.formatWorkingFor(String.empty)) || text().scrollWidth > text().clientWidth || !apart(label, box)
         || isWrapped && Math.abs(box.left - edge) > 0.5 || !inside(box, header().getBoundingClientRect()) || feed.all("nol-teamrun-running-work").length !== 1)
         wrong.push(`${width}px: ${shown}`);
     }

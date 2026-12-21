@@ -231,6 +231,7 @@ The name row's time and buttons speak for the replies above the first such line,
 The name shows again after you or another teammate write, on a new day, and once **Group messages within** has passed.
 A reply that a message from another chat or a task's end woke stays under the name too, also while its background tasks run.
 The name row counts the running tasks of all the replies under it, such as **2 tasks running**, and in a narrow chat the count goes to the next line, under the name.
+Beside that count the name row says **Working for** and the time since the first of them started.
 
 **Messages from other chats** also sets whether groups start folded or open.
 
@@ -407,6 +408,7 @@ A reply still being written has neither until it ends.
 Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
+While any of them works, asks for a permission or has a background command or task running, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
 **Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
@@ -450,7 +452,7 @@ With **Show only a reply's last text** on, as it is by default under **Settings 
 The last text shows, and the rest folds under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, and the one before it shows.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
-While its replies' background work runs beside it, it keeps **Worked for** whole and leaves out the count first.
+While its replies' background work runs, the row keeps **Working for** whole beside that work's count and leaves out what it holds first.
 
 ![A request, then Builder's name row, which says how long it worked and counts three background commands, over its answer to the request and its last text](/screenshots/messages-last-text-closed.png)
 
