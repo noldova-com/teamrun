@@ -40,6 +40,7 @@ import type { LocalModel } from "./local-model.js";
 import { LocalRepeats } from "./local-repeats.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalRoom } from "./local-room.js";
+import { LocalSavedValues } from "./local-saved-values.js";
 import { LocalSession } from "./local-session.js";
 import type { LocalSources } from "./local-sources.js";
 import { LocalStepListener } from "./local-step-listener.js";
@@ -318,20 +319,20 @@ export class LocalTurn {
       return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
         { ...this.sources.environment, ...this.request.environment });
     if (!Object.isUndefined(shared))
-      return await this.answeredAsync(shared.callAsync(input, this.signal), t => shared.hide(t));
+      return await this.answeredAsync(shared.callAsync(input, this.signal), shared.saved);
     if (Object.isNull(this.host) || !offered)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
-    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal), t => t);
+    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal), LocalSavedValues.none);
   }
 
-  private async answeredAsync(answering: Promise<unknown>, hide: (text: string) => string): Promise<LocalToolResult> {
+  private async answeredAsync(answering: Promise<unknown>, saved: LocalSavedValues): Promise<LocalToolResult> {
     try {
-      const result = LocalHostResult.fromJson(await answering);
-      return new LocalToolResult(hide(result.textFor(this.sees)), result.isError, this.sees ? result.images : []);
+      const result = LocalHostResult.fromJson(await answering, saved);
+      return new LocalToolResult(result.textFor(this.sees), result.isError, this.sees ? result.images : []);
     }
     catch (error) {
       this.signal.throwIfAborted();
-      return LocalToolResult.failed(hide(FailureDescriber.describe(error)));
+      return LocalToolResult.failed(saved.hide(FailureDescriber.describe(error)));
     }
   }
 

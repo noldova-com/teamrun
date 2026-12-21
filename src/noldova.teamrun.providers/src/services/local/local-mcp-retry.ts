@@ -24,8 +24,8 @@ export class LocalMcpRetry {
     this.ending = this.openAsync(launch, clientInfo, AbortSignal.any([this.stop.signal, AbortSignal.timeout(connectTimeout)]));
   }
 
-  public get isRunning(): boolean {
-    return !this.hasEnded;
+  public get hasFailed(): boolean {
+    return this.hasEnded && Object.isNull(this.opened);
   }
 
   public get connection(): LocalMcpConnection | null {

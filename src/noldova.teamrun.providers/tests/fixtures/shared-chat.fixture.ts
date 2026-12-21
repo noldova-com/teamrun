@@ -58,7 +58,7 @@ export class SharedChat implements AsyncDisposable {
 
   public runAsync(servers: readonly SharedMcpServerDefinition[], options: ISharedTurnOptions = {}): Promise<TurnResult> {
     const key = options.key ?? "saved-value";
-    const values = new SharedMcpValues(new Map(servers.map(t => [t.name, new Map([["SHARED_KEY", options.keys?.[t.name] ?? key], ["SHARED_TOKEN", "saved-token"]])])));
+    const values = new SharedMcpValues(new Map(servers.map(t => [t.name, new Map([["SHARED_KEY", options.keys?.[t.name] ?? key], ["SHARED_TOKEN", options.token ?? "saved-token"]])])));
     const provider = options.providerless === true ? null : new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null,
       "2026-12-20T00:00:00Z", true, false, null, null, this.server.address);
     const request = new TurnRequest(provider, this.directory.path, "Go.", new RequestedSettings("local", null, null, null, options.mode ?? "ask"),

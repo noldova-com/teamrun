@@ -11,19 +11,22 @@ import { CallToolResultSchema, ErrorCode, McpError } from "@modelcontextprotocol
 import type { JsonObject } from "@noldova/context.json";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
+import { LocalMcpParameters } from "./local-mcp-parameters.js";
 import { LocalMcpRequest } from "./local-mcp-request.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSavedValues } from "./local-saved-values.js";
 
 export class LocalMcpTool {
   public readonly tool: LocalChatTool;
-  private readonly saved: LocalSavedValues;
+  public readonly saved: LocalSavedValues;
+  private readonly parameters: LocalMcpParameters;
   private readonly client: Client;
   private readonly nativeName: string;
   private readonly broken: () => void;
 
   public constructor(offeredName: string, listed: LocalChatTool, saved: LocalSavedValues, client: Client, broken: () => void) {
-    this.tool = new LocalChatTool(offeredName, saved.hide(listed.description), saved.hideIn(listed.parameters));
+    this.parameters = new LocalMcpParameters(listed.parameters, saved);
+    this.tool = new LocalChatTool(offeredName, saved.hide(listed.description), this.parameters.schema);
     this.saved = saved;
     this.client = client;
     this.nativeName = listed.name;
@@ -34,13 +37,9 @@ export class LocalMcpTool {
     return this.tool.name;
   }
 
-  public hide(text: string): string {
-    return this.saved.hide(text);
-  }
-
   public async callAsync(input: JsonObject, signal: AbortSignal): Promise<unknown> {
     try {
-      const params = { name: this.nativeName, arguments: input };
+      const params = { name: this.nativeName, arguments: this.parameters.nativeInputOf(input) };
       return await LocalMcpRequest.runAsync(signal, own => this.client.request({ method: LocalResources.mcpCallMethod, params }, CallToolResultSchema,
         { signal: own, timeout: LocalResources.mcpCallTimeout }));
     }

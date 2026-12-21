@@ -197,7 +197,7 @@ export class LocalResources {
   public static readonly answerCut: string = "The model server's answer ended before it finished.";
   public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly summaryStartField: string = "teamrun_summary_start";
-  public static readonly typeField: string = "type";
+  public static readonly typeField: "type" = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
   public static readonly nameField: string = "name";
@@ -211,6 +211,20 @@ export class LocalResources {
   public static readonly urlField: string = "url";
   public static readonly objectType: string = "object";
   public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly requiredField: "required" = "required";
+  public static readonly referenceField: "$ref" = "$ref";
+  public static readonly referenceStart: string = "#";
+  public static readonly schemaTypes: ReadonlySet<string> = new Set(["string", "number", "integer", "boolean", "object", "array", "null"]);
+  public static readonly schemaNamedWords: ReadonlySet<string> = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas",
+    "dependentRequired", "dependencies"]);
+  public static readonly schemaNestedWords: ReadonlySet<string> = new Set(["items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
+    "additionalProperties", "unevaluatedProperties", "propertyNames", "allOf", "anyOf", "oneOf", "not", "if", "then", "else"]);
+  public static readonly schemaLimitWords: ReadonlySet<string> = new Set(["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+    "minLength", "maxLength", "minItems", "maxItems", "minContains", "maxContains", "minProperties", "maxProperties"]);
+  public static readonly schemaRuleWords: ReadonlySet<string> = new Set(["pattern", "format"]);
+  public static readonly schemaWords: ReadonlySet<string> = new Set([...LocalResources.schemaNamedWords, ...LocalResources.schemaNestedWords,
+    ...LocalResources.schemaLimitWords, ...LocalResources.schemaRuleWords, "type", "required", "$ref", "$schema", "$id", "$anchor", "$comment", "title",
+    "description", "default", "examples", "enum", "const", "uniqueItems", "readOnly", "writeOnly", "deprecated", "contentEncoding", "contentMediaType"]);
   public static readonly annotationsField: string = "annotations";
   public static readonly readOnlyHintField: string = "readOnlyHint";
   public static readonly isErrorField: string = "isError";
@@ -348,6 +362,7 @@ export class LocalResources {
 
   public static readonly imageDropped: string = "[image: this model can't see images]";
   public static readonly imageAttached: string = "[image: shown in the next message]";
+  public static readonly imageHidden: string = "[image: left out, since it holds a saved value]";
 
   public static formatPartDropped(type: string, uri: string | null = null): string {
     return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;

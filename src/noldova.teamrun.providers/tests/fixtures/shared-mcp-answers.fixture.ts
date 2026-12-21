@@ -11,6 +11,9 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 export class SharedMcpAnswers {
   public static readonly PICTURE: string = "iVBORw0KGgo=";
   public static readonly CLIENT_ONLY: string = "for-the-client-only";
+  public readonly extraTools: JsonObject[] = [];
+  public readonly results: JsonObject[] = [];
+  public readonly calls: string[] = [];
   private count: number = 0;
   private grown: string | null = null;
 
@@ -23,7 +26,7 @@ export class SharedMcpAnswers {
         if (this.grown === "badly")
           return { tools: "none" };
         return message.readObject("params").hasField("cursor")
-          ? { tools: ["picture", "shape", "hang", "die", "say.hi", "say_hi", "grow", ...this.grown === null ? [] : ["grown"]].map(t => SharedMcpAnswers.tool(t)) }
+          ? { tools: ["picture", "shape", "hang", "die", "say.hi", "say_hi", "grow", ...this.grown === null ? [] : ["grown"]].map(t => SharedMcpAnswers.tool(t)).concat(this.extraTools) }
           : { tools: ["count", "tell.name"].map(t => SharedMcpAnswers.tool(t)), nextCursor: "2" };
       default:
         return this.call(message.readObject("params"));
@@ -31,6 +34,10 @@ export class SharedMcpAnswers {
   }
 
   private call(params: JsonReader): JsonObject | null {
+    this.calls.push(JSON.stringify([params.readString("name"), params.readValue("arguments")]));
+    const prepared = this.results.shift();
+    if (prepared !== undefined)
+      return prepared;
     switch (params.readString("name")) {
       case "count":
         this.count += 1;

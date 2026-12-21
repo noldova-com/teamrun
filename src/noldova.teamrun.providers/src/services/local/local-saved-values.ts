@@ -7,11 +7,12 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { LocalResources } from "./local-resources.js";
 
 export class LocalSavedValues {
+  public static readonly none: LocalSavedValues = new LocalSavedValues(new Map());
+
   private readonly names: ReadonlyMap<string, string>;
   private readonly pattern: RegExp | null;
 
@@ -25,12 +26,9 @@ export class LocalSavedValues {
     return Object.isNull(this.pattern) ? text : text.replace(this.pattern, form => LocalResources.formatHiddenValue(String(this.names.get(form))));
   }
 
-  public hideIn(value: JsonValue): JsonValue {
-    if (Object.isString(value))
-      return this.hide(value);
-    if (Array.isArray(value))
-      return value.map(t => this.hideIn(t));
-    return LocalSavedValues.isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, held]) => [this.hide(name), this.hideIn(held)])) : value;
+  public isInBytes(encoded: string): boolean {
+    const bytes = Buffer.from(encoded, LocalResources.base64Encoding);
+    return this.hide(encoded) !== encoded || [...this.names.keys()].some(t => bytes.includes(t));
   }
 
   private static formsOf(value: string): readonly string[] {
@@ -38,9 +36,5 @@ export class LocalSavedValues {
     const plain = bytes.toString();
     return [value, plain, JSON.stringify(plain).slice(1, -1), encodeURIComponent(plain), bytes.toString(LocalResources.base64Encoding)]
       .filter(t => t.trim().length > 0);
-  }
-
-  private static isObject(value: JsonValue): value is JsonObject {
-    return Object.isObject(value) && !Array.isArray(value);
   }
 }

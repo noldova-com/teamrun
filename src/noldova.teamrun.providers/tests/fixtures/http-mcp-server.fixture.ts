@@ -20,6 +20,7 @@ export class HttpMcpServer implements AsyncDisposable {
   public readonly requests: string[] = [];
   public readonly callers: string[] = [];
   public readonly dropped: string[] = [];
+  public readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   public refusal: number | null = null;
   public refusedMethod: string | null = null;
   public refusedText: string = "Refused.";
@@ -31,7 +32,6 @@ export class HttpMcpServer implements AsyncDisposable {
   public movedTo: string | null = null;
   private readonly held: (() => void)[] = [];
   private sessions: number = 0;
-  private readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   private readonly server: Server;
 
   private constructor() {

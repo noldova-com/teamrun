@@ -15,6 +15,7 @@ import type { AppServerClientInfo } from "../../models/app-server-client-info.js
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalHostTool } from "../../models/local-host-tool.js";
 import type { LocalMcpLaunch } from "./local-mcp-launch.js";
+import { LocalMcpNames } from "./local-mcp-names.js";
 import { LocalMcpRequest } from "./local-mcp-request.js";
 import { LocalMcpTool } from "./local-mcp-tool.js";
 import { LocalResources } from "./local-resources.js";
@@ -96,23 +97,14 @@ export class LocalMcpConnection {
       found.push(...page.tools.map(t => LocalHostTool.fromJson(t).tool));
       cursor = page.nextCursor;
     } while (!Object.isUndefined(cursor));
-    const names = LocalMcpConnection.namesOf(found);
-    this.listed = found.map((t, i) => new LocalMcpTool(LocalResources.formatMcpTool(this.name, this.saved.hide(String(names[i]))), t, this.saved, this.client,
+    const names = LocalMcpConnection.namesOf(found.map(t => this.saved.hide(t.name)));
+    this.listed = found.map((t, i) => new LocalMcpTool(LocalResources.formatMcpTool(this.name, String(names[i])), t, this.saved, this.client,
       this.markBroken.bind(this)));
   }
 
-  private static namesOf(tools: readonly LocalChatTool[]): readonly string[] {
-    const clean = tools.map(t => t.name.replace(LocalResources.mcpNamePattern, "_"));
-    const taken = new Set(clean.filter((t, i) => t === tools[i]?.name));
-    return clean.map((name, i) => {
-      if (name === tools[i]?.name)
-        return name;
-      let free = name;
-      for (let number = 2; taken.has(free); number += 1)
-        free = LocalResources.formatMcpNumberedTool(name, number);
-      taken.add(free);
-      return free;
-    });
+  private static namesOf(offered: readonly string[]): readonly string[] {
+    const names = new LocalMcpNames(offered.filter(t => LocalMcpNames.clean(t) === t));
+    return offered.map(t => LocalMcpNames.clean(t) === t ? t : names.take(t));
   }
 
   private markBroken(): void {
