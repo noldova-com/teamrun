@@ -59,6 +59,14 @@ describe("ViewedImage", () => {
     expect(ViewedImage.fromDataUrl("c1", "m4", 0, `data:image/svg+xml;base64,${"A".repeat(Math.ceil((limit + 1) * 4 / 3))}`)).toBeNull();
   });
 
+  it("takes an inline picture only when its bytes are of the type its address declares", () => {
+    const pictures = [["image/png", ImageHeaders.png(600, 300)], ["image/jpeg", ImageHeaders.jpeg(600, 300)], ["image/gif", ImageHeaders.gif(600, 300)],
+      ["image/webp", ImageHeaders.lossyWebp(600, 300)]] as const;
+    const taken = pictures.map(([declared]) => pictures.map(([, data]) => ViewedImage.fromDataUrl("c1", "m4", 0, `data:${declared};base64,${data}`)?.mediaType ?? null));
+
+    expect(taken).toEqual(pictures.map(([declared]) => pictures.map(([actual]) => actual === declared ? declared : null)));
+  });
+
   it("views a data URL only up to 40 million pixels, as its header says, before anything decodes it", () => {
     const urls: readonly string[] = [`data:image/png;base64,${ImageHeaders.png(8000, 5000)}`, `data:image/png;base64,${ImageHeaders.png(8000, 5001)}`,
       `data:image/jpeg;base64,${ImageHeaders.jpeg(10_000, 4000)}`, `data:image/jpeg;base64,${ImageHeaders.jpeg(10_000, 4001)}`,

@@ -10,23 +10,37 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { expect, type Locator } from "playwright/test";
 
+import { DocsScene } from "./fixtures/docs-scene.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const WIDTH: number = 48;
 const HEIGHT: number = 32;
 const TEXT: string = "Here is a picture.";
+const ASK: string = "Show me the picture.";
+const DENSE_WIDTH: number = 320;
+const DENSE_HEIGHT: number = 200;
+const PIXELS_PER_METER: number = 5669;
+const SCALES: readonly number[] = [1, 1.5, 2];
 
 class TestPng {
   private static readonly SIGNATURE: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-  public static of(width: number, height: number): Buffer {
+  public static of(width: number, height: number, perMeter: number | null = null): Buffer {
     const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([0x33, 0x77, 0xaa]))]);
     const header = Buffer.alloc(13);
     header.writeUInt32BE(width, 0);
     header.writeUInt32BE(height, 4);
     header.set([8, 2, 0, 0, 0], 8);
-    return Buffer.concat([TestPng.SIGNATURE, TestPng.chunkOf("IHDR", header),
+    return Buffer.concat([TestPng.SIGNATURE, TestPng.chunkOf("IHDR", header), ...perMeter === null ? [] : [TestPng.chunkOf("pHYs", TestPng.physicalOf(perMeter))],
       TestPng.chunkOf("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), TestPng.chunkOf("IEND", Buffer.alloc(0))]);
+  }
+
+  private static physicalOf(perMeter: number): Buffer {
+    const data = Buffer.alloc(9);
+    data.writeUInt32BE(perMeter, 0);
+    data.writeUInt32BE(perMeter, 4);
+    data.writeUInt8(1, 8);
+    return data;
   }
 
   private static chunkOf(type: string, data: Buffer): Buffer {
@@ -143,4 +157,28 @@ test.describe("a sent message's image", () => {
     boxes.image.expectInside(boxes.frame);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+  for (const scale of SCALES)
+    test(`shows a picture of twice the density at half its pixels, attached or in a reply, on a screen at ${scale * 100}%`, async ({ app }) => {
+      const png = TestPng.of(DENSE_WIDTH, DENSE_HEIGHT, PIXELS_PER_METER);
+      const scene = new DocsScene().reply(ASK, `Here it is:\n\n![Shot](data:image/png;base64,${png.toString("base64")})`);
+      const page = await app.openChatAsync(scene.variablesIn(app.work), [], [`--force-device-scale-factor=${scale}`]);
+      const images = page.locator(".nol-teamrun-image-preview img.nol-teamrun-image");
+      await app.sendAsync(ASK);
+      await expect(images).toHaveCount(1, { timeout: 60_000 });
+      await page.locator("input[type=file]").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: png });
+      await expect(page.locator(".nol-teamrun-composer-preview")).toHaveCount(1, { timeout: 30_000 });
+
+      await app.sendAsync(TEXT);
+
+      await expect(images).toHaveCount(2, { timeout: 60_000 });
+      await expect(images.last()).toHaveAttribute("src", /^desktop-file:\/\//);
+      const sizesAsync = (): Promise<number[][]> => page.locator(".nol-teamrun-image-preview").evaluateAll(t => t.map(u => {
+        const { width, height } = (u.querySelector(".nol-teamrun-image-frame") ?? u).getBoundingClientRect();
+        return [Math.round(width), Math.round(height)];
+      }));
+      await expect.poll(sizesAsync, TeamRunApp.pollOf(30_000)).toEqual([[DENSE_WIDTH / 2, DENSE_HEIGHT / 2], [DENSE_WIDTH / 2, DENSE_HEIGHT / 2]]);
+      expect(await page.evaluate(() => devicePixelRatio)).toBe(scale);
+      expect(app.unexpectedFailures).toEqual([]);
+    });
 });

@@ -47,27 +47,33 @@ export class LocalSession {
     let tokens = 0;
     for (const [offset, message] of turns.toReversed().entries()) {
       const index = turns.length - 1 - offset;
-      tokens += LocalSession.tokensOf(message);
+      tokens += message.estimatedTokens;
       if (tokens > keptTokens)
         break;
       if (LocalSession.startsTurn(message, turns[index - 1]))
         start = index;
     }
-    LocalSession.save(file, [LocalChatMessage.system(LocalSession.withSummary(system?.text ?? String.empty, summary, heading)), ...turns.slice(start)]);
+    LocalSession.save(file, [LocalSession.withSummary(system, summary, heading), ...turns.slice(start)]);
   }
 
-  private static withSummary(instructions: string, summary: string, heading: string): string {
-    const at = instructions.indexOf(CoreResources.localSummaryHeading);
-    const base = (at < 0 ? instructions : instructions.slice(0, at)).trimEnd();
-    const added = `${heading}\n\n${summary}`;
-    return base.length === 0 ? added : `${base}\n\n${added}`;
+  public static withSummary(system: LocalChatMessage | null, summary: string, heading: string): LocalChatMessage {
+    const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
+    const kept = base.length === 0 ? base : `${base}\n\n`;
+    return LocalChatMessage.system(`${kept}${heading}\n\n${summary}`, kept.length);
+  }
+
+  public static summaryOf(system: LocalChatMessage | null): string {
+    return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
+  }
+
+  private static summaryStartOf(system: LocalChatMessage): number {
+    if (!Object.isNull(system.summaryStart))
+      return system.summaryStart;
+    const at = system.plainText.indexOf(CoreResources.localSummaryHeading);
+    return at < 0 ? system.plainText.length : at;
   }
 
   private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {
     return message.role === LocalResources.userRole && (Object.isUndefined(before) || before.role !== LocalResources.toolRole);
-  }
-
-  private static tokensOf(message: LocalChatMessage): number {
-    return Math.ceil(JSON.stringify(message.toJson()).length / LocalResources.charactersPerToken);
   }
 }

@@ -123,7 +123,7 @@ Cursor's and Grok's versions are pinned in TeamRun, so reading them sends nothin
 Codex's app-server stays running for each profile between turns until TeamRun stops; Claude Code, GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi and Muse Code run only while a turn, a model listing, a sign-in or a sign-in check needs them, so they show only then; an Antigravity model listing starts nothing.
 
 When GitHub Copilot, Grok, OpenCode, Cursor or Antigravity doesn't offer the chosen model, the reply fails saying to open the teammate or the composer's model menu, refresh the models, and choose one.
-The reply's "Choose a model" opens the teammate's dialog for a teammate's reply, and the composer's model and effort picker otherwise; Claude Code and Codex say it in their own words.
+The reply shows only that error, with no model button; Claude Code and Codex say it in their own words.
 An OpenCode model listing also runs `opencode models --verbose`, and each model offers the `variants` it lists for that model, in its order, then OpenCode's `default`, with the first variant as its default effort, since OpenCode runs a newly chosen model at it; a model it doesn't list, or a run that can't start or fails, keeps the levels the session names.
 TeamRun reads up to 16M characters of that list, far more than the 512K it keeps of other commands, since a signed-in list runs to about 1.3K characters a model.
 A model with no levels, such as an OpenCode model with no variants or any Cursor model, offers no effort: unless one was chosen before, the composer shows no Effort menu and the teammate dialog's Effort field is disabled.
@@ -392,7 +392,7 @@ The version pull request also retakes the docs screenshots, so the docs show the
 The two computer use shots, `computer-use-card` and `computer-use-page`, are the one exception: computer use runs on macOS only, so the Linux run skips them and the same command on a macOS test machine retakes them.
 `npm run docs:shots:compare` then lists the pictures that differ from the ones in the last commit and puts old and new side by side in `_build/docs-shots/index.html`, which is looked at before the pull request merges.
 Given a folder with another run's pictures, `npm run docs:shots:compare -- <folder>` compares with those instead: two runs on the same commit show the same in every picture, so one that visibly differs is a fault in its spec, which is fixed there.
-At most, a few pixels where a rounded corner ends differ by a shade nobody sees, 6 pixels by 4 of 255 levels in the runs measured, since the browser doesn't always smooth them the same.
+At most, some pixels where a rounded corner ends differ by a shade nobody sees, since the browser doesn't always smooth them the same.
 The comparison allows no difference, so it can list such a picture, which then looks the same on both sides.
 For that, the app's shots show the same time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
 A spec whose picture shows an age or running seconds counts them from a fixed clock, or from a date that is always as far back.
@@ -402,6 +402,23 @@ It refuses a version that isn't `major.minor.patch` or isn't newer than `version
 For a release built from a commit that didn't name its version, `npm run set-version -- <version> <released commit>` names it on `main` afterwards and moves only the entry files that commit held, leaving later ones under `changes/`; matching is by file name, so an entry edited after the release still moves with it.
 The build stamps the root `package.json`'s version on every package, and the release compares `app/package.json`'s with the version it builds; since `set-version` moves only the files that hold `version.json`'s version, the Version file check fails while any `package.json` it writes, or `src/noldova.teamrun/module.json`, holds another.
 `npm run build`, and with it `npm test`'s Packages check, refuses a package under `src/` that isn't marked `"private": true` or that has a `publishConfig`, so no package can be published to a registry by mistake.
+
+Once a release is out, a pull request adds the data that release saves, which `UpdatesTests` opens with the version being built to show that an update keeps it.
+That data can't exist before the release's commit does, so the Update data check asks for it only from the next release's version pull request on.
+
+1. On a Linux machine, run `npm run update-data -- <released version>` in a checkout where `npm ci` ran.
+   The command takes the one commit that the version's release in noldova-com/downloads names in its "Built from" line, as "Deploy" does, so a commit that only names the same version is never used.
+   It fetches that commit into a temporary folder, puts this checkout's `UpdateDataMaker` into its tests, builds it and lets it fill a sample with a fake provider, so every release makes its own data with its own code.
+   Only once the whole sample is packed does it replace the version's folder.
+   One run at a time makes a version: if a run is stopped midway, the next one says where the old folder is and what to delete.
+2. Commit the folder it writes, `src/noldova.teamrun.runtime/tests/data/updates/<version>/`, with the database packed as `teamrun.sqlite.gz`, the version and its commit in `release.json` and, in `contents.json`, everything that release itself read back from it.
+   Keep the folders of 0.0.1, 0.0.10, 0.0.20 and the last two releases, since the check asks for the first three always and for the second of the last two until the next version pull request, and delete the folder of the release before them.
+3. Run `npm run build`, since the new files make the build stale, then `npm test -- --filter UpdatesTests`: what the newest version reads from the data must be what `contents.json` says, and a second start must change nothing more.
+
+The sample holds made-up names alone.
+0.0.1 was built before this repository was public, from a commit it doesn't hold, so its data comes from the repository's first commit with TeamRun's source, which names version 0.0.1 and which the command holds.
+Two things differ from the folder the release wrote: the paths it saved start with the temporary folder it ran in, which the test replaces with its own, and the `.git` folder of a chat without a project is left out, since Git can't commit one inside another repository.
+A release whose data the newest version doesn't keep is a bug of the update and gets an issue; its folder is never changed to make the test pass.
 
 `npm run build --silent -- --list-copies` builds nothing and prints one line per file the build copies into a package from outside its folder: the source's path from the repository's root, the package's name and the file's path in the package, separated by tabs and with `/` between folders, then a last line `end of copies`, which it prints even when nothing is copied.
 It lists the root `LICENSE`, the package's `README.md`, the module files the TeamRun package ships, and every file a package's own `scripts/build.ts` names with `--inputs`.
@@ -477,6 +494,7 @@ A module declaration under `src/`, `module.json`, must name `noldovaDesktop` in 
 The OnPush strategies check, among the checks that read, fails on any `changeDetection` key whose value isn't `ChangeDetectionStrategy.Eager` in a `.ts` or `.mts` file the repository holds, naming its file and line, as ui-components' own check does: OnPush is every component's default since Angular 22, so a component leaves the strategy out, and writes one only to choose Eager, with the reason.
 It fails, too, when it finds no such file.
 The Pre-install imports check, among the checks that read, follows the imports of `scripts/set-version.ts` and `scripts/installs/root-install.ts`, which run before `npm ci`, through every file of their own they import, statically, by re-export or dynamically, and fails on any import that isn't a `node:` module or one of their own files, naming the file, the module and the entry point, and on a file it can't read.
+The Update data check, among the checks that read, fails when `src/noldova.teamrun.runtime/tests/data/updates/` misses the contents or the database of 0.0.1, 0.0.10, 0.0.20 or the release before the newest one in `CHANGELOG.md`, naming the release and the command that makes it, as [Releases](#releases) says.
 The Version file check, among the checks that read, fails when a file that `set-version` writes, `src/noldova.teamrun/module.json` or a `package.json`, the root's, `src/`'s, `app/`'s or the window app's, holds another version than the root `version.json`, naming the file, and fails, naming the file, when any of them is missing, isn't JSON or holds no version string.
 It holds the TeamRun packages a package under `src/` names at `__VERSION__`, which the build stamps, and those `app/package.json` names at the root `package.json`'s version, which `npm run install:app` installs from the build.
 It also fails when a shipped package lists one of the packages Noldova Desktop shares with every module, its own, context's and the kit's, among its dependencies rather than its peer dependencies, since Noldova Desktop's build refuses an app whose module brings a second copy of one.
@@ -558,7 +576,7 @@ Its `SMALL` list holds the statements that read an index of only the rows they w
 
 Its Script tests check runs the specs in `scripts/profile/tests/`, `scripts/angular/tests/`, `scripts/checks/tests/`, `scripts/structure/tests/`, `scripts/packages/tests/`, `scripts/parts/tests/`, `scripts/installs/tests/`, `scripts/ordering/tests/`, `scripts/totals/tests/` and `src/noldova.teamrun.docs/scripts/docs/tests/` with Node.js's own test runner, `node --test`: they cover the [profile readers](#profiling), whose output no run of the build or the tests shows, the app install's lockfile comparison, whose refusals no passing install shows, `lock:app`'s release of moved pins, which only a pin move shows, the build's choice of archives to install, with the real `tsc` and `npm`, which only an archive left from an earlier build or a package the run hasn't reached shows, the root install's further `npm ci` runs after a stalled read or a reset connection, their pauses and their 10-minute bound, which only a stalling or resetting registry shows, the build's schedule, whose limit and failure paths no passing build shows, the pre-bundle and spec transform checks, the Angular tests' parts and their merge, the Failure screenshots check, the browser session diagnostics, whose log only a page that never connects shows, the running-test report, whose log only a test still running after 60 s shows, the list of the programs a package test process still has open after its tests, which names each one and the test that started it and which only a program left open shows, the test server's connection keeper, the free test port pair, the OnPush strategies check, the Pre-install imports check, the Version file check, the Copy list check, the Pages boundary check and the other checks that read syntax trees, whose refusals no passing run shows, the syntax tree reader they share, the process the checks that read run in, whose failure no passing run shows, the pre-bundle run's own folder, which a single run can't tell from a shared one, the JSON field reader the scripts share, whose refusals no passing run shows, and the docs site's copy of the brand's marks, whose refusal no passing build shows, while the rest of the repository's scripts have no tests of their own, since the build and the test run prove them.
 Its Script types check type-checks `scripts/profile/` as a project of its own, `scripts/profile/tsconfig.json`, which adds the browser's types that Playwright's types and the code the harness runs in the page need, and `scripts/live/` as another, `scripts/live/tsconfig.json`, which adds them for the types of TeamRun's packages its Antigravity check imports, whose MCP SDK names the browser's `HeadersInit`; the other scripts keep Node.js's types alone.
-`npm test` runs the checks that only read the repository's files first, from Documents to Version file.
+`npm test` runs the checks that only read the repository's files first, from Documents to Update data.
 When one of them fails, it stops there, before the checks that build, compile or run tests, and names the ones it didn't run; the later checks run past each other's failures.
 
 "All targets" also runs on every push to `main`.
@@ -573,6 +591,10 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 `npm test`'s Reading check filters check, among the checks that read, checks that a filtered run selects from the same checks that read as the full run, and runs that selection over stand-in checks.
 `--repeat <count>` runs the selection that many times and stops at the first failure, and `--rerun-failed` runs failed tests once more and records those that pass in `_build/flaky-tests.json`.
 `--skip-test-details` leaves passing tests out of the package tests' report, and `--skip-coverage-details` leaves fully covered files out of their coverage table; failures, skips, incomplete files and the totals stay, and the shared build-and-test workflow passes both.
+On GitHub's hosted Windows x64 runner the package tests also start a small PowerShell every 15 seconds while they run, to find why one there sometimes doesn't start (#1385).
+One that isn't ready after 10 seconds gets one record in the job's log: the time since those tests started and the UTC time, its threads' stacks as module and function names only, the busiest processes by name, and whether Defender scans; a second record says when it came back, with the load read at that moment.
+A reading that a tool couldn't take says so, and never shows as zero.
+The watch makes no dump, downloads nothing, writes one such record a run at most, also when `--rerun-failed` runs the failed tests again, and ends with the tests.
 
 ### End-to-end test
 
@@ -769,6 +791,7 @@ These Window tests take over 1 second:
 
 Tests wait for an event or a promise that the code under test gives.
 The Test waits check refuses a fixed pause in any test file this table doesn't list, and a listed file that no longer pauses.
+A row that names a call after the file, as "`file`, only `call`", lets that file pause with that one call alone; the check refuses any other pause in the file, on that line too, and a second row for the same file.
 
 | Test file | Why it pauses |
 |---|---|
@@ -778,10 +801,11 @@ The Test waits check refuses a fixed pause in any test file this table doesn't l
 | `src/noldova.teamrun.providers/tests/services/claude/agent-sdk-query-factory.test.ts` | Aborts the real query after 10 seconds if it hasn't failed by then. |
 | `src/noldova.teamrun.providers/tests/services/process/abort-timer.test.ts` | Past the timers' 10 ms, to show that disposed timers never fire. |
 | `src/noldova.teamrun.providers/tests/services/process/process-terminator.test.ts` | Gives a terminated process at most 5 seconds to exit. |
+| `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts`, only `setTimeout(resolve, milliseconds)` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
 | `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background command's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 
-The check treats these as fixed pauses, outside strings:
+The check reads each test file with the TypeScript parser and treats these as fixed pauses, never text in strings or comments:
 
 - importing `setTimeout`, `scheduler` or the whole module from `timers/promises`;
 - `scheduler.wait(`, `Atomics.wait(`, `Atomics.waitAsync(` and `waitForTimeout(`;
@@ -794,9 +818,10 @@ The check doesn't count that wait as a fixed pause, so the table above doesn't l
 Its test in `wait.fixture.spec.ts`, beside the fixture, keeps the page busy for two seconds while a file is read, to show that a page held for longer than the second `Wait.until` gives doesn't fail the wait (#1603); a loop holds the page, which the check doesn't count as a fixed pause either.
 That spec also replaces the page's timers with Vitest's, in its tests of `Wait.changed`'s and `Wait.settled`'s limits and of the timers they leave, so none waits a limit out, and puts the real ones back after each test.
 The check refuses `vi.waitFor` in any file under `src/noldova.teamrun.window/tests` but that fixture, naming its file and line, since `vi.waitFor` checks every 50 ms and so costs a whole 50 ms each time its first check fails.
-It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and also `["waitFor"]`.
+It refuses the name `waitFor` itself, outside strings and comments, so that a `waitFor` taken from `vi` or reached through another name is refused too, and a `"waitFor"` used as a key: `vi["waitFor"]`, and a quoted or computed key in a destructuring declaration, parameter or assignment, such as `const { ["waitFor"]: retry } = vi`.
+A string that only holds the word is plain text, which it allows.
 It fails when that fixture is missing or no test file is under that folder, since the rule would then check nothing.
-On every run, the check also tries the rule on six samples of its own: a call in a Window spec, a `waitFor` taken from `vi`, and `vi["waitFor"]`, which it refuses; the call in `wait.fixture.ts`, a call inside a string and a call inside a comment, which it allows.
+On every run, the check also tries the rule on ten samples of its own: a call in a Window spec, a `waitFor` taken from `vi`, `vi["waitFor"]`, and `waitFor` taken under a computed key, under a quoted key and in an assignment, which it refuses; the call in `wait.fixture.ts`, a call inside a string, a call inside a comment and the word as a string, which it allows.
 It fails when one doesn't hold.
 
 Core's tests wait for a condition with `CoreHost.until`, from `src/noldova.teamrun.core/tests/fixtures/core-host.fixture.ts`, which checks it again each time a fixture records a change, and has no time limit of its own.

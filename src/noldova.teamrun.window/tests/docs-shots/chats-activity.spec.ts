@@ -107,6 +107,8 @@ describe("the chats page's docs shots of a reply's activity", () => {
 
   it("shows the folded summary of two commands and one thought above the answer, in light and dark", async () => {
     await showAsync(done);
+    await Wait.until(() => expect(texts(".activity-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
     await Wait.until(() => expect(texts(".run-toggle").join(" ")).toContain("Ran 2 commands, thought once"), MarkdownWait.coldImport);
     await Wait.until(() => expect(texts(".nol-markdown-view").join(" ")).toContain("All three parser tests passed."), MarkdownWait.coldImport);
     const framed = Required.of(reply());
@@ -115,9 +117,11 @@ describe("the chats page's docs shots of a reply's activity", () => {
 
   it("opens the summary onto the thought, Check the working tree and Ran a command, in light and dark", async () => {
     await showAsync(done);
+    await Wait.until(() => expect(texts(".activity-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+    Required.of(reply()?.querySelector<HTMLButtonElement>(".activity-toggle")).click();
     await Wait.until(() => expect(texts(".run-toggle").join(" ")).toContain("Ran 2 commands, thought once"), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".run-toggle")?.click();
-    await Wait.until(() => expect(texts(".nol-tool-call-title")).toEqual(expect.arrayContaining(["Check the working tree", "Ran a command"])),
+    await Wait.until(() => expect(texts(".call-title")).toEqual(expect.arrayContaining(["Check the working tree", "Ran a command"])),
       MarkdownWait.coldImport);
     const framed = Required.of(reply());
     await DocsShot.takeAsync("chats-activity-steps", DocsShot.rowOf(framed), true);

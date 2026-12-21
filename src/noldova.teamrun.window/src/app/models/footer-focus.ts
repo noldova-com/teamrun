@@ -37,6 +37,6 @@ export class FooterFocus {
   }
 
   private static buttonOf(row: HTMLElement, kind: string): HTMLElement | undefined {
-    return [...row.querySelectorAll<HTMLElement>(`${Resources.messageFooterSelector} ${kind}`)].find(t => t.closest(Resources.messageIdSelector) === row);
+    return [...row.querySelectorAll<HTMLElement>(`${Resources.toolsPlaceSelector} ${kind}`)].find(t => t.closest(Resources.messageIdSelector) === row);
   }
 }

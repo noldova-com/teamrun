@@ -14,8 +14,8 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ApprovalStatus, AuthStatus, Approval, ChatIdParams, ChatRewoundPayload, DetailKind, EventName, Message, MessageAuthor, MessageIdParams,
-  MessageStatus, MethodName, PlanUsage, Provider, ReplySummary, Teammate, TeammateFallback, TeammateLastReply
+  ApprovalStatus, AuthStatus, Approval, ChatIdParams, ChatRewoundPayload, DetailKind, EventName, LimitPool, Message, MessageAuthor, MessageIdParams,
+  MessageStatus, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ReplySummary, Teammate, TeammateFallback, TeammateLastReply
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../src/resources";
@@ -236,6 +236,31 @@ describe("TeammateStatusStoreService", () => {
 
     expect(room).toEqual([TeammateStatus.Idle, TeammateStatus.UsageLimit, TeammateStatus.UsageLimit]);
     expect(statuses()).toEqual([TeammateStatus.UsageLimit, TeammateStatus.UsageLimit]);
+  });
+
+  it("is at its usage limit only while the limit its own model shares is used up, or the one its Sustain entry's model shares", async () => {
+    const codex = SampleData.codex;
+    const pooled = (pool: string, usedUp: boolean): PlanUsage =>
+      new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, usedUp ? 100 : 5, null, null, null, false, null, pool)], later, null, usedUp);
+    const running = (teammate: Teammate, model: string | null, fallback: string | null): Teammate => new Teammate(teammate.id, teammate.name, teammate.role,
+      teammate.providerId, teammate.harness, model, teammate.effort, "t", "t", null, null, null, [], !Object.isNull(fallback),
+      Object.isNull(fallback) ? [] : [new TeammateFallback("a1", fallback)]);
+    await create(t => {
+      context.answer(MethodName.ProviderKindList, () => [ProviderKind.fromJson({ ...codex.toJson(),
+        limitPools: [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")].map(u => u.toJson()) }).toJson()]);
+      t.teammates = [running(t.alice, null, null), running(t.bob, "claude-opus-5-5", null), running(t.reviewer, "gemini-4-neon", "claude-opus-5-5")];
+    });
+    const shown = (): readonly TeammateStatus[] => [...statuses(), store.statusOf("reviewer")()];
+
+    context.emit(EventName.PlanUsageUpdated, pooled("gemini", true).toJson());
+    context.emit(EventName.PlanUsageUpdated, pooled("3p", false).toJson());
+    const gemini = shown();
+    context.emit(EventName.PlanUsageUpdated, pooled("3p", true).toJson());
+    const both = shown();
+    context.emit(EventName.PlanUsageUpdated, pooled("gemini", false).toJson());
+
+    expect([gemini, both, shown()]).toEqual([[TeammateStatus.UsageLimit, TeammateStatus.Idle, TeammateStatus.Idle],
+      [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.Idle, TeammateStatus.UsageLimit, TeammateStatus.Idle]]);
   });
 
   it("is at its usage limit while its provider's plan is used up, until the plan has room again, though a running reply shows as working", async () => {

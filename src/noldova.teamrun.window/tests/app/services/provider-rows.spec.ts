@@ -15,6 +15,7 @@ import {
   AuthStatus,
   DiscoveredProfile,
   EventName,
+  LimitPool,
   MethodName,
   PlanUsage,
   PlanWindow,
@@ -302,7 +303,7 @@ describe("ProviderRows", () => {
         new PlanUsage("codex", "a5", [], readAt, "pro"), usedUp];
       for (const planUsage of usages)
         context.emit(EventName.PlanUsageUpdated, planUsage.toJson());
-      await Wait.until(() => expect(usages.map(t => store.planUsageOf("codex", t.providerId))).toEqual(usages));
+      await Wait.until(() => expect(usages.map(t => store.planUsageOf("codex", t.providerId, null))).toEqual(usages));
 
       const group = rows.groupOf("codex", [
         RowProvider.of("a1", "codex", "Usage plan", AuthStatus.LoggedIn, new ProviderIdentity("a1@example.com")),
@@ -321,6 +322,24 @@ describe("ProviderRows", () => {
         Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.warningStatusDot, "a6@example.com", false, usage.usedUpNote(usedUp)]);
       expect(group.rows[5]?.warning).not.toBeNull();
     });
+
+  it("shows the limits of each of a kind's pools in their order, by the pool's name, with one plan tag, and warns of the used-up pool alone", async () => {
+    const pooled = (pool: string, ...used: number[]): PlanUsage => new PlanUsage("antigravity", "g1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+      .map((t, index) => new PlanWindow(t, used[index] ?? 0, null, null, null, false, null, pool)), readAt, "Google AI Pro", used.includes(100));
+    const antigravity = ProviderKind.fromJson({ ...new ProviderKind("antigravity", "Antigravity", true).toJson(),
+      limitPools: [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")].map(t => t.toJson()) });
+    context.answer(MethodName.ProviderKindList, () => [...kinds, antigravity].map(t => t.toJson()));
+    await store.initialize();
+    await Wait.until(() => expect(store.kinds().some(t => t.id === "antigravity")).toBe(true));
+    for (const planUsage of [pooled("3p", 10, 0), pooled("gemini", 100, 25)])
+      context.emit(EventName.PlanUsageUpdated, planUsage.toJson());
+    await Wait.until(() => expect(store.planUsagesOf("antigravity", "g1").map(t => t.pool)).toEqual(["gemini", "3p"]));
+
+    const row = rows.groupOf("antigravity", [RowProvider.of("g1", "antigravity", "Work", AuthStatus.LoggedIn)]).rows[0];
+
+    expect([row?.plan, row?.limits.map(t => `${t.label} ${t.percent}`), row?.warning]).toEqual(["Google AI Pro",
+      ["Gemini 5h 0", "Gemini week 75", "Claude and GPT 5h 90", "Claude and GPT week 100"], "Gemini: 5-hour limit used up"]);
+  });
 
   it("names every plan Codex sends as words, and one it doesn't know by its code's words", () => {
     const named = [["Free", "free"], ["Go", "go"], ["Plus", "plus"], ["Pro", "pro"], ["Pro Lite", "prolite"], ["Pro Max", "promax"],

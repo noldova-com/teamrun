@@ -18,12 +18,19 @@ export class PartShifts {
   private observer: ResizeObserver | null = null;
   private frame: number = 0;
 
-  private constructor(private readonly view: HistoryView, private readonly parts: readonly WatchedPart[]) {
+  private constructor(private readonly root: () => Element | null, private readonly parts: readonly WatchedPart[]) {
     this.tick.style.cssText = "position: absolute; height: 1px; width: 1px";
   }
 
-  public static async duringAsync(view: HistoryView, parts: readonly WatchedPart[], change: () => Promise<void>): Promise<readonly string[]> {
-    const shifts = new PartShifts(view, parts);
+  public static duringAsync(view: HistoryView, parts: readonly WatchedPart[], change: () => Promise<void>): Promise<readonly string[]> {
+    return PartShifts.readAsync(new PartShifts(() => view.viewport(), parts), parts, change);
+  }
+
+  public static inWindowAsync(parts: readonly WatchedPart[], change: () => Promise<void>): Promise<readonly string[]> {
+    return PartShifts.readAsync(new PartShifts(() => null, parts), parts, change);
+  }
+
+  private static async readAsync(shifts: PartShifts, parts: readonly WatchedPart[], change: () => Promise<void>): Promise<readonly string[]> {
     document.body.append(shifts.tick);
     await shifts.lookAsync();
     shifts.watch();
@@ -56,7 +63,7 @@ export class PartShifts {
           this.places.set(part.name, [...this.places.get(part.name) ?? [], place]);
         }
         resolve();
-      }, { root: this.view.viewport() });
+      }, { root: this.root() });
       for (const element of [this.tick, ...found.values()])
         if (!Object.isNull(element))
           seen.observe(element);

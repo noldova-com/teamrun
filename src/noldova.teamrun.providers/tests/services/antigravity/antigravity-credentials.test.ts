@@ -36,7 +36,7 @@ export class AntigravityCredentialsTests {
   public findsACredentialNameWhereverASourceWouldReadOne(): void {
     Assert.areEqual("true,true,true,true,false", ["readFileSync(join(home, \"antigravity-acp\", \"acp_token.json\"))",
       "execFile(\"security\", [\"find-generic-password\"])",
-      "import keytar from \"keytar\";", "new Keyring(\"antigravity\")", "readFileSync(join(this.directory, Resources.antigravityModelsFile))"]
+      "import keytar from \"keytar\";", "new Keyring(\"antigravity\")", "readFileSync(join(this.directory, Resources.profileMarker))"]
       .map(t => String(AntigravityCredentialsTests.credentialPattern.test(t))).join(","));
   }
 

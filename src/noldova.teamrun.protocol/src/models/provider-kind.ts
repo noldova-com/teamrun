@@ -12,6 +12,7 @@ import { JsonException, JsonReader, type JsonObject } from "@noldova/context.jso
 import { ApiKeyVendor } from "../enums/api-key-vendor.js";
 import { ProviderAbility } from "../enums/provider-ability.js";
 import { Resources } from "../resources.js";
+import { LimitPool } from "./limit-pool.js";
 import { ProviderAbilities } from "./provider-abilities.js";
 import { ProviderProfile } from "./provider-profile.js";
 
@@ -39,6 +40,7 @@ export class ProviderKind {
   public readonly sessionsChecked: boolean;
   public readonly apiKeyVendors: readonly ApiKeyVendor[];
   public readonly takesServerAddress: boolean;
+  public readonly limitPools: readonly LimitPool[];
 
   public constructor(
     id: string,
@@ -61,7 +63,8 @@ export class ProviderKind {
     carriesSessions: boolean = true,
     sessionsChecked: boolean = false,
     apiKeyVendors: readonly ApiKeyVendor[] = [],
-    takesServerAddress: boolean = false) {
+    takesServerAddress: boolean = false,
+    limitPools: readonly LimitPool[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameField);
     if (!Object.isNull(signOutCommand))
@@ -96,6 +99,7 @@ export class ProviderKind {
     this.sessionsChecked = sessionsChecked;
     this.apiKeyVendors = apiKeyVendors;
     this.takesServerAddress = takesServerAddress;
+    this.limitPools = [...limitPools];
   }
 
   public get supportsResume(): boolean {
@@ -124,11 +128,16 @@ export class ProviderKind {
     return Object.isNull(this.abilities) ? null : this.abilities.cellOf(ability).reasonAgainst();
   }
 
+  public limitPoolOf(model: string | null): string | null {
+    const pool = Object.isNull(model) ? this.limitPools[0] : this.limitPools.find(t => model.startsWith(t.modelPrefix));
+    return pool?.id ?? null;
+  }
+
   public withNamesChats(namesChats: boolean): ProviderKind {
     return new ProviderKind(this.id, this.displayName, this.supportsSignInCheck, this.supportsSignIn, this.defaultModelName, this.profile, this.supportsSignOut,
       this.signOutCommand, this.signOutEndsWithCommand, this.oneAccountNote, this.followsOwnConfig, this.ownMcpServersNote, this.abilities, namesChats,
       this.confirmsSignInAtPrompt, this.untabled, this.ownMcpServersShortNote, this.choosesServerPath, this.reportsLimits,
-      this.carriesSessions, this.sessionsChecked, this.apiKeyVendors, this.takesServerAddress);
+      this.carriesSessions, this.sessionsChecked, this.apiKeyVendors, this.takesServerAddress, this.limitPools);
   }
 
   public static fromJson(value: unknown, path?: string): ProviderKind {
@@ -159,7 +168,8 @@ export class ProviderKind {
       !reader.hasField(Resources.carriesSessionsField) || reader.readBoolean(Resources.carriesSessionsField),
       reader.hasField(Resources.sessionsCheckedField) && reader.readBoolean(Resources.sessionsCheckedField),
       ProviderKind.apiKeyVendorsFromJson(reader),
-      reader.hasField(Resources.takesServerAddressField) && reader.readBoolean(Resources.takesServerAddressField));
+      reader.hasField(Resources.takesServerAddressField) && reader.readBoolean(Resources.takesServerAddressField),
+      reader.hasField(Resources.limitPoolsField) ? reader.readObjectArray(Resources.limitPoolsField).map(t => LimitPool.fromReader(t)) : []);
   }
 
   private static apiKeyVendorsFromJson(reader: JsonReader): readonly ApiKeyVendor[] {
@@ -209,7 +219,8 @@ export class ProviderKind {
       [Resources.carriesSessionsField]: this.carriesSessions,
       [Resources.sessionsCheckedField]: this.sessionsChecked,
       [Resources.apiKeyVendorsField]: [...this.apiKeyVendors],
-      [Resources.takesServerAddressField]: this.takesServerAddress
+      [Resources.takesServerAddressField]: this.takesServerAddress,
+      [Resources.limitPoolsField]: this.limitPools.map(t => t.toJson())
     };
   }
 }

@@ -27,6 +27,10 @@ export class SavedAttachment extends ComposerAttachment {
     return this.isShared ? this.savedFile.path : null;
   }
 
+  public override get savedPath(): string | null {
+    return this.savedFile.path;
+  }
+
   public override markSaved(file: MessageAttachment): void {
     this.savedFile = file;
   }

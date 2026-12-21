@@ -29,7 +29,7 @@ export class NoteRows {
   }
 
   public replyBefore(note: Message): Message | null {
-    if (!NoteRows.isLine(note))
+    if (!NoteRows.isLine(note) || this.rows.isWork(note))
       return null;
     this.rows.source.revision();
     let row = this.rows.source.heldAt(note.sequence - 1);
@@ -53,7 +53,7 @@ export class NoteRows {
   }
 
   private isPassed(row: Message): boolean {
-    return NoteRows.isLine(row) || this.isTurnHidden(row) || this.rows.hides(row);
+    return !this.rows.isWork(row) && NoteRows.isLine(row) || this.isTurnHidden(row) || this.rows.hides(row);
   }
 
   private isReply(row: Message): boolean {

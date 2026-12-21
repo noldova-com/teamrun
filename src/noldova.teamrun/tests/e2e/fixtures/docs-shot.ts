@@ -13,6 +13,7 @@ import { type Locator, type Page, expect } from "playwright/test";
 
 import { DocsWords } from "./docs-words.ts";
 import type { IDocsFrame } from "./i-docs-frame.ts";
+import { PointerPlace } from "./pointer-place.ts";
 
 export class DocsShot {
   public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
@@ -94,7 +95,7 @@ export class DocsShot {
         await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
       });
       const words = await DocsWords.holdAsync(page);
-      const shot = await shootAsync();
+      const shot = await PointerPlace.keepAsync(page, shootAsync);
       await DocsWords.releaseAsync(words);
       expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
       if (!Object.isNull(folder)) {

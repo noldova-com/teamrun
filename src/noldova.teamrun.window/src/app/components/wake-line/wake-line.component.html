@@ -20,17 +20,14 @@ LICENSE file in the root directory of this source tree.
   @if (expandable()) {
     <button type="button" class="wake-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   }
-  @if (checkRows(); as rows) {
-    <nol-teamrun-empty-reply-check [message]="message()" [rows]="rows" />
-  }
 </p>
 @if (isOpen() && expandable()) {
-  <div class="wake-replies" role="region" [attr.aria-label]="regionLabel()">
+  <div class="wake-replies sent-text" [class.as-step]="received().replies.length === 0" role="region" [attr.aria-label]="regionLabel()">
     @if (endText(); as text) {
-      <p class="wake-reply-text">{{ text }}</p>
+      <p class="wake-reply-text call-thought">{{ text }}</p>
     }
     @if (received().chats.length > 0) {
-      <ul class="wake-chats">
+      <ul class="wake-chats call-thought">
         @for (lost of received().chats; track lost.chatId) {
           <li class="wake-chats-item">
             @if (chatOf(lost.chatId); as shown) {
@@ -43,20 +40,40 @@ LICENSE file in the root directory of this source tree.
         }
       </ul>
     }
-    @if (received().task; as task) {
-      @if (task.text; as text) {
-        @if (task.kind === commandTask) {
-          <p class="wake-reply-text wake-command-text">{{ text }}</p>
-        } @else {
-          <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+    @for (row of taskRows(); track $index) {
+      <ng-template #left>
+        @if (row.call; as call) {
+          <nol-tool-call class="raw-output wake-command" [nolTeamrunOutputStart]="row.task.hasFailed" [call]="call" [views]="viewsOf(call)" [titleTooltip]="null" />
+        } @else if (row.task.text; as text) {
+          <nol-markdown-view class="wake-reply-text wake-reply-markdown call-thought" [text]="linked(text)" [mentions]="mentions()"
+            [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
             (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)" />
         }
+      </ng-template>
+      @if (taskRows().length === 1) {
+        <ng-container [ngTemplateOutlet]="left" />
+      } @else {
+        @let opened = row.isOpenable && controls().wakeTasks().has($index);
+        <div class="wake-task">
+          @if (row.isOpenable) {
+            <button type="button" class="wake-task-row" data-nol-resizes-row [attr.aria-expanded]="opened" (click)="controls().toggleWakeTask($index)">
+              <span class="wake-task-text">{{ row.label }}</span>
+              <span class="wake-task-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>
+            </button>
+          } @else {
+            <p class="wake-task-row plain"><span class="wake-task-text">{{ row.label }}</span></p>
+          }
+          @if (opened) {
+            <div class="wake-task-body" role="region" [attr.aria-label]="row.label"><ng-container [ngTemplateOutlet]="left" /></div>
+          }
+        </div>
       }
     }
     @for (reply of received().replies; track $index) {
       <p class="wake-reply-heading">{{ headingOf(reply) }}</p>
       @if (reply.text; as text) {
-        <nol-markdown-view class="wake-reply-text wake-reply-markdown" [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+        <nol-markdown-view class="wake-reply-text wake-reply-markdown sent-markdown" [text]="linked(text)" [mentions]="mentions()"
+          [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
           [references]="replyReferences()" (linkOpen)="openReplyLink($event)" (linkMenu)="replyMenu.open($event)" (fileActivate)="openReplyFile($event)" />
       }
     }

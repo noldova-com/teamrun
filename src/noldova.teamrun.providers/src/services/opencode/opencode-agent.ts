@@ -18,7 +18,6 @@ import { ExecutableNotFoundException } from "../../exceptions/executable-not-fou
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
 import type { IAcpLevelReader } from "../../interfaces/i-acp-level.reader.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
 import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
@@ -72,7 +71,6 @@ export class OpencodeAgent implements IAcpAgent {
   public readonly toDos: IAcpToDoReader | null = null;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly levels: IAcpLevelReader;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.opencodeBuildMode, Resources.opencodeBuildModeName, Resources.opencodeBuildModeDescription, false, false, false, true),

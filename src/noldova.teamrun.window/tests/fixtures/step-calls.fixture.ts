@@ -11,15 +11,15 @@ import { By } from "@angular/platform-browser";
 import { ToolCall, ToolCallComponent, ToolCallInput, ToolCallKind, ToolCallStatus, ToolCallViews } from "@noldova/ui.components.angular";
 
 import { ActivityRow } from "../../src/app/models/activity-row";
+import { StepInputs } from "./step-inputs.fixture";
 
 export class StepCalls {
   public static shownIn<T>(fixture: ComponentFixture<T>): readonly ToolCall[] {
-    return fixture.debugElement.queryAll(By.directive(ToolCallComponent)).map(t => t.injector.get(ToolCallComponent).call());
+    return StepCalls.inputsIn(fixture).map(t => t.call);
   }
 
-  public static inputsIn<T>(fixture: ComponentFixture<T>, row: number): readonly unknown[] {
-    const shown = fixture.debugElement.queryAll(By.directive(ToolCallComponent))[row]?.injector.get(ToolCallComponent);
-    return [shown?.call(), shown?.views(), shown?.shownTitles()];
+  public static inputsIn<T>(fixture: ComponentFixture<T>): readonly StepInputs[] {
+    return fixture.debugElement.queryAll(By.directive(ToolCallComponent)).map(t => new StepInputs(t.injector.get(ToolCallComponent)));
   }
 
   public static row(key: string, status: ToolCallStatus = ToolCallStatus.Succeeded): ActivityRow {

@@ -1,0 +1,84 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host ::ng-deep .raw-output.nol-tool-call {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:host ::ng-deep .raw-output > .nol-tool-call-header {
+  display: none;
+}
+
+:host ::ng-deep .raw-output > .nol-tool-call-body {
+  padding: 0;
+  border-top: 0;
+}
+
+:host ::ng-deep .raw-output.titled-error > .nol-tool-call-body > .nol-tool-call-error {
+  display: none;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-section-header {
+  margin-inline-end: 0;
+}
+
+:host ::ng-deep .raw-output :is(.nol-tool-call-code, .nol-tool-call-output) {
+  box-sizing: content-box;
+  max-height: calc(var(--nol-text-code) * 11 / 12 * 1.45 * 10);
+  font-size: calc(var(--nol-text-code) * 11 / 12);
+  line-height: 1.45;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--nol-radius-medium);
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children {
+  gap: var(--nol-space-1);
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call {
+  width: 100%;
+  margin-inline: 0;
+  border: 0;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-header {
+  min-height: var(--nol-pointer-target);
+  padding: 0;
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-toggle {
+  padding: 0;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-twistie {
+  order: 3;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-expanded > .nol-tool-call-header > .nol-tool-call-toggle {
+  display: flex;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-expanded > .nol-tool-call-header > .nol-tool-call-toggle > .nol-tool-call-title-sizer {
+  display: none;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-body {
+  padding: 0;
+  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+  border-top: 0;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state:is(.nol-tool-call-succeeded, .nol-tool-call-running) > :is(.nol-tool-call-status-glyph, .nol-tool-call-spinner) {
+  display: none;
+}

@@ -21,7 +21,8 @@ It trusts a release source only as far as the checks below go.
 ## Programs as their makers ship them
 
 - TeamRun runs every provider's program as its maker ships it: it never re-signs, patches or otherwise changes one, on any platform.
-- TeamRun runs Google's Antigravity CLI unchanged, as `agy acp`.
+- TeamRun runs Google's Antigravity CLI unchanged, as `agy acp`, and as `agy usage --json` to read the plan's limits.
+  `agy usage` takes no folder of TeamRun's, so it writes the CLI's own logs and caches in the person's `~/.gemini`, as their own `agy` does, and TeamRun runs it only once the CLI has shown it is signed in.
   It once ran Google's earlier Antigravity ACP server, and re-signed it ad hoc on Intel Macs so it would start; that step and its entitlements are gone.
 - A person's own install comes first when it is new enough.
   For Antigravity, that is the person's own `agy`, the first on the `PATH` or else the one in the installer's default folder, `~/.local/bin/agy`, or `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows, when its version is known to be 1.5.28 or newer; otherwise TeamRun runs its own copy, and with no copy of its own, the person's install, which `initialize` refuses when it is older.

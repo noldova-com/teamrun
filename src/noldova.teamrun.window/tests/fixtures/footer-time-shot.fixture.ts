@@ -44,6 +44,6 @@ export class FooterTimeShot {
   }
 
   public time(): HTMLElement {
-    return Required.of(this.row().querySelector<HTMLElement>(".nol-message-gutter > .nol-message-time"));
+    return Required.of(this.row().querySelector<HTMLElement>(".nol-message-time"));
   }
 }

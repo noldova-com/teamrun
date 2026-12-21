@@ -1,0 +1,140 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { computed, linkedSignal, type Signal } from "@angular/core";
+import "@noldova/context.core";
+import { type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import { WorkEntryKind } from "../enums/work-entry-kind";
+import { ChatDetails } from "../services/chat-details";
+import { FormatterService } from "../services/formatter.service";
+import type { HeaderGroups } from "./header-groups";
+import { KeptReplies } from "./kept-replies";
+import { MessageHeaders } from "./message-headers";
+import type { ReplyPart } from "./reply-part";
+import type { SourceChoices } from "./source-choices";
+import type { SourceRows } from "./source-rows";
+import type { WorkRun } from "./work-run";
+
+export class NameFolds {
+  private readonly keptNow: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.groups.parts().filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))));
+  private readonly kept: Signal<ReadonlySet<string>> = linkedSignal<KeptReplies, ReadonlySet<string>>({
+    source: () => new KeptReplies(this.keptNow(), this.isReaderAtEnd()),
+    computation: (now, previous) => now.isReaderAtEnd || Object.isUndefined(previous) ? now.ids : new Set([...previous.value, ...now.ids])
+  });
+
+  public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
+    private readonly choices: SourceChoices, private readonly isReaderAtEnd: Signal<boolean>) {
+  }
+
+  public isOpen(message: Message): boolean {
+    const names = this.choices.names();
+    return this.groups.partOf(message).members.some(t => names.has(t.id));
+  }
+
+  public setOpen(message: Message, isOpen: boolean): void {
+    const ids = this.groups.partOf(message).members.map(t => t.id);
+    this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
+  }
+
+  public isClosed(message: Message): boolean {
+    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.isOpen(message);
+  }
+
+  public leavesOut(message: Message): boolean {
+    return this.foldsWhole(message) && !this.isOpen(message);
+  }
+
+  public foldsWhole(message: Message): boolean {
+    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.kept().has(message.id) && !this.rows.isEmptyReply(message);
+  }
+
+  public hides(message: Message): boolean {
+    const run = this.rows.work.runOf(message);
+    if (!Object.isNull(run))
+      return this.hidesLine(run);
+    return this.leavesOut(message) && this.groups.partOf(message).first.id !== message.id;
+  }
+
+  public closedNameOver(message: Message): Message | null {
+    const run = this.rows.work.runOf(message);
+    if (!Object.isNull(run))
+      return this.closedNameOverLine(run);
+    return this.leavesOut(message) ? message : null;
+  }
+
+  public hidesLine(run: WorkRun): boolean {
+    return !Object.isNull(this.closedNameOverLine(run));
+  }
+
+  public repliesFoldedWith(message: Message): readonly Message[] {
+    return this.groups.partOf(message).lines.filter(t => this.hidesLine(t)).flatMap(t => t.replies);
+  }
+
+  public holdsMore(message: Message): boolean {
+    const part = this.groups.partOf(message);
+    return this.countsIn(part).length > 0 || part.members.some(t => !this.kept().has(t.id));
+  }
+
+  public countsOf(message: Message): readonly string[] {
+    return this.countsIn(this.groups.partOf(message));
+  }
+
+  public repliesInView(message: Message): readonly Message[] {
+    return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
+  }
+
+  private closedNameOverLine(run: WorkRun): Message | null {
+    const part = this.groups.partHolding(run);
+    return !Object.isNull(part) && this.isClosed(part.first) && this.foldsLine(run) ? part.first : null;
+  }
+
+  private foldsLine(run: WorkRun): boolean {
+    const { work } = this.rows;
+    return work.workingIn(run).length === 0 && work.waitingIn(run).length === 0 && !work.isWaitingOpen(run.waiting);
+  }
+
+  private staysInView(run: WorkRun): boolean {
+    const { work } = this.rows;
+    return !this.foldsLine(run) && work.drawsLine(run.first) && !work.isOnReplyAbove(run.first);
+  }
+
+  private countsIn(part: ReplyPart): readonly string[] {
+    const lines = part.lines.filter(t => !this.staysInView(t));
+    const messages = [...part.members, ...lines.flatMap(t => t.messages)];
+    const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? []);
+    const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
+    const failed = tasks.filter(t => t.hasFailed).length;
+    const ended = messages.filter(t => !Object.isNull(this.formatter.endedTaskOf(t))).length;
+    const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
+    const names = [...new Set(received.flatMap(t => t.names))];
+    const work = [
+      ...tasks.length === agents ? [] : [Resources.formatBackgroundCommands(tasks.length - agents)],
+      ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
+      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)],
+      ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
+    ];
+    if (received.length === 0)
+      return work.length === 0 ? [] : [work.join(Resources.workSeparator)];
+    const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;
+    return Resources.cutNamesOf(names).map(t => [`${count}${t}`, ...work].join(Resources.workSeparator));
+  }
+
+  private keptIn(part: ReplyPart): readonly string[] {
+    const ended = part.members.filter(t => !this.formatter.isActive(t));
+    const result = ended.findLast(t => this.rows.reasons.hasResult(t)) ?? ended.at(-1);
+    return part.members.filter(t => t === result || this.formatter.isActive(t) || this.answersPerson(t) || this.rows.reasons.needsPerson(t)).map(t => t.id);
+  }
+
+  private answersPerson(reply: Message): boolean {
+    const asked = Object.isNull(reply.inReplyTo) ? null : this.rows.source.find(reply.inReplyTo);
+    return !Object.isNull(asked) && MessageHeaders.isOwnWords(asked) && Object.isNull(FormatterService.wakeReceivedOf(asked));
+  }
+}

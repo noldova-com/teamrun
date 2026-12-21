@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OutputEmitterRef, type Signal, computed, effect, inject, input, output, untracked } from "@angular/core";
+import { Component, ElementRef, type InputSignal, type OutputEmitterRef, type Signal, type WritableSignal, afterEveryRender, computed, effect, inject, input,
+  output, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Approval, type ApprovalQuestion, ApprovalStatus, QuestionAnswer } from "@noldova/teamrun.protocol";
@@ -20,6 +21,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { MessageControlState } from "../../models/message-control-state";
 import type { QuestionDraft } from "../../models/question-draft";
 import { QuestionSummary } from "../../models/question-summary";
+import { UnseenCharacters } from "../../models/unseen-characters";
 import { Resources } from "../../../resources";
 
 @Component({
@@ -38,6 +40,8 @@ export class QuestionCardComponent {
   private static count: number = 0;
 
   private readonly announcer: Announcer = inject(Announcer);
+  private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly hasActions: WritableSignal<boolean> = signal(false);
   private readonly picks: Signal<ReadonlyMap<string, readonly string[]>> = computed(() => this.controls().draftOf(this.approval().id)?.picks() ?? new Map());
   private readonly texts: Signal<ReadonlyMap<string, string>> = computed(() => this.controls().draftOf(this.approval().id)?.texts() ?? new Map());
 
@@ -46,6 +50,7 @@ export class QuestionCardComponent {
   public readonly answer: InputSignal<ApprovalAnswer | null> = input<ApprovalAnswer | null>(null);
   public readonly controls: InputSignal<MessageControlState> = input<MessageControlState>(new MessageControlState());
   public readonly readOnly: InputSignal<boolean> = input<boolean>(false);
+  public readonly askedAbove: InputSignal<string | null> = input<string | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input.required<(chatId: string) => string | null>();
   public readonly answered: OutputEmitterRef<readonly QuestionAnswer[]> = output<readonly QuestionAnswer[]>();
@@ -63,6 +68,12 @@ export class QuestionCardComponent {
   protected readonly id: string = `${Resources.questionIdPrefix}${QuestionCardComponent.count++}`;
   protected readonly asker: Signal<string | null> = computed(() => ApprovalPermission.subAgentOf(this.approval()));
   protected readonly isOpen: Signal<boolean> = computed(() => this.approval().status === ApprovalStatus.Pending);
+  protected readonly isAskedAbove: Signal<boolean> = computed(() => {
+    const asked = this.askedAbove();
+    const { questions } = this.approval();
+    return !Object.isNull(asked) && questions.length === 1 && !this.hasActions()
+      && questions.every(t => UnseenCharacters.escape(t.text).replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText).trim() === asked.trim());
+  });
   protected readonly isSending: Signal<boolean> = computed(() => this.answer()?.isSending === true);
   protected readonly isLocked: Signal<boolean> = computed(() => this.isSending() || this.readOnly());
   protected readonly isFailed: Signal<boolean> = computed(() => this.answer()?.status === PermissionStatus.SendFailed);
@@ -85,6 +96,11 @@ export class QuestionCardComponent {
   protected readonly summaries: Signal<readonly QuestionSummary[]> = computed(() => QuestionSummary.of(this.approval()));
 
   public constructor() {
+    afterEveryRender(() => {
+      const found = !Object.isNull(this.host.nativeElement.querySelector(Resources.questionActionsSelector));
+      if (found !== untracked(() => this.hasActions()))
+        this.hasActions.set(found);
+    });
     effect(() => {
       if (!this.isOpen())
         untracked(() => this.controls().dropDraft(this.approval().id));
