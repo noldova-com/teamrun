@@ -77,6 +77,7 @@ export class Resources {
   public static readonly cutRestPattern: RegExp = /(?<=^\s*\S).+$/su;
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
+  public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
   public static readonly rowStartRowSelector: string = ".nol-message-header";
   public static readonly rowStartClass: string = "starts-row";
   public static readonly rowStartShiftProperty: string = "--nol-teamrun-row-start-shift";
@@ -508,6 +509,14 @@ export class Resources {
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
+  public static readonly pullRequestHourlyRequests: number = 600;
+  public static readonly pullRequestLongestAhead: number = 720_000;
+  public static readonly pullRequestRecentAge: number = 60_000;
+  public static readonly pullRequestSettleDelay: number = 5_000;
+  public static readonly pullRequestReadRequests: number = 4;
+  public static readonly pullRequestNumberRequests: number = 2;
+  public static readonly millisecondsPerHour: number = 3_600_000;
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
   public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
@@ -1380,6 +1389,8 @@ export class Resources {
   public static readonly heldKeys: readonly string[] = ["Enter", " "];
   public static readonly answerLineBreaks: RegExp = /\s*\n\s*/gu;
   public static readonly answerLineBreakText: string = " ";
+  public static readonly answerLineSpace: string = " ";
+  public static readonly answerLineSpaces: RegExp = /( )/u;
   public static readonly answerLineReview: string = "Review";
   public static readonly answerLineAnswer: string = "Answer";
   public static readonly answerLineClosedGlyph: IconName = "chevron_right";

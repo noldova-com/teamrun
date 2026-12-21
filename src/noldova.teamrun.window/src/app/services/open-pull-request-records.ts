@@ -76,6 +76,11 @@ export class OpenPullRequestRecords {
     entry.record.set(null);
   }
 
+  public readRecent(entry: PullRequestRecordEntry): void {
+    for (const { branch } of entry.followed())
+      this.watch.readRecent(branch);
+  }
+
   public stop(): void {
     this.access.stop();
     for (const release of this.releases)

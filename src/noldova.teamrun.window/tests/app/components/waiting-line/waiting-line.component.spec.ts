@@ -42,6 +42,7 @@ describe("WaitingLineComponent", () => {
   const partly = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
     ask(id, kind, summary, payload, options, at, "commandExecution", false);
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
+  const long = ask("a1", ApprovalKind.Command, Array.from({ length: 12 }, () => "--trail").join(" "));
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
   const asking = (text: string): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
@@ -119,7 +120,7 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide), part.buttonsOf(0), outcomeOf(0)])
-      .toEqual([`Run a command npm run docs:build ${Resources.answerLineClosedGlyph}`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
+      .toEqual([`Run a command ${Resources.answerLineClosedGlyph} npm run docs:build`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
         `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`]);
   });
 
@@ -258,7 +259,7 @@ describe("WaitingLineComponent", () => {
 
     expect([...shown, PartReads.one(part.root, "nol-permission-card").textContent.includes(Resources.approvalCutNote),
       part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([
-      `Use a tool notes: import_trails ${Resources.answerLineCut} ${Resources.answerLineClosedGlyph}`, [Resources.answerLineReview, "Deny"], true, undefined]);
+      `Use a tool ${Resources.answerLineCut} ${Resources.answerLineClosedGlyph} notes: import_trails`, [Resources.answerLineReview, "Deny"], true, undefined]);
   });
 
   it("keeps Allow for a command with its folder while the line shows them whole, and shows Review once the line cuts them", async () => {
@@ -268,15 +269,15 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
-    await widen(180);
+    await widen(130);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
-    await widen(190);
+    await widen(140);
     const slightlyWider = part.buttonsOf(0);
     await widen(900);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
 
     expect([wide, slightlyWider, wordsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"],
-      `Run a command npm run docs:build ${Resources.answerLineClosedGlyph} ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
+      `Run a command ${Resources.answerLineClosedGlyph} npm run docs:build ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
   });
 
   it("shows Review when the line cuts only the folder", async () => {
@@ -289,7 +290,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
@@ -305,7 +306,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("sends nothing for Allow pressed on a line that was cut before it was measured again, and shows Review", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const allow = part.button(0, "Allow");
@@ -316,25 +317,96 @@ describe("WaitingLineComponent", () => {
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
+  it.each<[string, number, (count: number) => string]>([
+    ["of short words in a narrow chat", 300, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of short words in a wide chat", 900, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of one split word in a narrow chat", 300, t => "x".repeat(t)],
+    ["of one split word in a wide chat", 900, t => "x".repeat(t)],
+    ["with a split word after a short one", 300, t => `echo ${"x".repeat(t)}`]
+  ])("allows a command %s that just fills four lines of its own, and has Review for the next one", async (_name, width, textOf) => {
+    const drawAsync = async (count: number): Promise<HTMLElement> => {
+      part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, textOf(count))]);
+      await widen(width);
+      await part.showAsync(1);
+      return PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    };
+    const redrawAsync = (count: number): Promise<HTMLElement> => {
+      part.release();
+      TestBed.resetTestingModule();
+      return drawAsync(count);
+    };
+    const topsOf = (words: HTMLElement): readonly number[] => [...words.children].flatMap(t => [...t.childNodes]).flatMap(node =>
+      Array.from({ length: node.textContent?.length ?? 0 }, (_, index) => {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        return Math.round(range.getBoundingClientRect().top);
+      }));
+    const tops = topsOf(await drawAsync(1000));
+    const lines = [...new Set(tops)].slice(0, 4);
+    const shown = tops.filter(t => lines.includes(t)).length;
+    const fitting = Array.from({ length: 1000 }, (_, index) => index + 1).filter(t => textOf(t).length <= shown).length;
+    const over = await redrawAsync(fitting + 1);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+    const height = over.clientHeight;
+    const full = await redrawAsync(fitting);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+
+    expect([lines.length, fitting > 4, full.clientHeight, full.scrollHeight, new Set(topsOf(full)).size]).toEqual([4, true, height, height, 4]);
+  });
+
+  it("breaks a command only at its spaces, splits only a word longer than a line, and starts the next line with further spaces", async () => {
+    const long = "x".repeat(60);
+    const summary = `npm run build --retries-of-the-build  1 ${long} --dry-run`;
+    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, summary)]);
+    await part.showAsync(1);
+    const words = PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    const split = new Set<string>();
+    for (let width = 260; width <= 420; width += 4) {
+      await widen(width);
+      for (const word of words.querySelectorAll(".nol-teamrun-answer-word"))
+        if (word.getBoundingClientRect().height > Number.parseFloat(getComputedStyle(words).lineHeight) * 1.5)
+          split.add(word.textContent);
+    }
+    const spaces = [...words.children].filter(t => t.textContent === " ").map(t => t.getBoundingClientRect().width);
+
+    expect([[...split], words.textContent, spaces.length, spaces.every(t => t > 0)]).toEqual([[long], summary, 7, true]);
+  });
+
+  it("sends nothing for Allow pressed once the text grew past four lines after the row was measured, and shows Review", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "npx playwright test tests/e2e/trail-notes.spec.ts --workers 2 --retries 1")]);
+    await widen(420);
+    await part.showAsync(1);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+    const words = PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    const width = words.scrollWidth - words.clientWidth;
+    part.root.style.setProperty("--nol-text-code", "40px");
+    part.root.style.setProperty("--nol-line-code", "48px");
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+
+    expect([width, words.scrollWidth - words.clientWidth, part.context.count(MethodName.ApprovalDecide)]).toEqual([0, 0, 0]);
+  });
+
   it("keeps the row of a command of several lines as low as any other", async () => {
-    part = await WaitingLinePart.createAsync(note, [command,
-      ask("a2", ApprovalKind.Command, "npm run build\n  && npm test\n  && npm run lint", null, options, later)]);
+    part = await WaitingLinePart.createAsync(note, [command, ask("a2", ApprovalKind.Command, "npm test", null, options, later),
+      ask("a3", ApprovalKind.Command, "npm run build\n  && npm test\n  && npm run lint", null, options, later)]);
     await widen(900);
-    await part.showAsync(2);
+    await part.showAsync(3);
     const heights = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")].map(t => t.getBoundingClientRect().height);
 
-    expect([heights[1], wordsOf(1)]).toEqual([heights[0], `Next: Run a command npm run build && npm test && npm run lint ${Resources.answerLineClosedGlyph}`]);
+    expect([heights[2], wordsOf(2)]).toEqual([heights[1], `Next: Run a command npm run build && npm test && npm run lint ${Resources.answerLineClosedGlyph}`]);
   });
 
   it("shows every space of a command, as the card does", async () => {
-    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""),
-      ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
+    part = await WaitingLinePart.createAsync(note, [ask("a0", ApprovalKind.Command, "cat \"Jun  notes.txt\""),
+      ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""), ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
     await widen(900);
-    await part.showAsync(2);
+    await part.showAsync(3);
     const words = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")];
 
-    expect([words[0]?.textContent, part.buttonsOf(0)]).toEqual(["cat \"May  notes.txt\"", ["Allow", "Deny"]]);
-    expect(words[0]!.getBoundingClientRect().width).toBeGreaterThan(words[1]!.getBoundingClientRect().width);
+    expect([words[0]?.textContent, part.buttonsOf(0)]).toEqual(["cat \"Jun  notes.txt\"", ["Allow", "Deny"]]);
+    expect(words[1]!.getBoundingClientRect().width).toBeGreaterThan(words[2]!.getBoundingClientRect().width);
   });
 
   it.each([
@@ -702,7 +774,7 @@ describe("WaitingLineComponent", () => {
     expect([...before, outcomeOf(0), wordsOf(1)]).toEqual([`Next: Change files src/notes/trail-form.ts ${Resources.answerLineClosedGlyph}`,
       ["Allow", "Deny"], [], true,
       `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`,
-        `Change files src/notes/trail-form.ts ${Resources.answerLineClosedGlyph}`]);
+        `Change files ${Resources.answerLineClosedGlyph} src/notes/trail-form.ts`]);
   });
 
   it("refuses an answer to a request answered elsewhere first and says so, then shows how it was answered", async () => {

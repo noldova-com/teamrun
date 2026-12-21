@@ -64,6 +64,10 @@ export class AnswerLineRow {
     return this.approval.options.find(t => t.id === this.approval.decision) ?? null;
   }
 
+  public get pieces(): readonly string[] {
+    return this.words.split(Resources.answerLineSpaces).filter(t => t.length > 0);
+  }
+
   public get isHighRisk(): boolean {
     return this.risk === PermissionRisk.High;
   }

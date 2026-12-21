@@ -18,7 +18,12 @@ export class PullRequestWatchEntry {
   public holders: number = 0;
   public failures: number = 0;
   public reading: number = 0;
+  public readAt: number = 0;
   public dueAt: number = 0;
+  public wakeAt: number = 0;
+  public postponed: number = 0;
+  public hasFailure: boolean = false;
+  public isOwed: boolean = false;
   public cancel: (() => void) | null = null;
 
   public constructor(branch: PullRequestBranch) {

@@ -99,6 +99,10 @@ Each teammate above the chat has a count of its open pull requests, whichever ch
 Beside it stands how many have a failing check or, when none does, how many have checks running; a teammate with no open pull request has no count.
 Rest the pointer on the count, or reach it with `Tab`, for a card of them: failing ones first, each with its title, repository and number, its failed checks, and its review.
 Choose a title to open the pull request, or a failed check to open its page.
+TeamRun reads each open pull request again about every 3 minutes, and about every minute while its checks run.
+With many open ones it reads each less often, with 30 about every 12 minutes.
+Opening a card reads that teammate's pull requests again when they are over a minute old.
+While TeamRun's window isn't in front, it reads them less often, and while the window is hidden, not until it shows again.
 The card shows five at first and **Show more** for the rest, and **Work** opens the Work view.
 
 ![Three teammates above a chat: Builder has 4 open pull requests, one failing, and its card is open with the failing one first; Reviewer has 2, one with checks running](/screenshots/git-teammate-pull-requests.png)

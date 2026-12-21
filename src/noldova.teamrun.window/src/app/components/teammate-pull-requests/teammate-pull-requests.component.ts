@@ -79,6 +79,11 @@ export class TeammatePullRequestsComponent {
     });
   }
 
+  protected startCard(): void {
+    this.isOpen.set(false);
+    this.lists.readRecent(this.teammateId());
+  }
+
   protected showChanges(trigger: PopoverTriggerDirective): void {
     trigger.close();
     this.context.showView(Resources.chatChangesViewName);

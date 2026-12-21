@@ -97,6 +97,12 @@ export class TeammateOpenPullRequests {
     this.drop(entry);
   }
 
+  public readRecent(teammateId: string): void {
+    const entry = this.entries.get(teammateId);
+    if (!Object.isUndefined(entry))
+      this.records.readRecent(entry);
+  }
+
   public stop(): void {
     for (const release of this.releases)
       release();
