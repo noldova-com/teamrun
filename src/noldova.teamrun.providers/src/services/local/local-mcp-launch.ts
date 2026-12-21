@@ -16,6 +16,7 @@ import { Resources } from "../../resources.js";
 import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
 import { LocalMcpHttpTransport } from "./local-mcp-http-transport.js";
 import { LocalMcpProcessTransport } from "./local-mcp-process-transport.js";
+import { LocalSavedValues } from "./local-saved-values.js";
 import type { LocalSources } from "./local-sources.js";
 
 export class LocalMcpLaunch {
@@ -23,6 +24,7 @@ export class LocalMcpLaunch {
 
   public readonly name: string;
   public readonly key: string;
+  public readonly saved: LocalSavedValues;
   private readonly server: SharedMcpServerDefinition;
   private readonly sources: LocalSources;
   private readonly environment: NodeJS.ProcessEnv;
@@ -37,6 +39,10 @@ export class LocalMcpLaunch {
     this.directory = request.workingDirectory;
     this.values = new Map(server.referencedVariables.map(t =>
       [t, request.sharedValues.valueOf(server.name, t) ?? this.environment[t] ?? String.empty]));
+    this.saved = new LocalSavedValues(new Map(server.referencedVariables.flatMap(t => {
+      const value = request.sharedValues.valueOf(server.name, t);
+      return Object.isUndefined(value) ? [] : [[t, value] as const];
+    })));
     this.key = JSON.stringify([server.toJson(), [...this.values], this.directory]);
   }
 

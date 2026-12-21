@@ -57,6 +57,15 @@ export class LocalResources {
   public static readonly mcpMessageLimit: number = 16_000_000;
   public static readonly mcpListMethod: "tools/list" = "tools/list";
   public static readonly mcpCallMethod: "tools/call" = "tools/call";
+  public static readonly mcpCancelledMethod: string = "notifications/cancelled";
+  public static readonly mcpMessageTooLong: string = "The server sent a message over 16 MB.";
+  public static readonly contentTypeHeader: string = "content-type";
+  public static readonly eventStreamType: string = "text/event-stream";
+  public static readonly deleteMethod: string = "DELETE";
+  public static readonly carriageReturn: number = 13;
+  public static readonly lineFeed: number = 10;
+  public static readonly base64Encoding: "base64" = "base64";
+  public static readonly patternCharacters: RegExp = /[\\^$.*+?()[\]{}|/]/gu;
   public static readonly mcpNamePattern: RegExp = /[^A-Za-z0-9_-]/gu;
   public static readonly unauthorizedStatus: number = 401;
   public static readonly structuredContentField: string = "structuredContent";
@@ -228,7 +237,15 @@ export class LocalResources {
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
 
   public static formatMcpTool(server: string, tool: string): string {
-    return `mcp__${server}__${tool.replace(LocalResources.mcpNamePattern, "_")}`;
+    return `mcp__${server}__${tool}`;
+  }
+
+  public static formatMcpNumberedTool(tool: string, number: number): string {
+    return `${tool}_${String(number)}`;
+  }
+
+  public static formatHiddenValue(name: string): string {
+    return `[saved value of ${name}]`;
   }
 
   public static formatImageUrl(mediaType: string, data: string): string {

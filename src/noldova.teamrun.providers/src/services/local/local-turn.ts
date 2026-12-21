@@ -318,20 +318,20 @@ export class LocalTurn {
       return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
         { ...this.sources.environment, ...this.request.environment });
     if (!Object.isUndefined(shared))
-      return await this.answeredAsync(shared.callAsync(input, this.signal));
+      return await this.answeredAsync(shared.callAsync(input, this.signal), t => shared.hide(t));
     if (Object.isNull(this.host) || !offered)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
-    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal));
+    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal), t => t);
   }
 
-  private async answeredAsync(answering: Promise<unknown>): Promise<LocalToolResult> {
+  private async answeredAsync(answering: Promise<unknown>, hide: (text: string) => string): Promise<LocalToolResult> {
     try {
       const result = LocalHostResult.fromJson(await answering);
-      return new LocalToolResult(result.textFor(this.sees), result.isError, this.sees ? result.images : []);
+      return new LocalToolResult(hide(result.textFor(this.sees)), result.isError, this.sees ? result.images : []);
     }
     catch (error) {
       this.signal.throwIfAborted();
-      return LocalToolResult.failed(FailureDescriber.describe(error));
+      return LocalToolResult.failed(hide(FailureDescriber.describe(error)));
     }
   }
 

@@ -32,7 +32,7 @@ export class LocalHostResult {
     const content = reader.hasField(LocalResources.contentField) ? reader.readValue(LocalResources.contentField) : null;
     const isStructured = Array.isArray(content) && content.length === 0 && reader.hasField(LocalResources.structuredContentField);
     const parts = Array.isArray(content) && !isStructured ? content.map(t => LocalHostResult.isObject(t) ? JsonReader.fromValue(t) : null) : null;
-    return new LocalHostResult(value, parts, reader.hasField(LocalResources.isErrorField) && reader.readValue(LocalResources.isErrorField) === true);
+    return new LocalHostResult(isStructured ? reader.readValue(LocalResources.structuredContentField) : value, parts, reader.hasField(LocalResources.isErrorField) && reader.readValue(LocalResources.isErrorField) === true);
   }
 
   public textFor(sees: boolean): string {

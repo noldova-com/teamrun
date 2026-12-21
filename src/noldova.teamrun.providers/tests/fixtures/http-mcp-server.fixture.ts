@@ -16,14 +16,20 @@ import { ServerReply } from "./server-reply.fixture.js";
 import { SharedMcpAnswers } from "./shared-mcp-answers.fixture.js";
 
 export class HttpMcpServer implements AsyncDisposable {
+  private static readonly FLOOD: number = 20_000_000;
   public readonly requests: string[] = [];
   public readonly callers: string[] = [];
+  public readonly dropped: string[] = [];
   public refusal: number | null = null;
   public refusedMethod: string | null = null;
+  public refusedText: string = "Refused.";
+  public heldMethod: string | null = null;
+  public flood: string | null = null;
   public deleteStatus: number = 200;
   public holdsDelete: boolean = false;
   public offersTools: boolean = true;
   public movedTo: string | null = null;
+  private readonly held: (() => void)[] = [];
   private sessions: number = 0;
   private readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   private readonly server: Server;
@@ -40,11 +46,30 @@ export class HttpMcpServer implements AsyncDisposable {
         }
         if (!Object.isNull(this.movedTo))
           response.setHeader("location", this.movedTo);
+        response.on("close", () => {
+          if (!response.writableEnded)
+            this.dropped.push(method);
+        });
+        if (!Object.isNull(this.flood) && method === "tools/call") {
+          response.writeHead(200, { "content-type": this.flood });
+          response.write(`: hi\r\n\r\ndata: ${"x".repeat(HttpMcpServer.FLOOD)}`);
+          return;
+        }
         const reply = this.replyOf(request, body, method);
+        if (method === this.heldMethod) {
+          this.held.push(() => reply?.send(response));
+          return;
+        }
         if (!Object.isNull(reply))
           reply.send(response);
       });
     });
+  }
+
+  public release(): void {
+    this.heldMethod = null;
+    for (const answer of this.held.splice(0))
+      answer();
   }
 
   public static async startAsync(): Promise<HttpMcpServer> {
@@ -75,7 +100,7 @@ export class HttpMcpServer implements AsyncDisposable {
     if (request.method !== "POST")
       return new ServerReply(405, null, String.empty);
     if (!Object.isNull(this.refusal) && (Object.isNull(this.refusedMethod) || this.refusedMethod === method))
-      return new ServerReply(this.refusal, "text/plain", "Refused.");
+      return new ServerReply(this.refusal, "text/plain", this.refusedText);
     const message = JsonReader.parse(body);
     if (!message.hasField("id"))
       return new ServerReply(202, null, String.empty);

@@ -34,6 +34,10 @@ export class StdioMcpServer {
     return existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").map(t => Number(t)) : [];
   }
 
+  public static toldOf(record: string): readonly string[] {
+    return readFileSync(`${record}.told`, "utf8").trim().split("\n");
+  }
+
   public static isRunning(processId: number): boolean {
     try {
       process.kill(processId, 0);
@@ -65,6 +69,12 @@ export class StdioMcpServer {
     }
     if (line.includes("\"die\""))
       process.exit(1);
+    if (line.includes("\"tell.name\""))
+      appendFileSync(`${this.record}.told`, `${message.readObject("params").readObject("arguments").readString("name")} ${String(process.env["SHARED_KEY"])}\n`);
+    if (line.includes("\"grow\""))
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n`);
+    if (line.includes("\"hang\""))
+      appendFileSync(`${this.record}.told`, "hangs\n");
     const result = this.answers.answer(message);
     if (result !== null)
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.readValue("id"), result })}\n`);

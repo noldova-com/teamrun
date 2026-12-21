@@ -386,7 +386,7 @@ With no file in the folder, a turn says no local model was found, and asks for a
 
 ### What a Local models teammate does
 
-- **Modes:** **Ask**, the default, asks before it changes a file or runs a command; **Read only** reads files only; **Allow all** changes files and runs commands without asking.
+- **Modes:** **Ask**, the default, asks before it changes a file, runs a command or calls a shared MCP server; **Read only** reads files only and gets no shared MCP server; **Allow all** does all three without asking.
 - **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools and your [shared MCP servers](mcp-servers.md).
 - **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
   When the same tool calls give the same results five times in a row, the reply stops and says which call it was.
