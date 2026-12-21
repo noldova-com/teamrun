@@ -32,14 +32,15 @@ export class StoredValues {
 
   public async compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<string> {
     const message = JsonDepth.parseValue(json);
-    const found = StoredValues.isObject(message) ? this.longValuesOf(message) : [];
+    const details = StoredValues.detailsOf(message);
+    const found = Object.isNull(details) ? [] : this.longValuesOf(details);
     const ids = found.length === 0 ? new Map<string, number>() : await this.storeAsync(found, transaction);
     const used = JSON.stringify([...new Set(ids.values())]);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessageContentUses, [messageId, used]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherMessageContentUses, [messageId, used]));
-    if (found.length === 0 || !StoredValues.isObject(message))
+    if (found.length === 0 || !StoredValues.isObject(message) || Object.isNull(details))
       return json;
-    return JSON.stringify(StoredValues.withStored(message, found, ids, Buffer.byteLength(json, Resources.utf8Encoding)));
+    return JSON.stringify(StoredValues.withStored(message, details, found, ids, Buffer.byteLength(json, Resources.utf8Encoding)));
   }
 
   public async expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>,
@@ -104,11 +105,8 @@ export class StoredValues {
     return expanded;
   }
 
-  private longValuesOf(message: JsonObject): readonly LongValue[] {
-    const details = message[ProtocolResources.detailsField];
+  private longValuesOf(details: readonly JsonValue[]): readonly LongValue[] {
     const found: LongValue[] = [];
-    if (!Array.isArray(details))
-      return found;
     details.forEach((detail, index) => {
       if (!StoredValues.isObject(detail) || detail[ProtocolResources.kindField] === DetailKind.Text || !Object.isUndefined(detail[Resources.storedValuesField]))
         return;
@@ -155,22 +153,17 @@ export class StoredValues {
     return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readInteger(Resources.idColumn)]));
   }
 
-  private static withStored(message: JsonObject, found: readonly LongValue[], ids: ReadonlyMap<string, number>, length: number): JsonObject {
-    const details = message[ProtocolResources.detailsField];
-    if (!Array.isArray(details))
-      return message;
+  private static withStored(message: JsonObject, details: readonly JsonValue[], found: readonly LongValue[], ids: ReadonlyMap<string, number>,
+    length: number): JsonObject {
     const stored = details.map((detail, index) => {
       const own = found.filter(t => t.detail === index);
       if (own.length === 0 || !StoredValues.isObject(detail))
         return detail;
-      let compact: JsonValue = detail;
-      for (const value of own) {
-        compact = StoredValues.replaced(compact, value.path, 0, value.head);
-      }
+      const compact = Object.fromEntries(Object.entries(detail).map(([name, item]) => [name,
+        own.reduce((current, t) => t.path[0] === name ? StoredValues.replaced(current, t.path, 1, t.head) : current, item)]));
       const entries = own.map(t => ({ [Resources.pathField]: [...t.path], [Resources.contentField]: StoredValues.idOf(ids, t.hash),
         [Resources.lengthField]: t.value.length, ...(t.isList ? { [Resources.listField]: true } : {}) }));
-      return StoredValues.isObject(compact)
-        ? { ...compact, [Resources.storedValuesField]: entries, [Resources.storedSizeField]: JSON.stringify(detail).length } : compact;
+      return { ...compact, [Resources.storedValuesField]: entries, [Resources.storedSizeField]: JSON.stringify(detail).length };
     });
     return { ...message, [ProtocolResources.detailsField]: stored, [Resources.storedLengthField]: length };
   }
@@ -224,13 +217,15 @@ export class StoredValues {
   }
 
   private static collectIds(value: JsonValue, ids: Set<number>): void {
-    if (!StoredValues.isObject(value))
-      return;
-    const details = value[ProtocolResources.detailsField];
-    if (!Array.isArray(details))
-      return;
-    for (const detail of details)
-      StoredValues.collectDetailIds(detail, ids);
+    const details = StoredValues.detailsOf(value);
+    if (!Object.isNull(details))
+      for (const detail of details)
+        StoredValues.collectDetailIds(detail, ids);
+  }
+
+  private static detailsOf(value: JsonValue): readonly JsonValue[] | null {
+    const details = StoredValues.isObject(value) ? value[ProtocolResources.detailsField] : undefined;
+    return Array.isArray(details) ? details : null;
   }
 
   public static collectDetailIds(detail: JsonValue, ids: Set<number>): void {

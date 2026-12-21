@@ -92,7 +92,8 @@ export class SyntheticText {
   }
 
   private pick(choices: readonly string[]): string {
-    return choices[this.number(choices.length)] ?? String.empty;
+    const index = this.number(choices.length);
+    return choices.slice(index, index + 1).join(String.empty);
   }
 
   private number(limit: number): number {

@@ -49,6 +49,33 @@ export class MessageCompactionTests {
   }
 
   @TestMethod
+  public async saysInTheLogHowManyMessagesItCouldNotReadAndKeptWhole(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync(log);
+    await host.saveAsync("long", 1, MessageCompactionTests.jsonOf("long"));
+    await host.saveAsync("malformed", 2, "{\"id\":");
+    await MessageCompactionTests.oweAsync(host);
+
+    host.context.reclaimOwedSpace();
+    await host.context.whenReclaimedAsync();
+
+    Assert.isTrue(log.lines.includes(Resources.formatMessagesKeptWhole(1)), log.lines.join("|"));
+    Assert.areEqual("{\"id\":", (await host.readMessagesAsync()).at(-1));
+  }
+
+  @TestMethod
+  public async endsAtOnceWhenNoCompactionIsOwed(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const long = MessageCompactionTests.jsonOf("long");
+    await host.saveAsync("long", 1, long);
+    await host.connection.executeAsync(new SqlQuery("DELETE FROM owedReclaims"));
+
+    Assert.isTrue(await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal));
+
+    Assert.areEqual(long, (await host.readMessagesAsync()).join("\n"));
+  }
+
+  @TestMethod
   public async stopsBetweenStepsAndTheNextRunCarriesOnFromWhereItStopped(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
