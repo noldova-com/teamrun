@@ -11171,7 +11171,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer);
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
@@ -11180,12 +11180,13 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -11193,11 +11194,12 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
-    timer?: ITimer): DatabaseContext;
+    timer?: ITimer, stored?: StoredValues): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -17248,8 +17250,9 @@ export declare class MessageTable {
   /**
    * @param context The context of the data directory.
    * @param log Where a message that can't be read is named; by default nowhere.
+   * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
    */
-  public constructor(context: DatabaseContext, log?: ILog | null);
+  public constructor(context: DatabaseContext, log?: ILog | null, stored?: StoredValues);
   /**
    * Runs an action in a transaction, and once it is committed forgets the replies saved before it that the action wrote whole or deleted, so
    * a later read of them needs no transaction. One that fails, or a reply saved again meanwhile, forgets nothing. A transaction opened

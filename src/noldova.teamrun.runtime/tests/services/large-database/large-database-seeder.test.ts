@@ -87,6 +87,39 @@ export class LargeDatabaseSeederTests {
   }
 
   @TestMethod
+  public async writesTheChatsWholeAndTheFirstReclaimKeepsTheirLongValuesApartWithEveryMessageReadingTheSame(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    await new LargeDatabaseSeeder(directory, new RecordingOutput(), [new LargeChatShape(1, 50, 1)]).seedAsync(1);
+    const before = (await SeededChat.readAsync(directory)).messages.map(t => JSON.stringify(t.toJson()));
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    const counts = "SELECT (SELECT group_concat(work) FROM owedReclaims) AS owed, (SELECT count(*) FROM messageContents) AS contents, "
+      + "(SELECT sum(octet_length(json)) FROM messages) AS bytes";
+    {
+      using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
+      await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)),
+        moduleFolder);
+      const [seeded] = await context.database.connection.queryAsync(new SqlQuery(counts));
+      Assert.isDefined(seeded);
+      context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      const [reclaimed] = await context.database.connection.queryAsync(new SqlQuery(counts));
+      Assert.isDefined(reclaimed);
+
+      Assert.areEqual("compact", seeded.readString("owed"));
+      Assert.areEqual(0, seeded.readInteger("contents"));
+      Assert.isTrue(reclaimed.readInteger("contents") > 0);
+      Assert.isTrue(reclaimed.readInteger("bytes") < seeded.readInteger("bytes") / 4, `${reclaimed.readInteger("bytes")} of ${seeded.readInteger("bytes")}`);
+      Assert.isNull(reclaimed.readNullableString("owed"));
+    }
+
+    const after = (await SeededChat.readAsync(directory)).messages.map(t => JSON.stringify(t.toJson()));
+    Assert.areEqual(before.length, after.length);
+    Assert.isTrue(before.every((t, i) => t === after[i]));
+    Assert.isTrue(["\"tool\":\"Write\"", "\"source\":\"workingTree\"", "teamrun_send_message", "\"changesNote\":true"].every(t => before.some(u => u.includes(t))));
+  }
+
+  @TestMethod
   public async refusesAFolderThatAlreadyHasATeamRunDatabase(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);

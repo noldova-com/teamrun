@@ -33,10 +33,10 @@ export class MessageTable {
   private readonly written: WeakMap<SqlTransaction, MessageReach[]> = new WeakMap();
   private isRecovered: boolean = false;
 
-  public constructor(context: DatabaseContext, log: ILog | null = null) {
+  public constructor(context: DatabaseContext, log: ILog | null = null, stored: StoredValues = new StoredValues()) {
     this.context = context;
     this.reader = new StoredMessageReader(log);
-    this.stored = new StoredValues();
+    this.stored = stored;
   }
 
   public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {

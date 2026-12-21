@@ -32,6 +32,7 @@ import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
+import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
@@ -55,7 +56,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private isVacuumed: boolean = false;
   private isRenumbered: boolean = false;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer) {
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
@@ -64,16 +65,18 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
     this.branchPushes = new BranchPushStore(this);
-    this.messageTable = new MessageTable(this, log);
+    this.messageTable = new MessageTable(this, log, stored);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
     this.pace = new StepPace(timer);
   }
 
-  public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer()): Promise<DatabaseContext> {
+  public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer(),
+    stored: StoredValues = new StoredValues()): Promise<DatabaseContext> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log, timer);
+    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log, timer,
+      stored);
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
@@ -86,10 +89,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null,
-    timer: ITimer = new NodeTimer()): DatabaseContext {
+    timer: ITimer = new NodeTimer(), stored: StoredValues = new StoredValues()): DatabaseContext {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    return new DatabaseContext(options, dataDirectory, log, timer);
+    return new DatabaseContext(options, dataDirectory, log, timer, stored);
   }
 
   public async recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void> {
