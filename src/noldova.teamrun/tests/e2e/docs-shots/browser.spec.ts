@@ -62,6 +62,7 @@ test("the browser page's shots: a chat with its Browser page in a tab of its own
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");
     await reply.locator(".activity-toggle").click();
+    await expect(reply.locator(".activity-toggle")).toHaveAttribute("aria-expanded", "true");
     await reply.locator("[aria-expanded='false']").first().click();
     await expect(reply.getByText(Browser.ORIGIN.replace("http://", "")).first()).toBeVisible({ timeout: 60_000 });
     await expect(tab).toBeVisible();

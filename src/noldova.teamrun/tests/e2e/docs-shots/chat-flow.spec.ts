@@ -46,6 +46,7 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await expect(built).toBeVisible({ timeout: 60_000 });
     await expect(built.getByRole("button", { name: "Show stats", exact: true, includeHidden: true })).toBeAttached({ timeout: 60_000 });
     await built.locator(".activity-toggle").click();
+    await expect(built.locator(".activity-toggle")).toHaveAttribute("aria-expanded", "true");
     await built.locator("[aria-expanded='false']").first().click();
     await built.getByRole("button", { name: "Ran a command", exact: true }).click({ timeout: 60_000 });
     await expect(built.getByText("npm test").first()).toBeVisible({ timeout: 60_000 });
