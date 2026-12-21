@@ -309,9 +309,15 @@ describe("WaitingLineComponent", () => {
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
-  it.each([["narrow", 300], ["wide", 900]])("allows a command that just fills four lines of its own in a %s chat, and has Review for one word more", async (_name, width) => {
+  it.each<[string, number, (count: number) => string]>([
+    ["of short words in a narrow chat", 300, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of short words in a wide chat", 900, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of one split word in a narrow chat", 300, t => "x".repeat(t)],
+    ["of one split word in a wide chat", 900, t => "x".repeat(t)],
+    ["with a split word after a short one", 300, t => `echo ${"x".repeat(t)}`]
+  ])("allows a command %s that just fills four lines of its own, and has Review for the next one", async (_name, width, textOf) => {
     const drawAsync = async (count: number): Promise<HTMLElement> => {
-      part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, Array.from({ length: count }, () => "--trail").join(" "))]);
+      part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, textOf(count))]);
       await widen(width);
       await part.showAsync(1);
       return PartReads.one(part.root, ".nol-teamrun-answer-lines");
@@ -321,16 +327,24 @@ describe("WaitingLineComponent", () => {
       TestBed.resetTestingModule();
       return drawAsync(count);
     };
-    const tops = [...(await drawAsync(200)).querySelectorAll(".nol-teamrun-answer-word")].map(t => Math.round(t.getBoundingClientRect().top));
+    const topsOf = (words: HTMLElement): readonly number[] => [...words.children].flatMap(t => [...t.childNodes]).flatMap(node =>
+      Array.from({ length: node.textContent?.length ?? 0 }, (_, index) => {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        return Math.round(range.getBoundingClientRect().top);
+      }));
+    const tops = topsOf(await drawAsync(1000));
     const lines = [...new Set(tops)].slice(0, 4);
-    const fitting = tops.filter(t => lines.includes(t)).length;
+    const shown = tops.filter(t => lines.includes(t)).length;
+    const fitting = Array.from({ length: 1000 }, (_, index) => index + 1).filter(t => textOf(t).length <= shown).length;
     const over = await redrawAsync(fitting + 1);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
     const height = over.clientHeight;
     const full = await redrawAsync(fitting);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
 
-    expect([lines.length, fitting > 4, full.clientHeight, full.scrollHeight]).toEqual([4, true, height, height]);
+    expect([lines.length, fitting > 4, full.clientHeight, full.scrollHeight, new Set(topsOf(full)).size]).toEqual([4, true, height, height, 4]);
   });
 
   it("breaks a command only at its spaces, splits only a word longer than a line, and starts the next line with further spaces", async () => {

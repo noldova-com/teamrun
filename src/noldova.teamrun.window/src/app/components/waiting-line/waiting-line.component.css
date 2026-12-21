@@ -115,6 +115,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
+  max-height: 4lh;
   line-height: var(--nol-line-code);
   white-space: break-spaces;
 }
