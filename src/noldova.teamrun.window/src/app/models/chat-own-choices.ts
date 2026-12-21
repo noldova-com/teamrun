@@ -15,45 +15,52 @@ import { ModelCatalog } from "./model-catalog";
 export class ChatOwnChoices {
   private readonly chats: readonly TeammateChatSettings[];
   private readonly catalog: ModelCatalog;
-  private readonly defaultModel: string;
   private readonly own: ChatMemberSettings;
 
-  public constructor(chats: readonly TeammateChatSettings[], catalog: ModelCatalog, defaultModel: string, own: ChatMemberSettings) {
+  public constructor(chats: readonly TeammateChatSettings[], catalog: ModelCatalog, own: ChatMemberSettings) {
     this.chats = [...chats];
     this.catalog = catalog;
-    this.defaultModel = defaultModel;
     this.own = own;
   }
 
   public modeNotes(mode: string | null): readonly string[] {
     const own = this.catalog.modeOf(mode);
-    return ChatOwnChoices.notesOf(this.chats.map(t => {
+    return this.notesOf(t => {
       const chosen = Object.isNull(t.mode) ? undefined : this.catalog.modeOf(t.mode);
-      return [t.title, Object.isUndefined(chosen) || chosen === own ? null : chosen.name];
-    }));
+      return Object.isUndefined(chosen) || chosen === own ? null : chosen.name;
+    });
   }
 
   public modelNotes(): readonly string[] {
     return this.settingsNotes(t => {
-      if (this.runsOwnModel(t))
+      if (Object.isNull(t.model) || this.runsOwnModel(t))
         return null;
-      const name = Object.isNull(t.model) ? this.defaultModel : this.catalog.modelOf(t.model)?.displayName ?? ProviderModel.nameOf(t.model);
-      return [name, ...Object.isNull(t.effort) ? [] : [this.effortText(t)], ...Object.isNull(t.speed) ? [] : [this.speedText(t)]].join(", ");
+      const name = this.catalog.modelOf(t.model)?.displayName ?? ProviderModel.nameOf(t.model);
+      return [name, ...Object.isNull(t.effort) ? [] : [this.effortText(t.model, t.effort)], ...Object.isNull(t.speed) ? [] : [this.speedText(t.model, t.speed)]].join(", ");
     });
   }
 
   public effortNotes(): readonly string[] {
-    const levelOf = (t: ChatMemberSettings): string | null => t.effort ?? this.catalog.selectedEffortOf(t.model);
-    return this.settingsNotes(t => this.runsOwnModel(t) && levelOf(t) !== levelOf(this.own) ? this.effortText(t) : null);
+    const own = this.own.effort ?? this.catalog.selectedEffortOf(this.own.model);
+    return this.settingsNotes(t => Object.isNull(t.effort) || !this.runsOwnModel(t) || t.effort === own ? null : this.effortText(t.model, t.effort));
   }
 
   public speedNotes(): readonly string[] {
-    const speedOf = (t: ChatMemberSettings): string | null => t.speed ?? this.catalog.defaultSpeedOf(t.model);
-    return this.settingsNotes(t => this.runsOwnModel(t) && speedOf(t) !== speedOf(this.own) ? this.speedText(t) : null);
+    const own = this.own.speed ?? this.catalog.defaultSpeedOf(this.own.model);
+    return this.settingsNotes(t => Object.isNull(t.speed) || !this.runsOwnModel(t) || t.speed === own ? null : this.speedText(t.model, t.speed));
   }
 
   private settingsNotes(describe: (settings: ChatMemberSettings) => string | null): readonly string[] {
-    return ChatOwnChoices.notesOf(this.chats.map(t => [t.title, Object.isNull(t.settings) ? null : describe(t.settings)]));
+    return this.notesOf(t => Object.isNull(t.settings) ? null : describe(t.settings.filledFrom(this.own)));
+  }
+
+  private notesOf(describe: (chat: TeammateChatSettings) => string | null): readonly string[] {
+    const notes = this.chats.flatMap(t => {
+      const choice = describe(t);
+      return Object.isNull(choice) ? [] : [Resources.formatChatOwnChoice(t.title, choice)];
+    });
+    const rest = notes.length - Resources.shownChatOwnChoices;
+    return rest <= 1 ? notes : [...notes.slice(0, Resources.shownChatOwnChoices), Resources.formatMoreChatOwnChoices(rest)];
   }
 
   private runsOwnModel(settings: ChatMemberSettings): boolean {
@@ -61,18 +68,11 @@ export class ChatOwnChoices {
     return settings.model === this.own.model || !Object.isUndefined(listed) && listed === this.catalog.modelOf(this.own.model);
   }
 
-  private effortText(settings: ChatMemberSettings): string {
-    return Resources.formatEffortChoice(this.catalog.effortName(settings.model, settings.effort));
+  private effortText(model: string | null, effort: string): string {
+    return Resources.formatEffortChoice(this.catalog.effortName(model, effort));
   }
 
-  private speedText(settings: ChatMemberSettings): string {
-    const id = settings.speed ?? this.catalog.defaultSpeedOf(settings.model);
-    return Resources.formatSpeedChoice(this.catalog.speedsOf(settings.model).find(t => t.id === id)?.name ?? Resources.formatEffort(id));
-  }
-
-  private static notesOf(choices: readonly (readonly [string, string | null])[]): readonly string[] {
-    const notes = choices.flatMap(([title, choice]) => Object.isNull(choice) ? [] : [Resources.formatChatOwnChoice(title, choice)]);
-    const rest = notes.length - Resources.shownChatOwnChoices;
-    return rest <= 1 ? notes : [...notes.slice(0, Resources.shownChatOwnChoices), Resources.formatMoreChatOwnChoices(rest)];
+  private speedText(model: string | null, speed: string): string {
+    return Resources.formatSpeedChoice(this.catalog.speedsOf(model).find(t => t.id === speed)?.name ?? Resources.formatEffort(speed));
   }
 }

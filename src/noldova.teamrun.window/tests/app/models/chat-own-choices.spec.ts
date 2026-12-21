@@ -19,7 +19,7 @@ describe("ChatOwnChoices", () => {
     new ProviderModel("small", "Small 5", "", ["low", "high"], false, "small-5", true, "low", {}, speeds)
   ], 1, false, true, false, null, false, [new ProviderMode("ask", "Ask", "Asks."), new ProviderMode("bypass", "Bypass permissions", "Never asks.")], "ask");
   const chat = (title: string, mode: string | null, settings: ChatMemberSettings | null = null): TeammateChatSettings => new TeammateChatSettings(title, title, mode, settings);
-  const choices = (own: ChatMemberSettings, ...chats: readonly TeammateChatSettings[]): ChatOwnChoices => new ChatOwnChoices(chats, catalog, "Default (Large 5)", own);
+  const choices = (own: ChatMemberSettings, ...chats: readonly TeammateChatSettings[]): ChatOwnChoices => new ChatOwnChoices(chats, catalog, own);
   const notes = (own: ChatMemberSettings, chosen: ChatMemberSettings): readonly (readonly string[])[] => {
     const read = choices(own, chat("Docs", null, chosen));
     return [read.modelNotes(), read.effortNotes(), read.speedNotes(), read.modeNotes(null)];
@@ -39,15 +39,23 @@ describe("ChatOwnChoices", () => {
     expect(notes(own, new ChatMemberSettings("small", "high", "fast"))).toEqual([[note("Small 5, High effort, Fast speed")], [], [], []]);
     expect(notes(own, new ChatMemberSettings("small", null))).toEqual([[note("Small 5")], [], [], []]);
     expect(notes(own, new ChatMemberSettings("claude-tiny-4", null))).toEqual([[note(ProviderModel.nameOf("claude-tiny-4"))], [], [], []]);
-    expect(notes(new ChatMemberSettings("small", null), new ChatMemberSettings(null, null))).toEqual([[note("Default (Large 5)")], [], [], []]);
   });
 
   it("names another effort or speed of the same model, and says nothing of a chat that chose what the teammate runs", () => {
     expect(notes(own, new ChatMemberSettings("large-5", "high", "fast"))).toEqual([[], [note("High effort")], [note("Fast speed")], []]);
     expect(notes(own, new ChatMemberSettings("large", "medium", "standard"))).toEqual([[], [], [], []]);
-    expect(notes(new ChatMemberSettings("large", "high", "fast"), new ChatMemberSettings("large", null))).toEqual([[], [note("Medium effort")], [note("Standard speed")], []]);
     expect(notes(own, new ChatMemberSettings("large", null, "turbo"))[2]).toEqual([note("Turbo speed")]);
     expect(notes(new ChatMemberSettings("gone", null), new ChatMemberSettings("gone", null, "fast"))).toEqual([[], [], [note("Fast speed")], []]);
+  });
+
+  it("takes each setting a chat leaves out from the teammate's own, as its replies there do", () => {
+    const small = new ChatMemberSettings("small", "low", "fast");
+
+    expect(notes(small, new ChatMemberSettings(null, "high"))).toEqual([[], [note("High effort")], [], []]);
+    expect(notes(small, new ChatMemberSettings(null, null, "standard"))).toEqual([[], [], [note("Standard speed")], []]);
+    expect(notes(small, new ChatMemberSettings("small", null))).toEqual([[], [], [], []]);
+    expect(notes(small, new ChatMemberSettings("large", null))).toEqual([[note("Large 5, Low effort, Fast speed")], [], [], []]);
+    expect(notes(new ChatMemberSettings(null, null), new ChatMemberSettings(null, "high"))).toEqual([[], [note("High effort")], [], []]);
   });
 
   it("names three chats and counts the rest, naming a fourth when it is the last", () => {

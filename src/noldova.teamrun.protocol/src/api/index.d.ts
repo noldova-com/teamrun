@@ -15063,6 +15063,12 @@ export declare class Teammate {
    * `resetsSoonestFirst` when false.
    */
   public static sustainJson(sustain: boolean, fallbacks: readonly TeammateFallback[], resetsSoonestFirst: boolean): JsonObject;
+  /**
+   * Returns the model, effort and speed the teammate's replies in a chat run with.
+   * @param chosen The chat's own settings for the teammate, or `null` when it has none.
+   * @returns The chat's settings with each one left out filled from the teammate's own, where `null` is the provider's or the model's default.
+   */
+  public settingsWith(chosen: ChatMemberSettings | null): ChatMemberSettings;
   /** Returns the wire representation, with Sustain's fields as `sustainJson` gives them. */
   public toJson(): JsonObject;
 }
@@ -16104,11 +16110,11 @@ export declare class ChatMemberModeParams {
 
 /** A teammate's own model, effort and speed in one chat. */
 export declare class ChatMemberSettings {
-  /** The model id, or `null` for the provider's default model. */
+  /** The model id, or `null` for the teammate's own model. */
   public readonly model: string | null;
-  /** The effort level, or `null` for the model's default. */
+  /** The effort level, or `null` for the teammate's own effort. */
   public readonly effort: string | null;
-  /** The speed id, or `null` for the model's default speed; `null` by default. */
+  /** The speed id, or `null` for the teammate's own speed; `null` by default. */
   public readonly speed: string | null;
   /**
    * Creates a validated immutable value.
@@ -16118,6 +16124,8 @@ export declare class ChatMemberSettings {
 
   /** Reads a wire value, one without `speed` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettings;
+  /** Returns the settings replies in the chat run with: these, with each `null` filled from the teammate's own. */
+  public filledFrom(own: ChatMemberSettings): ChatMemberSettings;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
