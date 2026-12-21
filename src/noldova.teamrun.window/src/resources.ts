@@ -512,6 +512,7 @@ export class Resources {
   public static readonly pullRequestHourlyRequests: number = 600;
   public static readonly pullRequestLongestAhead: number = 720_000;
   public static readonly pullRequestRecentAge: number = 60_000;
+  public static readonly pullRequestSettleDelay: number = 5_000;
   public static readonly pullRequestReadRequests: number = 4;
   public static readonly pullRequestNumberRequests: number = 2;
   public static readonly millisecondsPerHour: number = 3_600_000;

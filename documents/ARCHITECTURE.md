@@ -2351,8 +2351,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Opening a teammate's card reads that teammate's pull requests at once when their answers are over a minute old.
   Every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
   The unfocused window's factor isn't multiplied with this one: the longer of the two waits counts.
-  A hidden window reads nothing, and reads what became due once it shows again.
-  A branch nobody follows any more keeps its answer until its next read would have been due, so choosing a chat again reads only what is due.
+  A hidden window reads nothing, neither the branches nor the repositories' lists of open ones, and reads what became due once it shows again.
+  When fewer branches are followed, those left move to the time the new pace gives, at the earliest 5 seconds later, so that a switch between chats settles first.
+  A branch nobody follows any more keeps its answer until its next read would have been due, so choosing a chat again reads only what is due and what failed at its last read.
   A sign-in or sign-out forgets it.
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
   The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.

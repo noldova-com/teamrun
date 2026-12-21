@@ -218,8 +218,59 @@ describe("PullRequestWatch", () => {
 
     for (const branch of branches.slice(3))
       watch.unfollow(branch);
-    timer.fire();
     await Wait.until(() => expect(timer.waits.slice(30)).toEqual([180_000, 180_000, 180_000]));
+    timer.time += 180_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.slice(33)).toEqual([180_000, 180_000, 180_000]));
+    expect(context.requestCount(method)).toBe(33);
+  });
+
+  it("reads those left soon when fewer are followed and they are past their new due time, but not when the others are followed again meanwhile", async () => {
+    const branches = Array.from({ length: 30 }, (_, t) => new PullRequestBranch("github.com", "noldova-com/app", `feature-${t}`));
+    const [first] = branches;
+    if (Object.isUndefined(first))
+      throw new Error("No branch.");
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    for (const branch of branches)
+      watch.follow(branch);
+    await Wait.until(() => expect(timer.pending).toBe(30));
+
+    timer.time += 300_000;
+    for (const branch of branches)
+      watch.unfollow(branch);
+    watch.follow(first);
+    await Wait.until(() => expect(timer.waits.slice(30)).toEqual([420_000, 5_000]));
+    for (const branch of branches.slice(1))
+      watch.follow(branch);
+    timer.time += 5_000;
+    timer.fireFirst();
+    expect([timer.waits.at(-1), context.requestCount(method)]).toEqual([415_000, 30]);
+
+    for (const branch of branches.slice(1))
+      watch.unfollow(branch);
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(5_000));
+    timer.time += 5_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(180_000));
+    expect(context.requestCount(method)).toBe(31);
+  });
+
+  it("reads a branch followed again at once when its last read failed, and keeps showing the pull request it had", async () => {
+    watch.follow(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000]));
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000]));
+    watch.unfollow(feature);
+    failure = null;
+
+    const read = watch.follow(feature);
+    expect([context.requestCount(method), read()?.pullRequest?.item.title]).toEqual([3, "Change 7"]);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000, 180_000]));
+    expect(read()?.failure).toBeNull();
+    watch.unfollow(feature);
+    watch.follow(feature);
+    expect(context.requestCount(method)).toBe(3);
   });
 
   it("counts running checks and pull requests read by their number in what they share", async () => {
