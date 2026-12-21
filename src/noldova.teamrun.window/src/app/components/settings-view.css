@@ -67,17 +67,7 @@
 
 .nol-teamrun-status-dot-live {
   color: var(--nol-accent);
-  animation: nol-teamrun-status-pulse 1.4s ease-in-out infinite;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes nol-teamrun-status-pulse {
-  50% {
-    opacity: 0.35;
-  }
+  animation: var(--nol-motion-pulse);
 }
 
 .nol-teamrun-status-dot-connected {

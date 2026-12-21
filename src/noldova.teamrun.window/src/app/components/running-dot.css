@@ -48,23 +48,5 @@
 
 .running-dot,
 .running-dot-pulse {
-  animation: running-dot-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes running-dot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.25;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .running-dot,
-  .running-dot-pulse {
-    animation: none;
-  }
+  animation: var(--nol-motion-pulse);
 }

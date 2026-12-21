@@ -98,14 +98,14 @@ describe("TeammateStatusComponent", () => {
       .toEqual([["img", "Idle", null, null], "Working", colour("--nol-status-ok")]);
   });
 
-  it("fades a working dot to a quarter and back every 1.6 seconds, and holds every other dot, and a working one while motion is reduced, still", async () => {
+  it("fades a working dot to a quarter and back every 1.6 seconds in 32 steps, and holds every other dot, and a working one while motion is reduced, still", async () => {
     await render("alice");
     const idle = getComputedStyle(dot()).animationName;
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
     const style = getComputedStyle(dot());
     const effect = dot().getAnimations().at(0)?.effect;
-    const keyframes = effect instanceof KeyframeEffect ? effect.getKeyframes().map(t => [t.offset, t["opacity"]]) : null;
+    const keyframes = effect instanceof KeyframeEffect ? effect.getKeyframes().map(t => [t.offset, t["opacity"]]) : [];
     const timing = [style.animationDuration, style.animationTimingFunction, style.animationIterationCount, style.boxShadow];
     let reduced = "";
     try {
@@ -116,7 +116,8 @@ describe("TeammateStatusComponent", () => {
       await EmulatedMediaFixture.resetAsync();
     }
 
-    expect([idle, keyframes, timing, reduced]).toEqual(["none", [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "ease-in-out", "infinite", "none"], "none"]);
+    expect([idle, keyframes.length, keyframes.filter(t => [0, 0.5, 1].includes(Number(t[0]))), timing, reduced])
+      .toEqual(["none", 33, [[0, "1"], [0.5, "0.25"], [1, "1"]], ["1.6s", "steps(1)", "infinite", "none"], "none"]);
   });
 
   it("marks a teammate whose provider can't serve with a red ring, and says why on hover", async () => {
@@ -159,7 +160,7 @@ describe("TeammateStatusComponent", () => {
     await fixture.whenStable();
 
     expect([still, told]).toEqual([["For you, no rush", colour("--nol-accent"), "none"], "For you, no rushWhich branch? · Two tests are slow."]);
-    expect([label(), getComputedStyle(dot()).animationName.endsWith("running-dot-pulse")]).toEqual(["For you, no rush", true]);
+    expect([label(), getComputedStyle(dot()).animationName === "nol-motion-pulse"]).toEqual(["For you, no rush", true]);
     expect([heard, spoken()]).toEqual([["img", "For you, no rush: Which branch? · Two tests are slow."],
       ["img", "For you, no rush, still working: Which branch? · Two tests are slow."]]);
   });
@@ -180,7 +181,7 @@ describe("TeammateStatusComponent", () => {
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
-    expect([bare, told, still, getComputedStyle(dot()).animationName.endsWith("running-dot-pulse")])
+    expect([bare, told, still, getComputedStyle(dot()).animationName === "nol-motion-pulse"])
       .toEqual(["For you, no rush", "For you, no rushWhich branch?", "none", true]);
     expect([heard, dot().getAttribute("aria-label")]).toEqual(["For you, no rush: Which branch?", "For you, no rush, still working: Which branch?"]);
   });

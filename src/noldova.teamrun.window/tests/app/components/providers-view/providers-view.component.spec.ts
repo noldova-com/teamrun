@@ -3699,7 +3699,7 @@ describe("ProvidersViewComponent", () => {
         }
       });
 
-    it("draws a signing-in row's dot in the accent colour, pulsing every 1.4s unless motion is reduced, and its login command a half rem after its note",
+    it("draws a signing-in row's dot in the accent colour, pulsing with the kit's pulse unless motion is reduced, and its login command a half rem after its note",
       async () => {
         await withTerminalKinds();
         element().style.width = "60rem";
@@ -3711,7 +3711,7 @@ describe("ProvidersViewComponent", () => {
         const command = part(row("Desk"), ".nol-teamrun-account-command");
 
         expect([style(dot).animationName, style(dot).animationDuration, style(dot).animationIterationCount])
-          .toEqual([expect.stringMatching(/(^|_)nol-teamrun-status-pulse$/u), "1.4s", "infinite"]);
+          .toEqual(["nol-motion-pulse", "1.6s", "infinite"]);
         AppearanceFixture.expectPixels(box(command).left - box(note).right, space(2));
         expect(Math.abs(box(command).bottom - box(note).bottom)).toBeLessThanOrEqual(1);
         expect(style(command).fontSize).toBe(style(note).fontSize);

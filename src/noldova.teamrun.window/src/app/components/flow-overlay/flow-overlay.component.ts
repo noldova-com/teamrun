@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterEveryRender, Component, effect, type InputSignal, input, type OutputEmitterRef, output, type Signal, signal, type WritableSignal } from "@angular/core";
+import { afterEveryRender, Component, effect, type InputSignal, inject, input, type OutputEmitterRef, output, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
 
 import { Resources } from "../../../resources";
 import { OrganizationFlowStage } from "../../enums/organization-flow-stage";
@@ -34,6 +35,7 @@ export class FlowOverlayComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly stages: typeof OrganizationFlowStage = OrganizationFlowStage;
+  protected readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   protected readonly drawings: Signal<readonly FlowDrawing[]> = this.drawn.asReadonly();
 
   public constructor() {
