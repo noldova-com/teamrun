@@ -13,7 +13,6 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 
-import { InstallPlatform } from "../install-platform.ts";
 import { RootInstall } from "../root-install.ts";
 
 const REQUESTS: readonly string[] = Array.from({ length: 7 }, (_, t) => `${t + 1} http fetch GET 200 https://registry.npmjs.org/package-${t}/-/package-${t}-1.0.0.tgz 12ms (cache miss)`);
@@ -23,11 +22,10 @@ const IDLE: readonly string[] = [...REQUESTS, "8 error code EIDLETIMEOUT", "9 er
 const CONNECTING: readonly string[] = [...REQUESTS, "8 error code ETIMEDOUT", "9 error syscall connect", "10 error errno -60"];
 const OTHER: readonly string[] = [...REQUESTS, "8 error code EINTEGRITY", "9 error syscall read"];
 
-const PLATFORM: InstallPlatform = new InstallPlatform("linux", "x64", "glibc");
-const PROGRAM: string = "node_modules/@example/tool-linux-x64";
-const PROGRAM_SOURCE: string = "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-linux-x64.tgz";
+const PROGRAM: string = "node_modules/@example/tool-here";
+const PROGRAM_SOURCE: string = "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-here.tgz";
 const PROGRAM_LOG: readonly string[] = [`31 http fetch GET 200 ${PROGRAM_SOURCE} 912ms (cache miss)`, `44 verbose reify failed optional dependency /work/root/${PROGRAM}`];
-const LEFT_OUT: string = "npm ci ended without an error, but left out @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system: npm leaves out an optional package whose download or unpacking fails.";
+const LEFT_OUT: string = "npm ci ended without an error, but left out @example/tool-here@1.2.3, which package-lock.json locks for this system: npm leaves out an optional package whose download or unpacking fails, or whose engines refuse this Node.js or npm.";
 const KEPT_LOG: string = `Its log of them:\n${PROGRAM_LOG.map(t => `${t}\n`).join("")}`;
 
 const folders: string[] = [];
@@ -75,9 +73,9 @@ class InstallRoot {
     writeFileSync(path.join(created.root, "package-lock.json"), JSON.stringify({
       packages: {
         "": { dependencies: { "@example/tool": "1.2.3" } },
-        "node_modules/@example/tool": { version: "1.2.3", optionalDependencies: { "@example/tool-linux-x64": "1.2.3", "@example/tool-win32-x64": "1.2.3" } },
-        [PROGRAM]: { version: "1.2.3", resolved: PROGRAM_SOURCE, optional: true, os: ["linux"], cpu: ["x64"] },
-        "node_modules/@example/tool-win32-x64": { version: "1.2.3", resolved: "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-win32-x64.tgz", optional: true, os: ["win32"], cpu: ["x64"] }
+        "node_modules/@example/tool": { version: "1.2.3", optionalDependencies: { "@example/tool-here": "1.2.3", "@example/tool-elsewhere": "1.2.3" } },
+        [PROGRAM]: { version: "1.2.3", resolved: PROGRAM_SOURCE, optional: true, os: [process.platform], cpu: [process.arch] },
+        "node_modules/@example/tool-elsewhere": { version: "1.2.3", resolved: "https://registry.npmjs.org/@example/tool/-/tool-1.2.3-elsewhere.tgz", optional: true, os: [`!${process.platform}`] }
       }
     }));
     return created;
@@ -155,7 +153,7 @@ class RootInstallOutcome {
     let text = "";
     const clock = new FakeClock(runTime);
     const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
-    const exitCode = await new RootInstall(root, environment, output, isWithScripts, t => clock.waitAsync(t), () => clock.now(), PLATFORM).runAsync();
+    const exitCode = await new RootInstall(root, environment, output, isWithScripts, t => clock.waitAsync(t), () => clock.now()).runAsync();
     return new RootInstallOutcome(exitCode, text, clock.waits);
   }
 }
@@ -376,7 +374,7 @@ describe("RootInstall", () => {
   });
 
   it("installs again when the root's node_modules, as another npm ci left it, lacks an optional package for this system, and fails when that run leaves it out too", async () => {
-    const lacking = "The root's node_modules lacks @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system, so npm ci installs the packages again, with install scripts off.\n";
+    const lacking = "The root's node_modules lacks @example/tool-here@1.2.3, which package-lock.json locks for this system, so npm ci installs the packages again, with install scripts off.\n";
     const outcomes: unknown[] = [];
     for (const installs of [[PROGRAM], []]) {
       const { root, npm, record } = InstallRoot.createWithProgram();
@@ -399,7 +397,7 @@ describe("RootInstall", () => {
 
     const { exitCode, text } = await RootInstallOutcome.runAsync(root, environment);
 
-    assert.deepEqual([exitCode, text], [1, "The root's node_modules lacks @example/tool-linux-x64@1.2.3, which package-lock.json locks for this system, and npm_execpath is not set; run npm run build, which installs the packages again through npm.\n"]);
+    assert.deepEqual([exitCode, text], [1, "The root's node_modules lacks @example/tool-here@1.2.3, which package-lock.json locks for this system, and npm_execpath is not set; run npm run build, which installs the packages again through npm.\n"]);
     assert.equal(existsSync(record), false);
   });
 

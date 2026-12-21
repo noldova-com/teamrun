@@ -50,15 +50,14 @@ export class RootInstall {
   private readonly optionalPackages: OptionalPackages;
 
   public constructor(root: string, environment: NodeJS.ProcessEnv, output: Writable, isWithScripts: boolean = false,
-    waitAsync: (milliseconds: number) => Promise<void> = delayAsync, now: () => number = Date.now,
-    platform: InstallPlatform = InstallPlatform.current()) {
+    waitAsync: (milliseconds: number) => Promise<void> = delayAsync, now: () => number = Date.now) {
     this.root = root;
     this.environment = environment;
     this.output = output;
     this.isWithScripts = isWithScripts;
     this.waitAsync = waitAsync;
     this.now = now;
-    this.optionalPackages = new OptionalPackages(root, platform);
+    this.optionalPackages = new OptionalPackages(root, InstallPlatform.current());
   }
 
   private static isNetworkFailure(log: string): boolean {
@@ -78,7 +77,7 @@ export class RootInstall {
   }
 
   private static formatLeftOut(leftOut: readonly LeftOutPackage[]): string {
-    return `npm ci ended without an error, but left out ${leftOut.join(", ")}, which package-lock.json locks for this system: npm leaves out an optional package whose download or unpacking fails.`;
+    return `npm ci ended without an error, but left out ${leftOut.join(", ")}, which package-lock.json locks for this system: npm leaves out an optional package whose download or unpacking fails, or whose engines refuse this Node.js or npm.`;
   }
 
   private static formatLines(lines: readonly string[]): string {
