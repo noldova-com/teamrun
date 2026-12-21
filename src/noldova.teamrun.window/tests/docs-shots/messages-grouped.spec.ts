@@ -7,6 +7,7 @@
  */
 
 import { BackgroundTask, BackgroundTaskStatus, DetailKind, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { page } from "vitest/browser";
 
 import { Resources } from "../../src/resources";
 import { DocsShot } from "../fixtures/docs-shot.fixture";
@@ -20,13 +21,16 @@ import { SendSteps } from "../fixtures/send-steps.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("the messages page's docs shot of messages from and to other chats in groups and a check", () => {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
   let feed: OtherChatsFeed;
 
   beforeEach(() => DocsShot.showColumn());
 
-  afterEach(() => {
+  afterEach(async () => {
     DocsShot.hideColumn();
     feed.release();
+    await page.viewport(viewportWidth, viewportHeight);
   });
 
   it("shows three messages, the answered one too, and what a reply to one sent folded into one line above the answer, and an empty reply's line with its check, in light and dark", async () => {
@@ -72,7 +76,8 @@ describe("the messages page's docs shot of messages from and to other chats in g
   });
 
   it("shows a working reply's line with Stop and then its running task at the end, in light and dark", async () => {
-    feed = new OtherChatsFeed("560px", "Trail notes").from("Bob", "The Windows link is new.", 3).from("Carol", "The Mac link too.", 3)
+    await page.viewport(1600, viewportHeight);
+    feed = new OtherChatsFeed("760px", "Trail notes").from("Bob", "The Windows link is new.", 3).from("Carol", "The Mac link too.", 3)
       .put(2, "m1", LineSteps.at(LineSteps.ran.slice(0, 2), OtherChatsFeed.at(3)), MessageStatus.Running, 3);
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([new BackgroundTask("b1", "c1", "m2", "claude", "npm run build",
       BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "")]));
@@ -89,6 +94,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
       .put(1, "m0", [...OrderedSteps.worked, ...OrderedSteps.runs(8, "Mend the link", 10)], MessageStatus.Running, 3);
     Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
     await feed.openAsync();
+    await feed.passAsync(10.5 * Resources.minuteMilliseconds);
     await feed.clickAsync(".work-open");
 
     await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(6), MarkdownWait.coldImport);

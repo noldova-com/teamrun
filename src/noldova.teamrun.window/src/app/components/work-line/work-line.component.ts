@@ -175,7 +175,7 @@ export class WorkLineComponent {
       return Resources.formatGroupedWorking(Resources.formatDuration(working));
     return Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
-  private readonly isWorking: Signal<boolean> = computed(() => this.working().length > 0);
+  private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers()));
   private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
   private readonly ended: Signal<readonly string[]> = computed(() => {
     const run = this.run();
