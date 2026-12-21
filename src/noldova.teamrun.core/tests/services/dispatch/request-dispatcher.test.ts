@@ -2384,7 +2384,9 @@ export class RequestDispatcherTests {
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(plain.id, bo.id, "plan"));
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(first.id, ada.id, "plan"));
     await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(second.id, ada.id, new ChatMemberSettings("fake-large", "high")));
-    await new Promise(resolve => setTimeout(resolve, 5));
+    const settled = Date.now();
+    while (Date.now() <= settled)
+      await Promise.resolve();
     await host.chats.renameAsync(new ChatRenameParams(first.id, "Fix login"));
 
     const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams(ada.id).toJson());
