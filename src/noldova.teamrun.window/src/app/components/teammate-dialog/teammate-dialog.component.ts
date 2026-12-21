@@ -297,7 +297,7 @@ export class TeammateDialogComponent {
     });
     effect(() => {
       const teammate = this.teammate();
-      untracked(() => void this.loadChatSettings(teammate?.id ?? null));
+      untracked(() => void this.loadChatSettings(teammate));
     });
     effect(onCleanup => onCleanup(this.store().onReplyEnded(t => {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
@@ -408,9 +408,9 @@ export class TeammateDialogComponent {
     this.reconcileProvider = null;
   }
 
-  private async loadChatSettings(teammateId: string | null): Promise<void> {
-    const listed = Object.isNull(teammateId) ? [] : await this.store().listTeammateChatSettings(teammateId);
-    if (teammateId === (this.teammate()?.id ?? null))
+  private async loadChatSettings(teammate: Teammate | null): Promise<void> {
+    const listed = Object.isNull(teammate) ? [] : await this.store().listTeammateChatSettings(teammate.id);
+    if (teammate === this.teammate())
       this.chatSettings.set(listed);
   }
 
