@@ -54,16 +54,24 @@ export class SavedReplyTests {
   @TestMethod
   public tellsWhetherTheNextSaveLeavesTheListsTheirAnswers(): void {
     const { first, second } = SavedReplyTests;
-    const saved = SavedReplyTests.storedOf([first]);
-    const next = SavedReplyTests.replyOf([first, second]);
-    const ended = new SavedReply(next.message.withStatus(MessageStatus.Completed, "t"));
+    const plan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t");
+    const otherPlan = new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [], isDone: true }, "t");
+    const ended = new SavedReply(SavedReplyTests.replyOf([first]).message.withStatus(MessageStatus.Completed, "t"));
     ended.markStored();
+    const endedNext = new SavedReply(SavedReplyTests.replyOf([first, second]).message.withStatus(MessageStatus.Completed, "t"));
 
-    Assert.isTrue(saved.tellsSameAs(next));
-    Assert.isFalse(saved.tellsSameAs(SavedReplyTests.replyOf([first, new MessageDetail(1, DetailKind.Plan, "Plan", { steps: [] }, "t")])));
-    Assert.isFalse(SavedReplyTests.replyOf([first]).tellsSameAs(next));
-    Assert.isFalse(saved.tellsSameAs(ended));
-    Assert.isFalse(ended.tellsSameAs(next));
+    Assert.isTrue(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first, second])));
+    Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first, plan])));
+    Assert.isTrue(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first, plan]), SavedReplyTests.replyOf([first, otherPlan])));
+    Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first, plan]), SavedReplyTests.replyOf([first, second])));
+    Assert.isFalse(SavedReplyTests.tellsSame(SavedReplyTests.storedOf([first]), SavedReplyTests.replyOf([first], "Ada")));
+    Assert.isFalse(SavedReplyTests.tellsSame(ended, endedNext));
+  }
+
+  private static tellsSame(saved: SavedReply, next: SavedReply): boolean {
+    const step = saved.stepTo(next, "now");
+    Assert.isNotNull(step);
+    return saved.tellsSameAs(next, step);
   }
 
   private static storedOf(details: readonly MessageDetail[]): SavedReply {

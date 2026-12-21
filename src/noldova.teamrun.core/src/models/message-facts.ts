@@ -23,6 +23,8 @@ import { Resources } from "../resources.js";
 export class MessageFacts {
   private static readonly open: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
 
+  private static readonly noAnswers: string = MessageFacts.formatAnswers(false, false, false, false);
+
   public readonly messageId: string;
   public readonly chatId: string;
   public readonly sequence: number;
@@ -53,13 +55,30 @@ export class MessageFacts {
     this.hasSubAgent = Number(message.details.some(t => t.kind === DetailKind.SubAgent));
     this.hasRunningSubAgent = Number(message.details.some(t => MessageFacts.runsSubAgent(t)));
     this.hasWrites = Number(message.details.some(t => MessageFacts.writes(t.payload)));
-    this.isOpen = MessageFacts.open.includes(message.status);
+    this.isOpen = MessageFacts.isOpenStatus(message.status);
     this.text = this.isOpen ? null : MessageFacts.textOf(message.details);
   }
 
   public get values(): readonly (string | number | null)[] {
     return [this.messageId, this.chatId, this.sequence, this.teammateId, this.endedAt, this.isFinished, this.hasUsage, this.hasAttachments, this.hasPlan,
       this.hasSubAgent, this.hasRunningSubAgent, this.hasWrites];
+  }
+
+  public static isOpenStatus(status: MessageStatus): boolean {
+    return MessageFacts.open.includes(status);
+  }
+
+  public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean {
+    return (Object.isUndefined(before) ? MessageFacts.noAnswers : MessageFacts.answersOf(before)) === MessageFacts.answersOf(after);
+  }
+
+  private static answersOf(detail: MessageDetail): string {
+    return MessageFacts.formatAnswers(detail.kind === DetailKind.Plan, detail.kind === DetailKind.SubAgent, MessageFacts.runsSubAgent(detail),
+      MessageFacts.writes(detail.payload));
+  }
+
+  private static formatAnswers(...answers: readonly boolean[]): string {
+    return answers.join();
   }
 
   private static textOf(details: readonly MessageDetail[]): string | null {
