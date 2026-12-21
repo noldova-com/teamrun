@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -36,11 +36,13 @@ class RecordingRunner extends ProcessRunner {
   public readonly environments: NodeJS.ProcessEnv[] = [];
 
   private readonly production: string;
+  private readonly tests: number;
   private readonly stops: (boolean | null)[];
 
-  public constructor(production: string, stops: readonly (boolean | null)[]) {
+  public constructor(production: string, stops: readonly (boolean | null)[], tests: number) {
     super();
     this.production = production;
+    this.tests = tests;
     this.stops = [...stops];
   }
 
@@ -53,13 +55,14 @@ class RecordingRunner extends ProcessRunner {
     const stoppedClaiming = Object.isUndefined(stop) ? false : stop;
     if (Object.isNull(stoppedClaiming))
       return new ProcessEnd(1, null);
-    writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: 1, selected: 1, wanted: 1, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
+    writeFileSync(String(recorded[PackageTestEntry.RESULT_VARIABLE]), JSON.stringify({ discovered: this.tests, selected: this.tests, wanted: this.tests, passed: 1, failed: 0, skipped: 0, unreached: 0, skips: [],
       files: ["@noldova/teamrun.sample/tests/sample.test.js"], stoppedClaiming }));
     return new ProcessEnd(0, null);
   }
 }
 
-const runAsync = async (args: readonly string[], isolatedTests: readonly string[] = [], stops: readonly (boolean | null)[] = [false]): Promise<PackageCheckRun> => {
+const runAsync = async (args: readonly string[], isolatedTests: readonly string[] = [], stops: readonly (boolean | null)[] = [false],
+  alone: number = isolatedTests.length): Promise<PackageCheckRun> => {
   const root = mkdtempSync(path.join(tmpdir(), "package-test-check-"));
   folders.push(root);
   mkdirSync(path.join(root, "src", "noldova.teamrun.sample", "src"), { recursive: true });
@@ -69,13 +72,13 @@ const runAsync = async (args: readonly string[], isolatedTests: readonly string[
   mkdirSync(production, { recursive: true });
   writeFileSync(path.join(production, "covered-file.js"), "const value = 1;\nglobalThis.coveredValue = value;\n");
   writeFileSync(path.join(production, "uncovered-file.js"), "globalThis.uncoveredValue = 2;\n");
-  const runner = new RecordingRunner(production, stops);
+  const runner = new RecordingRunner(production, stops, stops.length + alone);
   const environment: NodeJS.ProcessEnv = { ...process.env, NOLDOVA_TEST_SHARDS: "1" };
   delete environment[PackageTestEntry.SKIP_DETAILS_VARIABLE];
   let text = "";
   const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
   await new PackageTestCheck(root, new CompiledBuild(root, runner, environment), runner, environment, null, TestOptions.parse(args)).runAsync(output);
-  assert.equal(runner.environments.length, stops.length + isolatedTests.length);
+  assert.equal(runner.environments.length, stops.length + alone);
   return new PackageCheckRun(runner.environments[0]?.[PackageTestEntry.SKIP_DETAILS_VARIABLE], text, runner.environments);
 };
 
@@ -139,6 +142,28 @@ describe("PackageTestCheck with a package's isolated tests", () => {
     const { text } = await runAsync([], ["a.test.ts"]);
 
     assert.match(text, /after taking turns at 1 test file that runs alone/u);
+  });
+});
+
+describe("PackageTestCheck with a part of the package tests", () => {
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("tells each process its part, runs the isolated files in the last part, and judges no coverage", async () => {
+    const { text, environments } = await runAsync(["--shard=2/2"], ["a.test.ts"]);
+
+    assert.deepEqual(environments.map(t => [t[PackageTestEntry.PART_VARIABLE], t[PackageTestEntry.ALONE_VARIABLE]]), [["2/2", "@noldova/teamrun.sample/a.test.js"], ["2/2", undefined]]);
+    assert.doesNotMatch(text, /covered-file\.js/u);
+    assert.equal(existsSync(path.join(String(folders.at(-1)), "_build", "package-part", "result.json")), true, text);
+  });
+
+  it("leaves the isolated files out of the first part", async () => {
+    const { text, environments } = await runAsync(["--shard=1/2"], ["a.test.ts"], [false], 0);
+
+    assert.deepEqual(environments.map(t => t[PackageTestEntry.ALONE_VARIABLE]), [undefined]);
+    assert.match(text, /before a new process goes on\./u);
   });
 });
 

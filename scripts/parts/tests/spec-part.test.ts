@@ -22,7 +22,7 @@ describe("SpecPart", () => {
     const refused = ["", "2", "0/2", "3/2", "1/1", "1/9", "1/2/3", "a/2", "01/2", "1/02", " 1/2"];
 
     assert.ok(!Object.isNull(part) && !Object.isNull(first));
-    assert.deepEqual([part.part, part.parts, part.label, part.isFirst, first.isFirst], [2, 3, "2/3", false, true]);
+    assert.deepEqual([part.part, part.parts, part.label, part.isFirst, first.isFirst, part.isLast, SpecPart.parse("3/3")?.isLast], [2, 3, "2/3", false, true, false, true]);
     assert.deepEqual(refused.map(t => SpecPart.parse(t)), refused.map(() => null));
   });
 

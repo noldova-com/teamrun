@@ -191,6 +191,49 @@ describe("PackageTestEntry with isolated test files", () => {
   });
 });
 
+describe("PackageTestEntry with a part of the test files", () => {
+  const name = (file: string): string => `@noldova/teamrun.sample/${file}.test.js`;
+
+  afterEach(() => {
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
+  });
+
+  const prepare = (part: string): NodeJS.ProcessEnv => {
+    const folder = mkdtempSync(path.join(tmpdir(), "package-test-claims-"));
+    folders.push(folder);
+    const claims = mkdtempSync(path.join(folder, "claims-"));
+    const times = path.join(folder, "times.json");
+    writeFileSync(times, JSON.stringify({ [name("third")]: 30 }));
+    return { [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.TIMES_VARIABLE]: times, [PackageTestEntry.PART_VARIABLE]: part };
+  };
+
+  it("gives the file with the longest recorded time to one part and the others to the other part, so each file runs in exactly one", async () => {
+    const first = await EntryRuns.runFilesAsync(prepare("1/2"));
+    const second = await EntryRuns.runFilesAsync(prepare("2/2"));
+
+    assert.deepEqual([first.exitCode, first.files, second.exitCode, second.files], [0, [name("third")], 0, [name("first"), name("second")]]);
+  });
+
+  it("takes the file with the longest recorded time first", async () => {
+    const environment = prepare("1/2");
+    delete environment[PackageTestEntry.PART_VARIABLE];
+
+    const run = await EntryRuns.runFilesAsync({ ...environment, [PackageTestEntry.CLAIMING_VARIABLE]: "0" });
+
+    assert.deepEqual([run.files, run.stoppedClaiming], [[name("third")], true]);
+  });
+
+  it("leaves an isolated file out of what the parts share, and fails without a result when the part is none", async () => {
+    const isolated = { [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify([name("first")]) };
+    const second = await EntryRuns.runFilesAsync({ ...prepare("2/2"), ...isolated });
+    const refused = await EntryRuns.runFilesAsync(prepare("3/2"));
+
+    assert.deepEqual([second.exitCode, second.files], [0, [name("second")]]);
+    assert.deepEqual([refused.exitCode, refused.files], [1, []]);
+  });
+});
+
 describe("PackageTestEntry when Node can't load a module the test files import", () => {
   afterEach(() => {
     for (const folder of folders.splice(0))

@@ -33,6 +33,10 @@ export class SpecPart {
     return this.part === 1;
   }
 
+  public get isLast(): boolean {
+    return this.part === this.parts;
+  }
+
   public static parse(text: string): SpecPart | null {
     const numbers = text.split(SpecPart.SEPARATOR);
     if (numbers.length !== 2 || numbers.some(t => !SpecPart.COUNT.test(t)))

@@ -17,8 +17,9 @@ import "@noldova/context.core";
 import { BuildLayout } from "../packages/build-layout.ts";
 import type { PackageBuild } from "../packages/package-build.ts";
 import { PackageCatalog } from "../packages/package-catalog.ts";
-import type { PackageManifest } from "../packages/package-manifest.ts";
 import { PackageException } from "../packages/package.exception.ts";
+import { PackageTestTimes } from "../parts/package-test-times.ts";
+import type { SpecPart } from "../parts/spec-part.ts";
 import type { ProcessEnd } from "../processes/process-end.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { ProcessTimeoutException } from "../processes/process-timeout.exception.ts";
@@ -33,7 +34,9 @@ import type { FlakyRecord } from "./flaky-record.ts";
 import { FlakyTest } from "./flaky-test.ts";
 import type { ISelectableCheck } from "./interfaces/i-selectable-check.ts";
 import { PackageCoverage } from "./package-coverage.ts";
+import { PackageCoverageScope } from "./package-coverage-scope.ts";
 import { PackageTestEntry } from "./package-test-entry.ts";
+import { PackageTestPart } from "./package-test-part.ts";
 import { PowershellWatch } from "./powershell-watch.ts";
 import { ShardProgress } from "./shard-progress.ts";
 import { ShardResults } from "./shard-results.ts";
@@ -43,8 +46,6 @@ export class PackageTestCheck implements ISelectableCheck {
 
   private static readonly ENTRY_SEGMENTS: readonly string[] = ["scripts", "checks", "package-test-entry.ts"];
   private static readonly COVERAGE_SEGMENTS: readonly string[] = ["_build", "coverage"];
-  private static readonly SOURCE_FOLDER: string = "src";
-  private static readonly WINDOW_ENTRY: string = "api/window.ts";
   private static readonly SOURCE_MAPS_OPTION: string = "--enable-source-maps";
   private static readonly RUN_LIMIT_MILLISECONDS: number = 600_000;
   private static readonly CLAIMING_MILLISECONDS: number = PackageTestCheck.RUN_LIMIT_MILLISECONDS / 5;
@@ -58,7 +59,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private static readonly SOURCE_EXTENSION: RegExp = /\.ts$/u;
   private static readonly COMPILED_EXTENSION: string = ".js";
   private static readonly NO_EXCLUSIONS: string = "[]";
-  private static readonly TOTALS_TITLE: string = "Package tests";
+  public static readonly TOTALS_TITLE: string = "Package tests";
   private static readonly RESULTS_SEGMENTS: readonly string[] = ["_build", "package-test-results.json"];
   private static readonly RERUNNING: string = "Running the failed package tests once more.\n";
   private static readonly RESULTS_ENCODING: BufferEncoding = "utf8";
@@ -77,6 +78,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly skipsTestDetails: boolean;
   private readonly coverage: PackageCoverage;
   private readonly watch: PowershellWatch | null;
+  private readonly part: SpecPart | null;
   private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
@@ -89,6 +91,7 @@ export class PackageTestCheck implements ISelectableCheck {
     this.flaky = flaky;
     this.skipsTestDetails = options.skipsTestDetails;
     this.coverage = new PackageCoverage(options.skipsCoverageDetails);
+    this.part = options.packagePart;
     this.watch = PowershellWatch.createHosted(process.platform, environment);
   }
 
@@ -141,7 +144,8 @@ export class PackageTestCheck implements ISelectableCheck {
       await mkdir(path.dirname(resultFile), { recursive: true });
       await rm(resultFile, { force: true });
       let environment: NodeJS.ProcessEnv = { ...this.environment, [PackageTestEntry.FILTERS_VARIABLE]: JSON.stringify(filters), [PackageTestEntry.RESULT_VARIABLE]: resultFile,
-        [PackageTestEntry.SKIP_DETAILS_VARIABLE]: String(this.skipsTestDetails), [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify(isolated) };
+        [PackageTestEntry.SKIP_DETAILS_VARIABLE]: String(this.skipsTestDetails), [PackageTestEntry.ISOLATED_VARIABLE]: JSON.stringify(isolated),
+        [PackageTestEntry.TIMES_VARIABLE]: path.join(this.root, ...PackageTestTimes.FILE_SEGMENTS), ...Object.isNull(this.part) ? {} : { [PackageTestEntry.PART_VARIABLE]: this.part.label } };
       if (!isFiltered) {
         await rm(coverage, { recursive: true, force: true });
         await mkdir(coverage, { recursive: true });
@@ -157,9 +161,14 @@ export class PackageTestCheck implements ISelectableCheck {
           output.write(PackageTestCheck.NONE_DISCOVERED);
         return new CheckSelection(testsPassed && result.discovered > 0, PackageTestCheck.UNIT, result.discovered, result.selected);
       }
-      const covered = packages.filter(t => !t.isAngular);
-      const count = await this.coverage.measureAsync(coverage, covered.map(t => ({ name: t.name, productionDirectory: layout.locateInstalled(t.name), sourceDirectory: layout.locateSource(t, PackageTestCheck.SOURCE_FOLDER) })), output,
-        PackageTestCheck.listWindowEntries(covered, packages));
+      const scope = new PackageCoverageScope(layout, packages);
+      if (!Object.isNull(this.part)) {
+        await this.coverage.checkReportsAsync(coverage, scope.projects, output);
+        await new PackageTestPart(path.join(this.root, ...PackageTestPart.FOLDER_SEGMENTS)).writeAsync(this.part, resultFile, coverage, scope.projects);
+        const recorded = await result.toTotals(PackageTestCheck.RUNNER, PackageTestCheck.TOTALS_TITLE, null, result.files, this.part.label).recordAsync(this.root, output);
+        return new CheckSelection(testsPassed && recorded, PackageTestCheck.UNIT, 0, 0);
+      }
+      const count = await this.coverage.measureAsync(coverage, scope.projects, output, scope.leftOut);
       const excluding = packages.filter(t => t.coverageExclusions !== PackageTestCheck.NO_EXCLUSIONS).map(t => t.name);
       if (excluding.length > 0)
         output.write(`${excluding.join(", ")} ${PackageTestCheck.EXCLUSIONS_UNSUPPORTED}`);
@@ -197,11 +206,6 @@ export class PackageTestCheck implements ISelectableCheck {
     const failedAgain = new Set(second.failed.map(t => t.identity));
     await flaky.addAsync(first.failed.filter(t => !failedAgain.has(t.identity)).map(t => new FlakyTest(PackageTestCheck.TOTALS_TITLE, t.file, t.identity, t.failure)), output);
     return isPassing && failedAgain.size === 0;
-  }
-
-  private static listWindowEntries(covered: readonly PackageManifest[], packages: readonly PackageManifest[]): ReadonlySet<string> {
-    const angular = new Set(packages.filter(t => t.isAngular).map(t => t.name));
-    return new Set(covered.filter(t => t.dependencies.some(u => angular.has(u))).map(t => `${t.name}/${PackageTestCheck.WINDOW_ENTRY}`));
   }
 
   private static formatShards(count: number, isolated: number): string {
@@ -281,9 +285,9 @@ export class PackageTestCheck implements ISelectableCheck {
     await mkdir(claims, { recursive: true });
     if (!Object.isUndefined(resultFile))
       await rm(resultFile, { force: true });
-    output.write(PackageTestCheck.formatShards(count, isolated.length));
     this.started = 0;
-    const alone = [...isolated];
+    const alone = Object.isNull(this.part) || this.part.isLast ? [...isolated] : [];
+    output.write(PackageTestCheck.formatShards(count, alone.length));
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
     const runLanesAsync = (): Promise<PromiseSettledResult<boolean>[]> =>
       Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));

@@ -27,8 +27,9 @@ describe("AngularSpecs", () => {
     const targets = [...workflow.matchAll(/\{"target":"(?<target>[^"]+)","parts":"\[(?<parts>[\d,]+)\]"\}/gu)];
 
     for (const { groups } of targets) {
+      const target = groups?.["target"] ?? "";
       const parts = (groups?.["parts"] ?? "").split(",");
-      assert.deepEqual(parts, parts.map((_, i) => String(i + 1)), groups?.["target"]);
+      assert.deepEqual(parts, parts.map((_, i) => String(i + 1)), target);
       if (parts.length === 1)
         continue;
       const files: string[] = [];
@@ -37,7 +38,7 @@ describe("AngularSpecs", () => {
         assert.ok(!Object.isNull(part));
         files.push(...(await new AngularSpecs(source).selectAsync(everySpec, part)).files);
       }
-      assert.deepEqual(files.sort(), everySpec, groups?.["target"]);
+      assert.deepEqual(files.sort(), everySpec, target);
     }
 
     assert.ok(everySpec.length > 0);
