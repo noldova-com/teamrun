@@ -550,18 +550,19 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(await copiedAsync("m1")).toEqual([said.join("\n\n")]);
   });
 
-  it("says what is counted and copied of a run longer than the rows the chat keeps", async () => {
+  it("says what is counted and copied of a run longer than the rows the chat keeps, with its last reply as it changed", async () => {
     const said = Array.from({ length: Resources.historyHeldRows + 1 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
     await feed.openAsync();
     const first = said.length - Resources.joinedRepliesReach;
     await feed.readsToAsync(first);
+    await feed.finishAsync(`m${said.length}`, "The last reply, changed.");
     feed.holdEarlier();
     await feed.showAsync(first, Required.of(said[first - 1]));
     await openStatsAsync(`m${first}`);
 
     expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
-    expect(await copiedAsync(`m${first}`)).toEqual([said.slice(first - 1).join("\n\n")]);
+    expect(await copiedAsync(`m${first}`)).toEqual([[...said.slice(first - 1, -1), "The last reply, changed."].join("\n\n")]);
   });
 
   it("reads a long run's earlier replies a whole page at a time, each row once, up to the rows it counts, and nothing more while its last reply changes",
@@ -574,15 +575,18 @@ describe("HistoryComponent with replies joined under one header", () => {
       const reads = feed.longReads();
       const listed = feed.listReads().map(t => t.before);
       const pages = feed.context.count(MethodName.MessagePage);
+      const history = Required.of(feed.view.store().historyOf("c1"));
+      const excluded = [history.heldAt(first - 1)];
       for (const text of ["Still here.", "Reply 1200."])
         await feed.finishAsync("m1200", text);
+      excluded.push(history.heldAt(first - 1));
 
       expect(reads).toHaveLength(2);
       expect(reads[0]?.rows).toBe(ProtocolResources.maximumPageSize);
       expect(reads[1]).toEqual(new EarlierRead(first, Required.of(reads[0]).start));
       expect(listed).toEqual([...new Set(listed)]);
       expect(feed.context.count(MethodName.MessagePage)).toBe(pages);
-      expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
+      expect(excluded).toEqual([null, null]);
     });
 
   it("holds no earlier replies of a run whose last reply was scrolled away before they came, and reads them once it's back", async () => {
