@@ -34,7 +34,7 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, on by default, shows one answer under each name: the last text, with everything before it folded under the name row.
+- **Show only a reply's last text**, on by default, shows one answer under each name: the last text of each finished reply, with their steps and earlier texts folded under the name row.
   The row says what it holds, such as **Worked for 21s · 8 background commands**, and opens it in its place, as [Only the last text](messages.md#only-the-last-text) tells.
   The answer to your own message and whatever needs you, such as a question or an error, always stay in view.
   A reply that ended on a thought, without a text, shows only that row, which counts the messages it sent where there's room, and the rest once you open it.
@@ -52,9 +52,9 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   Messages from other chats in a row always fold into [one line](messages.md#several-messages-from-other-chats) that opens to all of them, with the replies to them that have nothing for you to read, and the line says what such a reply does while it works.
 - **Treat as an empty reply**, empty by default, lists texts that say nothing worth reading, such as `.`.
   A finished reply to a message from another chat or to a background task shows without a last text that is one of them, and the text before it is its result.
-  With **Show only a reply's last text** on, an answer whose text is one of them is skipped, and the one before it shows.
+  With **Show only a reply's last text** on, every finished reply shows only its last text that isn't one of them, and no text when all of its texts are, whichever message it answers.
   When it ran steps but wrote nothing else, only its steps and its name row show.
-  A reply to your own message always keeps its text.
+  With that setting off, a reply to your own message always keeps its text.
   When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
   On a line of several messages, or of a finished sub-agent or background command, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
   The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.

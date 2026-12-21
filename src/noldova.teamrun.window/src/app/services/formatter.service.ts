@@ -1266,12 +1266,10 @@ export class FormatterService {
 
   public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
-    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
-    const isActive = this.isActive(message);
-    const end = !ChatDetails.lastTextOnly() ? -1 : isActive ? segments.length
-      : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const answer = this.isActive(message) ? null : result ?? null;
+    const isLastTextOnly = ChatDetails.lastTextOnly();
 
-    return new ReplyFold(ChatDetails.lastTextOnly(), new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key)),
-      isActive || Object.isUndefined(result) ? -1 : result.key);
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
   }
 }
