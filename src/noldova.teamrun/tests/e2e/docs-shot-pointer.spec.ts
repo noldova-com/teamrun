@@ -29,6 +29,15 @@ async function centreOfAsync(target: Locator): Promise<IPointerPoint> {
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
+async function hoversOfShotAsync(page: Page, target: Locator, point: IPointerPoint): Promise<readonly string[]> {
+  const hovers: string[] = [];
+  await DocsShot.takeAsync(page, "pointer-check", target, async () => {
+    hovers.push(await hoverOfAsync(page, point));
+  });
+  hovers.push(await hoverOfAsync(page, point));
+  return hovers;
+}
+
 test("a docs shot leaves the pointer where the spec put it, away from any element or on the one it hovers, in light and dark, also after the window reloads",
   async ({ app }) => {
     const page = await app.openChatAsync();
@@ -40,16 +49,21 @@ test("a docs shot leaves the pointer where the spec put it, away from any elemen
     for (const [name, point] of places) {
       await page.mouse.move(point.x, point.y);
       const hover = await hoverOfAsync(page, point);
-      await DocsShot.takeAsync(page, "pointer-check", row);
+      const hovers = await hoversOfShotAsync(page, row, point);
 
       expect(hover, `the pointer on ${name} before the shot`).toMatch(/, hovered$/u);
-      expect([await PointerPlace.readAsync(page), await hoverOfAsync(page, point)], `the pointer on ${name} after the shot`).toEqual([point, hover]);
+      expect([await PointerPlace.readAsync(page), hovers], `the pointer on ${name} before the light shot, before the dark one and after both`)
+        .toEqual([point, [hover, hover, hover]]);
     }
     await page.reload();
     await expect(member).toBeVisible({ timeout: 60_000 });
     await page.mouse.move(corner.x, corner.y);
-    await DocsShot.takeAsync(page, "pointer-check", row);
+    const hover = await hoverOfAsync(page, corner);
+    const hovers = await hoversOfShotAsync(page, row, corner);
 
-    expect(await PointerPlace.readAsync(page), "the pointer on the window row's corner after a shot in the reloaded window").toEqual(corner);
+    expect(hover, "the pointer on the window row's corner before a shot in the reloaded window").toMatch(/, hovered$/u);
+    const reloaded = "the pointer on the window row's corner of the reloaded window";
+    expect([await PointerPlace.readAsync(page), hovers], `${reloaded} before the light shot, before the dark one and after both`)
+      .toEqual([corner, [hover, hover, hover]]);
     expect(app.unexpectedFailures).toEqual([]);
   });
