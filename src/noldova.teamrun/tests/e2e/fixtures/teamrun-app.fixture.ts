@@ -245,8 +245,9 @@ export class TeamRunApp {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search settings", exact: true }).fill(TeamRunApp.LAST_TEXT_SETTING);
     const setting = page.getByRole("checkbox", { name: TeamRunApp.LAST_TEXT_SWITCH });
-    await setting.uncheck({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
-    await expect(setting).not.toBeChecked();
+    await expect(setting).toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    await setting.click();
+    await expect(setting).not.toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
     const settings = page.getByRole("tab", { name: "Settings", exact: true });
     await settings.hover();
     await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
