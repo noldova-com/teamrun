@@ -42,6 +42,7 @@ describe("WaitingLineComponent", () => {
   const partly = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
     ask(id, kind, summary, payload, options, at, "commandExecution", false);
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
+  const long = ask("a1", ApprovalKind.Command, Array.from({ length: 12 }, () => "--trail").join(" "));
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
   const asking = (text: string): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
@@ -268,9 +269,9 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
-    await widen(180);
+    await widen(130);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
-    await widen(190);
+    await widen(140);
     const slightlyWider = part.buttonsOf(0);
     await widen(900);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
@@ -289,7 +290,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
@@ -305,7 +306,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("sends nothing for Allow pressed on a line that was cut before it was measured again, and shows Review", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const allow = part.button(0, "Allow");
@@ -365,8 +366,8 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
     const words = PartReads.one(part.root, ".nol-teamrun-answer-lines");
     const width = words.scrollWidth - words.clientWidth;
-    part.root.style.setProperty("--nol-text-code", "28px");
-    part.root.style.setProperty("--nol-line-code", "36px");
+    part.root.style.setProperty("--nol-text-code", "40px");
+    part.root.style.setProperty("--nol-line-code", "48px");
     part.button(0, "Allow").click();
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
 

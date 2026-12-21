@@ -169,7 +169,7 @@ export class WaitingLineComponent {
   }
 
   protected hasOwnLines(row: AnswerLineRow): boolean {
-    return row === this.first() && !row.isQuestion && !Object.isNull(row.heading) && !this.isOpen(row);
+    return (row === this.first() || !row.isPending) && !row.isQuestion && !Object.isNull(row.heading) && !this.isOpen(row);
   }
 
   protected allowsOnLine(row: AnswerLineRow): boolean {
