@@ -30,8 +30,11 @@ export class MessageFactsMigrationTests {
     using directory = new TemporaryDataDirectory();
     {
       await using released = await MessageFactsMigrationTests.openReleasedAsync(directory.path);
-      const plan = (await released.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectFactsOfIndexes}`))).map(t => t.readString("detail"));
-      Assert.isFalse(plan.some(t => t === "SCAN messages"), plan.join("; "));
+      const other = "SELECT json_extract(json, '$.author') FROM messages INDEXED BY IX_messages_chatId_sequence_plans "
+        + `WHERE ${Resources.formatHasPlanDetail(null)}`;
+
+      Assert.areEqual(0, await MessageFactsMigrationTests.countJsonReadsAsync(released.database.connection, Resources.selectFactsOfIndexes));
+      Assert.isTrue(await MessageFactsMigrationTests.countJsonReadsAsync(released.database.connection, other) > 0);
     }
 
     await using current = await TestDatabase.openAsync(directory.path);
@@ -93,6 +96,18 @@ export class MessageFactsMigrationTests {
     await MessageFactsMigrationTests.addStepAsync(connection, "r7", 2, JSON.stringify(working.toJson()));
     await MessageFactsMigrationTests.addStepAsync(connection, "r9", 1, "{\"kind\":\"Plan\"");
     return context;
+  }
+
+  private static async countJsonReadsAsync(connection: SqlConnection, statement: string): Promise<number> {
+    const [table] = await connection.queryAsync(new SqlQuery("SELECT m.rootpage, c.cid FROM sqlite_master m, pragma_table_info('messages') c "
+      + "WHERE m.type = 'table' AND m.name = 'messages' AND c.name = 'json'"));
+    const page = table?.readInteger("rootpage") ?? -1;
+    const column = table?.readInteger("cid") ?? -1;
+    const program = (await connection.queryAsync(new SqlQuery(`EXPLAIN ${statement}`)))
+      .map(t => ({ code: t.readString("opcode"), cursor: t.readInteger("p1"), place: t.readInteger("p2") }));
+    const cursors = program.filter(t => t.code === "OpenRead" && t.place === page).map(t => t.cursor);
+    Assert.isTrue(page > 0 && column > 0 && program.length > 0, statement);
+    return program.filter(t => t.code === "Column" && cursors.includes(t.cursor) && t.place === column).length;
   }
 
   private static async saveAsync(connection: SqlConnection, id: string, sequence: number, status: MessageStatus, json: string): Promise<void> {
