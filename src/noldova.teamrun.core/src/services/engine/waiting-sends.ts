@@ -116,6 +116,7 @@ export class WaitingSends {
 
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
+    let withdrew = false;
     const { current, edited, kept } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       if (params.message.chatId !== found.chatId)
@@ -125,9 +126,15 @@ export class WaitingSends {
       const kept = this.keepWaitingFiles(found.id, fit);
       const changed = found.withMessage(kept.message, found.fromOutside || fromOutside);
       await this.waiting.updateAsync(changed, transaction);
-      if (fromOutside)
+      if (fromOutside) {
         this.state.agentStops.withdraw(found.id);
+        withdrew = true;
+      }
       return new WaitingEdit(found, changed, kept.files);
+    }).catch((error: unknown) => {
+      if (withdrew)
+        this.state.agentStops.restore(params.id);
+      throw error;
     });
     this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id, kept));
     this.untaken.delete(edited.chatId);

@@ -12,6 +12,7 @@ import type { ReplyWork } from "../../models/reply-work.js";
 
 export class AgentStops {
   private readonly asked: Set<string> = new Set();
+  private readonly withdrawn: Set<string> = new Set();
   private readonly started: Set<string> = new Set();
   private resumed: PromiseWithResolvers<void> | null = null;
 
@@ -28,6 +29,7 @@ export class AgentStops {
     this.resumed?.resolve();
     this.resumed = null;
     this.asked.clear();
+    this.withdrawn.clear();
     this.started.clear();
   }
 
@@ -42,7 +44,14 @@ export class AgentStops {
   }
 
   public withdraw(id: string): void {
-    this.asked.delete(id);
+    this.withdrawn.delete(id);
+    if (this.asked.delete(id))
+      this.withdrawn.add(id);
+  }
+
+  public restore(id: string): void {
+    if (this.withdrawn.delete(id))
+      this.asked.add(id);
   }
 
   public interrupts(id: string, fromOutside: boolean): boolean {

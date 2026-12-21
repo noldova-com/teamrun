@@ -19,6 +19,7 @@ import {
 
 import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
@@ -261,16 +262,22 @@ export class AgentStopsTests {
     await host.adapter.requested(1);
     const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
     const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
-    const gap: string[] = [];
+    const inGap: string[] = [];
 
     {
-      using _ = new CommitGap(host.context.database.connection, "UPDATE waitingMessages", async () => {
+      using gap = new CommitGap(host.context.database.connection, "UPDATE waitingMessages", async () => {
         finish.resolve();
         await host.until("my finished reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Completed);
         await host.engine.waitForIdle();
-        gap.push(String(host.adapter.requests.length), await AgentStopsTests.waitingAsync(host, chat));
+        inGap.push(String(host.adapter.requests.length), await AgentStopsTests.waitingAsync(host, chat));
       });
-      await host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true);
+      try {
+        await host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true);
+      }
+      finally {
+        finish.resolve();
+      }
+      Assert.isTrue(gap.isHeld, "The edit saved no waiting message, so its commit was never held.");
     }
     await host.engine.waitForIdle();
     const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
@@ -278,9 +285,57 @@ export class AgentStopsTests {
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
-    Assert.areEqual("1,Replaced", gap.join());
+    Assert.areEqual("1,Replaced", inGap.join());
     Assert.areEqual("1,Replaced", stopped);
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Replaced"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheWindowsMessageAndItsSendWhenSavingAnOutsideEditOfItFails(stoppedAgain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    await host.engine.stopAgentsAsync();
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async (_request, signal) => {
+      if (host.adapter.requests.length === 1 && !signal.aborted)
+        await Promise.race([finish.promise, new Promise(resolve => signal.addEventListener("abort", resolve))]);
+    };
+    const running = Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0);
+    await host.adapter.requested(1);
+    const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
+    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const changes: Promise<void>[] = [];
+
+    {
+      using failed = new FailedCommit("UPDATE waitingMessages", () => {
+        if (stoppedAgain)
+          changes.push(host.engine.resumeAgentsAsync(), host.engine.stopAgentsAsync());
+      });
+      try {
+        const refused = await Assert.throwsAsync(() => host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true), Error);
+        Assert.areEqual(FailedCommit.MESSAGE, refused.message);
+      }
+      finally {
+        finish.resolve();
+      }
+      Assert.isTrue(failed.isHit, "The edit saved no waiting message, so its commit never failed.");
+    }
+    await Promise.all(changes);
+    await AgentStopsTests.waitAsync(host, chat, "Other", true);
+    await host.until("my ended reply", async () => await AgentStopsTests.statusesAsync(host, [running]) !== MessageStatus.Running);
+    await host.adapter.requested(stoppedAgain ? 1 : 2);
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(stoppedAgain ? "1,Later|Other" : "2,Other", stopped);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Later"));
   }
 
   @TestMethod
