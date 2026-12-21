@@ -302,6 +302,7 @@ describe("OutsideConnectionViewComponent", () => {
         AppearanceFixture.expectPixels(box(title).left, box(text).left);
         AppearanceFixture.expectPixels(box(copy).right, box(text).right);
         expect(box(text).width).toBeLessThanOrEqual(box(each).width);
+        expect(getComputedStyle(text).overflowX).toBe("auto");
         expect(OwnCorners.roundedEndsOf(text, false)).toBe(2);
       }
       AppearanceFixture.expectPixels(box(second).top - box(first).bottom, AppearanceFixture.measureLook("space-3"));
