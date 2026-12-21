@@ -39,11 +39,11 @@ export class FailedCommit implements Disposable {
     if (this.hit || !statement.text.startsWith(this.start))
       return;
     this.hit = true;
-    this.onHit();
-    transaction.commitAsync = FailedCommit.refuseAsync;
+    transaction.commitAsync = this.refuseAsync.bind(this);
   }
 
-  private static async refuseAsync(): Promise<void> {
+  private async refuseAsync(): Promise<void> {
+    this.onHit();
     throw new Error(FailedCommit.MESSAGE);
   }
 }
