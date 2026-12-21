@@ -45,7 +45,7 @@ A row can also say:
 A model you pick by its version stays that version after an update, until you pick another one.
 A teammate you saved before TeamRun kept versions stays on the version it shows when TeamRun first reads the provider's models.
 
-![The Model list with Default model ticked above the models by version](/screenshots/teammates-model.png)
+![The Model list: Default model, now GPT-5.5-Codex, is chosen, and GPT-5.5-Codex, GPT-5.5 and GPT-5.5-Mini can be picked by version](/screenshots/teammates-model.png)
 
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
