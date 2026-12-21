@@ -168,6 +168,10 @@ export class WaitingLineComponent {
     return this.isNext(row) ? Resources.formatAnswerLineNext(row.heading) : row.heading;
   }
 
+  protected hasOwnLines(row: AnswerLineRow): boolean {
+    return row === this.first() && !row.isQuestion && !Object.isNull(row.heading) && !this.isOpen(row);
+  }
+
   protected allowsOnLine(row: AnswerLineRow): boolean {
     return row.canAllow && this.measuredId() === row.approval.id && !this.cutWidths().has(row.approval.id);
   }
@@ -363,7 +367,7 @@ export class WaitingLineComponent {
 
   private isCut(row: AnswerLineRow, words: HTMLElement): boolean {
     const folder = this.host.querySelector<HTMLElement>(`#${CSS.escape(this.folderId(row))}`);
-    return [words, folder].some(t => !Object.isNull(t) && t.scrollWidth > t.clientWidth);
+    return [words, folder].some(t => !Object.isNull(t) && (t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight));
   }
 
   private isToday(at: string): boolean {
