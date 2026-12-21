@@ -13,8 +13,11 @@ import { Resources } from "../resources.js";
 
 export class UnifiedDiffReader {
   private readonly lines: readonly string[];
-  private oldLinesLeft: number = 0;
+  private parents: number = 1;
+  private oldLinesLeft: readonly number[] = [];
   private newLinesLeft: number = 0;
+  private headerEnd: number = 0;
+  private removedEnd: number = 0;
 
   public constructor(diff: string) {
     this.lines = diff.split(Resources.lineSeparator);
@@ -26,43 +29,52 @@ export class UnifiedDiffReader {
   }
 
   private readLine(line: string, index: number): DiffLine | null {
-    if (line.startsWith(Resources.diffHunkPrefix)) {
-      this.startHunk(line);
+    const hunk = Resources.diffHunkPattern.exec(line);
+    if (!Object.isNull(hunk)) {
+      this.startHunk(hunk);
       return new DiffLine(DiffLineKind.Meta, line);
     }
-    if (this.oldLinesLeft + this.newLinesLeft === 0 && (this.startsFile(index) || this.startsFile(index - 1)))
-      return new DiffLine(DiffLineKind.Meta, line);
-    return this.readContent(line);
+    if (this.newLinesLeft === 0 && this.oldLinesLeft.every(t => t === 0))
+      this.headerEnd = Math.max(this.headerEnd, this.findHeaderEnd(index));
+    return index < this.headerEnd ? new DiffLine(DiffLineKind.Meta, line) : this.readContent(line);
   }
 
   private readContent(line: string): DiffLine | null {
-    if (line.startsWith(Resources.diffAddedPrefix)) {
-      this.countLine(0, 1);
-      return new DiffLine(DiffLineKind.Added, line.slice(1));
-    }
-    if (line.startsWith(Resources.diffRemovedPrefix)) {
-      this.countLine(1, 0);
-      return new DiffLine(DiffLineKind.Removed, line.slice(1));
-    }
+    const marks = line.slice(0, this.parents);
     if (!line.startsWith(Resources.backslash))
-      this.countLine(1, 1);
-    return line.length === 0 ? null : new DiffLine(DiffLineKind.Context, line.startsWith(Resources.diffContextPrefix) ? line.slice(1) : line);
+      this.countLine(marks);
+    if (marks.includes(Resources.diffAddedPrefix))
+      return new DiffLine(DiffLineKind.Added, line.slice(this.parents));
+    if (marks.includes(Resources.diffRemovedPrefix))
+      return new DiffLine(DiffLineKind.Removed, line.slice(this.parents));
+    const context = Resources.diffContextPrefix.repeat(this.parents);
+    return line.length === 0 ? null : new DiffLine(DiffLineKind.Context, line.startsWith(context) ? line.slice(this.parents) : line);
   }
 
-  private startHunk(line: string): void {
-    const counts = Resources.diffHunkPattern.exec(line);
-    this.oldLinesLeft = Object.isNull(counts) ? 0 : Number(counts[1] ?? 1);
-    this.newLinesLeft = Object.isNull(counts) ? 0 : Number(counts[2] ?? 1);
+  private startHunk(hunk: RegExpExecArray): void {
+    const [, marks, ranges, newLines] = hunk;
+    this.parents = String(marks).length - 1;
+    const counts = [...(ranges ?? String.empty).matchAll(Resources.diffOldRangePattern)].map(t => Number(t[1] ?? 1));
+    const isCounted = counts.length === this.parents;
+    this.oldLinesLeft = isCounted ? counts : [];
+    this.newLinesLeft = isCounted ? Number(newLines ?? 1) : 0;
   }
 
-  private countLine(oldLines: number, newLines: number): void {
-    this.oldLinesLeft = Math.max(0, this.oldLinesLeft - oldLines);
-    this.newLinesLeft = Math.max(0, this.newLinesLeft - newLines);
+  private countLine(marks: string): void {
+    const isRemoved = marks.includes(Resources.diffRemovedPrefix);
+    this.oldLinesLeft = this.oldLinesLeft.map((t, parent) =>
+      Math.max(0, t - Number(isRemoved ? marks[parent] === Resources.diffRemovedPrefix : marks[parent] !== Resources.diffAddedPrefix)));
+    this.newLinesLeft = Math.max(0, this.newLinesLeft - Number(!isRemoved));
   }
 
-  private startsFile(index: number): boolean {
-    const [removed, added, hunk] = [this.lines[index], this.lines[index + 1], this.lines[index + 2]];
-    return removed?.startsWith(Resources.diffRemovedFilePrefix) === true && added?.startsWith(Resources.diffAddedFilePrefix) === true
-      && hunk?.startsWith(Resources.diffHunkPrefix) === true;
+  private findHeaderEnd(index: number): number {
+    this.removedEnd = Math.max(this.removedEnd, index);
+    while (this.lines[this.removedEnd]?.startsWith(Resources.diffRemovedFilePrefix) === true)
+      this.removedEnd++;
+    const added = this.removedEnd;
+    const marks = Resources.diffHunkPattern.exec(this.lines[added + 1] ?? String.empty)?.[1];
+    const isHeader = !Object.isUndefined(marks) && this.lines[added]?.startsWith(Resources.diffAddedFilePrefix) === true
+      && [1, marks.length - 1].includes(added - index);
+    return isHeader ? added + 1 : 0;
   }
 }

@@ -255,7 +255,8 @@ export class Resources {
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffHunkPrefix: string = "@@";
-  public static readonly diffHunkPattern: RegExp = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
+  public static readonly diffHunkPattern: RegExp = /^(@{2,})(?:((?: -\d+(?:,\d+)?)+) \+\d+(?:,(\d+))? \1)?/u;
+  public static readonly diffOldRangePattern: RegExp = /-\d+(?:,(\d+))?/gu;
   public static readonly diffRemovedFilePrefix: string = "--- ";
   public static readonly diffAddedFilePrefix: string = "+++ ";
   public static readonly lineSeparator: string = "\n";

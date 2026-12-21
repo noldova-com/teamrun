@@ -2437,9 +2437,15 @@ export declare class Resources {
   public static readonly diffHunkPrefix: string;
 
   /**
-   * The diffHunkPattern protocol value, whose groups are the old and the new line count of a hunk's header.
+   * The diffHunkPattern protocol value, whose groups are the marks of a hunk's header, its old ranges and its new line count.
+   * A merge's combined diff has one mark more than it has parents, and one old range for each parent.
    */
   public static readonly diffHunkPattern: RegExp;
+
+  /**
+   * The diffOldRangePattern protocol value, which finds each old range of a hunk's header, with its line count as the group.
+   */
+  public static readonly diffOldRangePattern: RegExp;
   /**
    * The diffRemovedFilePrefix protocol value.
    */

@@ -375,6 +375,9 @@ export class FileChangeReaderTests {
       ["1:1", ["@@ -1 +1 @@", "--- total", "\\ No newline at end of file", "+++ sum", "\\ No newline at end of file"], "Meta,Removed,Context,Added,Context"],
       ["1:1", ["@@ -1,3 +1,3 @@", " a", "", "--- total", "+++ sum", "--- a/b", "+++ b/b", "@@ -0,0 +0,0 @@"], "Meta,Context,Removed,Added,Meta,Meta,Meta"],
       ["2:2", ["@@ -1 +1 @@", "-a", "+b", "--- c", "+++ d"], "Meta,Removed,Added,Removed,Added"],
+      ["2:2", ["@@ -1 +1 @@", "--- old", "+++ new", "@@ -5 +5 @@", "-a", "+b"], "Meta,Removed,Added,Meta,Removed,Added"],
+      ["2:2", ["@@ -1,2 +1,2 @@", " keep", "--- old", "+++ new", "@@ -5,1 +5,1 @@", "-a", "+b"], "Meta,Context,Removed,Added,Meta,Removed,Added"],
+      ["2:2", ["@@ -1 +1 @@", "-a", "+b", "--- old", "+++ new", "@@ -5 +5 @@", "-a", "+b"], "Meta,Removed,Added,Meta,Meta,Meta,Removed,Added"],
       ["2:2", ["@@ -1,9 +1,9 @@", "-a", "+b", "@@ -20 +20 @@", "--- c", "+++ d"], "Meta,Removed,Added,Meta,Removed,Added"]
     ];
 
@@ -382,6 +385,32 @@ export class FileChangeReaderTests {
       Assert.areEqual(counts, FileChangeReaderTests.countsOf(lines.join("\n")), lines.join("|"));
       Assert.areEqual(kinds, FileChangeReaderTests.linesOf(lines.join("\n")).map(t => t.kind).join(","), lines.join("|"));
     }
+  }
+
+  @TestMethod
+  public countsALineOfAMergesCombinedDiffOnceWhicheverParentsItDiffersFrom(): void {
+    const hunk = ["@@@ -1,5 -1,5 +1,5 @@@ total", "  keep", "- one", " -two", "--both", "+ from two", " +from one", "++new", "  end"];
+    const kinds = "Meta,Context,Removed,Removed,Removed,Added,Added,Added,Context";
+    const cases: readonly (readonly [string, readonly string[], string])[] = [
+      ["3:3", ["--- a/a.sql", "+++ b/a.sql", ...hunk], `Meta,Meta,${kinds}`],
+      ["3:3", ["--- a/old.sql", "--- a/a.sql", "+++ b/a.sql", ...hunk], `Meta,Meta,Meta,${kinds}`],
+      ["6:6", ["--- a/a.sql", "+++ b/a.sql", ...hunk, "--- a/b.sql", "--- a/b.sql", "+++ b/b.sql", ...hunk], `Meta,Meta,${kinds},Meta,Meta,Meta,${kinds}`],
+      ["1:1", ["@@@ -1 -1 +1 @@@", "--- a", "+++ b", "@@@ -5,0 -5,0 +5,0 @@@"], "Meta,Removed,Added,Meta"],
+      ["1:2", ["--- a/a", "--- a/a", "--- a/a", "+++ b/a", "@@@@ -1,3 -1,3 -1,3 +1,2 @@@@", "---- x", "- -y", "   ", "+ +z"],
+        "Meta,Meta,Meta,Meta,Meta,Removed,Removed,Context,Added"],
+      ["1:1", ["@@@", "- a", "\\ No newline at end of file", " +b"], "Meta,Removed,Context,Added"],
+      ["1:1", ["@@@ -1 +1 @@@", "--a", "++b"], "Meta,Removed,Added"],
+      ["2:1", ["@@@ -1 -1 +1 @@@", "--a", "++b", "--- a/b", "+++ b/b", "@@ -0,0 +1 @@", "+c"], "Meta,Removed,Added,Meta,Meta,Meta,Added"]
+    ];
+
+    for (const [counts, lines, expected] of cases) {
+      Assert.areEqual(counts, FileChangeReaderTests.countsOf(lines.join("\n")), lines.join("|"));
+      Assert.areEqual(expected, FileChangeReaderTests.linesOf(lines.join("\n")).map(t => t.kind).join(","), lines.join("|"));
+    }
+    const comments = Array.from({ length: 100_000 }, () => "--- comment");
+    Assert.areEqual("0:100000", FileChangeReaderTests.countsOf(comments.join("\n")));
+    Assert.areEqual("@@@ -1,5 -1,5 +1,5 @@@ total|keep|one|two|both|from two|from one|new|end",
+      FileChangeReaderTests.linesOf(hunk.join("\n")).map(t => t.text).join("|"));
   }
 
   private static linesOf(diff: string): readonly DiffLine[] {
