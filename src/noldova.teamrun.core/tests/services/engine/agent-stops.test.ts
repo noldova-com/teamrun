@@ -17,6 +17,7 @@ import {
   WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
+import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
@@ -242,6 +243,44 @@ export class AgentStopsTests {
     Assert.areEqual(editedOutside ? "1,Replaced" : "2,", stopped);
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(editedOutside ? "Replaced" : "Later"));
+  }
+
+  @TestMethod
+  public async keepsAMessageAClientOutsideTheWindowEditsWaitingWhenTheReplyAheadEndsAsTheEditIsSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    await host.engine.stopAgentsAsync();
+    const finish = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async () => {
+      if (host.adapter.requests.length === 1)
+        await finish.promise;
+    };
+    const running = Listed.at((await AgentStopsTests.askAsync(host, chat, "Mine")).replies, 0);
+    await host.adapter.requested(1);
+    const waited = await AgentStopsTests.waitAsync(host, chat, "Later");
+    const replaced = new MessageSendParams(chat.id, "Replaced", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const gap: string[] = [];
+
+    {
+      using _ = new CommitGap(host.context.database.connection, "UPDATE waitingMessages", async () => {
+        finish.resolve();
+        await host.until("my finished reply", async () => await AgentStopsTests.statusesAsync(host, [running]) === MessageStatus.Completed);
+        await host.engine.waitForIdle();
+        gap.push(String(host.adapter.requests.length), await AgentStopsTests.waitingAsync(host, chat));
+      });
+      await host.engine.editWaitingAsync(new WaitingMessageEditParams(waited, replaced), true);
+    }
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Replaced", gap.join());
+    Assert.areEqual("1,Replaced", stopped);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Replaced"));
   }
 
   @TestMethod

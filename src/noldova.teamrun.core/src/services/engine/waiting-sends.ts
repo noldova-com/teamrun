@@ -125,10 +125,10 @@ export class WaitingSends {
       const kept = this.keepWaitingFiles(found.id, fit);
       const changed = found.withMessage(kept.message, found.fromOutside || fromOutside);
       await this.waiting.updateAsync(changed, transaction);
+      if (fromOutside)
+        this.state.agentStops.withdraw(found.id);
       return new WaitingEdit(found, changed, kept.files);
     });
-    if (fromOutside)
-      this.state.agentStops.withdraw(edited.id);
     this.removeWaitingFiles(current.id, () => this.attachments.removeWaitingFiles(current.chatId, current.id, kept));
     this.untaken.delete(edited.chatId);
     await this.publishWaitingAsync(edited.chatId);
