@@ -488,6 +488,6 @@ export class CodexItemReaderTests {
 
   private static kindsOf(detail: TurnDetail | null): string {
     return JsonReader.fromValue(CodexItemReaderTests.payloadOf(detail)).readObjectArray("changes").map(t => t.readValue("kind"))
-      .map(t => Object.isString(t) ? t : JSON.stringify(t)).join(",");
+      .map(t => typeof t === "string" ? t : JSON.stringify(t)).join(",");
   }
 }

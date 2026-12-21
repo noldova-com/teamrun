@@ -37,7 +37,8 @@ describe("CardFile", () => {
 
   it("knows each reply's rows of a file under the path the file had then", () => {
     const moved = JSON.stringify({ type: "update", move_path: "b.ts" });
-    const steps = [JoinedFiles.edit("a.ts", "+a"), JoinedFiles.edit("a.ts", "", moved), JoinedFiles.edit("a.ts", "new\n", "add"), JoinedFiles.edit("b.ts", "+b")];
+    const steps = [JoinedFiles.edit("a.ts", "+a"), JoinedFiles.edit("a.ts", "", moved),
+      JoinedFiles.edit("a.ts", "new\n", "add"), JoinedFiles.edit("b.ts", "+b")];
     const replies = steps.map((t, index) => ReplyFiles.of(JoinedFiles.replyOf(index + 1, "Done.", t)));
 
     const files = CardFile.of(replies.map(t => t.files));
