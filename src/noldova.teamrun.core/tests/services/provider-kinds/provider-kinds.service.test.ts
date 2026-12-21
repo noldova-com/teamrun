@@ -75,6 +75,9 @@ export class ProviderKindsServiceTests {
     const named = await host.createChatAsync();
     await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, requested, provider.id)));
     await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(bo.id)));
+    const cleared = await host.createChatAsync();
+    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, new ChatResponder(null, requested, provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, null));
     const foreign = await host.createChatAsync();
     await host.chats.setResponderAsync(new ChatResponderParams(foreign.id, new ChatResponder(null, requested, other.id)));
     await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)));
@@ -82,7 +85,7 @@ export class ProviderKindsServiceTests {
     const saved = async (): Promise<string> => {
       const [first, second, third] = [await host.teammates.findAsync(ada.id), await host.teammates.findAsync(bo.id), await host.teammates.findAsync(cy.id)];
       const members = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
-      const responders = await Promise.all([chat, named, foreign].map(async t => (await host.chats.findAsync(t.id))?.defaultSettings?.requested));
+      const responders = await Promise.all([chat, named, cleared, foreign].map(async t => (await host.chats.findAsync(t.id))?.defaultSettings?.requested));
       return JSON.stringify([first?.model, first?.fallbacks.map(t => [t.model, t.effort]), second?.model, third?.model, third?.fallbacks.map(t => t.model),
         members.map(t => [t.settings?.model, t.settings?.effort]), responders.map(t => [t?.model, t?.mode, t?.planFirst]),
         (await host.teammates.readDefaultAsync())?.requested.model, (await host.teammates.readComposerDefaultAsync())?.["model"]]);
@@ -98,7 +101,7 @@ export class ProviderKindsServiceTests {
     await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
 
     Assert.areEqual(JSON.stringify(["opus-5", [["opus", null], ["sonnet-5", "high"]], null, "opus", ["opus-5"], [["opus-5", "high"], ["sonnet-5", "high"], ["opus", "high"]],
-      [["opus-5", "plan", true], ["opus-5", "plan", true], ["opus", "plan", true]], "opus-5", "opus-5"]), first);
+      [["opus-5", "plan", true], ["opus-5", "plan", true], ["opus-5", "plan", true], ["opus", "plan", true]], "opus-5", "opus-5"]), first);
     Assert.areEqual(first, await saved());
     Assert.areEqual("1,1", [told, host.listener.count(EventName.StateInvalidated)].join(","));
   }
