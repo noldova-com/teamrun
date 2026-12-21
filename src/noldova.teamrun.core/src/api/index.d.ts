@@ -1805,11 +1805,13 @@ export interface IChatsService extends IGitHubAccountAnswers {
    *   project's root to end, holding them as a turn does in the same step until it is deleted; other conversations' turns there don't
    *   refuse it, and a conversation that moved meanwhile is deleted again from where it is. In a given transaction, which can't wait,
    *   such a rewind refuses it.
+   * @param guardAsync Runs in the step that holds the conversation's folders, after any wait for a rewind and before the delete; what
+   *   it throws refuses the delete. It runs again when the conversation moved meanwhile. Unused with a given transaction.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open,
    *   while its own folder has a turn or rewind, in a given transaction while a folder it works in is being rewound, while a rewind
    *   of one of its folders is held only for its late restore, or when the folder doesn't hold `expectedFiles` files.
    */
-  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null, guardAsync?: () => Promise<void>): Promise<void>;
 
   /**
    * Counts the files in a conversation's own folder, its `.git` left out, reading the folder without holding up other requests.
@@ -3196,16 +3198,18 @@ export interface IChatEngine {
 
   /**
    * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
-   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
-   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
-   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * change is done. The change calls the leaving callback in the step that holds the conversation's folders, after any wait for a
+   * rewind, so the folder left is the one it works in then; a change that runs that step again calls it again, and the last call counts.
+   * Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching that folder
+   * when no conversation uses it any more; the folder's checkpoints stay. A change that never calls it releases nothing. The release
+   * has no deadline, so one queued behind the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
    * `Resources.formatFolderNotReleased`, never thrown.
    * @param chatId The conversation the change is for.
-   * @param change The change.
+   * @param change The change, given the leaving callback that notes the folder the conversation works in.
    * @returns What the change returns.
    * @throws Whatever the change throws, before any release.
    */
-  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: () => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
@@ -11741,7 +11745,8 @@ export declare class ChatsService implements IChatsService {
    * Deletes a conversation as `IChatsService.deleteAsync` says; given no transaction, it runs in its own and removes the
    * draft's files once that commits, and given one, it leaves the files to the caller.
    */
-  public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null,
+    guardAsync?: () => Promise<void>): Promise<void>;
 
   /**
    * @inheritdoc
@@ -14923,7 +14928,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * See {@link IChatEngine.leaveFolderAsync}.
    */
-  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  public leaveFolderAsync<T>(chatId: string, change: (leavingAsync: () => Promise<void>) => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.

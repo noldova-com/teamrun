@@ -415,7 +415,8 @@ export class ChatsService implements IChatsService {
     });
   }
 
-  public async deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles: number | null = null): Promise<void> {
+  public async deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles: number | null = null,
+    guardAsync: () => Promise<void> = ChatsService.unguardedAsync): Promise<void> {
     if (!Object.isUndefined(transaction)) {
       await this.deleteInAsync(params, transaction, false);
       return;
@@ -423,7 +424,7 @@ export class ChatsService implements IChatsService {
     for (;;) {
       const chat = await this.requireAsync(params.chatId);
       const roots = await this.rootsOfAsync(chat);
-      const sent = await this.deleteHoldingAsync(params, chat, roots, expectedFiles);
+      const sent = await this.deleteHoldingAsync(params, chat, roots, expectedFiles, guardAsync);
       if (Object.isNull(sent))
         continue;
       this.drafts?.removeChatFiles(params.chatId);
@@ -433,11 +434,13 @@ export class ChatsService implements IChatsService {
     }
   }
 
-  private deleteHoldingAsync(params: ChatIdParams, chat: Chat, roots: readonly string[], expectedFiles: number | null): Promise<readonly string[] | null> {
+  private deleteHoldingAsync(params: ChatIdParams, chat: Chat, roots: readonly string[], expectedFiles: number | null,
+    guardAsync: () => Promise<void>): Promise<readonly string[] | null> {
     const projectless = Object.isNull(chat.projectId);
     const activity = this.context.projectActivity;
     const folder = this.context.chatFolders.pathOf(chat.id);
     return this.holdingAsync(roots.filter(t => !projectless || t !== folder), async turns => {
+      await guardAsync();
       const holds = projectless ? activity.enterAll([folder], turns) : [];
       try {
         await this.requireFilesAsync(chat.id, projectless && !Object.isNull(expectedFiles) ? expectedFiles : null);

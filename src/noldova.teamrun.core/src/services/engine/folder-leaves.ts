@@ -36,20 +36,26 @@ export class FolderLeaves {
     this.track = track;
   }
 
-  public async leaveAsync<T>(chatId: string, change: () => Promise<T>): Promise<T> {
+  public async leaveAsync<T>(chatId: string, change: (leavingAsync: () => Promise<void>) => Promise<T>): Promise<T> {
     const checkpoints = this.checkpoints;
-    if (Object.isNull(checkpoints))
-      return await change();
-    const chat = await this.chats.findAsync(chatId);
-    const left = Object.isNull(chat) ? null : await this.findWorkFolderAsync(chat, false);
-    const changed = await change();
-    if (!Object.isNull(left))
-      this.track(chatId, this.releaseUnusedAsync(checkpoints, left));
+    const left: (WorkFolder | null)[] = [];
+    const changed = await change(async () => {
+      if (!Object.isNull(checkpoints))
+        left.push(await this.workFolderOfAsync(chatId));
+    });
+    const folder = left.at(-1) ?? null;
+    if (!Object.isNull(checkpoints) && !Object.isNull(folder))
+      this.track(chatId, this.releaseUnusedAsync(checkpoints, folder));
     return changed;
   }
 
   public close(): void {
     this.closing.abort();
+  }
+
+  private async workFolderOfAsync(chatId: string): Promise<WorkFolder | null> {
+    const chat = await this.chats.findAsync(chatId);
+    return Object.isNull(chat) ? null : await this.findWorkFolderAsync(chat, false);
   }
 
   private async releaseUnusedAsync(checkpoints: ReplyCheckpoints, folder: WorkFolder): Promise<void> {

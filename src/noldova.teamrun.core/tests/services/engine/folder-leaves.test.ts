@@ -8,6 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -24,6 +25,7 @@ import {
   type Response
 } from "@noldova/teamrun.protocol";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
@@ -77,12 +79,50 @@ export class FolderLeavesTests {
   }
 
   @TestMethod
+  public async releasesTheFolderEachAttachLeavesOnceTwoAttachesWaitedForTheSameRewind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folders = ["first", "second", "third"].map(t => FolderLeavesTests.folder(host, t));
+    const first = folders[0] ?? String.empty;
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, first).toJson());
+    host.checkpoints.releases.length = 0;
+    const activity = host.context.projectActivity;
+    const rewind = activity.enter(first);
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+    let answers: readonly Response[];
+    try {
+      const attaching = folders.slice(1).map(t => host.dispatcher.dispatch(new Request("r", MethodName.ChatFolderAttach,
+        JsonReader.toJsonValue(new ChatFolderAttachParams(chat.id, t).toJson()))));
+      await host.until("both waits for the rewind", () => waits.mock.callCount() >= 2);
+      activity.leave(rewind);
+      answers = await Promise.all(attaching);
+    }
+    finally {
+      activity.leave(rewind);
+      waits.mock.restore();
+    }
+    await host.engine.waitForIdle();
+    const kept = String((await host.chats.findAsync(chat.id))?.attachedFolder);
+
+    Assert.areEqual("false,false true", `${answers.map(t => t.hasErrors).join(",")} ${folders.slice(1).includes(kept)}`);
+    Assert.areEqual(folders.filter(t => t !== kept).map(t => WorkFolder.attached(t).id).sort().join(","),
+      host.checkpoints.releases.map(t => t.folder.identity).sort().join(","));
+  }
+
+  @TestMethod
   public async releasesNothingWhenTheChangeFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
 
-    const error = await Assert.throwsAsync(() => host.engine.leaveFolderAsync(chat.id, () => Promise.reject(new RangeError("Refused."))), RangeError);
+    const error = await Assert.throwsAsync(() => host.engine.leaveFolderAsync(chat.id, async leavingAsync => {
+      await leavingAsync();
+      throw new RangeError("Refused.");
+    }), RangeError);
 
     Assert.areEqual("Refused. 0", `${error.message} ${host.checkpoints.releases.length}`);
   }
@@ -91,7 +131,10 @@ export class FolderLeavesTests {
   public async runsTheChangeOfAChatThatIsGoneAndReleasesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const changed = await host.engine.leaveFolderAsync("missing", () => Promise.resolve(7));
+    const changed = await host.engine.leaveFolderAsync("missing", async leavingAsync => {
+      await leavingAsync();
+      return 7;
+    });
 
     Assert.areEqual("7 0", `${changed} ${host.checkpoints.releases.length}`);
   }
@@ -151,9 +194,18 @@ export class FolderLeavesTests {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events, host.attachments, undefined, host.log);
 
-    const changed = await engine.leaveFolderAsync(chat.id, () => Promise.resolve("changed"));
+    const changed = await engine.leaveFolderAsync(chat.id, async leavingAsync => {
+      await leavingAsync();
+      return "changed";
+    });
 
     Assert.areEqual("changed 0", `${changed} ${host.checkpoints.releases.length}`);
+  }
+
+  private static folder(host: CoreHost, name: string): string {
+    const path = join(host.directory.path, name);
+    mkdirSync(path);
+    return path;
   }
 
   private static released(host: CoreHost): string {

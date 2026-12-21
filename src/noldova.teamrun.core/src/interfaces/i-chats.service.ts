@@ -72,7 +72,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   renameAsync(params: ChatRenameParams, transaction?: SqlTransaction): Promise<Chat>;
   giveTitleAsync(chatId: string, title: string, transaction?: SqlTransaction): Promise<Chat | null>;
   moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>): Promise<Chat>;
-  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null, guardAsync?: () => Promise<void>): Promise<void>;
   countFolderFilesAsync(params: ChatIdParams): Promise<number>;
   requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
   attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>): Promise<Chat>;

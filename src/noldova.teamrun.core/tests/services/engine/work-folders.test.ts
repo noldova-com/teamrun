@@ -286,14 +286,20 @@ export class WorkFoldersTests {
     await WorkFoldersTests.attachAsync(host, other.id, site);
     const turn = Promise.withResolvers<undefined>();
     host.adapter.holdTurn = () => turn.promise;
-
-    const running = await WorkFoldersTests.askAsync(host, other.id, "Keep working");
-    await host.adapter.requested(1);
-    const attached = await WorkFoldersTests.attachAsync(host, chat.id, site);
-    const during = (await host.messages.findAsync(running.replies[0]?.id ?? String.empty))?.status;
-    turn.resolve(undefined);
-    await host.engine.waitForIdle();
-    host.adapter.holdTurn = null;
+    let running: MessageSendResult;
+    let attached: Chat;
+    let during: MessageStatus | undefined;
+    try {
+      running = await WorkFoldersTests.askAsync(host, other.id, "Keep working");
+      await host.adapter.requested(1);
+      attached = await WorkFoldersTests.attachAsync(host, chat.id, site);
+      during = (await host.messages.findAsync(running.replies[0]?.id ?? String.empty))?.status;
+    }
+    finally {
+      turn.resolve(undefined);
+      await host.engine.waitForIdle();
+      host.adapter.holdTurn = null;
+    }
     host.adapter.writeFiles = { "index.html": "<p>new</p>" };
     const sent = await WorkFoldersTests.askAsync(host, chat.id, "Edit the page");
     await host.engine.waitForIdle();

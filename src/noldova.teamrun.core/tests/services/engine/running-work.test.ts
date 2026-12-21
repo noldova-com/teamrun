@@ -34,6 +34,7 @@ import {
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FolderChange } from "../../fixtures/folder-change.fixture.js";
 
 @TestClass
 export class RunningWorkTests {
@@ -88,10 +89,10 @@ export class RunningWorkTests {
         await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
     };
     const asked = new Map([
-      ["attach", { method: MethodName.ChatFolderAttach, payload: new ChatFolderAttachParams(chat.id, second).toJson(), rewound: second, label: Resources.chatAttachChange }],
-      ["detach", { method: MethodName.ChatFolderDetach, payload: new ChatIdParams(chat.id).toJson(), rewound: host.context.chatFolders.pathOf(chat.id),
-        label: Resources.chatDetachChange }],
-      ["move", { method: MethodName.ChatMove, payload: new ChatMoveParams(chat.id, to.id).toJson(), rewound: to.rootPath, label: Resources.chatMoveChange }]
+      ["attach", new FolderChange(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, second).toJson(), second, Resources.chatAttachChange)],
+      ["detach", new FolderChange(MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson(), host.context.chatFolders.pathOf(chat.id),
+        Resources.chatDetachChange)],
+      ["move", new FolderChange(MethodName.ChatMove, new ChatMoveParams(chat.id, to.id).toJson(), to.rootPath, Resources.chatMoveChange)]
     ]).get(change);
     if (Object.isUndefined(asked))
       throw new TypeError(change);
