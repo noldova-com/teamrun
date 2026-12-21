@@ -8245,7 +8245,6 @@ export declare class Resources {
    * @returns The message.
    */
   public static formatCountUnread(statement: string): string;
-  public static formatContentNotStored(hash: string): string;
 
   /**
    * Composes the log line for a `VACUUM` skipped for want of room for its temporary copy, its write-ahead log or the search index made again.

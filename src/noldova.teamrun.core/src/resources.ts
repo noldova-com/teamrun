@@ -2606,10 +2606,6 @@ export class Resources {
     return `SQLite gave no row for ${statement}.`;
   }
 
-  public static formatContentNotStored(hash: string): string {
-    return `The message content ${hash} wasn't stored.`;
-  }
-
   public static formatVacuumStep(pages: number): string {
     return `PRAGMA incremental_vacuum(${pages})`;
   }
