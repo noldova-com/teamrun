@@ -125,7 +125,7 @@ export class StoredValuesTests {
         { command: "npm run build", output: StoredValuesTests.OUTPUT }, StoredValuesTests.TIME),
       new MessageDetail(2, DetailKind.FileChange, "changed files", { files: [...StoredValuesTests.FILES], status: "completed" }, StoredValuesTests.TIME)
     ], new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
-    StoredValuesTests.TIME, StoredValuesTests.TIME, StoredValuesTests.TIME);
+    StoredValuesTests.TIME, StoredValuesTests.TIME, status === MessageStatus.Completed ? StoredValuesTests.TIME : null);
   }
 
   private static async readJsonAsync(host: CoreHost, id: string): Promise<string> {
