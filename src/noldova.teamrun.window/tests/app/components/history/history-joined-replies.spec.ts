@@ -551,22 +551,35 @@ describe("HistoryComponent with replies joined under one header", () => {
   });
 
   it("stops reading a run longer than the rows the chat keeps, reads nothing more while its last reply changes, and says what is counted and copied", async () => {
+    let mark = performance.now();
+    const step = (name: string): void => {
+      console.log(`PROBE1800 ${name} ${Math.round(performance.now() - mark)}`);
+      mark = performance.now();
+    };
     const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+    step("feed");
     await feed.openAsync();
+    step("open");
     const first = said.length - Resources.joinedRepliesReach;
     await feed.readsToAsync(first);
+    step("readsTo");
     const reads = feed.context.count(MethodName.MessagePage);
-    for (const text of ["Still", "Still here.", "Reply 1200."])
+    for (const text of ["Still", "Still here.", "Reply 1200."]) {
       await feed.finishAsync("m1200", text);
+      step(`finish ${text}`);
+    }
     const counted = [feed.context.count(MethodName.MessagePage), feed.view.store().historyOf("c1")?.heldAt(first - 1) ?? null];
     feed.holdEarlier();
     await feed.showAsync(first, Required.of(said[first - 1]));
+    step("show");
     await openStatsAsync(`m${first}`);
+    step("stats");
 
     expect(counted).toEqual([reads, null]);
     expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
     expect(await copiedAsync(`m${first}`)).toEqual([said.slice(first - 1).join("\n\n")]);
+    step("copy");
   });
 
   it("reads a long run's earlier replies a whole page at a time, each row once, up to the rows it counts", async () => {
