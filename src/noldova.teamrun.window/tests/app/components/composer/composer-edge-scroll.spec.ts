@@ -21,6 +21,7 @@ import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status"
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
@@ -111,5 +112,16 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
         expect(item.right, `a row of ${list} ends in the message box's column`).toBeLessThanOrEqual(card.right + 1);
         expect(item.right, `a row of ${list} ends clear of its track`).toBeLessThanOrEqual(EdgeScroll.trackEdge(scroller) - gap + 1);
       }
+    });
+
+  it.each(EdgeScroll.layouts)("keeps the draft's own track inside the message box's rounded corner in a chat %s wide, in a panel: %s",
+    async (width, inPanel) => {
+      const fixture = await EdgeScroll.showAsync(context, width, inPanel);
+      const text = Required.of((fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(".nol-teamrun-composer-text"));
+      text.value = EdgeScroll.text(2);
+      text.dispatchEvent(new Event("input"));
+      await Wait.until(() => expect(text.scrollHeight).toBeGreaterThan(text.clientHeight));
+
+      expect(OwnCorners.roundedEndsOf(text, true)).toBe(1);
     });
 });
