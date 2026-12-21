@@ -7,6 +7,45 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.33
+
+### Added
+
+- **Local models offer their own thinking levels:** a model whose server names its levels, as llama-server, Ollama and LM Studio can, offers exactly those, and Thinking off only when the model can turn its thinking off (#1737).
+  Claude Code and Codex on a model server offer the same levels, as far as each tool can send them.
+
+### Changed
+
+- **Finished background work comes in one turn:** when several of a chat's background commands and sub-agents ended while its teammate was busy, the teammate gets them all in one turn instead of one turn for each, and the chat shows them in one line that counts the failed ones and opens to a row for each (#1713).
+- **Local models work past 24 steps:** a Local models reply goes on until the model answers, and stops by itself only when the same tool calls keep giving the same results (#1731).
+  When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary.
+- **Stop agents ends every running reply:** the key, Ctrl+Shift+Period, and the command now stop every reply in every chat, also one that waits for a permission, an answer or its turn (#1745).
+  Before, they only stopped TeamRun's tools, and the replies went on without them.
+  Until you choose **Resume**, only a message you send starts a reply.
+  Background commands go on, and the chat says which ended ones wait for **Resume**.
+  Other chats' messages wait too, and the stopped replies don't start again.
+- **Extra folders for Antigravity:** Antigravity teammates now work in a chat's extra folders too, and the chat's folder menu no longer says Antigravity doesn't get them (#1792).
+  A change of the folders takes effect on the teammate's next reply, which goes on in the same Antigravity session.
+
+### Fixed
+
+- **An idle chat that compacts wakes nobody:** when a teammate had sent work to another chat and got its answer, that chat compacting itself an hour later no longer gives the teammate another turn with nothing new in it (#1719).
+- **No "recommended" on a local model's Thinking off:** the tag shows only on a default the model's server names (#1733).
+- **The name row counts only what's folded under it:** with "Show only a reply's last text" on, a line that still works or waits stays in view, and the name row no longer counts its messages and its time too (#1744).
+  It counts them from the moment the line folds.
+- **Chat titles from thinking local models:** a local model is asked for a chat's title with thinking off where it can turn thinking off, or else at the lowest level TeamRun knows of those it names, so a slow one names the chat in time (#1766).
+  A model whose levels TeamRun can't rank thinks as its server sets.
+  A summary for a handover or a compaction goes the same way when the teammate has no level chosen.
+- **A short reply stays in place:** while a reply works and has written nothing yet, its row is as tall as the first line of the text that takes its place, so the chat no longer jumps when that text arrives or when the reply ends (#1769).
+  A reply that ends empty keeps that height.
+  A step that runs under a text, or as a reply's first row, has the gap a finished step's row has.
+  While a step runs, it stands in place of its row of steps; once the row holds more than one step, selecting the running step opens the row's list.
+  When the reply writes a text or ends, the row's summary, such as **Ran 2 commands**, takes the step's place at the same height.
+- **A line of messages from other chats says it works until all its replies end:** while one of its replies still works, asks for a permission or runs a background command, the line says "working for" from the first start and shows no check, never "worked for" from a reply that already ended (#1771).
+  Once all of them ended, it says "worked for" with their total time, and the check.
+- **Send errors a reply already fixed:** a finished reply no longer shows **Couldn't send a message to Bob** above its text when a later step in the same reply sent a message to the same chat or report, even with other words (#1774).
+  The failed step stays in the reply's steps.
+
 ## 0.0.32
 
 ### Changed
