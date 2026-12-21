@@ -71,7 +71,7 @@
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
     "@openai/codex": "0.177.4",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "6.0.3"
   },
   "allowScripts": {
