@@ -100,6 +100,7 @@ for (const load of LOADS)
     for (const step of STEPS) {
       const scroll = await list.evaluate(async (view, [size, mostSteps]) => {
         const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
+        const settled = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
         const painted = (): Promise<void> => new Promise(resolve => {
           const channel = new MessageChannel();
           channel.port1.onmessage = () => resolve();
@@ -134,14 +135,18 @@ for (const load of LOADS)
         view.scrollTop = view.scrollHeight;
         for (let count = 0; count < 120; count++)
           await frame();
-        await frame();
         let [, row, into] = look();
+        for (let count = 0; count < mostSteps && Number.isNaN(row); count++) {
+          await frame();
+          [, row, into] = look();
+        }
         let steps = 0;
         let empty = 0;
         let blank = 0;
         let longest = 0;
         let stalls = 0;
         while (steps < mostSteps && !(view.scrollTop === 0 && row === 0)) {
+          await settled();
           view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
           view.scrollTop -= size;
           await painted();
