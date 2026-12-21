@@ -4663,38 +4663,44 @@ export declare class Resources {
   public static readonly messageContentsMigrationId: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
-  /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail, its content id and its length. */
+  /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and its content id. */
   public static readonly storedValuesField: string;
-  /** A stored message's field that holds its size in bytes as it was written, before its long values moved to `messageContents`. */
-  public static readonly storedLengthField: string;
+  /** A stored message's field that holds the marks of the `searchedTexts` its whole JSON holds and its short one lost. */
+  public static readonly storedMarksField: string;
   /** A stored detail's field that holds its JSON length as it was written, so a page of a reply's steps is sized as before its values moved. */
   public static readonly storedSizeField: string;
   /** A stored value's field that holds its row in `messageContents`. */
   public static readonly contentField: string;
-  /** A stored value's field that holds its length in characters. */
-  public static readonly lengthField: string;
+  /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
+  public static readonly unreadableField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
-  /** A stored value's field, true when the value is a list of strings or of objects kept as one JSON text. */
-  public static readonly listField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
   public static readonly hashColumn: string;
   /** The column of a read that holds a stored value's compressed bytes as hexadecimal text. */
   public static readonly dataColumn: string;
-  /** The fewest characters a string, a list of strings in total, or a list of objects as JSON needs to be kept in `messageContents`. */
+  /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
-  /** The characters each string of a stored list of objects keeps in its place, so the list's objects and their short fields stay in the message. */
-  public static readonly storedItemHeadLength: number;
   /** The zstd level stored values are compressed at. */
   public static readonly storedCompressionLevel: number;
   /** The text a stored message's JSON holds when one of its details keeps values in `messageContents`. */
   public static readonly storedMarker: string;
+  /** Finds a character other than a space, as SQLite's `trim` does. */
+  public static readonly unblankPattern: RegExp;
+  /** Finds the first half of a surrogate pair at a text's end. */
+  public static readonly halfPairPattern: RegExp;
+  /** Finds each surrogate pair, which SQLite's `length` counts as one character. */
+  public static readonly surrogatePairPattern: RegExp;
+  /** Every text a SQL statement looks for anywhere in a message's JSON. A message kept short holds a mark for each its whole JSON holds. */
+  public static readonly searchedTexts: readonly SearchedText[];
   /** The SQL expression for a message's size in bytes as it was written, before any of its values moved to `messageContents`. */
   public static readonly storedSizeOf: string;
   /** The SQL expression for a step's length in a page of a reply's steps: its length as it was written when its values moved, else its own. */
   public static readonly storedStepSize: string;
+  /** Adds the `storedLength` column of `messages`: the bytes of a message's whole JSON when its values are kept apart, and null otherwise. */
+  public static readonly addStoredLength: string;
   /** Creates `messageContents`, which holds each long value once, by its hash, compressed. */
   public static readonly createMessageContents: string;
   /** Creates `messageContentUses`, which records each message that uses a stored value. */
@@ -4723,13 +4729,11 @@ export declare class Resources {
   public static readonly selectOwedCompaction: string;
   /** Records the last rowid a step of `MessageCompaction` did. */
   public static readonly advanceCompaction: string;
-  /** Starts `MessageCompaction` over from the first row, after a vacuum gave the messages new rowids. */
-  public static readonly restartCompaction: string;
   /** Reads the next rowids of messages, each with the bytes of its JSON: the rowid to read after and the most rows. */
   public static readonly selectCompactionStepRows: string;
   /** Reads the settled messages between two rowids, the first one excluded, that keep no stored values and no waiting steps. */
   public static readonly selectCompactedMessages: string;
-  /** Writes a message's JSON with its long values stored, keeping its time of change. */
+  /** Writes a message's JSON with its long values stored and its whole length, keeping its time of change: `json`, `storedLength`, `id`. */
   public static readonly compactMessage: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
   public static readonly fullSecureDelete: string;
@@ -5052,6 +5056,11 @@ export declare class Resources {
    * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
    */
   public static readonly replaceMessageTextInsert: readonly string[];
+  /**
+   * Replaces the trigger that keeps `messageText` on an update, so a write that changes neither a message's status, nor its time, nor its
+   * text, as storing its long values apart does, leaves its entry as it is.
+   */
+  public static readonly replaceMessageTextUpdate: readonly string[];
   /**
    * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
    * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
@@ -6022,6 +6031,8 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
+  public static readonly selectMessageIdsByChat: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order, with their details left out in SQLite:
    * `chatId`, `sequence`.
@@ -6110,7 +6121,7 @@ export declare class Resources {
   public static readonly readableProvider: string;
   public static readonly selectOpenReplyByMember: string;
   /**
-   * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
+   * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `storedLength`, `id`.
    */
   public static readonly updateMessage: string;
   /**
@@ -10251,65 +10262,84 @@ export declare class ExpandedRecord extends DataRecord {
   public override readValue(name: string): DataValue;
 }
 
-/** A long value of a message's detail: its path in the detail, its text, what stays in its place and its hash. */
+/** A long value of a message's detail: its path in the detail, its JSON, what stays in its place and its hash. */
 export declare class LongValue {
   /** The detail's index in its message. */
   public readonly detail: number;
   /** The value's path in its detail, as names and indexes. */
   public readonly path: readonly (string | number)[];
-  /** The value's text: a string as it is, a list of strings or of objects as JSON. */
-  public readonly value: string;
-  /** What the message keeps in the value's place: its first characters, its first strings, or every object with each string cut to its first characters. */
+  /** The value as JSON, whose escapes keep a half of a surrogate pair as it is. */
+  public readonly text: string;
+  /** What the message keeps in the value's place. */
   public readonly head: JsonValue;
-  /** Whether the value is a list of strings or of objects. */
-  public readonly isList: boolean;
-  /** The SHA-256 of `value`, in hexadecimal. */
+  /** The SHA-256 of `text`, in hexadecimal. */
   public readonly hash: string;
-  public constructor(detail: number, path: readonly (string | number)[], value: string, head: JsonValue, isList: boolean);
+  public constructor(detail: number, path: readonly (string | number)[], text: string, head: JsonValue);
+}
+
+/** A message's JSON as its row keeps it. */
+export declare class CompactMessage {
+  /** The JSON to write. */
+  public readonly json: string;
+  /** The bytes of the whole JSON when `json` keeps values apart, and null when it is the whole JSON. */
+  public readonly storedLength: number | null;
+  public constructor(json: string, storedLength?: number | null);
+}
+
+/** A text a SQL statement looks for anywhere in a message's JSON. */
+export declare class SearchedText {
+  /** Finds the text as the statement does. */
+  public readonly pattern: RegExp;
+  /** A JSON value whose text holds it. */
+  public readonly mark: JsonValue;
+  public constructor(pattern: RegExp, mark: JsonValue);
+
+  /** Whether the whole JSON holds the text and the short one doesn't. */
+  public isLostIn(short: string, whole: string): boolean;
 }
 
 /**
  * Keeps each long value of a settled message's details once, compressed with zstd, in `messageContents`, and puts the values back when a message
- * is read. Text details stay whole, so search reads them as before. A message keeps the first characters of each value and a `storedValues`
- * list on its detail, so a check that reads a message's shape in SQL reads the same.
+ * is read. Text details stay whole, so search reads them as before. A message keeps the first characters of each long string and, of a long
+ * list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what reads back is the
+ * text that was written; any other stays whole.
  */
 export declare class StoredValues {
   /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
   public constructor(threshold?: number);
 
-  /** Reads whether a message's JSON keeps stored values. */
+  /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
+  /** Reads whether a row has a `json` column that may keep stored values. */
+  public static hasStored(record: DataRecord): boolean;
+
   /**
-   * Stores a message's long values, records which it uses and stops using any other.
+   * Stores a message's long values, records which it uses and stops using any other. It reads the values back before it answers, and keeps the
+   * message whole when they don't give the same text, or when the short text isn't shorter.
    * @param messageId The message's id.
    * @param json The message's whole JSON.
    * @param transaction The transaction the message is written in.
-   * @returns The JSON to write: the same text when the message has no long value.
+   * @returns A promise of what to write.
    */
-  public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<string>;
+  public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
+   * `Resources.unreadableField`, so the message's reader shows it as unreadable, and a row that isn't JSON comes as it is.
    * @param records The rows read.
-   * @param read Runs a query where the rows were read.
+   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
    * @param signal Stops the read before its stored values are read, once it is aborted.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>,
-    signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
 
-  /** Reads and decompresses stored values by their ids. */
-  public static readAsync(ids: readonly number[], read: (query: SqlQuery) => Promise<readonly DataRecord[]>): Promise<ReadonlyMap<number, string>>;
-
-  /** A message's JSON value with its details' stored values put back and its stored length gone. */
-  public static expanded(value: JsonValue, contents: ReadonlyMap<number, string>): JsonValue;
-
-  /** A detail's JSON value with its stored values put back and its `storedValues` list gone. */
-  public static expandedDetail(detail: JsonValue, contents: ReadonlyMap<number, string>): JsonValue;
-
-  /** Adds the ids of the stored values a detail keeps. */
-  public static collectDetailIds(detail: JsonValue, ids: Set<number>): void;
+  /**
+   * Puts the stored values back in one detail.
+   * @param detail The detail's JSON value.
+   * @param transaction The transaction the detail was read in.
+   */
+  public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
 }
 
 /**
@@ -17102,7 +17132,7 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
-/** Creates the tables that keep long message values once, their triggers, and owes `Resources.compactWork` for the messages already stored. */
+/** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
   public constructor();

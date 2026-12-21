@@ -13,6 +13,7 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
+import { CompactMessage } from "../../models/compact-message.js";
 import type { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { SavedReply } from "../../models/saved-reply.js";
@@ -55,16 +56,17 @@ export class MessageTable {
   public async queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     if (!Object.isUndefined(transaction)) {
       await this.joinAsync(query.reach, transaction, signal);
-      return this.stored.expandAsync(await transaction.queryAsync(query.query), t => transaction.queryAsync(t), signal);
+      return this.stored.expandAsync(await transaction.queryAsync(query.query), transaction, signal);
     }
-    const connection = this.context.database.connection;
-    if (Object.isNull(query.reach.unjoined))
-      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t), signal);
-    if (!this.isRecovered)
+    const isJoining = !Object.isNull(query.reach.unjoined);
+    if (isJoining && !this.isRecovered)
       await this.recoverAsync();
-    if (![...this.stepped.values()].some(t => query.reach.includes(t)))
-      return this.stored.expandAsync(await connection.queryAsync(query.query), t => connection.queryAsync(t), signal);
-    return this.runInTransactionAsync(t => this.queryAsync(query, t));
+    if (!isJoining || ![...this.stepped.values()].some(t => query.reach.includes(t))) {
+      const records = await this.context.database.connection.queryAsync(query.query);
+      if (!records.some(t => StoredValues.hasStored(t)))
+        return records;
+    }
+    return this.runInTransactionAsync(t => this.queryAsync(query, t, signal));
   }
 
   public async executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number> {
@@ -83,7 +85,7 @@ export class MessageTable {
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
     const stored = await this.storedAsync(message, json, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
-      [message.id, message.chatId, message.sequence, message.status, stored, message.createdAt, message.createdAt]));
+      [message.id, message.chatId, message.sequence, message.status, stored.json, message.createdAt, message.createdAt, stored.storedLength]));
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
   }
 
@@ -135,7 +137,7 @@ export class MessageTable {
 
   private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
     const stored = await this.storedAsync(message, json, transaction);
-    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, stored, new Date().toISOString(), message.id])) > 0;
+    const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, stored.json, new Date().toISOString(), stored.storedLength, message.id])) > 0;
     if (!isFound)
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
@@ -145,11 +147,11 @@ export class MessageTable {
     return isFound;
   }
 
-  private async storedAsync(message: Message, json: string, transaction: SqlTransaction): Promise<string> {
+  private async storedAsync(message: Message, json: string, transaction: SqlTransaction): Promise<CompactMessage> {
     if (!Resources.openMessageStatuses.includes(message.status))
       return this.stored.compactAsync(message.id, json, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
-    return json;
+    return new CompactMessage(json);
   }
 
   private async recordAsync(messageId: string, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {

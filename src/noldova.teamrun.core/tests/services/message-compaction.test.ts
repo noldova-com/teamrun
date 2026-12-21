@@ -64,6 +64,52 @@ export class MessageCompactionTests {
   }
 
   @TestMethod
+  public async leavesTheSearchIndexAsItIsWhileItStoresOldMessagesApart(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const ids = MessageCompactionTests.idsOf(200);
+    await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    const before = await MessageCompactionTests.readIndexAsync(host);
+
+    await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal);
+
+    Assert.areEqual(ids.length, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(before, await MessageCompactionTests.readIndexAsync(host));
+  }
+
+  @TestMethod
+  public async indexesATextWrittenAgainInTheSameMomentWithTheSameStatus(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await host.saveAsync("m1", 1);
+
+    await host.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = 'm1'", [MessageChangeHost.jsonOf("m1", "rewritten")]));
+
+    const [entry] = await host.connection.queryAsync(new SqlQuery("SELECT text FROM messageText"));
+    Assert.areEqual("rewritten", entry?.readString(Resources.textColumn));
+  }
+
+  @TestMethod
+  @TestData("nested deeper than it reads", `{"a":`.repeat(70) + "1" + "}".repeat(70))
+  @TestData("a number JavaScript writes another way", "1.0")
+  @TestData("a name twice", "{\"a\":1,\"a\":2}")
+  @TestData("an escape JavaScript doesn't write", "\"\\u0041\"")
+  public async keepsAnOldMessageAsItIsWhenItWouldNotReadBackTheSame(_: string, odd: string): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const json = MessageCompactionTests.jsonOf("m1").replace("\"payload\":{", `"payload":{"odd":${odd},`);
+    await host.saveAsync("m1", 1, json);
+    await host.saveAsync("m2", 2, MessageCompactionTests.jsonOf("m2"));
+    await MessageCompactionTests.oweAsync(host);
+
+    await new MessageCompaction(host.connection, new StoredValues()).runAsync(new AbortController().signal);
+
+    const [kept, other] = await host.readMessagesAsync();
+    Assert.areEqual(json, kept);
+    Assert.isTrue(Object.isString(other) && StoredValues.isStored(other));
+    Assert.areEqual(1, await MessageCompactionTests.countAsync(host, "messageContents"));
+    Assert.areEqual(1, await MessageCompactionTests.countAsync(host, "messageContentUses"));
+  }
+
+  @TestMethod
   public async endsAtOnceWhenNoCompactionIsOwed(): Promise<void> {
     await using host = await MessageChangeHost.createAsync();
     const long = MessageCompactionTests.jsonOf("long");
@@ -191,6 +237,12 @@ export class MessageCompactionTests {
     await host.connection.executeAsync(new SqlQuery(Resources.oweCompaction));
   }
 
+  private static async readIndexAsync(host: MessageChangeHost): Promise<string> {
+    const [size] = await host.connection.queryAsync(new SqlQuery("SELECT count(*) || ' ' || sum(length(block)) AS text FROM messageText_data"));
+    Assert.isDefined(size);
+    return size.readString(Resources.textColumn);
+  }
+
   private static async readPositionAsync(host: MessageChangeHost): Promise<number> {
     const [owed] = await host.connection.queryAsync(new SqlQuery(Resources.selectOwedCompaction));
     Assert.isDefined(owed);
@@ -199,7 +251,7 @@ export class MessageCompactionTests {
 
   private static async readWholeAsync(host: MessageChangeHost): Promise<readonly string[]> {
     const records = await host.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence"));
-    const whole = await new StoredValues().expandAsync(records, async t => host.connection.queryAsync(t));
+    const whole = await host.connection.runInTransactionAsync(t => new StoredValues().expandAsync(records, t));
     return whole.map(t => t.readString(Resources.jsonColumn));
   }
 

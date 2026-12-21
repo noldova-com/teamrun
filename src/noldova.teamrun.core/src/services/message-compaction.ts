@@ -45,10 +45,9 @@ export class MessageCompaction extends SteppedWork {
         this.unreadable.add(id);
         continue;
       }
-      const json = record.readString(Resources.jsonColumn);
-      const compact = await this.stored.compactAsync(id, json, transaction);
-      if (compact !== json) {
-        await transaction.executeAsync(new SqlQuery(Resources.compactMessage, [compact, id]));
+      const compact = await this.stored.compactAsync(id, record.readString(Resources.jsonColumn), transaction);
+      if (!Object.isNull(compact.storedLength)) {
+        await transaction.executeAsync(new SqlQuery(Resources.compactMessage, [compact.json, compact.storedLength, id]));
         isCompacted = true;
       }
     }

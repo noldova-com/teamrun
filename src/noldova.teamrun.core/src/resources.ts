@@ -20,6 +20,7 @@ import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
+import { SearchedText } from "./models/searched-text.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -839,22 +840,36 @@ export class Resources {
   public static readonly messageContentsMigrationId: string = "20261221100000_MessageContents";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
-  public static readonly storedLengthField: string = "storedLength";
+  public static readonly storedMarksField: string = "storedMarks";
   public static readonly storedSizeField: string = "storedSize";
   public static readonly contentField: string = "content";
-  public static readonly lengthField: string = "length";
+  public static readonly unreadableField: string = "unreadable";
   public static readonly pathField: string = "path";
-  public static readonly listField: string = "list";
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
   public static readonly storedValueLength: number = 2048;
   public static readonly storedHeadLength: number = 200;
-  public static readonly storedItemHeadLength: number = 64;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedMarker: string = "\"storedValues\":";
-  public static readonly storedSizeOf: string =
-    `iif(instr(json, '${Resources.storedMarker}') > 0, coalesce(json_extract(json, '$.storedLength'), octet_length(json)), octet_length(json))`;
+  public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
+  public static readonly unblankPattern: RegExp = /[^ ]/;
+  public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
+  public static readonly surrogatePairPattern: RegExp = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+  public static readonly searchedTexts: readonly SearchedText[] = [
+    new SearchedText(/push/, "push"),
+    new SearchedText(/ -> /, " -> "),
+    new SearchedText(/\.md"/i, ".md"),
+    new SearchedText(/\.markdown"/i, ".markdown"),
+    new SearchedText(/\.txt"/i, ".txt"),
+    new SearchedText(/"changes"/, { changes: 0 }),
+    new SearchedText(/"file_path"/, { file_path: 0 }),
+    new SearchedText(/"notebook_path"/, { notebook_path: 0 }),
+    new SearchedText(new RegExp(`"kind":"${DetailKind.SubAgent}"`), { kind: DetailKind.SubAgent }),
+    new SearchedText(new RegExp(`"kind":"${DetailKind.Plan}"`), { kind: DetailKind.Plan }),
+    new SearchedText(new RegExp(`"status":"${SubAgentStatus.Running}"`), { status: SubAgentStatus.Running })
+  ];
   public static readonly storedStepSize: string = "coalesce(d.value ->> '$.storedSize', length(d.stored))";
+  public static readonly addStoredLength: string = "ALTER TABLE messages ADD COLUMN storedLength INTEGER";
   public static readonly createMessageContents: string =
     "CREATE TABLE messageContents (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, length INTEGER NOT NULL, data BLOB NOT NULL)";
   public static readonly createMessageContentUses: string =
@@ -880,10 +895,9 @@ export class Resources {
   public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages "
     + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
-    + `AND instr(json, '${Resources.storedMarker}') = 0 AND NOT (${Resources.isOpenReply}) `
+    + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
     + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
-  public static readonly compactMessage: string = "UPDATE messages SET json = ? WHERE id = ?";
-  public static readonly restartCompaction: string = `UPDATE owedReclaims SET position = 0 WHERE work = '${Resources.compactWork}'`;
+  public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1431,6 +1445,14 @@ export class Resources {
     `CREATE TRIGGER messageTextInsert AFTER INSERT ON messages WHEN ${Resources.formatSettled("new")} BEGIN DELETE FROM messageText WHERE rowid = new.rowid; `
     + `INSERT INTO messageText (rowid, text) VALUES (new.rowid, ${Resources.formatMessageText("new")}); END`
   ];
+  public static readonly replaceMessageTextUpdate: readonly string[] = [
+    "DROP TRIGGER messageTextUpdate",
+    `CREATE TRIGGER messageTextUpdate AFTER UPDATE OF json ON messages WHEN ${Resources.formatSettled("new")} `
+    + "AND (new.status IS NOT old.status OR new.updatedAt IS NOT old.updatedAt "
+    + `OR ${Resources.formatMessageText("new")} IS NOT ${Resources.formatMessageText("old")}) `
+    + "BEGIN DELETE FROM messageText WHERE rowid = old.rowid; "
+    + `INSERT INTO messageText (rowid, text) VALUES (new.rowid, ${Resources.formatMessageText("new")}); END`
+  ];
   public static readonly selectIndexStepRows: string = "SELECT id, sum(bytes) AS bytes FROM ("
     + "SELECT * FROM (SELECT rowid AS id, octet_length(json) AS bytes FROM messages WHERE rowid > ? ORDER BY rowid LIMIT ?) UNION ALL "
     + "SELECT * FROM (SELECT rowid AS id, octet_length(text) AS bytes FROM messageText WHERE rowid > ? ORDER BY rowid LIMIT ?)) GROUP BY id ORDER BY id LIMIT ?";
@@ -1602,7 +1624,7 @@ export class Resources {
     "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
   public static readonly deleteApprovalsFromSequence: string =
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
-  public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
+  public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt, storedLength) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
@@ -1624,6 +1646,7 @@ export class Resources {
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
     + `WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectAskedReplies: string = "SELECT DISTINCT messageId FROM approvals WHERE messageId IN (SELECT value FROM json_each(?))";
@@ -1683,7 +1706,7 @@ export class Resources {
     + `WHERE ${Resources.formatFinishedReply("m")} AND json_extract(m.json, '$.teammateId') = ? AND json_extract(m.json, '$.endedAt') IS NOT NULL `
     + "ORDER BY json_extract(m.json, '$.endedAt') DESC, m.rowid DESC";
   public static readonly selectTeammateDocumentReplies: string =
-    "SELECT m.json, json_extract(m.json, '$.endedAt') AS endedAt, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    "SELECT m.id, json_extract(m.json, '$.endedAt') AS endedAt, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
     + `WHERE ${Resources.formatFinishedReply("m")} AND json_extract(m.json, '$.teammateId') = ? AND json_extract(m.json, '$.endedAt') IS NOT NULL `
     + "AND (instr(lower(m.json), '.md\"') > 0 OR instr(lower(m.json), '.markdown\"') > 0 OR instr(lower(m.json), '.txt\"') > 0) "
@@ -1696,7 +1719,7 @@ export class Resources {
   public static readonly selectOpenReplyByProvider: string =
     `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
-  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ?, storedLength = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string =

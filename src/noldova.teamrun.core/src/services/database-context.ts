@@ -308,8 +308,6 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
     this.isVacuumed = true;
     this.isRenumbered = await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) !== gaps;
-    if (this.isRenumbered)
-      await transaction.executeAsync(new SqlQuery(Resources.restartCompaction));
     if (!this.isRenumbered)
       await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
     return true;

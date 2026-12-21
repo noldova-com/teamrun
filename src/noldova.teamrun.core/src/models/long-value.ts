@@ -13,17 +13,15 @@ import type { JsonValue } from "@noldova/context.json";
 export class LongValue {
   public readonly detail: number;
   public readonly path: readonly (string | number)[];
-  public readonly value: string;
+  public readonly text: string;
   public readonly head: JsonValue;
-  public readonly isList: boolean;
   public readonly hash: string;
 
-  public constructor(detail: number, path: readonly (string | number)[], value: string, head: JsonValue, isList: boolean) {
+  public constructor(detail: number, path: readonly (string | number)[], text: string, head: JsonValue) {
     this.detail = detail;
     this.path = path;
-    this.value = value;
+    this.text = text;
     this.head = head;
-    this.isList = isList;
-    this.hash = createHash("sha256").update(value).digest("hex");
+    this.hash = createHash("sha256").update(text).digest("hex");
   }
 }

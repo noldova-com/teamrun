@@ -184,6 +184,8 @@ export { MessageChangeCut } from "../services/message-change-cut.js";
 export { MessageCompaction } from "../services/message-compaction.js";
 export { ExpandedRecord } from "../models/expanded-record.js";
 export { LongValue } from "../models/long-value.js";
+export { CompactMessage } from "../models/compact-message.js";
+export { SearchedText } from "../models/searched-text.js";
 export { StepPace } from "../services/step-pace.js";
 export { OutsideReply } from "../models/outside-reply.js";
 export { OutsideReplyState } from "../enums/outside-reply-state.js";

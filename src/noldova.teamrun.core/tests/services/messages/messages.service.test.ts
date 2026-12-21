@@ -1490,18 +1490,16 @@ export class MessagesServiceTests {
     const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 2);
     const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
     await host.messages.insertAsync(reply);
-    const query = mock.method(host.context.database.connection, "queryAsync");
-    const taken = (): number => query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageContent).length;
+    using trap = new StatementTrap(host.context.database.connection);
     const read = (offset: number): Promise<ContentRange> => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", offset));
 
     const first = await read(0);
     const second = await read(first.next);
-    const before = taken();
+    const before = trap.count(Resources.selectMessageContent);
     await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]));
     const third = await read(second.next);
     const fourth = await read(third.next);
-    const after = taken();
-    query.mock.restore();
+    const after = trap.count(Resources.selectMessageContent);
 
     Assert.isTrue(first.text + second.text === output.slice(0, 2 * ProtocolResources.contentRangeLength));
     Assert.isTrue(third.text + fourth.text === changed.slice(2 * ProtocolResources.contentRangeLength, 4 * ProtocolResources.contentRangeLength));
@@ -1519,23 +1517,20 @@ export class MessagesServiceTests {
     const connection = host.context.database.connection;
     const stamp = new SqlQuery("UPDATE messages SET updatedAt = ? WHERE id = ?", ["2026-12-10T03:00:00.000Z", reply.id]);
     await connection.executeAsync(stamp);
-    const original = connection.queryAsync.bind(connection);
-    let isWritten = false;
-    const query = mock.method(connection, "queryAsync", async (sql: SqlQuery) => {
-      const rows = await original(sql);
-      if (sql.text === Resources.selectMessageContent && !isWritten) {
-        isWritten = true;
-        await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]));
-        await connection.executeAsync(stamp);
-      }
-      return rows;
+    const updated = reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]);
+    const writes: Promise<number>[] = [];
+    using trap = new StatementTrap(connection, statement => {
+      if (statement.text === Resources.selectMessageContent && writes.length === 0)
+        writes.push(host.messages.updateAsync(updated).then(() => connection.executeAsync(stamp)));
+      return statement;
     });
     const read = (offset: number): Promise<ContentRange> => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", offset));
 
     const first = await read(0);
+    await Promise.all(writes);
     const second = await read(first.next);
-    query.mock.restore();
 
+    Assert.areEqual(2, trap.count(Resources.selectMessageContent));
     Assert.isTrue(first.text === output.slice(0, ProtocolResources.contentRangeLength));
     Assert.isTrue(second.text === changed.slice(ProtocolResources.contentRangeLength, 2 * ProtocolResources.contentRangeLength));
   }
@@ -1632,20 +1627,18 @@ export class MessagesServiceTests {
     const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
       .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells }, "t")]);
     await host.messages.insertAsync(reply);
-    const query = mock.method(host.context.database.connection, "queryAsync");
-    const taken = (): number => query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageCut).length;
+    using trap = new StatementTrap(host.context.database.connection);
     const path = ContentClip.pathOf(["payload", "cells"]);
     const read = (offset: number): Promise<CutRange> => host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, path, offset));
 
     const first = await read(0);
     const second = await read(first.next);
     const third = await read(second.next);
-    const before = taken();
+    const before = trap.count(Resources.selectMessageCut);
     await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells: changed }, "t")]));
     const fourth = await read(third.next);
     const fifth = await read(fourth.next);
-    const after = taken();
-    query.mock.restore();
+    const after = trap.count(Resources.selectMessageCut);
 
     Assert.areEqual(JSON.stringify(cells.slice(0, third.next)), JSON.stringify([first, second, third].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
     Assert.areEqual(JSON.stringify(changed.slice(third.next, fifth.next)), JSON.stringify([fourth, fifth].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
@@ -1659,15 +1652,14 @@ export class MessagesServiceTests {
     const cells = Array.from({ length: 800_000 }, (_, index) => index);
     await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running)
       .withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { cells, few: [1, 2] }, "t")]));
-    const query = mock.method(host.context.database.connection, "queryAsync");
+    using trap = new StatementTrap(host.context.database.connection);
     const read = (name: string, offset: number): Promise<CutRange> =>
       host.messages.readCutAsync(new MessageContentReadParams("reply-1", 0, ContentClip.pathOf(["payload", name]), offset));
 
     const first = await read("cells", 0);
     const short = await read("few", 0);
     const second = await read("cells", first.next);
-    const taken = query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageCut).length;
-    query.mock.restore();
+    const taken = trap.count(Resources.selectMessageCut);
 
     Assert.areEqual(JSON.stringify([[1, 2], true, 2]), JSON.stringify([short.value, short.isEnd, taken]));
     Assert.areEqual(JSON.stringify(cells.slice(0, second.next)), JSON.stringify([first, second].flatMap(t => MessagesServiceTests.arrayOf(t.value))));
