@@ -128,9 +128,11 @@ export class NameFolds {
   }
 
   private keptIn(part: ReplyPart): readonly string[] {
+    const { reasons } = this.rows;
     const ended = part.members.filter(t => !this.formatter.isActive(t));
-    const result = ended.findLast(t => this.rows.reasons.hasResult(t)) ?? ended.at(-1);
-    return part.members.filter(t => t === result || this.formatter.isActive(t) || this.answersPerson(t) || this.rows.reasons.needsPerson(t)).map(t => t.id);
+    const fallback = ended.some(t => reasons.hasResult(t)) ? null : ended.at(-1);
+    return part.members.filter(t => t === fallback || this.formatter.isActive(t) || reasons.hasResult(t) || this.answersPerson(t) || reasons.needsPerson(t))
+      .map(t => t.id);
   }
 
   private answersPerson(reply: Message): boolean {

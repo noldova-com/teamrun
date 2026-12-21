@@ -93,7 +93,7 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(feed.messageIds()).toEqual(["m1", "m7"]);
     expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-label"))).toEqual(isLastTextOnly ? [] : ["2 empty replies"]);
     expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")].map(u => u.textContent.trim()).filter(u => endings.includes(u))))
-      .toEqual([isLastTextOnly ? [] : ["Done."], ["Done."]]);
+      .toEqual([["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])
       .toEqual([isLastTextOnly ? ["true"] : ["true", "true"], isLastTextOnly ? [1, 0] : [1, 1]]);
     expect(feed.lines().filter(t => t.endsWith("Nothing to answer here."))).toHaveLength(isLastTextOnly ? 0 : 2);

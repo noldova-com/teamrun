@@ -444,20 +444,20 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 ### Only the last text
 
 With **Show only a reply's last text** on, under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
-The last text shows, and the rest folds under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
+Every finished reply under the name shows its last text, and its steps and earlier texts fold under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, and the one before it shows.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.
 
-![A request, then Builder's name row, which says how long it worked and counts three background commands, over its answer to the request and its last text](/screenshots/messages-last-text-closed.png)
+![A request, then Builder's name row, which says how long it worked and counts three background commands, over the last text of each of its four replies](/screenshots/messages-last-text-closed.png)
 
 These stay in view, whatever comes after them:
 
-- the answer to your own message;
+- the last text of every finished reply, and the answer to your own message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
 - a reply that still works, with its live step, until its text takes the place of the one before it.
 
 A reply that failed or was interrupted starts its own name row, so what comes before it and what comes after are two answers.
-A reply you stopped folds with the rest when it answered a background task or another chat, and stays when it answered your own message.
+A reply you stopped shows its last text like any other finished reply.
 
 Click the row to read everything in its place, laid out as with the setting off: the lines, the texts and the steps between them, where several steps in a row share one row that opens to them.
 The texts that also show while it's closed stay bright, and the others are greyer.
