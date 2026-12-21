@@ -25,6 +25,7 @@ export class PushLogReader {
   private readonly places: Map<string, GitPlace> = new Map();
   private readonly under: Map<string, readonly GitPlace[]> = new Map();
   private readonly underChangedAt: Map<string, number> = new Map();
+  private readonly childNames: Map<string, readonly string[]> = new Map();
   private readonly files: Map<string, readonly PushLogFile[]> = new Map();
   private readonly clones: Map<string, string> = new Map();
   private readonly openedAt: number = Date.now();
@@ -56,7 +57,9 @@ export class PushLogReader {
   public async placesUnderAsync(folder: string): Promise<readonly GitPlace[]> {
     const places = new Map((this.under.get(folder) ?? []).map(t => [t.folder, t]));
     const changedAt = await PushLogReader.changedAtAsync(folder);
-    const names = this.underChangedAt.get(folder) === changedAt ? [] : await PushLogReader.foldersInAsync(folder);
+    const known = this.childNames.get(folder);
+    const names = !Object.isUndefined(known) && this.underChangedAt.get(folder) === changedAt ? known : await PushLogReader.foldersInAsync(folder);
+    this.childNames.set(folder, names);
     for (const path of new Set([...places.keys(), ...names.map(t => join(folder, t))])) {
       const place = await PushLogReader.placeAtAsync(path);
       if (!Object.isNull(place))

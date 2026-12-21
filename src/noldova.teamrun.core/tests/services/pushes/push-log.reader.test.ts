@@ -181,10 +181,14 @@ export class PushLogReaderTests {
     checkOut(before, first);
     const reader = new PushLogReader();
     const look = async (): Promise<string> => {
-      const places = [await reader.placeOfAsync(inner), ...await reader.placesUnderAsync(tree), ...(await reader.placesUnderAsync(outer.path)).slice(1)];
-      return [...new Set(places.map(t => String(t?.gitFolder)))].join();
+      const lookups = [[await reader.placeOfAsync(inner)], await reader.placesUnderAsync(tree), (await reader.placesUnderAsync(outer.path)).slice(1)];
+      return lookups.map(t => t.map(u => String(u?.gitFolder)).join()).join("|");
     };
-    const gitFolderOf = (kind: string, target: string | undefined): string => kind === "own" ? own : join(kind === "none" ? outer.path : String(target), ".git");
+    const outerGit = join(outer.path, ".git");
+    const foundAs = (kind: string, target: string | undefined): string => {
+      const gitFolder = kind === "own" ? own : join(String(target), ".git");
+      return kind === "none" ? `${outerGit}|${outerGit}|` : [gitFolder, gitFolder, gitFolder].join("|");
+    };
 
     const found = await look();
     if (before !== "none")
@@ -192,7 +196,7 @@ export class PushLogReaderTests {
     const gone = await look();
     checkOut(after, second);
 
-    Assert.areEqual([gitFolderOf(before, first), gitFolderOf(before, first), gitFolderOf(after, second)].join(" "), [found, gone, await look()].join(" "));
+    Assert.areEqual([foundAs(before, first), foundAs(before, first), foundAs(after, second)].join(" "), [found, gone, await look()].join(" "));
   }
 
   @TestMethod
