@@ -12,7 +12,8 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostItem, HostSignIn, ReferenceState,
+  SignInState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -34,12 +35,15 @@ export class PullRequestWatch {
   private readonly releases: readonly (() => void)[];
   private limitedUntil: number = 0;
   private limitedFailure: string = "";
+  private aheadUntil: number = 0;
+  private isPacing: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.context = context;
     this.timer = timer;
     this.releases = [
-      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state))
+      context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state)),
+      timer.onShown(() => this.onShown())
     ];
   }
 
@@ -59,29 +63,68 @@ export class PullRequestWatch {
       watch.stop();
   }
 
-  public follow(branch: PullRequestBranch): Signal<PullRequestRead | null> {
-    let entry = this.entries.get(branch.key);
-    if (Object.isUndefined(entry)) {
-      entry = new PullRequestWatchEntry(branch);
-      this.entries.set(branch.key, entry);
-      void this.readAsync(entry);
-    }
+  public follow(branch: PullRequestBranch, number: number | null = null): Signal<PullRequestRead | null> {
+    const kept = this.entries.get(branch.key);
+    const known = Object.isUndefined(kept) || this.isLapsed(kept) ? undefined : kept;
+    const entry = known ?? new PullRequestWatchEntry(branch);
     entry.holders++;
+    if (!Object.isNull(number))
+      entry.numbers.set(number, (entry.numbers.get(number) ?? 0) + 1);
+    if (Object.isUndefined(known))
+      this.entries.set(branch.key, entry);
+    if (Object.isUndefined(known) || PullRequestWatch.isMissing(entry, number) || (entry.holders === 1 && entry.hasFailure))
+      void this.readAsync(entry);
+    else if (entry.holders === 1)
+      this.wait(entry, entry.dueAt - this.timer.now());
+    this.paceSoon();
     return entry.read.asReadonly();
   }
 
-  public unfollow(branch: PullRequestBranch): void {
+  public unfollow(branch: PullRequestBranch, number: number | null = null): void {
     const entry = this.entries.get(branch.key);
-    if (Object.isUndefined(entry) || --entry.holders > 0)
+    if (Object.isUndefined(entry) || entry.holders === 0)
       return;
+    if (!Object.isNull(number)) {
+      const holders = (entry.numbers.get(number) ?? 0) - 1;
+      if (holders > 0)
+        entry.numbers.set(number, holders);
+      else
+        entry.numbers.delete(number);
+    }
+    if (--entry.holders > 0)
+      return;
+    if (Object.isNull(entry.cancel))
+      this.entries.delete(branch.key);
     PullRequestWatch.cancel(entry);
     entry.reading++;
-    this.entries.delete(branch.key);
+    this.forget(t => this.isLapsed(t));
+    this.paceSoon();
+  }
+
+  public readRecent(branch: PullRequestBranch): void {
+    const entry = this.entries.get(branch.key);
+    const now = this.timer.now();
+    if (Object.isUndefined(entry) || Object.isNull(entry.cancel) || now - entry.readAt <= Resources.pullRequestRecentAge || now < this.limitedUntil)
+      return;
+    const extra = PullRequestWatch.requestsOf(entry) * Resources.millisecondsPerHour / Resources.pullRequestHourlyRequests;
+    const ahead = Math.max(this.aheadUntil, now) + extra;
+    if (ahead - now > Resources.pullRequestLongestAhead)
+      return;
+    this.aheadUntil = ahead;
+    void this.readAsync(entry);
+    for (const waiting of this.entries.values())
+      if (!Object.isNull(waiting.cancel)) {
+        PullRequestWatch.cancel(waiting);
+        waiting.postponed += extra;
+        this.wait(waiting, waiting.dueAt + extra - now);
+      }
+    this.pace();
   }
 
   public readAll(): void {
     for (const entry of this.entries.values())
-      void this.readAsync(entry);
+      if (entry.holders > 0)
+        void this.readAsync(entry);
   }
 
   public stop(): void {
@@ -95,24 +138,48 @@ export class PullRequestWatch {
   }
 
   private onSignIn(state: SignInState): void {
-    if (state !== SignInState.Waiting)
-      this.readAll();
+    if (state === SignInState.Waiting)
+      return;
+    this.forget(t => t.holders === 0);
+    this.readAll();
+  }
+
+  private onShown(): void {
+    for (const entry of this.entries.values())
+      if (entry.isOwed)
+        void this.readAsync(entry);
+  }
+
+  private forget(isForgotten: (entry: PullRequestWatchEntry) => boolean): void {
+    for (const [key, entry] of this.entries)
+      if (isForgotten(entry))
+        this.entries.delete(key);
+  }
+
+  private isLapsed(entry: PullRequestWatchEntry): boolean {
+    return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
   private async readAsync(entry: PullRequestWatchEntry): Promise<void> {
     PullRequestWatch.cancel(entry);
     const reading = ++entry.reading;
+    entry.isOwed = this.timer.isHidden();
+    if (entry.isOwed)
+      return;
     if (this.timer.now() < this.limitedUntil) {
       this.holdUntilLimitEnds(entry);
       return;
     }
     const { host, path, branch } = entry.branch;
+    const previous = entry.read();
+    let pullRequest = Object.isNull(previous) ? null : previous.pullRequest;
     let read: PullRequestRead;
     let isLimited = false;
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
         new BranchQuery(host, path, branch, null).toJson()));
-      read = new PullRequestRead(ChatPullRequest.of(answer));
+      pullRequest = ChatPullRequest.of(answer);
+      read = await this.readNumbersAsync(entry, pullRequest, previous);
       entry.failures = 0;
     }
     catch (error) {
@@ -125,9 +192,9 @@ export class PullRequestWatch {
         isLimited = true;
       }
       entry.failures++;
-      const previous = entry.read();
       const reason = Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, error.message);
-      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, reason);
+      read = new PullRequestRead(pullRequest, reason, Object.isNull(previous) ? [] : previous.others,
+        Object.isNull(previous) ? new Map() : previous.unread);
     }
     if (isLimited)
       this.holdAll();
@@ -135,6 +202,41 @@ export class PullRequestWatch {
       return;
     entry.read.set(read);
     this.schedule(entry, read);
+  }
+
+  private async readNumbersAsync(entry: PullRequestWatchEntry, pullRequest: ChatPullRequest | null,
+    previous: PullRequestRead | null): Promise<PullRequestRead> {
+    const others: ChatPullRequest[] = [];
+    const unread = new Map<number, string>();
+    for (const number of entry.numbers.keys()) {
+      if (pullRequest?.item.reference.number === number)
+        continue;
+      const last = previous?.numbered(number) ?? null;
+      const known = Object.isNull(last) ? null : ChatPullRequest.ofItem(last.item);
+      const item = this.timer.now() < this.limitedUntil ? known : await this.readNumberAsync(entry, number, known, unread);
+      if (!Object.isNull(item))
+        others.push(item);
+    }
+    return new PullRequestRead(pullRequest, null, others, unread);
+  }
+
+  private async readNumberAsync(entry: PullRequestWatchEntry, number: number, known: ChatPullRequest | null,
+    unread: Map<number, string>): Promise<ChatPullRequest | null> {
+    try {
+      const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, entry.branch.referenceOf(number).toJson());
+      return Object.isNull(answer) ? known : ChatPullRequest.ofItem(HostItem.fromJson(answer));
+    }
+    catch (error) {
+      if (!PullRequestWatch.isExpected(error))
+        throw error;
+      const until = PullRequestWatch.limitedUntilOf(error);
+      if (!Object.isNull(until) && until > this.limitedUntil) {
+        this.limitedUntil = until;
+        this.limitedFailure = error.message;
+      }
+      unread.set(number, Resources.formatPullRequestNumberUnread(entry.branch.path, number, error.message));
+      return known;
+    }
   }
 
   private holdAll(): void {
@@ -153,21 +255,91 @@ export class PullRequestWatch {
   }
 
   private schedule(entry: PullRequestWatchEntry, read: PullRequestRead): void {
-    const delay = PullRequestWatch.delayOf(read.pullRequest, entry.failures, this.timer.isFocused());
-    this.wait(entry, Math.max(delay, this.limitedUntil - this.timer.now()));
+    entry.readAt = this.timer.now();
+    entry.postponed = 0;
+    entry.hasFailure = entry.failures > 0 || read.unread.size > 0;
+    this.wait(entry, Math.max(this.intervalOf(entry), this.limitedUntil - this.timer.now()));
   }
 
-  private wait(entry: PullRequestWatchEntry, delay: number): void {
-    entry.cancel = this.timer.after(delay, () => {
-      entry.cancel = null;
-      void this.readAsync(entry);
+  private paceSoon(): void {
+    if (this.isPacing)
+      return;
+    this.isPacing = true;
+    queueMicrotask(() => {
+      this.isPacing = false;
+      this.pace();
     });
   }
 
-  private static delayOf(pullRequest: ChatPullRequest | null, failures: number, focused: boolean): number {
-    const usual = Object.isNull(pullRequest) ? Resources.pullRequestBranchReadInterval
+  private pace(): void {
+    const now = this.timer.now();
+    for (const entry of this.entries.values()) {
+      const wakeAt = Math.max(this.earliestOf(entry), now + Resources.pullRequestSettleDelay, this.limitedUntil);
+      if (!Object.isNull(entry.cancel) && wakeAt < entry.wakeAt) {
+        PullRequestWatch.cancel(entry);
+        this.wake(entry, wakeAt);
+      }
+    }
+  }
+
+  private earliestOf(entry: PullRequestWatchEntry): number {
+    return Math.min(entry.dueAt, entry.readAt + this.intervalOf(entry) + entry.postponed);
+  }
+
+  private intervalOf(entry: PullRequestWatchEntry): number {
+    const usual = PullRequestWatch.usualOf(entry);
+    const shared = usual * this.hourlyRequests() / Resources.pullRequestHourlyRequests;
+    return Math.max(PullRequestWatch.delayOf(usual, entry.failures, this.timer.isFocused()), shared);
+  }
+
+  private hourlyRequests(): number {
+    return [...this.entries.values()].filter(t => t.holders > 0).map(t => PullRequestWatch.hourlyRequestsOf(t)).reduce((sum, t) => sum + t, 0);
+  }
+
+  private wait(entry: PullRequestWatchEntry, delay: number): void {
+    entry.dueAt = this.timer.now() + delay;
+    this.wake(entry, entry.dueAt);
+  }
+
+  private wake(entry: PullRequestWatchEntry, wakeAt: number): void {
+    entry.wakeAt = wakeAt;
+    entry.cancel = this.timer.after(wakeAt - this.timer.now(), () => {
+      entry.cancel = null;
+      const earliest = this.earliestOf(entry);
+      if (wakeAt < entry.dueAt && earliest > this.timer.now())
+        this.wake(entry, earliest);
+      else
+        void this.readAsync(entry);
+    });
+  }
+
+  private static isMissing(entry: PullRequestWatchEntry, number: number | null): boolean {
+    const read = entry.read();
+    return !Object.isNull(number) && entry.numbers.get(number) === 1 && !Object.isNull(read) && Object.isNull(read.numbered(number));
+  }
+
+  private static hourlyRequestsOf(entry: PullRequestWatchEntry): number {
+    return PullRequestWatch.requestsOf(entry) * Resources.millisecondsPerHour / PullRequestWatch.usualOf(entry);
+  }
+
+  private static requestsOf(entry: PullRequestWatchEntry): number {
+    const read = entry.read();
+    if (Object.isNull(read))
+      return Resources.pullRequestReadRequests;
+    return (Object.isNull(read.pullRequest) ? 1 : Resources.pullRequestReadRequests) + read.others.length * Resources.pullRequestNumberRequests;
+  }
+
+  private static usualOf(entry: PullRequestWatchEntry): number {
+    const read = entry.read();
+    if (Object.isNull(read))
+      return Resources.pullRequestOpenReadInterval;
+    const pullRequest = read.pullRequest;
+    return Object.isNull(pullRequest) ? Resources.pullRequestBranchReadInterval
       : PullRequestWatch.settledStates.includes(pullRequest.item.state) ? Resources.pullRequestSettledReadInterval
         : pullRequest.isChecking ? Resources.pullRequestCheckingReadInterval : Resources.pullRequestOpenReadInterval;
+  }
+
+  private static delayOf(usual: number, failures: number, focused: boolean): number {
     const backedOff = failures === 0 ? usual : Math.min(usual * 2 ** failures, Resources.pullRequestLongestReadInterval);
     return focused ? backedOff : Math.min(backedOff * Resources.pullRequestUnfocusedFactor, Resources.pullRequestLongestReadInterval);
   }

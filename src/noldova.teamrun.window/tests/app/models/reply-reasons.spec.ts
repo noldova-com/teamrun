@@ -33,6 +33,7 @@ describe("ReplyReasons", () => {
   beforeEach(() => {
     context = SampleData.createContext();
     context.changeSetting(Resources.emptyRepliesSetting, ["ok"]);
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
     ChatDetails.register(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     store = ChatStoreService.of(context);
@@ -193,5 +194,13 @@ describe("ReplyReasons", () => {
     context.changeSetting(Resources.emptyRepliesSetting, ["Noted."]);
 
     expect([before, reasons.leaves(reply)]).toEqual([true, false]);
+  });
+
+  it("gives a reply that ends with a listed text a row of its own with only the last text shown when an earlier text says something, not when all its texts are listed", () => {
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    const said = SendSteps.reply([SampleData.detail(0, DetailKind.Text, "The bridge is closed."), SampleData.detail(1, DetailKind.Text, "ok")]);
+    const quiet = SendSteps.reply([SampleData.detail(0, DetailKind.Text, "ok"), SampleData.detail(1, DetailKind.Text, "ok")]);
+
+    expect([reasons.leaves(said), reasons.leaves(quiet)]).toEqual([true, false]);
   });
 });

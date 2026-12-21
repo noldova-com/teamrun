@@ -18,7 +18,7 @@ describe("HistoryComponent left open while messages keep coming", () => {
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
   });
 
   afterEach(() => feed.release());

@@ -50,7 +50,7 @@ describe("HistoryComponent's line of a group of replies", () => {
       async ({ state, between: names }) => {
         const statuses = Required.of(states.get(state));
         const hidden = Required.of(background.get(names));
-        const group = new WorkingGroup(feed.set(Resources.showLastTextOnlySetting, isLastTextOnly), statuses, hidden, 1, isLastTextOnly);
+        const group = new WorkingGroup(feed.set(Resources.showLastTextOnlySetting, isLastTextOnly), statuses, hidden);
         await group.openAsync();
         const shown = statuses.filter(t => t !== waiting);
         const isQuiet = hidden.includes(WorkingGroup.quiet);
@@ -74,7 +74,7 @@ describe("HistoryComponent's line of a group of replies", () => {
           .toEqual(isUnderLine.filter(t => t && !isLastTextOnly).map(() => Resources.formatWorkedFor(Resources.formatDuration((hidden.length + 1) * 1_000))));
         expect([".work-dot", ".work-stop"].map(t => feed.all(t).length)).toEqual([group.runningCount, group.runningCount]);
         expect(feed.shownTexts(".work-waiting")).toEqual(waitingCount > 0 ? [Resources.formatTurnsWaiting(waitingCount)] : []);
-        expect(group.textBottoms()).toHaveLength(group.textRows.length);
+        expect(group.textBottoms()).toHaveLength(group.endedRows.length);
         expect(feed.all(`${WorkingGroup.line} .nol-markdown-view`)).toEqual([]);
       });
   });
@@ -85,15 +85,15 @@ describe("HistoryComponent's line of a group of replies", () => {
     it.each([new StepsOpenCase("closed", false), new StepsOpenCase("open", true)])(
       "keeps the shown texts' spacing, the name row's toggle's focus and the steps in place as the newest reply writes and ends, with the name $name",
       async ({ isOpen }) => {
-        const group = new WorkingGroup(feed, [ended, ended, ended, ended, running], [], 1, true);
+        const group = new WorkingGroup(feed, [ended, ended, ended, ended, running], []);
         await group.openAsync();
         const toggle = Required.of(feed.all("[data-message-id=m1] .activity-toggle")[0]);
         if (isOpen)
           await feed.clickAsync("[data-message-id=m1] .activity-toggle");
-        await Wait.until(() => expect(group.textBottoms()).toHaveLength(isOpen ? 4 : 2), MarkdownWait.coldImport);
+        await Wait.until(() => expect(group.textBottoms()).toHaveLength(4), MarkdownWait.coldImport);
         toggle.focus();
         const under = (): number[] => {
-          const last = Required.of(group.textBottoms()[isOpen ? 3 : 1]);
+          const last = Required.of(group.textBottoms()[3]);
           const parts = ["[data-message-id=m1] .activity-toggle", ...isOpen ? ["[data-message-id=m4] .run-toggle"] : []];
           return parts.map(t => Required.of(feed.all(t)[0]).getBoundingClientRect().top - last);
         };
@@ -102,7 +102,7 @@ describe("HistoryComponent's line of a group of replies", () => {
         const said = SampleData.detail(2, DetailKind.Text, "Part 4 is done.");
         for (const status of isOpen ? [running, ended] : [running]) {
           await feed.putAsync(5, "m1", [WorkingGroup.woke, WorkingGroup.tested, said], status, 0);
-          bottoms.push(group.textBottoms().slice(0, isOpen ? 4 : 2));
+          bottoms.push(group.textBottoms().slice(0, 4));
           below.push(under());
         }
         await feed.putAsync(5, "m1", [WorkingGroup.woke, WorkingGroup.tested, said], ended, 0);
@@ -120,7 +120,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     it("opens every reply's steps from the name row they share, the first one's right under it, and moves the row by nothing", async () => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
-      const group = new WorkingGroup(feed, [ended, ended, ended, ended, ended], [], 17, true);
+      const group = new WorkingGroup(feed, [ended, ended, ended, ended, ended], [], 17);
       await group.openAsync();
       await feed.scrollToEndAsync();
       const parts = [new WatchedPart("row", () => feed.all("[data-message-id=m17] .activity-toggle")[0])];
@@ -140,7 +140,7 @@ describe("HistoryComponent's line of a group of replies", () => {
     it("opens the running newest reply's line right under its head, and moves the head by nothing", async () => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
-      const group = new WorkingGroup(feed, [ended, ended, ended, ended, running], [], 17, true);
+      const group = new WorkingGroup(feed, [ended, ended, ended, ended, running], [], 17);
       await group.openAsync();
       await feed.scrollToEndAsync();
       const parts = [new WatchedPart("head", () => feed.all(`${WorkingGroup.line} .work-head`).at(-1))];
@@ -402,11 +402,11 @@ describe("HistoryComponent's line of a group of replies", () => {
         seen.push(`${feed.messageIds().includes("m2") ? "m2 shows" : "m2 is folded"}, m3 ${last}`);
       }
 
-      expect(seen).toEqual(["m2 shows, m3 1", "m2 is folded, m3 0"]);
+      expect(seen).toEqual(["m2 shows, m3 1", "m2 shows, m3 0"]);
     });
 
     it("keeps a run's steps open as the next reply joins, starts and ends, and opens the new reply's steps with them", async () => {
-      const group = new WorkingGroup(feed, [ended, ended], [], 1, true);
+      const group = new WorkingGroup(feed, [ended, ended], []);
       await group.openAsync();
       await feed.clickAsync(".activity-toggle");
       const seen: string[] = [];
