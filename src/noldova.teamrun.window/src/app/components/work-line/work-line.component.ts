@@ -125,6 +125,12 @@ export class WorkLineComponent {
   }, { equal: (a, b) => a === b || !Object.isNull(a) && !Object.isNull(b) && a.equals(b) });
   private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
   private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
+  protected readonly isBusy: Signal<boolean> = computed(() => this.lines().isBusy(this.run(), this.workers()));
+  private readonly now: WritableSignal<number> = signal(this.clock.now());
+  private readonly workingFor: Signal<number | null> = computed(() => {
+    const started = this.lines().startedIn(this.run(), this.workers());
+    return Object.isNull(started) ? null : Math.max(0, this.now() - started);
+  });
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
   protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.working()).length);
@@ -158,14 +164,19 @@ export class WorkLineComponent {
     return agents === commands ? Resources.formatWorkSubAgents(agents) : Resources.formatWorkTasks(commands);
   });
   protected readonly failures: Signal<string> = computed(() => Resources.formatGroupedFailed(this.run().failedTasks));
-  protected readonly checked: Signal<readonly Message[]> = computed(() => this.run().failedTasks > 0 ? [] : this.run().emptyReplies);
+  protected readonly checked: Signal<readonly Message[]> = computed(() => this.run().failedTasks > 0 || this.isBusy() ? [] : this.run().emptyReplies);
   protected readonly sent: Signal<string> = computed(() => Resources.formatGroupedSent(this.run().received > 0 || !Object.isNull(this.workedFor()) ? this.run().sent : 0));
   protected readonly worked: Signal<string> = computed(() => {
     const worked = this.workedFor();
-    return this.run().received === 0 || Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
+    const working = this.workingFor();
+    if (this.run().received === 0)
+      return String.empty;
+    if (!Object.isNull(working))
+      return Resources.formatGroupedWorking(Resources.formatDuration(working));
+    return Object.isNull(worked) ? String.empty : Resources.formatGroupedWork(Resources.formatDuration(worked));
   });
-  private readonly isWorking: Signal<boolean> = computed(() => this.working().length > 0);
-  private readonly minute: WritableSignal<number> = signal(this.minuteNow());
+  private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers()));
+  private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
   private readonly ended: Signal<readonly string[]> = computed(() => {
     const run = this.run();
     const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
@@ -199,10 +210,10 @@ export class WorkLineComponent {
 
   public constructor() {
     effect(onCleanup => {
-      if (!this.isWorking())
+      if (!this.isBusy())
         return;
-      untracked(() => this.minute.set(this.minuteNow()));
-      onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.minute.set(this.minuteNow())));
+      untracked(() => this.now.set(this.clock.now()));
+      onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
     });
     const unread = computed(() => this.lines().unreadAround(this.run()));
     effect(onCleanup => {
@@ -247,10 +258,6 @@ export class WorkLineComponent {
       const render = untracked(() => afterNextRender(() => this.revealFlashed(), { injector: this.injector }));
       onCleanup(() => render.destroy());
     });
-  }
-
-  private minuteNow(): number {
-    return Math.floor(this.clock.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds;
   }
 
   private revealFlashed(): void {
