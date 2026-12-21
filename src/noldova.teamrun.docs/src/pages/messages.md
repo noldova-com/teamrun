@@ -269,7 +269,7 @@ While a reply waits for your answer, your message to another teammate goes ahead
 Background commands and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **3 background tasks ended · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.
 
-![Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
+![Lead's name row opened on a row that counts its background work, and Lead's two texts with one row between them that says 3 background tasks ended, 1 failed](/screenshots/messages-notices-closed.png)
 
 ![The same row opened, with a closed row for the unit tests, the sub-agent that checked the links and the build that failed](/screenshots/messages-notices-opened.png)
 
@@ -404,6 +404,7 @@ A reply still being written has neither until it ends.
 Replies of one teammate that stand under one name read as one answer.
 Their lines are as far apart as two paragraphs of one reply, and their name row speaks for all of them, up to the next line from another chat or of this chat's own work.
 It has one time, the first reply's, one **Worked for** that counts the work of all of them, and one **Stop** while any of them runs.
+While any of them works, asks for a permission or has a background command or task running, it says **Working for** and the time since the first one started, as a [line of messages from other chats](#several-messages-from-other-chats) does.
 **Copy** and **Show stats** are beside that time, and show when you point at or focus any of the replies; nothing comes under the last text.
 Its **Copy** copies all their texts in order, with an empty line between them.
 Its **Show stats** shows the totals first, then a line for each reply; a total that only some of them reported says so, such as `$0.05 from 1 of 3 replies`.
@@ -443,7 +444,7 @@ Nothing moves as it comes and goes, and it stays away while the chat scrolls.
 
 ### Only the last text
 
-With **Show only a reply's last text** on, under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
+With **Show only a reply's last text** on, as it is by default under **Settings › TeamRun › Chat details**, everything under one name is one answer, also when lines from other chats or background commands stand between its replies.
 The last text shows, and the rest folds under the name row, which says what it holds, such as **Worked for 21s · 1 message from Ada · 8 background commands**.
 A text that counts as empty, such as a period, is skipped, and the one before it shows.
 In a narrow chat the row shortens its words first, such as to **21s · 8 background commands**, and leaves out the count where that doesn't fit either.

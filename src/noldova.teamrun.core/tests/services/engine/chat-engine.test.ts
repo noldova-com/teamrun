@@ -299,7 +299,7 @@ export class ChatEngineTests {
   }
 
   @TestMethod
-  public async allowsConcurrentChatsAndKeepsDestructiveOperationsExclusive(): Promise<void> {
+  public async allowsConcurrentChatsAndDeletesAndMovesBesideThemButKeepsRewindsExclusive(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const repository = new GitRepository(project.rootPath);
@@ -308,6 +308,7 @@ export class ChatEngineTests {
     const index = readFileSync(join(project.rootPath, ".git", "index"));
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
+    const [deleted, moved] = [await host.createChatAsync(project), await host.createChatAsync(project)];
     const other = await host.openProjectAsync("other");
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, first.id, "Wait"));
@@ -321,8 +322,9 @@ export class ChatEngineTests {
       repository.write("shared.txt", "shared edits\n");
       await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(sent)));
       Assert.areEqual(1, host.engine.activeRunCount);
-      await Assert.throwsAsync(() => host.chats.deleteAsync(new ChatIdParams(first.id)), ServiceException);
-      await Assert.throwsAsync(() => host.chats.moveAsync(new ChatMoveParams(first.id, other.id)), ServiceException);
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      Assert.areEqual(other.id, (await host.chats.moveAsync(new ChatMoveParams(moved.id, other.id))).projectId);
+      Assert.isNull(await host.chats.findAsync(deleted.id));
       const failure = await ChatEngineTests.rejection(host.engine.rewindAsync(new ChatRewindParams(first.id, sent.sent.id, true)));
       Assert.areEqual(ErrorCode.Conflict, failure.info.name);
       const outside = Resources.formatOutsideChanges(["shared.txt"]);

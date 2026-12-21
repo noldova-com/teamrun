@@ -29,7 +29,7 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).own("Build it.", 0);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["."]).own("Build it.", 0);
   });
 
   afterEach(() => feed.release());

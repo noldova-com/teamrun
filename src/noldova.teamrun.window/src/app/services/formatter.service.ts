@@ -25,6 +25,7 @@ import { BrowserStep } from "../models/browser-step";
 import type { ChatThread } from "../models/chat-thread";
 import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
+import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
@@ -808,7 +809,10 @@ export class FormatterService {
       return Resources.waitingForTurnLabel;
     if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
-    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
+    const members = [message, ...followers];
+    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
+    const duration = Resources.formatDuration(Object.isNull(live) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
+      : Math.max(0, now - Math.min(...starts)));
     if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
@@ -1260,12 +1264,14 @@ export class FormatterService {
       && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
   }
 
-  public foldedTextsIn(message: Message, segments: readonly ReplySegment[]): ReadonlySet<number> {
+  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
     const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
     const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim())) ?? texts.at(-1);
-    const end = !ChatDetails.lastTextOnly() ? -1 : this.isActive(message) ? segments.length
+    const isActive = this.isActive(message);
+    const end = !ChatDetails.lastTextOnly() ? -1 : isActive ? segments.length
       : Math.min(segments.findIndex(t => t === result), segments.findLastIndex(t => t.kind === SegmentKind.Activity));
 
-    return new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key));
+    return new ReplyFold(ChatDetails.lastTextOnly(), new Set(segments.filter((t, index) => index < end && t.detail?.kind === DetailKind.Text).map(t => t.key)),
+      isActive || Object.isUndefined(result) ? -1 : result.key);
   }
 }

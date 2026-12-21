@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { ChatListParams } from "@noldova/teamrun.protocol";
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import { type Chat, ChatListParams } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -36,15 +37,16 @@ export class FolderLeaves {
     this.track = track;
   }
 
-  public async leaveAsync<T>(chatId: string, change: () => Promise<T>): Promise<T> {
+  public async leaveAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T> {
     const checkpoints = this.checkpoints;
-    if (Object.isNull(checkpoints))
-      return await change();
-    const chat = await this.chats.findAsync(chatId);
-    const left = Object.isNull(chat) ? null : await this.findWorkFolderAsync(chat, false);
-    const changed = await change();
-    if (!Object.isNull(left))
-      this.track(chatId, this.releaseUnusedAsync(checkpoints, left));
+    const left: (WorkFolder | null)[] = [];
+    const changed = await change(async (chat, transaction) => {
+      if (!Object.isNull(checkpoints))
+        left.push(await this.findWorkFolderAsync(chat, false, transaction));
+    });
+    const folder = left.at(-1) ?? null;
+    if (!Object.isNull(checkpoints) && !Object.isNull(folder))
+      this.track(chatId, this.releaseUnusedAsync(checkpoints, folder));
     return changed;
   }
 

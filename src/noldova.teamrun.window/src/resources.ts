@@ -78,6 +78,9 @@ export class Resources {
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
+  public static readonly rowStartRowSelector: string = ".nol-message-header";
+  public static readonly rowStartClass: string = "starts-row";
+  public static readonly rowStartShiftProperty: string = "--nol-teamrun-row-start-shift";
   public static readonly nameWorkDot: string = "·";
   public static readonly stepExitPattern: RegExp = /^Exited with code (-?\d+)$/u;
   public static readonly workStepEndings: Readonly<Record<ToolCallStatus, string>> = {
@@ -274,7 +277,7 @@ export class Resources {
   public static readonly messageFooterAlways: string = "Always";
   public static readonly minuteLength: number = 60_000;
   public static readonly defaultShowTokenCounts: boolean = false;
-  public static readonly defaultShowLastTextOnly: boolean = false;
+  public static readonly defaultShowLastTextOnly: boolean = true;
   public static readonly defaultOpenFailedSteps: boolean = false;
   public static readonly timeFormatSetting: string = "desktop.timeFormat";
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";

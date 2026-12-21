@@ -18,13 +18,14 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's system lines", () => {
   let feed: OtherChatsFeed;
 
   beforeEach(async () => {
     const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
-    feed = new OtherChatsFeed().from("Bob", "Is it done?", 0).replyWith([step,
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).from("Bob", "Is it done?", 0).replyWith([step,
       SendSteps.call(1, "teamrun_send_message", { chat_id: "c2", text: "Please check it." }),
       SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c2", [], []).toJson())), SampleData.detail(3, DetailKind.Text, "It's done."),
       new MessageDetail(4, DetailKind.Note, "Out of usage, so Codex went on.", { source: "sustain" }, SampleData.timestamp),
@@ -56,7 +57,7 @@ describe("HistoryComponent's system lines", () => {
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {
     feed.release();
     TestBed.resetTestingModule();
-    feed = new OtherChatsFeed().fromWithNote("Alice", "Second.", "Alice's message was cut.", 1);
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).fromWithNote("Alice", "Second.", "Alice's message was cut.", 1);
     await feed.openAsync();
     const name = Required.of(feed.all("nol-teamrun-reply-line .sent-chat")[0]);
     const toggle = Required.of(feed.all("nol-teamrun-reply-line .sent-toggle")[0]);

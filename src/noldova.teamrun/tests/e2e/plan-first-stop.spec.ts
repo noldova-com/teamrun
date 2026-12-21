@@ -29,6 +29,7 @@ test("A running reply whose provider can't switch it to planning stops with a no
 
   await expect(reply.getByText("Cancelled", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press("Escape");
+  await reply.locator(".activity-toggle").click();
   await expect(reply.locator(".run-text").and(reply.getByText(NOTE, { exact: true }))).toBeVisible();
   expect(app.unexpectedFailures).toEqual([]);
 });
