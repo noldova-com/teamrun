@@ -97,6 +97,22 @@ export class LocalMcpServersTests {
   }
 
   @TestMethod
+  public async sendsNothingToAnotherAddressAServerRedirectsToAsync(): Promise<void> {
+    await using other = await HttpMcpServer.startAsync();
+    await using moved = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync({ text: "Done." });
+    moved.movedTo = other.definitionOf("other").url;
+
+    const result = await chat.runAsync([moved.definitionOf("moved")]);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(1, moved.countOf("initialize"));
+    Assert.areEqual(JSON.stringify([]), JSON.stringify(other.requests));
+    Assert.areEqual(JSON.stringify([["moved", SharedMcpFailureKind.Connection]]),
+      JSON.stringify(chat.listener.sharedFailures.map(t => [t.server, t.kind])));
+  }
+
+  @TestMethod
   public async keepsAServerBetweenTurnsAndConnectsAgainWhenItsValueChangesAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__notes__count"), { text: "One." }, SharedChat.call("mcp__notes__count"), { text: "Two." },
       SharedChat.call("mcp__notes__count"), { text: "Three." });

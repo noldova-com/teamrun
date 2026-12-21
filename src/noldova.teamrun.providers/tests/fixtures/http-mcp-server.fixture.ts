@@ -23,6 +23,7 @@ export class HttpMcpServer implements AsyncDisposable {
   public deleteStatus: number = 200;
   public holdsDelete: boolean = false;
   public offersTools: boolean = true;
+  public movedTo: string | null = null;
   private sessions: number = 0;
   private readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   private readonly server: Server;
@@ -37,6 +38,8 @@ export class HttpMcpServer implements AsyncDisposable {
           this.sessions += 1;
           response.setHeader("mcp-session-id", `session-${String(this.sessions)}`);
         }
+        if (!Object.isNull(this.movedTo))
+          response.setHeader("location", this.movedTo);
         const reply = this.replyOf(request, body, method);
         if (!Object.isNull(reply))
           reply.send(response);
@@ -65,6 +68,8 @@ export class HttpMcpServer implements AsyncDisposable {
   }
 
   private replyOf(request: IncomingMessage, body: string, method: string): ServerReply | null {
+    if (!Object.isNull(this.movedTo))
+      return new ServerReply(307, null, String.empty);
     if (method === "DELETE")
       return this.holdsDelete ? null : new ServerReply(this.deleteStatus, null, String.empty);
     if (request.method !== "POST")
