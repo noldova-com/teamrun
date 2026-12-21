@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SharedMcpFailureKind, TurnOutcome } from "@noldova/teamrun.core";
-import { SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
@@ -94,6 +94,18 @@ export class LocalMcpServersTests {
     Assert.areEqual("The person denied this.", chat.toldAt(1));
     Assert.areEqual(0, web.countOf("tools/call"));
     Assert.areEqual(JSON.stringify(["undefined undefined"]), JSON.stringify([...new Set(web.callers)]));
+  }
+
+  @TestMethod
+  public async sendsAnEmptyHeaderForAVariableThatIsSetNowhereAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync({ text: "Done." });
+    const server = new SharedMcpServerDefinition("web", SharedMcpTransport.Http, null, [], [], web.definitionOf("web").url,
+      [new SharedMcpHeader("X-Team", "SHARED_UNSET")], null);
+
+    await chat.runAsync([server]);
+
+    Assert.areEqual(JSON.stringify(["undefined "]), JSON.stringify([...new Set(web.callers)]));
   }
 
   @TestMethod
@@ -184,6 +196,18 @@ export class LocalMcpServersTests {
       ["p1", "Fake", "broken", SharedMcpFailureKind.Connection], ["p1", "Fake", "missing", SharedMcpFailureKind.Connection]]),
     JSON.stringify(chat.listener.sharedFailures.map(t => [t.providerId, t.providerLabel, t.server, t.kind])));
     Assert.areEqual(LocalMcpServersTests.TOOLS.length, chat.server.toolNames(0).filter(t => t.startsWith("mcp__web__")).length);
+  }
+
+  @TestMethod
+  public async leavesOutAServerThatCantStartBecauseTheChatsFolderIsGoneAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync({ text: "Done." });
+    rmSync(chat.directory.path, { recursive: true });
+
+    const result = await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record)]);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify([["notes", SharedMcpFailureKind.Connection]]), JSON.stringify(chat.listener.sharedFailures.map(t => [t.server, t.kind])));
+    Assert.areEqual(1, chat.starter.processes.length);
   }
 
   @TestMethod
