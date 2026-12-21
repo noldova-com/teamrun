@@ -28,11 +28,12 @@ export class SentMessage {
   public readonly isReply: boolean;
   public readonly isReport: boolean;
   public readonly organizationId: string | null;
+  public readonly resolvedOrganizationId: string | null;
   public readonly destination: string;
   private readonly target: string | null;
 
   public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
-    text: string, isReply: boolean = false, isReport: boolean = false, organizationId: string | null = null) {
+    text: string, isReply: boolean = false, isReport: boolean = false, organizationId: string | null = null, resolvedOrganizationId: string | null = null) {
     this.sequence = sequence;
     this.chatId = chatId;
     this.teammateId = teammateId;
@@ -42,6 +43,7 @@ export class SentMessage {
     this.isReply = isReply;
     this.isReport = isReport;
     this.organizationId = organizationId;
+    this.resolvedOrganizationId = resolvedOrganizationId;
     this.target = isReport ? teammateId : chatId;
     this.destination = isReport ? Resources.formatSentReportDestination(teammateId ?? String.empty, organizationId ?? String.empty)
       : Resources.formatSentChatDestination(chatId ?? String.empty);
@@ -72,7 +74,7 @@ export class SentMessage {
 
   public redoes(failed: SentMessage, roster: StepRoster): boolean {
     if (this.sequence <= failed.sequence || this.isReport !== failed.isReport
-      || this.isReport && (Object.isNull(failed.organizationId) || failed.organizationId !== this.organizationId))
+      || this.isReport && (Object.isNull(failed.organizationId) || failed.organizationId !== this.resolvedOrganizationId))
       return false;
     if (!Object.isNull(failed.target))
       return failed.target === this.target;
@@ -126,11 +128,12 @@ export class SentMessage {
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     const isReport = tool === Resources.sentReportTool;
+    const organizationId = SentMessage.fieldOf(input, Resources.sentOrganizationIdField);
     const resolved = Object.isNull(result) || Object.isNull(outer) ? null : SentMessage.fieldOf(outer, ProtocolResources.organizationIdField);
-    const organizationId = Object.isString(resolved) ? resolved : SentMessage.fieldOf(input, Resources.sentOrganizationIdField);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
       Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
-      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text, false, isReport, isReport && Object.isString(organizationId) ? organizationId : null);
+      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text, false, isReport, isReport && Object.isString(organizationId) ? organizationId : null,
+      isReport && Object.isString(resolved) ? resolved : null);
   }
 
   private static namesOf(result: MessageSendResult): readonly string[] {
