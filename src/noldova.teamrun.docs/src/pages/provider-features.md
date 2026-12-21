@@ -43,7 +43,7 @@ The tables below have every ability: read down your provider's column.
 | Compacts on its own | Works | Works | Works | Works | Works | Not checked yet | Works | Works | Works | Not checked yet | Not checked yet |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Not built yet | Works | Can't | Not checked yet |
+| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Works | Works | Can't | Not checked yet |
 | Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
 | Chat title written by the model | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Can't | Can't |
 | Choose a model | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
@@ -144,7 +144,6 @@ Commands you type in the composer starting with `/`.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
 - The plan, but no account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
 - Two sets of plan limits, one for its Gemini models and one for its Claude and GPT models.
-- No extra folders yet: the CLI takes them, but TeamRun doesn't pass them yet.
 - One account per computer: the CLI keeps one sign-in in your computer's keychain, shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer.
 
 **Pi**
