@@ -332,10 +332,10 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
       expect([during, names(), marked()]).toEqual([[String(isOpen || opens)], [String(isOpen || opens)], []]);
     });
 
-  it("opens the name to a folded reply that wrote no text when a link shows it", async () => {
+  it.each([{ kind: "a task woke", details: [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at), command(1)] },
+    { kind: "answers a reply", details: [command(0)] }])("opens the name to a folded reply that $kind and that wrote no text when a link shows it", async ({ details }) => {
     asked();
-    checked(2, "The links work.").put(3, "m1", [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, at),
-      command(1)], MessageStatus.Completed, 2);
+    checked(2, "The links work.").put(3, "m1", details, MessageStatus.Completed, 2);
     await checked(4, "The tests pass.").openAsync();
     const before = toggles().map(t => t.getAttribute("aria-expanded"));
 

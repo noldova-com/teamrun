@@ -131,7 +131,7 @@ export class NameFolds {
     const { reasons } = this.rows;
     const ended = part.members.filter(t => !this.formatter.isActive(t));
     const fallback = ended.some(t => reasons.hasResult(t)) ? null : ended.at(-1);
-    return part.members.filter(t => t === fallback || this.formatter.isActive(t) || reasons.hasResult(t) || this.answersPerson(t) || reasons.needsPerson(t))
+    return part.members.filter(t => t === fallback || this.formatter.isActive(t) || this.answersPerson(t) || reasons.hasResult(t) || reasons.needsPerson(t))
       .map(t => t.id);
   }
 

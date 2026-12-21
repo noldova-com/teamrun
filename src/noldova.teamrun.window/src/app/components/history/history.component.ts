@@ -186,7 +186,8 @@ export class HistoryComponent implements IRowReveal {
       const id = this.flashRowId();
       const source = this.source();
       const rows = this.rows();
-      if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows) || !Object.isNull(this.flashStart()))
+      const folds = this.nameFolds();
+      if (Object.isNull(id) || Object.isNull(source) || Object.isNull(rows) || Object.isNull(folds) || !Object.isNull(this.flashStart()))
         return;
       source.revision();
       const message = source.find(id);
@@ -194,9 +195,8 @@ export class HistoryComponent implements IRowReveal {
         return;
       const run = rows.work.runOf(message);
       const first = (run?.first ?? message).sequence;
-      const folds = this.nameFolds();
-      const name = Object.isNull(folds) ? null : folds.closedNameOver(message);
-      if (!Object.isNull(folds) && !Object.isNull(name))
+      const name = folds.closedNameOver(message);
+      if (!Object.isNull(name))
         untracked(() => {
           folds.setOpen(name, true);
           this.revealAt(first, 0);
