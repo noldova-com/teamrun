@@ -31,6 +31,7 @@ import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
 import { WaitingNote } from "./waiting-note";
 import type { WakeReceived } from "./wake-received";
+import type { WakeTask } from "./wake-task";
 import { WorkEntry } from "./work-entry";
 import { WorkRun } from "./work-run";
 
@@ -77,7 +78,7 @@ export class WorkLines {
       const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
       const host = messages.find(t => this.heads.has(t.id)) ?? first;
       const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending))),
-        pending.map(t => new WaitingEntry(this.waitingEntry(t), t)), null, host);
+        pending.map(t => this.waitingEntry(t)), null, host);
       for (const { id } of messages)
         runs.set(id, run);
       this.heads.add(host.id);
@@ -231,7 +232,22 @@ export class WorkLines {
   }
 
   public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
-    return this.workedOf([...run.messages, ...workers]);
+    return this.isBusy(run, workers) ? null : this.workedOf([...run.messages, ...workers]);
+  }
+
+  public isBusy(run: WorkRun, workers: readonly Message[]): boolean {
+    return this.isLive(run, workers) || this.answersIn(run, workers).some(t => this.formatter.isActive(t));
+  }
+
+  public isLive(run: WorkRun, workers: readonly Message[]): boolean {
+    const answers = this.answersIn(run, workers);
+    const running = new Set(this.runningOf(run.first.chatId).map(t => t.messageId));
+    return answers.some(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
+  }
+
+  public startedIn(run: WorkRun, workers: readonly Message[]): number | null {
+    const starts = this.answersIn(run, workers).map(t => t.startedAt).filter(t => !Object.isNull(t));
+    return starts.length === 0 || !this.isLive(run, workers) ? null : Math.min(...starts.map(t => Date.parse(t)));
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {
@@ -316,6 +332,13 @@ export class WorkLines {
     return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingOpen(run.waiting);
   }
 
+  private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
+    this.source.revision();
+    const ids = new Set(run.messages.map(t => t.id));
+    const asked = this.source.held.filter(t => t.author === MessageAuthor.Provider && !Object.isNull(t.inReplyTo) && ids.has(t.inReplyTo));
+    return [...new Set([...run.replies, ...workers, ...asked])];
+  }
+
   private workedOf(messages: readonly Message[]): number | null {
     const ended = messages.filter(t => t.author === MessageAuthor.Provider && !Object.isNull(t.startedAt) && !Object.isNull(t.endedAt));
     return ended.some(t => this.hasSteps(t)) ? ended.reduce((sum, t) => sum + FormatterService.workedOf(t, 0), 0) : null;
@@ -330,13 +353,18 @@ export class WorkLines {
     return this.formatter.activity(reply).some(t => t.detail.kind === DetailKind.Reasoning);
   }
 
-  private waitingEntry(reply: Message): WorkEntry {
+  private waitingEntry(reply: Message): WaitingEntry {
     const asked = this.source.held.find(t => t.id === reply.inReplyTo);
-    const [entry] = Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]);
-    const key = `${reply.id}:waiting`;
-    return Object.isUndefined(entry) ? new WorkEntry(key, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty)
-      : new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
-        entry.files, entry.runningCall, entry.sourceKey);
+    const [entry, ...others] = (Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]))
+      .map((t, index) => WorkLines.waitingOf(t, index === 0 ? `${reply.id}:waiting` : `${reply.id}:waiting:${index}`));
+    return Object.isUndefined(entry)
+      ? new WaitingEntry(new WorkEntry(`${reply.id}:waiting`, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty), reply)
+      : new WaitingEntry(entry, reply, others);
+  }
+
+  private static waitingOf(entry: WorkEntry, key: string): WorkEntry {
+    return new WorkEntry(key, entry.kind, entry.message, entry.time, entry.lead, entry.rest, entry.text, entry.output, entry.steps, entry.names, false, entry.isWhole,
+      entry.files, entry.runningCall, entry.sourceKey, null, null, entry.isSubAgent, entry.isFailedTask);
   }
 
   private unreadBefore(run: WorkRun): number | null {
@@ -378,8 +406,7 @@ export class WorkLines {
   }
 
   private entriesOfFollower(reply: Message): readonly WorkEntry[] {
-    const listed = new Set([`${reply.id}:wake`, `${reply.id}:ended`]);
-    return this.replyEntries(reply).filter(t => listed.has(t.key));
+    return this.replyEntries(reply).filter(t => t.key === `${reply.id}:ended` || t.key.startsWith(`${reply.id}:wake`));
   }
 
   private entriesIn(message: Message): readonly WorkEntry[] {
@@ -397,7 +424,7 @@ export class WorkLines {
 
   private fromEntries(message: Message, answers: readonly Message[] = this.source.held.filter(t => t.inReplyTo === message.id && t.author === MessageAuthor.Provider)): readonly WorkEntry[] {
     const wake = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
-    const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && Object.isNull(wake.task);
+    const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && wake.tasks.length === 0;
     const received = Object.isNull(wake) || wake.isChatReply() ? this.receivedOf(message) : isReplies ? wake : null;
     if (Object.isNull(received))
       return Object.isNull(wake) ? [] : this.wakeEntries(message, wake);
@@ -410,14 +437,9 @@ export class WorkLines {
   }
 
   private wakeEntries(message: Message, wake: WakeReceived): readonly WorkEntry[] {
-    const { chatId, chats, end, task } = wake;
-    if (!Object.isNull(task)) {
-      const isCommand = task.kind === ProtocolResources.wakeCommandTask;
-      const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
-      return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.Command, message, message.createdAt,
-        task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
-        isCommand ? Object.isNull(task.text) ? lost : null : task.text ?? lost, isCommand ? task.text : null)];
-    }
+    const { chatId, chats, end, tasks } = wake;
+    if (tasks.length > 0)
+      return tasks.map((t, index) => WorkLines.taskEntry(message, t, end, tasks.length === 1 ? "wake" : `wake:${index}`));
     if (message.author === MessageAuthor.Provider)
       return [];
     if (chats.length > 0)
@@ -427,6 +449,15 @@ export class WorkLines {
     const ended = end === ProtocolResources.wakeChatDeletedEnd ? Resources.wakeChatDeletedText : end === ProtocolResources.wakeLostEnd ? Resources.wakeLostText : String.empty;
     const name = message.sender?.name ?? Resources.wakeTeammateName;
     return [new WorkEntry(`${message.id}:wake`, WorkEntryKind.From, message, message.createdAt, Resources.formatReplyFrom(name), ended, null, null, [], [name])];
+  }
+
+  private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
+    const isCommand = task.kind === ProtocolResources.wakeCommandTask;
+    const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
+    const id = `${message.id}:${key}`;
+    return new WorkEntry(id, WorkEntryKind.Command, message, message.createdAt,
+      task.name ?? (isCommand ? Resources.workBackgroundCommand : Resources.workSubAgent), Resources.formatWorkEnding(task.ending),
+      isCommand ? Object.isNull(task.text) ? lost : null : task.text ?? lost, isCommand ? task.text : null, [], [], false, false, [], null, id, null, null, !isCommand, task.hasFailed);
   }
 
   private replyEntries(reply: Message): readonly WorkEntry[] {

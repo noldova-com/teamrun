@@ -158,28 +158,33 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(card.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
   });
 
-  it("starts the live step a running reply starts with where a text would start under its name row, a rem under the name row's time", async () => {
+  it("starts the letters of the live step a running reply starts with where a text's capitals would start under its name row, a rem under the name row's time", async () => {
     const running = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
     await feed.reply("The route is ready.", 0).own("Run the tests.", 0).replyWith([running], 1, MessageStatus.Running).openAsync();
     await Wait.until(() => expect(rowOf("m3").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
     const header = (messageId: string): number => VisibleText.edgesOf(Required.of(rowOf(messageId).querySelector<HTMLElement>(".nol-message-header .nol-message-time"))).baseline;
     const first = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m1] .nol-markdown-paragraph")[0]));
-    const row = Required.of(rowOf("m3").querySelector(".nol-message-part-line")).getBoundingClientRect();
+    const row = VisibleText.edgesOf(Required.of(rowOf("m3").querySelector<HTMLElement>(".nol-message-part-line .activity-step-title")));
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-    expect(row.top - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
-    expect((row.top - header("m3")) / rem).toBeCloseTo(1, 1);
+    expect(row.capitals - header("m3")).toBeCloseTo(first.capitals - header("m1"), 0);
+    expect((row.capitals - header("m3")) / rem).toBeCloseTo(1, 1);
   });
 
-  it("puts the part gap from a running reply's text to the step row under it", async () => {
-    const words = new MessageDetail(0, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null, OtherChatsFeed.at(1));
-    const running = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(1));
-    await feed.own("Draw the trail map.", 0).replyWith([words, running], 1, MessageStatus.Running).openAsync();
-    await Wait.until(() => expect(rowOf("m2").querySelectorAll(".nol-message-part-line")).toHaveLength(1));
-    const text = VisibleText.edgesOf(Required.of(feed.all("[data-message-id=m2] .nol-markdown-paragraph")[0]));
-    const row = Required.of(rowOf("m2").querySelector(".nol-message-part-line")).getBoundingClientRect();
+  it("puts a running reply's step row under its text where the finished step's row stands under a finished reply's text", async () => {
+    const words = (minute: number): MessageDetail => new MessageDetail(0, DetailKind.Text, "Here is the first draft of the trail map. I'm adding the legend now.", null,
+      OtherChatsFeed.at(minute));
+    const ran = new MessageDetail(1, DetailKind.Command, "> npm test\n12 passing", { tool: "Bash", toolUseId: "b1", output: "12 passing" }, OtherChatsFeed.at(1));
+    const running = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b2" }, OtherChatsFeed.at(3));
+    await feed.own("Draw the trail map.", 0).replyWith([words(1), ran], 1).own("Draw it again.", 2).replyWith([words(3), running], 3, MessageStatus.Running).openAsync();
+    await Wait.until(() => expect(rowOf("m4").querySelectorAll(".nol-message-part-line .activity-step-title")).toHaveLength(1));
+    const below = (messageId: string, selector: string): number => {
+      const text = VisibleText.edgesOf(Required.of(feed.all(`[data-message-id=${messageId}] .nol-markdown-paragraph`)[0]));
+      const row = Required.of(rowOf(messageId).querySelector(selector)).getBoundingClientRect();
+      return row.top + row.height / 2 - text.baseline;
+    };
 
-    expect(row.top - text.baseline).toBeCloseTo(AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-1"), 0);
+    expect(below("m4", ".activity-step-title")).toBeCloseTo(below("m2", ".run-toggle .run-text"), 0);
   });
 
   it("stands a line of chats that sent no reply the part gap under the reply's text, closed and opened, and opening it moves and covers none of the text", async () => {
@@ -550,40 +555,44 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(await copiedAsync("m1")).toEqual([said.join("\n\n")]);
   });
 
-  it("stops reading a run longer than the rows the chat keeps, reads nothing more while its last reply changes, and says what is counted and copied", async () => {
-    const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
+  it("says what is counted and copied of a run longer than the rows the chat keeps, with its last reply as it changed", async () => {
+    const said = Array.from({ length: Resources.historyHeldRows + 1 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 1));
     await feed.openAsync();
     const first = said.length - Resources.joinedRepliesReach;
     await feed.readsToAsync(first);
-    const reads = feed.context.count(MethodName.MessagePage);
-    for (const text of ["Still", "Still here.", "Reply 1200."])
-      await feed.finishAsync("m1200", text);
-    const counted = [feed.context.count(MethodName.MessagePage), feed.view.store().historyOf("c1")?.heldAt(first - 1) ?? null];
+    await feed.finishAsync(`m${said.length}`, "The last reply, changed.");
     feed.holdEarlier();
     await feed.showAsync(first, Required.of(said[first - 1]));
     await openStatsAsync(`m${first}`);
 
-    expect(counted).toEqual([reads, null]);
     expect(statsNotes()).toContain(Resources.tooManyRepliesNote);
-    expect(await copiedAsync(`m${first}`)).toEqual([said.slice(first - 1).join("\n\n")]);
+    expect(await copiedAsync(`m${first}`)).toEqual([[...said.slice(first - 1, -1), "The last reply, changed."].join("\n\n")]);
   });
 
-  it("reads a long run's earlier replies a whole page at a time, each row once, up to the rows it counts", async () => {
-    const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
-    said.forEach((text, index) => feed.reply(text, index / 4 + 1));
-    const first = said.length - Resources.joinedRepliesReach;
-    await feed.openAsync();
-    await feed.readsToAsync(first);
-    const reads = feed.longReads();
-    const listed = feed.listReads().map(t => t.before);
+  it("reads a long run's earlier replies a whole page at a time, each row once, up to the rows it counts, and nothing more while its last reply changes",
+    async () => {
+      const said = Array.from({ length: 1_200 }, (_, index) => `Reply ${index + 1}.`);
+      said.forEach((text, index) => feed.reply(text, index / 4 + 1));
+      const first = said.length - Resources.joinedRepliesReach;
+      await feed.openAsync();
+      await feed.readsToAsync(first);
+      const reads = feed.longReads();
+      const listed = feed.listReads().map(t => t.before);
+      const pages = feed.context.count(MethodName.MessagePage);
+      const history = Required.of(feed.view.store().historyOf("c1"));
+      const excluded = [history.heldAt(first - 1)];
+      for (const text of ["Still here.", "Reply 1200."])
+        await feed.finishAsync("m1200", text);
+      excluded.push(history.heldAt(first - 1));
 
-    expect(reads).toHaveLength(2);
-    expect(reads[0]?.rows).toBe(ProtocolResources.maximumPageSize);
-    expect(reads[1]).toEqual(new EarlierRead(first, Required.of(reads[0]).start));
-    expect(listed).toEqual([...new Set(listed)]);
-    expect(feed.view.store().historyOf("c1")?.heldAt(first - 1)).toBeNull();
-  });
+      expect(reads).toHaveLength(2);
+      expect(reads[0]?.rows).toBe(ProtocolResources.maximumPageSize);
+      expect(reads[1]).toEqual(new EarlierRead(first, Required.of(reads[0]).start));
+      expect(listed).toEqual([...new Set(listed)]);
+      expect(feed.context.count(MethodName.MessagePage)).toBe(pages);
+      expect(excluded).toEqual([null, null]);
+    });
 
   it("holds no earlier replies of a run whose last reply was scrolled away before they came, and reads them once it's back", async () => {
     const said = Array.from({ length: 3_000 }, (_, index) => `Reply ${index + 1}.`);

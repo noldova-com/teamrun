@@ -11,7 +11,8 @@ import { join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type ITimer, OfferedSettings, PlanUsageService, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest }
+import { ForkRequest, type ITimer, OfferedSettings, PlanUsageService, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest,
+  type TurnResult }
   from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, type PlanWindow, Provider, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
@@ -233,6 +234,24 @@ export class AntigravityAdapterTests {
       Assert.areEqual(TurnOutcome.Failed, effort.outcome);
       Assert.areEqual(Resources.formatUnknownEffort("high", "Gemini Fast"), effort.error);
     });
+  }
+
+  @TestMethod
+  public givesTheChatsExtraFoldersOnTheSessionAndOnEachResumeWhenOneIsAddedReplacedOrRemoved(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
+      const api = host.directory.resolve("api");
+      const docs = host.directory.resolve("docs");
+      const opened = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [], null);
+      const added = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [api], opened.nativeSessionId);
+      const replaced = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [docs], added.nativeSessionId);
+      const both = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [api, docs], replaced.nativeSessionId);
+      const removed = await AntigravityAdapterTests.foldersTurnAsync(adapter, host, provider, [], both.nativeSessionId);
+
+      const turns = [opened, added, replaced, both, removed];
+      Assert.isTrue(turns.every(t => t.outcome === TurnOutcome.Completed && t.nativeSessionId === opened.nativeSessionId), JSON.stringify(turns.map(t => t.error)));
+      Assert.areEqual(`session/new []|session/resume ${JSON.stringify([api])}|session/resume ${JSON.stringify([docs])}|session/resume ${JSON.stringify([api, docs])}`
+        + "|session/resume []", readFileSync(join(provider.profileDir, "additional-directories.txt"), "utf8").trim().split("\n").join("|"));
+    }, { TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(AntigravityCliRecording.initialize) });
   }
 
   @TestMethod
@@ -1047,6 +1066,11 @@ export class AntigravityAdapterTests {
   private static request(host: GrokTestHost, provider: Provider, prompt: string, resume: string | null = null, model: string | null = null,
     effort: string | null = null, compacts: boolean = false, mode: string | null = null): TurnRequest {
     return new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("antigravity", model, effort, null, mode), resume, [], null, null, {}, compacts);
+  }
+
+  private static foldersTurnAsync(adapter: AcpAdapter, host: GrokTestHost, provider: Provider, extras: readonly string[], resume: string | null): Promise<TurnResult> {
+    return adapter.runTurn(new TurnRequest(provider, host.directory.path, "methods", new RequestedSettings("antigravity", null, null), resume, [], null, null, {}, false,
+      null, [], null, undefined, SharedMcpValues.none, null, false, null, false, null, extras), new RecordingTurnListener(), new AbortController().signal);
   }
 
   private static optionsText(session: JsonReader): string {

@@ -1775,6 +1775,20 @@ export declare class Resources {
   public static formatSessionStopFailed(kind: string): string;
 
   /**
+   * The log line for a stop of every agent that TeamRun couldn't carry out to its end.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatStopFailed(kind: string): string;
+
+  /**
+   * The log line for a resume of every agent that couldn't let each chat go on.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatResumeFailed(kind: string): string;
+
+  /**
    * The log line for an error the MCP endpoint's server raised once it listened.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line, which holds no token.
@@ -3614,11 +3628,13 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * Initializes the method.
    * @param method The method that sends the message.
    * @param engine The engine that checks the requested mode.
-   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
+   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there, and a request
+   * that carries no message, such as Send now for a waiting message, reads as none and goes on unchecked.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
+   * outside, a send without a sender token as from the command line, or a Send now as one the person didn't ask for in the window; by
+   * default, the method answers every client.
    */
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
     outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**

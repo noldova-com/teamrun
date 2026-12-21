@@ -255,6 +255,7 @@ describe("Resources", () => {
   });
 
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
+    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
       .toEqual(["Sub-agent \"Search\"", "Background command \"Search\""]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", null)))

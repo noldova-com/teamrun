@@ -202,14 +202,15 @@ export class FormatterService {
       return null;
     const end = payload[ProtocolResources.wakeEndField];
     const ended = Object.isString(end) ? end : null;
+    const several = payload[ProtocolResources.wakeTasksField];
+    if (Array.isArray(several)) {
+      const tasks = several.filter(t => FormatterService.isJsonObject(t)).map(t => FormatterService.wakeTaskOf(t)).filter(t => !Object.isNull(t));
+      return tasks.length === 0 ? null : new WakeReceived(null, [], ended, null, [], 1, tasks);
+    }
     const task = payload[ProtocolResources.wakeTaskField];
     if (!Object.isUndefined(task) && FormatterService.isJsonObject(task)) {
-      const kind = task[ProtocolResources.kindField];
-      const name = task[ProtocolResources.nameField];
-      const ending = task[ProtocolResources.endingField];
-      const text = task[ProtocolResources.textField];
-      return Object.isString(kind) && Object.isString(name)
-        ? new WakeReceived(null, [], ended, new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null)) : null;
+      const ending = FormatterService.wakeTaskOf(task);
+      return Object.isNull(ending) ? null : new WakeReceived(null, [], ended, ending);
     }
     const chats = payload[ProtocolResources.wakeChatsField];
     if (Array.isArray(chats))
@@ -236,6 +237,14 @@ export class FormatterService {
         const text = t[ProtocolResources.textField];
         return Object.isString(name) && FormatterService.isMessageStatus(status) ? [new WakeReply(name, status, Object.isString(text) ? text : null)] : [];
       }), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
+  }
+
+  private static wakeTaskOf(task: JsonObject): WakeTask | null {
+    const kind = task[ProtocolResources.kindField];
+    const name = task[ProtocolResources.nameField];
+    const ending = task[ProtocolResources.endingField];
+    const text = task[ProtocolResources.textField];
+    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null) : null;
   }
 
   public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
@@ -592,13 +601,14 @@ export class FormatterService {
     });
   }
 
-  public unsentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
+  public unsentOf(message: Message, entries: readonly ActivityEntry[], teammates: readonly Teammate[]): readonly SentMessage[] {
     const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
     const failed = new Set(this.callsOf(message, sending, null).filter(t => FormatterService.unsentStatuses.has(t.status)).map(t => t.id));
     const sent = this.sentOf(message, entries);
+    const roster = new StepRoster(teammates, message.teammateId);
     const unsent = sending.flatMap(t => {
       const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
-      return Object.isNull(given) || sent.some(u => u.isSameAs(given)) ? [] : [given];
+      return Object.isNull(given) || sent.some(u => u.redoes(given, roster)) ? [] : [given];
     });
     return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
   }

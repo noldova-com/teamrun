@@ -185,6 +185,31 @@ describe("WakeLineComponent", () => {
       .toEqual([Resources.wakeCommandOutputLabel, ["All passed"]]);
   });
 
+  it("counts the tasks one wake brings and the failed ones, and opens to a closed row for each that opens what it left, kept when the row is drawn again", async () => {
+    const tasks = [new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exited with code 0", "All passed"),
+      new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", "ended as completed", "Found three files."),
+      new WakeTask(ProtocolResources.wakeCommandTask, "npm run build", "exited with code 1", null)];
+    const labels = tasks.map(t => Resources.formatTaskWakeLabel(t.kind, t.name, t.ending));
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, null, [], 1, tasks), SampleData.userMessage, false, new MessageControlState());
+    const rows = (): readonly (string | null)[] => [...part.root.querySelectorAll(".wake-task-row")].map(t => t.getAttribute("aria-expanded"));
+    const closed = [part.text(".wake-toggle"), part.root.querySelector(".wake-replies")];
+    await part.toggleAsync();
+    const opened = [PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-task-text"), rows(), part.texts(".wake-task-body").length];
+    PartReads.one(part.root, ".wake-task:nth-child(1) .wake-task-row").click();
+    PartReads.one(part.root, ".wake-task:nth-child(2) .wake-task-row").click();
+    await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Found three files."]), MarkdownWait.coldImport);
+    const both = [rows(), part.texts(".wake-command .nol-tool-call-output").map(t => t.trim()),
+      [...part.root.querySelectorAll(".wake-task-body")].map(t => t.getAttribute("aria-label"))];
+    PartReads.one(part.root, ".wake-task:nth-child(2) .wake-task-row").click();
+    await Wait.until(() => expect(rows()).toEqual(["true", "false", null]));
+    part = await part.createdAgainAsync();
+
+    expect(closed).toEqual(["3 background tasks ended · 1 failed", null]);
+    expect(opened).toEqual([Resources.wakeTasksLabel, labels, ["false", "false", null], 0]);
+    expect(both).toEqual([["true", "true", null], ["All passed"], labels.slice(0, 2)]);
+    expect(rows()).toEqual(["true", "false", null]);
+  });
+
   it("shows a plain label with nothing to open for an old task's wake, and the notes its message carries", async () => {
     const noted = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "hello", null, SampleData.timestamp), new MessageDetail(1, DetailKind.Note, "Sent by the schedule.", null, SampleData.timestamp)],

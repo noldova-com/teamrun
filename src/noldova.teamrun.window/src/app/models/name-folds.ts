@@ -87,23 +87,39 @@ export class NameFolds {
     return this.countsIn(this.groups.partOf(message));
   }
 
+  public repliesInView(message: Message): readonly Message[] {
+    return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
+  }
+
   private closedNameOverLine(run: WorkRun): Message | null {
     const part = this.groups.partHolding(run);
-    return !Object.isNull(part) && this.isClosed(part.first) && this.rows.work.workingIn(run).length === 0 && this.rows.work.waitingIn(run).length === 0
-      && !this.rows.work.isWaitingOpen(run.waiting) ? part.first : null;
+    return !Object.isNull(part) && this.isClosed(part.first) && this.foldsLine(run) ? part.first : null;
+  }
+
+  private foldsLine(run: WorkRun): boolean {
+    const { work } = this.rows;
+    return work.workingIn(run).length === 0 && work.waitingIn(run).length === 0 && !work.isWaitingOpen(run.waiting);
+  }
+
+  private staysInView(run: WorkRun): boolean {
+    const { work } = this.rows;
+    return !this.foldsLine(run) && work.drawsLine(run.first) && !work.isOnReplyAbove(run.first);
   }
 
   private countsIn(part: ReplyPart): readonly string[] {
-    const messages = [...part.members, ...part.lines.flatMap(t => t.messages)];
-    const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.task ?? []);
+    const lines = part.lines.filter(t => !this.staysInView(t));
+    const messages = [...part.members, ...lines.flatMap(t => t.messages)];
+    const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? []);
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
+    const failed = tasks.filter(t => t.hasFailed).length;
     const ended = messages.filter(t => !Object.isNull(this.formatter.endedTaskOf(t))).length;
-    const received = part.lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
+    const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
     const names = [...new Set(received.flatMap(t => t.names))];
     const work = [
       ...tasks.length === agents ? [] : [Resources.formatBackgroundCommands(tasks.length - agents)],
       ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
-      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)]
+      ...ended === 0 ? [] : [Resources.formatBackgroundTasks(ended)],
+      ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
     ];
     if (received.length === 0)
       return work.length === 0 ? [] : [work.join(Resources.workSeparator)];

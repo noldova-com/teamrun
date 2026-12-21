@@ -23,6 +23,7 @@ export class LocalChatServer implements AsyncDisposable {
   public models: readonly string[] = [LocalChatServer.MODEL];
   public movedTo: string | null = null;
   public readonly summaries: string[] = [];
+  public readonly summaryBodies: Record<string, unknown>[] = [];
   public summary: ILocalChatServerAnswer = { text: "Summary of the work." };
   public beforeSummary: () => void = () => undefined;
   public refusedSummaries: number = 0;
@@ -105,6 +106,7 @@ export class LocalChatServer implements AsyncDisposable {
     const isSummary = text.includes("Summarize the chat below");
     if (isSummary) {
       this.summaries.push(text);
+      this.summaryBodies.push(JSON.parse(text) as Record<string, unknown>);
       this.beforeSummary();
     }
     else

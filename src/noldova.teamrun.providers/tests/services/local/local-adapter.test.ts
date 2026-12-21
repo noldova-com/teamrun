@@ -12,7 +12,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
@@ -264,6 +264,23 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData(["none", "low", "high"], null, '[["none"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData([], null, '[[{"enable_thinking":false}]]', CoreResources.formatTitlePrompt("Fix the login page."))
+  @TestData(["low", "high"], null, '[["low"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  @TestData(["low", "high"], "high", '[["high"]]', CoreResources.formatOwnSummaryPrompt("The login page was fixed."))
+  public async asksATitleOrASummaryAtTheModelsLowestThinkingUnlessTheTeammateChoseALevelAsync(levels: readonly string[], effort: string | null, sent: string,
+    prompt: string): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "An answer." });
+    turn.server.tellLevels(...levels);
+
+    await turn.askIsolatedAsync({ isolated: true, effort, prompt });
+
+    Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.levelsOf([...turn.server.bodies, ...turn.server.summaryBodies])));
+  }
+
+  @TestMethod
   public async goesOnPastTwentyFourToolStepsUntilTheModelAnswersAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync(...LocalAdapterTests.reads(30, "missing"), { text: "All read." });
 
@@ -427,6 +444,29 @@ export class LocalAdapterTests {
       turn.server.summaries[0]);
     Assert.areEqual(JSON.stringify(["system", "user"]), JSON.stringify(roles));
     Assert.isTrue(JSON.stringify(turn.server.messages(2)[1]).includes("data:image/png"));
+  }
+
+  @TestMethod
+  @TestData({ text: " " }, "Stopped: this reply filled the model's context, and the model wrote no summary to go on from.", 0)
+  @TestData({ reasoning: "Weighing what matters.", text: "Summary of the work." },
+    "This reply filled the model's context, so TeamRun had the model summarize its earlier work and went on from the summary.", 1)
+  public async summarizesBeforeARequestThatWouldNotFitAndShowsTheSummaryAsThinkingAsync(summary: ILocalChatServerAnswer, note: string, answered: number):
+    Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First." }, { text: "Second." }, { text: "Third." });
+    turn.seeImages();
+    turn.server.countTokens = () => null;
+    turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 6000 }, modalities: { vision: true } });
+    const attachments = LocalAdapterTests.attach(turn).filter(t => t.mediaType.startsWith("image/"));
+    const first = await turn.runAsync({ prompt: "First picture.", attachments });
+    await turn.runAsync({ prompt: "Second picture.", attachments, resume: first.nativeSessionId });
+    turn.server.summary = summary;
+    const thinking = turn.listener.thinking;
+
+    await turn.runAsync({ prompt: "Third picture.", attachments, resume: first.nativeSessionId });
+
+    Assert.areEqual(JSON.stringify([note]), JSON.stringify(LocalAdapterTests.notesOf(turn)));
+    Assert.areEqual(JSON.stringify([1, 2 + answered]), JSON.stringify([turn.server.summaries.length, turn.server.bodies.length]));
+    Assert.isTrue(turn.listener.thinking >= thinking + 2 * answered, `${String(thinking)} ${String(turn.listener.thinking)}`);
   }
 
   @TestMethod
@@ -1837,7 +1877,11 @@ export class LocalAdapterTests {
   }
 
   private static askedOf(turn: LocalTurn): readonly (readonly unknown[])[] {
-    return turn.server.bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
+    return LocalAdapterTests.levelsOf(turn.server.bodies);
+  }
+
+  private static levelsOf(bodies: readonly Record<string, unknown>[]): readonly (readonly unknown[])[] {
+    return bodies.map(t => [t["reasoning_effort"], t["chat_template_kwargs"]].filter(value => !Object.isUndefined(value)));
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {

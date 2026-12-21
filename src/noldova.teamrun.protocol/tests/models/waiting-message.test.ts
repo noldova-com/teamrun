@@ -17,7 +17,9 @@ import {
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
-  WaitingMessagesPayload
+  WaitingMessagesPayload,
+  WaitingNotice,
+  WaitingNoticeKind
 } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -105,6 +107,18 @@ export class WaitingMessageTests {
     Assert.areEqual(0, new WaitingMessagesPayload("chat-2", []).messages.length);
     Assert.throws(() => new WaitingMessagesPayload(" ", []), ArgumentException);
     Assert.areEqual("messages", Assert.throws(() => new WaitingMessagesPayload("chat-1", [value, other]), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public carriesTheNoticesThatWaitForResumeAndKeepsThemInALaterPart(): void {
+    const notices = [new WaitingNotice("wake-1", WaitingNoticeKind.Command, "Run the tests"), new WaitingNotice("wake-2", WaitingNoticeKind.Chat, null)];
+    const payload = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", [], false, notices).toJson());
+
+    Assert.areEqual("wake-1 Command Run the tests,wake-2 Chat null", payload.after(null).notices.map(t => `${t.id} ${t.kind} ${t.name}`).join(","));
+    Assert.isFalse(Object.hasOwn(new WaitingMessagesPayload("chat-1", []).toJson(), "notices"));
+    Assert.areEqual("$.notices.0.kind", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [],
+      notices: [{ id: "wake-1", kind: "Other", name: null }] }), JsonException).path);
+    Assert.throws(() => new WaitingNotice(" ", WaitingNoticeKind.SubAgent, null), ArgumentException);
   }
 
   @TestMethod

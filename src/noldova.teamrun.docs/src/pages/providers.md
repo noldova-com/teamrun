@@ -393,7 +393,11 @@ With no file in the folder, a turn says no local model was found, and asks for a
   When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary, and a line in the reply says so.
   A tool result too large for the context is cut in the middle for the model, and you still see it whole.
 - **Limits:** a command stops after 120 seconds.
-- **Not offered:** plan mode, sub-agents, background commands, its own commands, and chat titles.
+- **Chat titles:** the model names a new chat.
+  Without a chosen level, it's asked with thinking off where the model can turn thinking off, or else at the lowest level it names, so the title comes soon.
+  A model whose levels TeamRun can't rank thinks as its server sets.
+  A summary TeamRun asks it for, at a handover or a compaction, goes the same way when the teammate has no level chosen; with one chosen, it uses that level.
+- **Not offered:** plan mode, sub-agents, background commands, and its own commands.
 - **Compaction:** TeamRun compacts its session: see [Sessions TeamRun compacts](#sessions-teamrun-compacts).
 
 ### Sessions TeamRun compacts
