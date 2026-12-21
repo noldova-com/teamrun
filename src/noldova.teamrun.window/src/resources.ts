@@ -509,6 +509,13 @@ export class Resources {
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
+  public static readonly pullRequestHourlyRequests: number = 600;
+  public static readonly pullRequestLongestAhead: number = 720_000;
+  public static readonly pullRequestRecentAge: number = 60_000;
+  public static readonly pullRequestReadRequests: number = 4;
+  public static readonly pullRequestNumberRequests: number = 2;
+  public static readonly millisecondsPerHour: number = 3_600_000;
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
   public static readonly chatPullRequestsCardsLabel: string = "Pull requests";

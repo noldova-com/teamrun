@@ -18,6 +18,7 @@ import { TeammatePullRequestsComponent } from "../../../../src/app/components/te
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
+import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
@@ -123,6 +124,17 @@ describe("TeammatePullRequestsComponent", () => {
     PartReads.one(card, ".check-link").click();
     expect(context.links).toEqual(["https://github.com/noldova-com/app/pull/5", "https://github.com/noldova-com/app/actions/runs/5"]);
     expect(texts(card, ".check-name")).toEqual(["Check 2 failed"]);
+  });
+
+  it("asks for recent answers of its own teammate when its card opens", async () => {
+    put(1, [CheckState.Succeeded]);
+    await showAsync();
+    await Wait.until(() => expect(counts()).toEqual(["open 1"]));
+    const readRecent = vi.spyOn(TeammateOpenPullRequests.of(context), "readRecent");
+
+    const card = openCard();
+    expect(readRecent.mock.calls).toEqual([["t1"]]);
+    expect(texts(card, ".name, .total, .title")).toEqual(["Builder", "1 pull request", "Change 1"]);
   });
 
   it("shows five pull requests, 16 px apart, and the rest after a press, moving the focus to the first of them", async () => {

@@ -75,6 +75,11 @@ export class TeammatePullRequestsComponent {
     });
   }
 
+  protected startCard(): void {
+    this.isOpen.set(false);
+    this.lists.readRecent(this.teammateId());
+  }
+
   protected openPage(url: string): void {
     void this.context.openLinkAsync(url);
   }

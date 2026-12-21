@@ -2346,6 +2346,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ChatPullRequests` finds each folder's repository with `git.scanRepositories`, its branch and GitHub remote with `git.status`, and follows the branch through `PullRequestWatch`, which reads each branch once for every chat and view that shows it.
   The watch reads a branch's pull request with the GitHub module's `readBranchPullRequest`, never fresh, so the module's ETag cache answers most reads with a 304 that costs no quota.
   It reads again after 60 seconds while checks run, 3 minutes while the pull request is open, 5 minutes while the branch has none and 30 minutes once it is merged or closed, four times as long while the window isn't focused, and twice as long after each failure up to 30 minutes.
+  All branches of a window share about 600 requests an hour (#1841): a read takes four, and two more for each pull request read by its number, so when the usual pace would send more, every branch waits longer by the same factor.
+  With 30 open pull requests each is read about every 12 minutes, one with running checks three times as often as a quiet one.
+  Opening a teammate's card reads that teammate's pull requests at once when their answers are over a minute old.
+  Every other branch then waits longer by the time those requests take from the hour, and at most 120 requests are sent ahead this way.
+  The unfocused window's factor isn't multiplied with this one: the longer of the two waits counts.
+  A hidden window reads nothing, and reads what became due once it shows again.
+  A branch nobody follows any more keeps its answer until its next read would have been due, so choosing a chat again reads only what is due.
+  A sign-in or sign-out forgets it.
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
   The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.
   Each row is a button with the state's icon, the number and title, the checks, the review and the lines added and removed, and opens the pull request; under them each repository shows its uncommitted files and lines from `git.diffTotals`.
