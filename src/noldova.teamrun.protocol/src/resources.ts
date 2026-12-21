@@ -251,6 +251,7 @@ export class Resources {
   public static readonly jsonObjectStart: string = "{";
   public static readonly typeField: string = "type";
   public static readonly movePathField: string = "move_path";
+  public static readonly earlierPathsField: string = "earlierPaths";
   public static readonly diffContextPrefix: string = " ";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";

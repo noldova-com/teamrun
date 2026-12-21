@@ -13,13 +13,17 @@ export class FileEdit {
   public readonly path: string;
   public readonly kind: string;
   public readonly lines: readonly DiffLine[];
-  public readonly movePath: string | null;
+  public readonly earlierPaths: readonly string[];
 
-  public constructor(path: string, kind: string, lines: readonly DiffLine[], movePath: string | null = null) {
+  public constructor(path: string, kind: string, lines: readonly DiffLine[], earlierPaths: readonly string[] = []) {
     this.path = path;
     this.kind = kind;
     this.lines = lines;
-    this.movePath = movePath;
+    this.earlierPaths = earlierPaths;
+  }
+
+  public get startPath(): string {
+    return this.earlierPaths[0] ?? this.path;
   }
 
   public get additions(): number {

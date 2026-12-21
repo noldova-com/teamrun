@@ -178,12 +178,14 @@ describe("ReplyReasons", () => {
     const inside = reply.withFiles([new FileChangeSummary("d:/Repo/src/a.ts", "update", 1, 1, true)]);
     const output = reply.withFiles([new FileChangeSummary("out.txt", "create", 1, 0, false, true)]);
     const read = [own, written, outside, inside, output].map(t => reasons.changedFilesOf(t).length);
+    const left = reply.withFiles([new FileChangeSummary("D:\\other\\a.ts", "move", 0, 0, false, false, ["D:\\repo\\a.ts"])]);
+    const leftCount = reasons.changedFilesOf(left).length;
     const folder = vi.spyOn(store, "folderOf").mockReturnValue("D:\\repo\\");
     read.push(reasons.changedFilesOf(inside).length);
     folder.mockReturnValue(null);
     read.push(reasons.changedFilesOf(inside).length, reasons.changedFilesOf(written).length);
 
-    expect(read).toEqual([1, 2, 0, 1, 0, 1, 0, 2]);
+    expect([leftCount, read]).toEqual([1, [1, 2, 0, 1, 0, 1, 0, 2]]);
     expect(reasons.changedFilesOf(written).map(t => t.path)).toEqual(["a.ts", "shot.png"]);
   });
 

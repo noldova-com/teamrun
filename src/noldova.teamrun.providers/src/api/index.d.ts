@@ -11836,6 +11836,9 @@ export declare class CodexFileChange {
 
   /** The change as a request's card reads it: `path`, which is the name, `kind` and `diff`. */
   public toJson(): JsonObject;
+
+  /** The change as a reply's step keeps it: `path`, `kind`, with the new path as `move_path` for a moved file, and `diff`. */
+  public toChangeJson(): JsonObject;
 }
 
 /**

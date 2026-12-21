@@ -52,22 +52,22 @@ export class EditedFilesComponent {
   }
 
   protected isOpen(path: string): boolean {
-    return this.expansion().files().has(path);
+    return this.keysOf(path).some(t => this.expansion().files().has(t));
   }
 
   protected async toggle(path: string): Promise<void> {
     const load = this.beforeExpand();
     if (!this.isOpen(path) && !Object.isNull(load) && !await load())
       return;
-    this.expansion().files.update(t => EditedFilesComponent.toggled(t, path));
+    this.expansion().files.update(t => EditedFilesComponent.toggled(t, this.keysOf(path)));
   }
 
   protected isWrapped(path: string): boolean {
-    return this.expansion().wrappedFiles().has(path);
+    return this.keysOf(path).some(t => this.expansion().wrappedFiles().has(t));
   }
 
   protected toggleWrap(path: string): void {
-    this.expansion().wrappedFiles.update(t => EditedFilesComponent.toggled(t, path));
+    this.expansion().wrappedFiles.update(t => EditedFilesComponent.toggled(t, this.keysOf(path)));
   }
 
   protected showAll(): void {
@@ -107,6 +107,10 @@ export class EditedFilesComponent {
     }
   }
 
+  private keysOf(path: string): readonly string[] {
+    return this.edits().filter(t => t.path === path).flatMap(t => ReplyExpansion.pathsOf(t, this.edits()));
+  }
+
   private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {
     return this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
   }
@@ -125,10 +129,7 @@ export class EditedFilesComponent {
     return path.endsWith(Resources.slash) || path.endsWith(Resources.backslash);
   }
 
-  private static toggled(current: ReadonlySet<string>, path: string): ReadonlySet<string> {
-    const next = new Set(current);
-    if (!next.delete(path))
-      next.add(path);
-    return next;
+  private static toggled(current: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> {
+    return new Set(keys.some(t => current.has(t)) ? [...current].filter(t => !keys.includes(t)) : [...current, ...keys.slice(0, 1)]);
   }
 }

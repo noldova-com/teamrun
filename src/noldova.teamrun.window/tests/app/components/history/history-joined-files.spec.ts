@@ -169,6 +169,41 @@ describe("HistoryComponent with the edited files of replies joined under one hea
     expect(joined.lines).toEqual(["@@ -1 +1,2 @@", "-one", "+two", "+three", "next reply: @@ -2 +2 @@", "-three", "+four"]);
   });
 
+  it("keeps a file that replies moved and edited in one row at its last path, and a new file at its old path in a row of its own", async () => {
+    const moved = (to: string): string => JSON.stringify({ type: "update", move_path: to });
+    joined.reply("I fixed the link.", 1, first).reply("I moved it.", 2, JoinedFiles.edit("a.ts", String.empty, moved("b.ts")))
+      .reply("I fixed it again.", 3, JoinedFiles.edit("b.ts", secondDiff), JoinedFiles.edit("b.ts", String.empty, moved("c.ts"), 1))
+      .reply("I added a new one.", 4, JoinedFiles.edit("a.ts", "new\n", "add"));
+    await feed.openAsync();
+    await joined.openListAsync();
+    await joined.openFileAsync("c.ts");
+    const open = [joined.summaries, joined.files, joined.lines];
+    await joined.openFileAsync("c.ts");
+
+    await joined.openFileAsync("a.ts");
+
+    expect(open).toEqual([["Added 1 file, moved 1 file +4 -2"], ["c.ts Moved +3 -2", "a.ts Added +1 -0"], [...firstLines, ...secondLines]]);
+    expect(joined.lines).toEqual(["+new"]);
+  });
+
+  it("reads only the diffs of a moved file's own changes, under the path each reply had it at", async () => {
+    const diff = "@@ -1 +1 @@\n-a\n+b\n";
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(diff, diff.length, true).toJson());
+    const moved = new FileChangeSummary("b.ts", "move", 1, 1, true, false, ["a.ts"]);
+    joined.shortened("I moved it.", 1, [moved, new FileChangeSummary("d.ts", "update", 1, 1, true)],
+      JoinedFiles.cutMove("a.ts", "b.ts", diff), JoinedFiles.cut("d.ts", diff, 1))
+      .shortened("I fixed it.", 2, [new FileChangeSummary("b.ts", "update", 1, 1, true)], JoinedFiles.cut("b.ts", diff));
+    await feed.openAsync();
+    await joined.openListAsync();
+
+    await joined.openFileAsync("b.ts");
+    await Wait.until(() => expect(joined.lines).toEqual(["@@ -1 +1 @@", "-a", "+b", "next reply: @@ -1 +1 @@", "-a", "+b"]));
+    const reads = feed.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageContentRead))
+      .map(t => MessageContentReadParams.fromJson(t.parameters)).map(t => `${t.messageId} ${t.sequence}`);
+
+    expect([joined.files, reads]).toEqual([["b.ts Moved +2 -2", "d.ts Edited +1 -1"], ["m1 0", "m2 0"]]);
+  });
+
   it("shows no line between the replies' changes when the later one deleted the file and brings none of its lines", async () => {
     joined.reply("I fixed the link.", 1, first).reply("I dropped the page.", 2, JoinedFiles.edit("a.ts", "", "delete"));
     await feed.openAsync();

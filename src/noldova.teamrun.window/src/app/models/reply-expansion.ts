@@ -8,6 +8,8 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 
+import type { FileChangeSummary, FileEdit } from "@noldova/teamrun.protocol";
+
 import type { OpenFilePart } from "./open-file-part";
 
 export class ReplyExpansion {
@@ -39,6 +41,15 @@ export class ReplyExpansion {
     this.planChoice = signal(null);
     this.planFinished = signal(null);
     this.handovers = signal(new Set());
+  }
+
+  public static pathsOf(edit: FileEdit | FileChangeSummary, edits: readonly (FileEdit | FileChangeSummary)[]): readonly string[] {
+    return [edit.path, ...edit.earlierPaths.filter(t => t !== edit.path && edits.every(u => u.path !== t))];
+  }
+
+  public openOf<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly T[] {
+    const files = this.files();
+    return files.size === 0 ? [] : edits.filter(t => ReplyExpansion.pathsOf(t, edits).some(u => files.has(u)));
   }
 
   public get hasFileChanges(): boolean {

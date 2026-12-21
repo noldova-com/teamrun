@@ -1228,6 +1228,22 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async listsADocumentMovedTwiceOnlyAtItsLastPathAndANewOneAtItsOldPath(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const move = (path: string, to: string): JsonObject => ({ path, kind: { type: "update", move_path: to }, diff: null });
+    const steps = [move("A.md", "B.md"), move("B.md", "C.md"), { path: "A.md", kind: "add", diff: null }]
+      .map((change, index) => new MessageDetail(index, DetailKind.FileChange, "Changed files", { changes: [change] }, "t"));
+    await host.messages.insertAsync(new Message("reply-1", chat.id, 1, MessageAuthor.Provider, "msg-0", MessageStatus.Completed, steps,
+      MessagesServiceTests.provenance(), "t", "t", "2026-11-20T09:00:00.000Z", [], "tm-ada", "Ada"));
+
+    const work = await host.messages.readTeammateWorkAsync("tm-ada");
+
+    Assert.areEqual([join(project.rootPath, "C.md"), join(project.rootPath, "A.md")].join("|"), work.documents.map(t => t.path).join("|"));
+  }
+
+  @TestMethod
   public async keepsATeammatesNewestTwentyDocumentsLeavingOutAnOlderReplysOnes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

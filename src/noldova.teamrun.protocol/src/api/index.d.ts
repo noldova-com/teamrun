@@ -2416,6 +2416,10 @@ export declare class Resources {
    */
   public static readonly typeField: string;
   /**
+   * The earlierPathsField protocol value.
+   */
+  public static readonly earlierPathsField: string;
+  /**
    * The movePathField protocol value.
    */
   public static readonly movePathField: string;
@@ -13556,7 +13560,7 @@ export declare class DiffLine {
  */
 export declare class FileEdit {
   /**
-   * The recorded file path.
+   * The recorded file path; for a moved file, the last one.
    */
   public readonly path: string;
   /**
@@ -13568,17 +13572,21 @@ export declare class FileEdit {
    */
   public readonly lines: readonly DiffLine[];
   /**
-   * The path a move took the file to, or null for any other change.
+   * The paths the file had before, from the one it started at; empty for a file that never moved.
    */
-  public readonly movePath: string | null;
+  public readonly earlierPaths: readonly string[];
   /**
    * Creates a file change.
    * @param path The recorded path.
    * @param kind The recorded change kind.
    * @param lines Immutable parsed lines retained by this instance.
-   * @param movePath The path a move took the file to, or null for any other change.
+   * @param earlierPaths The paths the file had before, from the one it started at; none by default.
    */
-  public constructor(path: string, kind: string, lines: readonly DiffLine[], movePath?: string | null);
+  public constructor(path: string, kind: string, lines: readonly DiffLine[], earlierPaths?: readonly string[]);
+  /**
+   * The path the file started at: the first of its earlier paths, or its own path when it never moved.
+   */
+  public get startPath(): string;
   /**
    * The count of added lines.
    */
@@ -13598,7 +13606,7 @@ export declare class FileEdit {
  */
 export declare class FileChangeSummary {
   /**
-   * The nonblank recorded file path.
+   * The nonblank recorded file path; for a moved file, the last one.
    */
   public readonly path: string;
   /**
@@ -13623,6 +13631,10 @@ export declare class FileChangeSummary {
    */
   public readonly commandOutput: boolean;
   /**
+   * The paths the file had before, from the one it started at; empty for a file that never moved, and for a value without the field.
+   */
+  public readonly earlierPaths: readonly string[];
+  /**
    * Creates a file summary.
    * @param path Nonblank path.
    * @param kind Change kind.
@@ -13630,10 +13642,16 @@ export declare class FileChangeSummary {
    * @param deletions Nonnegative integer count.
    * @param hasDiff Whether diff content exists.
    * @param commandOutput Whether the file is only a command's own output; false by default.
+   * @param earlierPaths The paths the file had before, from the one it started at; none by default.
    * @throws ArgumentException When path is blank.
    * @throws ArgumentOutOfRangeException When a count is invalid.
    */
-  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean);
+  public constructor(path: string, kind: string, additions: number, deletions: number, hasDiff: boolean, commandOutput?: boolean,
+    earlierPaths?: readonly string[]);
+  /**
+   * The path the file started at: the first of its earlier paths, or its own path when it never moved.
+   */
+  public get startPath(): string;
   /**
    * Summarizes a parsed change without retaining its lines.
    * @param edit The parsed change.
@@ -13654,6 +13672,41 @@ export declare class FileChangeSummary {
    * @returns A new plain JSON object.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * One file followed through its changes, whatever moved it, as one row of a list of changed files.
+ */
+export declare class FileTrail<T extends FileEdit | FileChangeSummary> {
+  /**
+   * The path the file ended at.
+   */
+  public readonly path: string;
+  /**
+   * What happened to the file over all its changes: `add`, `delete`, `move` when it ended at another path than it started at, or `update`.
+   */
+  public readonly kind: string;
+  /**
+   * The paths the file had before, from the one it started at; empty for a file that never moved.
+   */
+  public readonly earlierPaths: readonly string[];
+  /**
+   * The file's changes, in their order.
+   */
+  public readonly changes: readonly T[];
+  /**
+   * The changes whose lines count: all of them, but those a working tree's whole diff took the place of.
+   */
+  public readonly counted: readonly T[];
+  /**
+   * Creates a followed file.
+   * @param path The path it ended at.
+   * @param kind What happened to it.
+   * @param earlierPaths The paths it had before, from the one it started at.
+   * @param changes Its changes, in their order.
+   * @param counted Its changes whose lines count.
+   */
+  public constructor(path: string, kind: string, earlierPaths: readonly string[], changes: readonly T[], counted: readonly T[]);
 }
 
 /**
@@ -14076,16 +14129,20 @@ export declare class ReplyStartReader {
  * new or deleted file's content where a unified diff would be, so in a list with neither ACP's `tool` nor TeamRun's working-tree
  * `source` beside it, that content counts as the file's added or removed lines, whatever its lines look like; every other list's
  * changes are read as diffs.
+ * @remarks
+ * A file is one row through its moves: at its last path, `move` when that isn't the path it started at, with the lines of all its changes. One
+ * added and then moved is `add`, one moved away and back is `update`, or no row when no line changed, and a file added later at a path
+ * another one left has its own row. A file moved onto another one takes that one's row in, and one added and moved onto another is that one's `update`.
  */
 export declare class FileChangeReader {
   /**
-   * Parses and merges changes by file path within one reply.
+   * Parses and merges the changes of each file within one reply.
    * @param message The recorded message.
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsOf(message: Message): readonly FileEdit[];
   /**
-   * Parses and merges changes by file path within some of a reply's details.
+   * Parses and merges the changes of each file within some of a reply's details.
    * @param details The recorded details, in order.
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
@@ -14104,12 +14161,11 @@ export declare class FileChangeReader {
    */
   public commandOutputsOf(message: Message): readonly FileEdit[];
   /**
-   * Gathers the edits of one file, or their counts, as for a card that lists the files of several replies.
-   * @param edits The edits of the replies, or their counts, in the order the replies came.
-   * @returns One list per file in first-seen order, each with that file's edits in their order; paths are the same file as in `editsOf`, so a
-   * Windows path matches in any case and with either separator.
+   * Follows each file through the edits of several replies, or their counts, by the rule `editsOf` follows within one reply.
+   * @param replies Each reply's edits, or their counts, in the order the replies came; the changes of one reply apply together.
+   * @returns One trail per file in first-seen order; a Windows path matches in any case and with either separator.
    */
-  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[];
+  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[]): readonly FileTrail<T>[];
   /**
    * Tells whether two paths name the same file.
    * @param path A changed file's path.
@@ -14126,7 +14182,7 @@ export declare class FileChangeReader {
   /**
    * Finds the details a reply's changes are read from: the steps that changed a file, and the results that hold their patches.
    * @param details The recorded details, in order.
-   * @param path The file whose changes to find; `null`, the default, for every file.
+   * @param path The last path of the file whose changes to find, wherever it was then; `null`, the default, for every file.
    * @returns The details' sequence numbers, in order.
    */
   public sequencesOf(details: readonly MessageDetail[], path?: string | null): readonly number[];

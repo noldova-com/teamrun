@@ -33,8 +33,6 @@ describe("ReplyFiles", () => {
 
   it("finds a file whichever way its Windows path is written, and no other", () => {
     for (const files of [ReplyFiles.of(reply), ReplyFiles.of(shortened)]) {
-      expect(["C:\\repo\\a.ts", "c:/Repo/a.ts", "/repo/chart.png", "/repo/build.log", "C:\\repo\\b.ts"].map(t => files.changes(t)))
-        .toEqual([true, true, true, false, false]);
       expect(["c:/Repo/a.ts", "/repo/build.log"].map(t => files.editsOf(t).map(u => u.path))).toEqual([["C:\\repo\\a.ts"], []]);
     }
   });

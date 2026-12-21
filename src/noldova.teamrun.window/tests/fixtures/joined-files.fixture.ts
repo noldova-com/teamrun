@@ -53,6 +53,12 @@ export class JoinedFiles {
       [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
   }
 
+  public static cutMove(path: string, movePath: string, diff: string, sequence: number = 0): MessageDetail {
+    const kind = { type: "update", move_path: movePath };
+    return new MessageDetail(sequence, DetailKind.FileChange, "Changed files", { changes: [{ path, kind, diff: "@@" }] },
+      SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["payload", "changes", 0, "diff"]), diff.length)]);
+  }
+
   public static cutList(path: string, length: number): MessageDetail {
     return new MessageDetail(0, DetailKind.FileChange, "Changed files", { files: [path], changes: [] }, SampleData.timestamp, null, [],
       [new ContentClip(ContentClip.pathOf(["payload", "changes"]), length)]);

@@ -227,6 +227,7 @@ export { PanelOutcome } from "../enums/panel-outcome.js";
 export { DiffLine } from "../models/diff-line.js";
 export { FileEdit } from "../models/file-edit.js";
 export { FileChangeSummary } from "../models/file-change-summary.js";
+export { FileTrail } from "../models/file-trail.js";
 export { ReplySummary } from "../models/reply-summary.js";
 export { ReplyPage } from "../models/methods/reply-page.js";
 export { FileChangeReader } from "../services/file-change.reader.js";

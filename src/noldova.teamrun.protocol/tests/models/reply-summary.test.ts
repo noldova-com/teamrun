@@ -204,6 +204,19 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public carriesTheEarlierPathsOfAMovedFileAndReadsAValueWithoutThemAsNeverMoved(): void {
+    const moved = new FileChangeSummary("c", "move", 1, 0, true, false, ["a", "b"]);
+    const still = new FileChangeSummary("c", "update", 1, 0, true);
+
+    Assert.areEqual("a,b", FileChangeSummary.fromJson(moved.toJson()).earlierPaths.join(","));
+    Assert.areEqual("a", moved.startPath);
+    Assert.isFalse("earlierPaths" in still.toJson());
+    Assert.areEqual(0, FileChangeSummary.fromJson(still.toJson()).earlierPaths.length);
+    Assert.areEqual("c", still.startPath);
+    Assert.throws(() => FileChangeSummary.fromJson({ ...moved.toJson(), earlierPaths: "a" }), JsonException);
+  }
+
+  @TestMethod
   public rejectsInvalidWireFieldsAndCounts(): void {
     Assert.throws(() => new FileChangeSummary(" ", "update", 0, 0, false), ArgumentException);
     Assert.throws(() => new FileChangeSummary("a", "update", -1, 0, true), ArgumentOutOfRangeException);

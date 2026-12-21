@@ -29,10 +29,6 @@ export class ReplyFiles {
     return this.files.map(t => t instanceof FileEdit ? FileChangeSummary.fromEdit(t) : t);
   }
 
-  public changes(path: string): boolean {
-    return this.files.some(t => ReplyFiles.reader.isSameFile(t.path, path));
-  }
-
   public editsOf(path: string): readonly FileEdit[] {
     return ReplyFiles.editsIn(this.reply).filter(t => ReplyFiles.reader.isSameFile(t.path, path));
   }
