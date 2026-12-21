@@ -14,6 +14,7 @@ import {
 
 import { AnswerLineRow } from "../../../src/app/models/answer-line-row";
 import { UnseenCharacters } from "../../../src/app/models/unseen-characters";
+import { Resources } from "../../../src/resources";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("AnswerLineRow", () => {
