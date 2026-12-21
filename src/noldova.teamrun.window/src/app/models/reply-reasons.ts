@@ -33,7 +33,8 @@ export class ReplyReasons {
     if (this.needsPerson(reply))
       return true;
     const facts = this.factsOf(reply);
-    return !facts.answersChat && !ChatDetails.isEmptyText(facts.texts.at(-1) ?? String.empty);
+    const texts = ChatDetails.lastTextOnly() ? facts.texts : facts.texts.slice(-1);
+    return !facts.answersChat && texts.some(t => !ChatDetails.isEmptyText(t));
   }
 
   public needsPerson(reply: Message): boolean {

@@ -20,6 +20,7 @@ import type { Message } from "../models/message.js";
 import type { MessageDetail } from "../models/message-detail.js";
 import { Resources } from "../resources.js";
 import { FileFollower } from "./file-follower.js";
+import { UnifiedDiffReader } from "./unified-diff.reader.js";
 
 export class FileChangeReader {
   public editsOf(message: Message): readonly FileEdit[] {
@@ -139,7 +140,7 @@ export class FileChangeReader {
     const patch = Object.isString(toolUseId) ? patches.get(toolUseId) : undefined;
     if (!Object.isUndefined(patch) && Resources.patchedTools.includes(tool))
       return [new FileEdit(path, patch.startsWith(Resources.newFilePatchStart) ? Resources.addKind : Resources.updateKind,
-        FileChangeReader.parseUnifiedDiff(patch))];
+        UnifiedDiffReader.read(patch))];
     switch (tool) {
       case Resources.notebookEditTool:
         return [new FileEdit(path, Resources.updateKind,
@@ -182,18 +183,6 @@ export class FileChangeReader {
     return [...removed, ...added];
   }
 
-  private static parseUnifiedDiff(diff: string): DiffLine[] {
-    return diff.split(Resources.lineSeparator).filter(t => t.length > 0).map(line => {
-      if (line.startsWith(Resources.diffAddedFilePrefix) || line.startsWith(Resources.diffRemovedFilePrefix) || line.startsWith(Resources.diffHunkPrefix))
-        return new DiffLine(DiffLineKind.Meta, line);
-      if (line.startsWith(Resources.diffAddedPrefix))
-        return new DiffLine(DiffLineKind.Added, line.slice(1));
-      if (line.startsWith(Resources.diffRemovedPrefix))
-        return new DiffLine(DiffLineKind.Removed, line.slice(1));
-      return new DiffLine(DiffLineKind.Context, line.startsWith(Resources.diffContextPrefix) ? line.slice(1) : line);
-    });
-  }
-
   private static kindOf(kind: JsonValue | undefined): string {
     const value = Object.isString(kind) && kind.startsWith(Resources.jsonObjectStart) ? FileChangeReader.parse(kind) : kind;
     if (Object.isString(value))
@@ -221,7 +210,7 @@ export class FileChangeReader {
   private static changeLines(kind: string, diff: string, sendsContent: boolean): DiffLine[] {
     const whole = !sendsContent ? null : kind === Resources.addKind ? DiffLineKind.Added : kind === Resources.deleteKind ? DiffLineKind.Removed : null;
     if (Object.isNull(whole))
-      return FileChangeReader.parseUnifiedDiff(diff);
+      return UnifiedDiffReader.read(diff);
     if (diff.length === 0)
       return [];
     const content = diff.endsWith(Resources.lineSeparator) ? diff.slice(0, -Resources.lineSeparator.length) : diff;

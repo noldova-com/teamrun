@@ -123,17 +123,21 @@ describe("the approving page's docs shots of a reply that left agents working in
     AppearanceFixture.reset();
   });
 
-  it("shows a finished reply whose name row says 1 agent running after its time and buttons, under the question, in light and dark", async () => {
-    create(running);
+  it("shows a finished reply whose name row says Working for and 1 agent running after its buttons, under the question, in light and dark", async () => {
+    create(running, [], "640px");
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
+    const rect = (selector: string): DOMRect => Required.of(framed.querySelector(selector)).getBoundingClientRect();
+    expect(rect(".stats-button").right).toBeLessThanOrEqual(rect(".cancel").left);
+    expect(shownIn(".name-work .name-text")).toBe("Working for 15m 0s");
     await DocsShot.takeAsync("approving-background-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 
-  it("shows a finished reply whose name row says 1 task running at its end, with no Stop, under the question, in light and dark", async () => {
+  it("shows a finished reply with only text whose name row says Working for and 1 task running at its end, with no Stop, under the question, in light and dark", async () => {
     create(building, [build], "640px");
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 task running"), MarkdownWait.coldImport);
+    expect(shownIn(".name-work .name-text")).toBe("Working for 15m 0s");
     expect(framed.querySelector(".cancel")).toBeNull();
     await DocsShot.takeAsync("approving-task-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });

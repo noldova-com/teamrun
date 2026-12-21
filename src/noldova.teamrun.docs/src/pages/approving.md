@@ -251,13 +251,13 @@ A reply's header counts its tasks still running, such as `2 tasks running`, and 
 TeamRun's own sub-agents still running after the reply count there too.
 The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
 
-![A question, then a finished reply whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
+![A question, then a finished reply with only text whose name row says Working for and 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
 When the last one ended just before you chose the count, the panel opens it under **Finished**.
 
-![A question, then a finished reply whose name row shows its time, how long it worked, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
+![A question, then a finished reply whose name row shows its time, how long it has been working, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)
 
 A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
 Once that work ends, the reply's **Show stats** lists under **Time in background** how long it went on after the reply, such as 8m 25s.

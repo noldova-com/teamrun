@@ -95,14 +95,14 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(feed.messageIds()).toEqual(["m1", "m7"]);
     expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-label"))).toEqual(isLastTextOnly ? [] : ["2 empty replies"]);
     expect(rows.map(t => [...t.querySelectorAll(".nol-markdown-view")].map(u => u.textContent.trim()).filter(u => endings.includes(u))))
-      .toEqual([isLastTextOnly ? [] : ["Done."], ["Done."]]);
+      .toEqual([["Done."], ["Done."]]);
     expect([feed.all(".work-open").map(t => t.getAttribute("aria-expanded")), rows.map(t => t.querySelectorAll(".run-toggle, .activity-toggle").length)])
       .toEqual([isLastTextOnly ? ["true"] : ["true", "true"], isLastTextOnly ? [1, 0] : [1, 1]]);
     expect(feed.lines().filter(t => t.endsWith("Nothing to answer here."))).toHaveLength(isLastTextOnly ? 0 : 2);
     expect(listed.filter(t => t === ".")).toEqual([]);
   });
 
-  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, with only the last text shown %s", async isLastTextOnly => {
+  it.each([false, true])("keeps the listed text of a reply to the person's own message, while it runs and once it ends, also after a step, unless only the last text is shown, with only the last text shown %s", async isLastTextOnly => {
     const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["Done.", "."]).set(Resources.showLastTextOnlySetting, isLastTextOnly)
       .own("Is it done?", 0).thought("Done.", 0).own("And now?", 1).thought(".", 1, [step]).own("Sure?", 2);
@@ -112,10 +112,11 @@ describe("HistoryComponent with messages from other chats", () => {
     await feed.putAsync(5, "m4", [SampleData.detail(0, DetailKind.Text, "Done.")], MessageStatus.Completed, 2);
 
     await Wait.until(() => expect(feed.outline().filter(t => t.startsWith("Lead")))
-      .toEqual(["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]), MarkdownWait.coldImport);
+      .toEqual(isLastTextOnly ? ["Lead | 12:00 PM", "Lead | 12:01 PM", "Lead | 12:02 PM"] : ["Lead | 12:00 PM | Done.", "Lead | 12:01 PM | .", "Lead | 12:02 PM | Done."]),
+    MarkdownWait.coldImport);
   });
 
-  it("keeps the answer to the person's own message in sight beside a listed last text, with only the last text shown", async () => {
+  it("shows the answer to the person's own message by itself when its last text is listed, with only the last text shown", async () => {
     const step = new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .own("How is it?", 0).thought(".", 0, [SampleData.detail(0, DetailKind.Text, "Two tests fail."), step]);
@@ -123,17 +124,18 @@ describe("HistoryComponent with messages from other chats", () => {
 
     await Wait.until(() => {
       const texts = feed.all("[data-message-id=m1] .nol-markdown-view").map(t => t.textContent.trim());
-      expect(texts).toEqual(["Two tests fail.", "."]);
+      expect(texts).toEqual(["Two tests fail."]);
     }, MarkdownWait.coldImport);
   });
 
   it.each([["a period", ".", false, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
     ["no text", "", false, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
       "no name | no time | The build fails."], 0],
-    ["a period", ".", true, ["no name | no time | Go.", "Lead | 12:01 PM | Started."], 2],
+    ["a period", ".", true, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
+      "no name | no time | The build fails."], 0],
     ["no text", "", true, ["Lead | 12:00 PM | Two tests fail.", "no name | no time | Go.", "Lead | 12:01 PM | Started.",
       "no name | no time | The build fails."], 0]])(
-    "shows the answer a reply wrote before its last step as a row only when it ends on no text, and lists it in the line when it ends on %s (\"%s\"), with only the last text shown %s",
+    "shows the answer a reply wrote before its last step as a row when it ends on no text, or with only the last text shown on %s (\"%s\"), and lists it in the line otherwise, with only the last text shown %s",
     async (_, text, isLastTextOnly, rows, listed) => {
       const first = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp);
       const step = new MessageDetail(2, DetailKind.Command, "> npm run note", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp);
