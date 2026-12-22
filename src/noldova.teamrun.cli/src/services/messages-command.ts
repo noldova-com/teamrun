@@ -36,11 +36,16 @@ export class MessagesCommand extends TeamRunCommand {
   }
 
   private async followingAsync(chatId: string, page: MessagePage, signal: AbortSignal): Promise<readonly Message[]> {
-    const last = page.messages.at(-1);
-    if (!page.hasLater || Object.isUndefined(last))
-      return [];
-    const params = new MessagePageParams(chatId, null, last.sequence, Resources.followingLimit);
-    return MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal)).messages;
+    const following: Message[] = [];
+    let current = page;
+    let last = current.messages.at(-1);
+    while (current.hasLater && !Object.isUndefined(last) && following.length < Resources.followingLimit) {
+      const params = new MessagePageParams(chatId, null, last.sequence, Resources.followingLimit - following.length);
+      current = MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
+      following.push(...current.messages);
+      last = current.messages.at(-1);
+    }
+    return following;
   }
 
   private async chatTitles(signal: AbortSignal): Promise<Map<string, string>> {
