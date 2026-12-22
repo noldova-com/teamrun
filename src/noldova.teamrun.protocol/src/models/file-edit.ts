@@ -7,19 +7,32 @@
  */
 
 import { DiffLineKind } from "../enums/diff-line-kind.js";
+import { Resources } from "../resources.js";
 import type { DiffLine } from "./diff-line.js";
+import { FilePast } from "./file-past.js";
+import { FilePathKey } from "./file-path-key.js";
 
 export class FileEdit {
   public readonly path: string;
   public readonly kind: string;
   public readonly lines: readonly DiffLine[];
-  public readonly movePath: string | null;
+  public readonly earlierPaths: readonly string[];
+  public readonly past: FilePast;
 
-  public constructor(path: string, kind: string, lines: readonly DiffLine[], movePath: string | null = null) {
+  public constructor(path: string, kind: string, lines: readonly DiffLine[], earlierPaths: readonly string[] = [], past: FilePast | null = null) {
     this.path = path;
     this.kind = kind;
     this.lines = lines;
-    this.movePath = movePath;
+    this.earlierPaths = earlierPaths;
+    this.past = past ?? FilePast.plainOf(path, kind, earlierPaths);
+  }
+
+  public get startPath(): string {
+    return this.earlierPaths[0] ?? this.path;
+  }
+
+  public get isBackInPlace(): boolean {
+    return this.kind === Resources.moveKind && this.earlierPaths.length > 0 && FilePathKey.slashed(this.startPath) === FilePathKey.slashed(this.path);
   }
 
   public get additions(): number {
