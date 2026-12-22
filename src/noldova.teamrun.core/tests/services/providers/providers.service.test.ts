@@ -648,10 +648,12 @@ export class ProvidersServiceTests {
     Assert.areEqual(provider.id, host.providers.listSignIns().providerIds.join(","));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
     const stopped = await signing;
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
 
     Assert.areEqual(AuthStatus.Unknown, stopped.authStatus);
     Assert.isFalse(stopped.enabled);
-    Assert.areEqual(0, host.adapter.checkedProviders.length);
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
     Assert.areEqual(0, host.providers.listSignIns().providerIds.length);
   }
 
@@ -1212,11 +1214,12 @@ export class ProvidersServiceTests {
     const signing = host.providers.signInAsync(new ProviderIdParams(provider.id));
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
     const gone = await ProvidersServiceTests.rejection(signing);
+    const left = await host.providers.listAsync();
 
     Assert.areEqual(ErrorCode.NotFound, gone.info.name);
     Assert.areEqual(1, host.adapter.signedInProviders.length);
     Assert.areEqual(0, host.adapter.checkedProviders.length);
-    Assert.areEqual(0, (await host.providers.listAsync()).length);
+    Assert.areEqual(0, left.length);
   }
 
   @TestMethod
@@ -1257,10 +1260,11 @@ export class ProvidersServiceTests {
     await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
     const recorded = await host.providers.findAsync(provider.id);
     await signInAsync(2);
+    await host.providers.checkAsync(params);
 
     Assert.areEqual(AuthStatus.LoggedOut, recorded?.authStatus);
-    Assert.areEqual(1, host.adapter.checkedProviders.length);
-    Assert.areEqual(1, host.listener.count(EventName.ProviderUpdated));
+    Assert.areEqual(2, host.adapter.checkedProviders.length);
+    Assert.areEqual(2, host.listener.count(EventName.ProviderUpdated));
   }
 
   @TestMethod
