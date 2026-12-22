@@ -542,6 +542,9 @@ export class Resources {
   public static readonly xaiSubAgentIdParam: string = "subagentId";
   public static readonly xaiSubAgentCancelMethods: readonly string[] = ["_x.ai/subagent/cancel", "x.ai/subagent/cancel"];
   public static readonly xaiCancelledField: string = "cancelled";
+  public static readonly xaiCommandMoveMethods: readonly string[] = ["_x.ai/terminal/background", "x.ai/terminal/background"];
+  public static readonly xaiTerminalIdParam: string = "terminalId";
+  public static readonly xaiCommandOutput: string = "Bash";
   public static readonly xaiSubAgentTypeField: string = "subagent_type";
   public static readonly xaiToolCallCountField: string = "tool_call_count";
   public static readonly xaiToolCallsField: string = "tool_calls";
@@ -707,6 +710,7 @@ export class Resources {
   public static readonly acpReadKind: string = "read";
   public static readonly acpNumberedReadKindIds: readonly string[] = [Resources.grokKindId];
   public static readonly acpPendingStatus: string = "pending";
+  public static readonly acpInProgressStatus: string = "in_progress";
   public static readonly acpCompletedStatus: string = "completed";
   public static readonly acpDiffType: string = "diff";
   public static readonly acpOldTextField: string = "oldText";
@@ -1664,6 +1668,7 @@ export class Resources {
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
   public static readonly stopReportWait: number = 60_000;
+  public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
   public static readonly idleCompactionTokens: number = 150_000;
 
@@ -2609,7 +2614,7 @@ export class Resources {
   public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
   public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
     [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
-    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.statusField, [Resources.acpPendingStatus, Resources.acpInProgressStatus, Resources.acpCompletedStatus, Resources.acpFailedStatus]],
     [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
   ]);
   public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
@@ -2973,6 +2978,7 @@ export class Resources {
   public static readonly silenceLimitParameterName: string = "silenceLimit";
   public static readonly idleLimitParameterName: string = "idleLimit";
   public static readonly stopReportWaitParameterName: string = "stopReportWait";
+  public static readonly commandMoveWaitParameterName: string = "commandMoveWait";
 
   public static readonly codexNotFound: string = "The Codex CLI was not found. Install it with `npm install -g @openai/codex` and sign in once with `codex login`.";
   public static readonly claudeNotFound: string = "The Claude Code executable was not found. Install Claude Code and sign in once with `claude auth login`.";
@@ -3234,7 +3240,7 @@ export class Resources {
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
   public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
   public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
-  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly grokMoveCommandAbility: string = "x.ai/terminal/background";
   public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
   public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
   public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
@@ -4305,6 +4311,10 @@ export class Resources {
 
   public static formatTaskProcessUnknown(providerName: string): string {
     return `${providerName} named no process for this task, so TeamRun can't stop it.`;
+  }
+
+  public static formatCommandMoveUnconfirmed(providerName: string): string {
+    return `${providerName} didn't confirm that it moved the command.`;
   }
 
   public static formatAcpTerminalUnknown(terminalId: string): string {

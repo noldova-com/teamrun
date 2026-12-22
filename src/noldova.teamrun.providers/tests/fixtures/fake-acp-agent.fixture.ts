@@ -598,6 +598,13 @@ export class FakeAcpAgent {
         this.endSubAgentOnSignal();
         return;
       }
+      if (prompt === "movable") {
+        this.replay(GrokBackgroundTaskRecording.turn.slice(0, FakeAcpAgent.backgrounded()));
+        this.update({ sessionUpdate: "tool_call_update", toolCallId: "CALL", status: "in_progress", content: [{ type: "content", content: { type: "text", text: "" } }],
+          rawOutput: { type: "Bash", output: [], output_for_prompt: "", exit_code: 0 } });
+        this.held = id;
+        return;
+      }
       if (prompt === "background" || prompt === "background-held" || prompt === "background-and-sub-agent") {
         this.startBackground(id, prompt);
         return;
@@ -915,6 +922,13 @@ export class FakeAcpAgent {
       if (known)
         this.endSubAgent(JsonReader.fromValue({ status: "cancelled", willWake: false }));
     }
+    else if (method === "_x.ai/terminal/background" || method === "x.ai/terminal/background") {
+      appendFileSync(join(process.cwd(), "command-moves.txt"), `${method} ${JSON.stringify(params.toJson())}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_MOVE"] === "plain" && method.startsWith("_")) { this.fail(id, "Unknown method", -32601); return; }
+      this.respond(id, { result: {} });
+      if (!Object.isNull(this.held)) this.startBackground(this.held, "movable");
+      this.held = null;
+    }
     else if (method === "_x.ai/session/info" || method === "x.ai/session/info")
       this.answerUsage(id, method, process.env["TEAMRUN_FAKE_ACP_SESSION_INFO"],
         { result: { context: { used: 31_000, total: 200_000, usagePct: 15.5, autoCompactThresholdPercent: 85 } } });
@@ -1019,7 +1033,7 @@ export class FakeAcpAgent {
       task.off("exit", exited);
       const processId = task.pid;
       if (Object.isUndefined(processId)) throw new Error("The background task has no process id");
-      this.replay(GrokBackgroundTaskRecording.turn.map(t => FakeAcpAgent.withProcess(t, processId)));
+      this.replay(GrokBackgroundTaskRecording.turn.slice(prompt === "movable" ? FakeAcpAgent.backgrounded() : 0).map(t => FakeAcpAgent.withProcess(t, processId)));
       if (prompt === "background-and-sub-agent") {
         this.replay(GrokSubAgentRecording.background.filter(t => t["method"] !== "session/request_permission"));
         this.subAgentRunning = true;
@@ -1148,6 +1162,10 @@ export class FakeAcpAgent {
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The sub-agent answered: The capture's first line." } },
       _meta: { promptId: "subagent-completed-grok-child" } } });
     this.xaiUpdate({ sessionUpdate: "turn_completed", prompt_id: "subagent-completed-grok-child", stop_reason: "end_turn" });
+  }
+
+  private static backgrounded(): number {
+    return GrokBackgroundTaskRecording.turn.findIndex(t => t["method"] === "_x.ai/task_backgrounded");
   }
 
   private static withProcess(message: JsonObject, processId: number): JsonObject {
