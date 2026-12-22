@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
+import { afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
@@ -14,10 +14,11 @@ import { Resources } from "../../resources";
 @Directive({ selector: "[nolTeamrunCutNames]" })
 export class CutNamesDirective {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly sizes: ResizeObserver = new ResizeObserver(() => this.fit());
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
+  public readonly hasTools: InputSignal<boolean> = input<boolean>(false);
 
   public constructor() {
     afterRenderEffect(() => {
@@ -25,16 +26,18 @@ export class CutNamesDirective {
       this.beside();
       untracked(() => this.fit());
     });
-    afterNextRender(() => this.watch());
+    afterRenderEffect(() => {
+      this.hasTools();
+      this.watch();
+    });
+    inject(DestroyRef).onDestroy(() => this.sizes.disconnect());
   }
 
   private watch(): void {
     const row = this.host.closest(Resources.cutNamesRowSelector);
-    if (Object.isNull(row))
-      return;
-    const sizes = new ResizeObserver(() => this.fit());
-    sizes.observe(row);
-    this.destroyRef.onDestroy(() => sizes.disconnect());
+    this.sizes.disconnect();
+    for (const sized of [row, row?.querySelector(Resources.workToolsSelector)].filter(t => !Object.isNullOrUndefined(t)))
+      this.sizes.observe(sized);
   }
 
   private fit(): void {
