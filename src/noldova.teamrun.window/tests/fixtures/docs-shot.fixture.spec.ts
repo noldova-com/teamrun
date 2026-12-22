@@ -80,6 +80,24 @@ describe("DocsShot", () => {
 
       expect([jump.className, document.activeElement]).toEqual(["", control]);
     });
+
+    it.each(["light", "dark"])("checks what each look shows once it is drawn, and stops before the picture of the one that fails, when only the %s one does", async failing => {
+      const list = document.createElement("div");
+      list.style.height = "100px";
+      const jump = document.createElement("button");
+      jump.className = "nol-virtual-list-jump-shown";
+      view.append(list, jump);
+      jump.addEventListener("click", () => jump.classList.remove("nol-virtual-list-jump-shown"));
+      const checked: string[] = [];
+
+      await expect(DocsShot.takeAsync("checked-look", view, true, () => {
+        const look = getComputedStyle(document.documentElement).colorScheme;
+        checked.push(`${look}${jump.className}`);
+        return look === failing ? Promise.reject(new Error(`cut in ${look}`)) : Promise.resolve();
+      })).rejects.toThrow(`cut in ${failing}`);
+
+      expect(checked).toEqual(failing === "light" ? ["light"] : ["light", "dark"]);
+    });
   });
 
   describe("stillAsync", () => {

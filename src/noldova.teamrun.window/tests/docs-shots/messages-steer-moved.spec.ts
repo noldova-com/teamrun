@@ -21,7 +21,6 @@ import {
   MethodName,
   Teammate
 } from "@noldova/teamrun.protocol";
-import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
@@ -109,9 +108,7 @@ describe("the messages page's docs shot of a command a steered message moved to 
     await Wait.until(() => expect(reply()?.textContent).toContain(Resources.stepDetachedNote));
     expect(reply()?.querySelector(".steered-message")?.textContent).toContain("Leave out the archived notes.");
     const row = DocsShot.rowOf(Required.of(reply()));
-    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
-    await expect.poll(() => isWhole(row), { message: "the reply's whole row shows, with its name, before the picture" }).toBe(true);
-    await DocsShot.takeAsync("messages-steer-moved", row, true);
-    expect(isWhole(row), "the reply's whole row still shows after the pictures").toBe(true);
+    await DocsShot.takeAsync("messages-steer-moved", row, true,
+      () => expect.poll(() => isWhole(row), { message: "the reply's whole row shows, with its name, right before the picture" }).toBe(true));
   });
 });
