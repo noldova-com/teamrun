@@ -33,7 +33,7 @@ Without it, run the command inside the app:
 Run the AppImage with `--command-line`; no window opens:
 
 ```sh
-./TeamRun-0.0.11-linux-x64.AppImage --command-line teamrun list-chats
+./TeamRun-<version>-linux-x64.AppImage --command-line teamrun list-chats
 ```
 
 ## Chats
