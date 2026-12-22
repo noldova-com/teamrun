@@ -16,10 +16,12 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalS
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
+import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
+import { SearchedText } from "./models/searched-text.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -761,6 +763,7 @@ export class Resources {
   public static readonly historyIndexesMigrationId: string = "20261213120000_HistoryIndexes";
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
+  public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
@@ -842,6 +845,62 @@ export class Resources {
     + "LEFT JOIN messages ON messages.id = copied.id";
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
+  public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
+  public static readonly compactWork: string = "compact";
+  public static readonly storedValuesField: string = "storedValues";
+  public static readonly storedMarksField: string = "storedMarks";
+  public static readonly storedSizeField: string = "storedSize";
+  public static readonly storedHashField: string = "storedHash";
+  public static readonly contentField: string = "content";
+  public static readonly unreadableField: string = "unreadable";
+  public static readonly pathField: string = "path";
+  public static readonly hashColumn: string = "hash";
+  public static readonly dataColumn: string = "data";
+  public static readonly storedValueLength: number = 2048;
+  public static readonly storedHeadLength: number = 200;
+  public static readonly storedCompressionLevel: number = 3;
+  public static readonly storedMarker: string = "\"storedValues\":";
+  public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
+  public static readonly unblankPattern: RegExp = /[^ ]/;
+  public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
+  public static readonly surrogatePairPattern: RegExp = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+  public static readonly searchedTexts: readonly SearchedText[] = [
+    new SearchedText(/push/, "push"),
+    new SearchedText(/ -> /, " -> "),
+    new SearchedText(/\.md"/i, ".md"),
+    new SearchedText(/\.markdown"/i, ".markdown"),
+    new SearchedText(/\.txt"/i, ".txt")
+  ];
+  public static readonly storedStepSize: string = "coalesce(d.value ->> '$.storedSize', length(d.stored))";
+  public static readonly addStoredLength: string = "ALTER TABLE messages ADD COLUMN storedLength INTEGER";
+  public static readonly createMessageContents: string =
+    "CREATE TABLE messageContents (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, length INTEGER NOT NULL, data BLOB NOT NULL)";
+  public static readonly createMessageContentUses: string =
+    "CREATE TABLE messageContentUses (messageId TEXT NOT NULL, contentId INTEGER NOT NULL, PRIMARY KEY (messageId, contentId)) WITHOUT ROWID";
+  public static readonly createMessageContentUsesIndex: string = "CREATE INDEX IX_messageContentUses_contentId ON messageContentUses (contentId)";
+  public static readonly createDeletedMessageContentUses: string = "CREATE TRIGGER deletedMessageContentUses AFTER DELETE ON messages "
+    + "BEGIN DELETE FROM messageContentUses WHERE messageId = old.id; END";
+  public static readonly createUnusedMessageContents: string = "CREATE TRIGGER unusedMessageContents AFTER DELETE ON messageContentUses "
+    + "WHEN NOT EXISTS (SELECT 1 FROM messageContentUses WHERE contentId = old.contentId) BEGIN DELETE FROM messageContents WHERE id = old.contentId; END";
+  public static readonly oweCompaction: string = `INSERT INTO owedReclaims (work, generation) SELECT '${Resources.compactWork}', 1 `
+    + "WHERE EXISTS (SELECT 1 FROM messages) ON CONFLICT (work) DO NOTHING";
+  public static readonly selectMessageContentIds: string = "SELECT id, hash FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
+  public static readonly insertMessageContent: string = "INSERT INTO messageContents (hash, length, data) VALUES (?, ?, unhex(?)) "
+    + "ON CONFLICT (hash) DO NOTHING";
+  public static readonly selectMessageContentData: string = "SELECT hash, hex(data) AS data FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
+  public static readonly insertMessageContentUses: string =
+    "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
+  public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
+  public static readonly deleteOtherMessageContentUses: string =
+    "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
+  public static readonly selectOwedCompaction: string = `SELECT generation, position FROM owedReclaims WHERE work = '${Resources.compactWork}'`;
+  public static readonly advanceCompaction: string = `UPDATE owedReclaims SET position = ? WHERE work = '${Resources.compactWork}'`;
+  public static readonly selectCompactionStepRows: string = "SELECT rowid AS id, octet_length(json) AS bytes FROM messages "
+    + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
+  public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
+    + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
+    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
+  public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1531,6 +1590,7 @@ export class Resources {
   public static readonly firstVacuumStepPages: number = 16;
   public static readonly vacuumSpaceMargin: number = 1.1;
   public static readonly vacuumLiveBytesLimit: number = 250_000_000;
+  public static readonly compactionReserveBytes: number = 100_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
   public static readonly selectVacuumInputs: string = "SELECT page_count AS pages, freelist_count AS free, page_size AS pageSize, "
     + `(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps, EXISTS (SELECT 1 FROM messages WHERE ${Resources.isOpenReply}) AS openReplies `
@@ -1612,7 +1672,7 @@ export class Resources {
     "SELECT a.id, a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
   public static readonly deleteApprovalsFromSequence: string =
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
-  public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
+  public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt, storedLength) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
@@ -1620,7 +1680,8 @@ export class Resources {
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
   public static readonly selectMessageById: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE id = ?`;
   public static readonly selectMessageDetailsBefore: string = `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m",
-    "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, sum(length(d.stored)) OVER (ORDER BY d.key DESC) - length(d.stored) AS later "
+    "(SELECT json_group_array(json(stored) ORDER BY key) FROM (SELECT d.key, d.stored, "
+    + `sum(${Resources.storedStepSize}) OVER (ORDER BY d.key DESC) - ${Resources.storedStepSize} AS later `
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) WHERE later < ?)`)} AS json, `
     + `(SELECT count(*) FROM ${Resources.formatStoredSteps("m")} d WHERE coalesce(d.value ->> '$.sequence', d.key) < ?) AS count FROM messages m WHERE m.id = ?`;
   public static readonly selectLastUseByChat: string = "SELECT max(used) AS usedAt FROM (SELECT * FROM (SELECT updatedAt AS used FROM messages WHERE chatId = ? "
@@ -1633,7 +1694,11 @@ export class Resources {
   public static readonly selectMessageCut: string = `SELECT value AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS value, json_type(${Resources.formatStoredJson(null)}, ?) AS type, `
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')`;
   public static readonly lengthColumn: string = "length";
+  public static readonly selectStoredDetail: string = `SELECT detail AS text FROM (SELECT json_extract(${Resources.formatStoredJson(null)}, ?) AS detail, `
+    + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
+    + `WHERE sequence = ? AND instr(detail, '${Resources.storedMarker}') > 0`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectAskedReplies: string = "SELECT DISTINCT messageId FROM approvals WHERE messageId IN (SELECT value FROM json_each(?))";
@@ -1693,7 +1758,7 @@ export class Resources {
     + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
     + "WHERE f.isFinished = 1 AND f.teammateId = ? AND f.endedAt IS NOT NULL ORDER BY f.endedAt DESC, f.rowid DESC";
   public static readonly selectTeammateDocumentReplies: string =
-    "SELECT m.json, f.endedAt, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    "SELECT m.id, f.endedAt, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
     + "WHERE f.isFinished = 1 AND f.teammateId = ? AND f.endedAt IS NOT NULL "
     + "AND (instr(lower(m.json), '.md\"') > 0 OR instr(lower(m.json), '.markdown\"') > 0 OR instr(lower(m.json), '.txt\"') > 0) "
@@ -1706,7 +1771,7 @@ export class Resources {
   public static readonly selectOpenReplyByProvider: string =
     `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
-  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ?, storedLength = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string =
@@ -2536,6 +2601,18 @@ export class Resources {
     return `The change feed's copies of messages couldn't all be removed: ${reason}; the next delete or start carries on.`;
   }
 
+  public static formatMessagesNotCompacted(reason: string): string {
+    return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatDiskRoomShort(needed: number, free: number): string {
+    return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
+  }
+
+  public static formatMessagesKeptWhole(count: number): string {
+    return `${count} messages are kept as they are, since they can't be read.`;
+  }
+
   public static formatMessageChangesKept(count: number): string {
     return `The change feed keeps its copies of ${count} messages, since the stored messages are gone or can't be read.`;
   }
@@ -2597,6 +2674,8 @@ export class Resources {
 
   public static formatDatabaseFailure(error: unknown): string {
     const failure: unknown = error instanceof SuppressedError ? error.suppressed : error;
+    if (failure instanceof DiskRoomException)
+      return failure.message;
     const reason = Resources.formatFailureReason(failure);
     return failure instanceof Error && "errstr" in failure && Object.isString(failure.errstr) ? `${reason}, ${failure.errstr}` : reason;
   }
@@ -3816,7 +3895,7 @@ export class Resources {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
     return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
       + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
-      + `FROM (SELECT sequence, min(octet_length(json), ?) AS size ${page} ?)) `
+      + `FROM (SELECT sequence, min(${Resources.storedSizeOf}, ?) AS size ${page} ?)) `
       + "WHERE total = size OR total <= ?)";
   }
 
