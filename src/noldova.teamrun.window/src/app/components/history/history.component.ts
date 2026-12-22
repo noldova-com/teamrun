@@ -366,14 +366,19 @@ export class HistoryComponent implements IRowReveal {
     const index = Number(button.closest(Resources.listRowSelector)?.getAttribute(Resources.listRowAttribute));
     const message = rows.source.heldAt(index);
     afterNextRender(() => {
-      if (Object.isNull(message) || button.isConnected || this.host.ownerDocument.activeElement?.matches(Resources.lostFocusSelector) !== true)
+      if (Object.isNull(message) || button.isConnected || !this.isFocusLost())
         return;
-      const buttons = [folds.closedNameOver(message), rows.work.runOf(message)?.first].filter(t => !Object.isNullOrUndefined(t))
+      const buttons = [folds.closedNameOver(message), rows.work.runOf(message)?.host].filter(t => !Object.isNullOrUndefined(t))
         .map(t => this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(t.sequence)));
       const next = [...this.host.querySelectorAll<HTMLElement>(Resources.listArticleSelector)]
         .find(t => Number(t.parentElement?.getAttribute(Resources.listRowAttribute)) > index);
       [...buttons, next].find(t => !Object.isNullOrUndefined(t))?.focus({ preventScroll: true });
     }, { injector: this.injector });
+  }
+
+  private isFocusLost(): boolean {
+    const { activeElement, body } = this.host.ownerDocument;
+    return [body, ...this.host.querySelectorAll(Resources.lostFocusSelector)].some(t => t === activeElement);
   }
 
   private drawnRows(): readonly number[] {

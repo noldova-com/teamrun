@@ -324,7 +324,7 @@ export class Resources {
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
   public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
-  public static readonly lostFocusSelector: string = "body, .nol-virtual-list-viewport, [role='article']";
+  public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";

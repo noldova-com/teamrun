@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { afterNextRender, Injector } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import { DetailKind, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
+import { FocusFrames } from "../../../fixtures/focus-frames.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -53,14 +56,20 @@ describe("HistoryComponent with the focus on a line's button", () => {
       if (opens)
         button.click();
       const held: boolean[] = [];
-      for (const text of ["It starts and", "It starts and goes", "It starts and goes on."]) {
-        await feed.putAsync(13, "m12", saying(text), MessageStatus.Running, 9);
-        held.push(document.activeElement === button);
+      const frames = new FocusFrames(t => t === button ? "the group" : t?.matches('[data-nol-row="11"] .activity-toggle') === true ? "the name row" : `lost to ${String(t?.tagName)}`);
+      try {
+        for (const text of ["It starts and", "It starts and goes", "It starts and goes on."]) {
+          await feed.putAsync(13, "m12", saying(text), MessageStatus.Running, 9);
+          held.push(document.activeElement === button);
+        }
+        await feed.putAsync(13, "m12", saying("It starts and goes on."), MessageStatus.Completed, 9);
       }
-      await feed.putAsync(13, "m12", saying("It starts and goes on."), MessageStatus.Completed, 9);
+      finally {
+        await frames.stopAsync();
+      }
 
-      expect([held, focusedWords(), document.activeElement?.matches(".activity-toggle"), rowOfFocus()])
-        .toEqual([[true, true, true], expect.stringContaining("2 messages from Bob, Cy"), true, "11"]);
+      expect([held, [...new Set(frames.seen)], focusedWords()]).toEqual([[true, true, true], ["the group", "the name row"], expect.stringContaining("2 messages from Bob, Cy")]);
+      expect(frames.seen.length).toBeGreaterThan(held.length);
     });
 
   it("moves the focus to the line that takes the focused one in", async () => {
@@ -72,6 +81,27 @@ describe("HistoryComponent with the focus on a line's button", () => {
     await feed.putAsync(13, "m12", saying("It starts"), MessageStatus.Running, 9);
 
     expect([focusedWords(), document.activeElement?.matches(".work-open")]).toEqual([expect.stringContaining("2 messages from Bob, Cy"), true]);
+  });
+
+  it("moves the focus to the button of a line that an earlier page made longer, once that line takes the focused one in", async () => {
+    feed.set(Resources.showLastTextOnlySetting, false).holdEarlier();
+    const page = Resources.messagePageSize;
+    for (let index = 0; index < page - 1; index++)
+      feed.own("Before.", 0);
+    feed.from("Bob", "The notes are ready.", 9).from("Mira", "The plan is ready.", 9).put(page + 1, `m${String(page)}`, saying("It starts"), MessageStatus.Completed, 9);
+    feed.from("Cy", "The patch is ready.", 9);
+    for (let index = 0; index < page - 3; index++)
+      feed.own("After.", 9);
+    feed.view.element().style.height = "12000px";
+    await feed.openAsync();
+    await feed.readEarlierAsync();
+    focusLine();
+    const from = [rowOfFocus(), feed.all(".work-open").length];
+
+    await feed.putAsync(page + 1, `m${String(page)}`, saying("It starts"), MessageStatus.Running, 9);
+
+    expect([from, focusedWords(), document.activeElement?.matches(".work-open"), rowOfFocus()])
+      .toEqual([[String(page + 2), 2], expect.stringContaining("3 messages from Bob, Mira, Cy"), true, String(page)]);
   });
 
   it("moves the focus to the message right after the group when the group's new place isn't drawn", async () => {
@@ -98,5 +128,32 @@ describe("HistoryComponent with the focus on a line's button", () => {
     await feed.putAsync(13, "m12", saying("It starts"), MessageStatus.Completed, 9);
 
     expect([document.activeElement === copy, button.isConnected]).toEqual([true, false]);
+  });
+
+  it.each(["a button of the chat", "another list", "a row of another list"])("leaves the focus on %s when it went there as the group's button left", async name => {
+    await chat(MessageStatus.Running).reply("Noted, Cy.", 9).openAsync();
+    await feed.scrollToEndAsync();
+    const other = document.createElement("div");
+    other.innerHTML = '<div class="nol-virtual-list-viewport" tabindex="-1"><div role="article" tabindex="-1">Another chat.</div></div>';
+    document.body.append(other);
+    const place = Required.of(name === "a button of the chat" ? feed.all(".nol-message-copy")[0]
+      : other.querySelector<HTMLElement>(name === "another list" ? ".nol-virtual-list-viewport" : "[role=article]"));
+    const button = focusLine();
+    const seen: boolean[] = [];
+    afterNextRender({
+      earlyRead: () => {
+        seen.push(button.isConnected);
+        place.focus({ preventScroll: true });
+      }
+    }, { injector: TestBed.inject(Injector) });
+
+    try {
+      await feed.putAsync(13, "m12", saying("It starts"), MessageStatus.Completed, 9);
+
+      expect([seen, document.activeElement === place]).toEqual([[false], true]);
+    }
+    finally {
+      other.remove();
+    }
   });
 });
