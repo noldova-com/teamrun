@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class FakeLlamaServer {
+  public static readonly REFUSES_FIRST: string = "--refuses-first";
   private readonly args: readonly string[] = process.argv.slice(2);
   private readonly key: string;
   private checks: number = 0;
@@ -27,6 +28,10 @@ export class FakeLlamaServer {
 
   public static releaseOf(record: string): string {
     return `${record}.release`;
+  }
+
+  public static refusalOf(record: string): string {
+    return `${record}.refused`;
   }
 
   public static argumentsOf(target: string, record: string, exit: number | null, health: string | null): readonly string[] {
@@ -58,6 +63,11 @@ export class FakeLlamaServer {
   private async answerAsync(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.url === "/health") {
       this.checks += 1;
+      if (this.checks === 1 && this.args.includes(FakeLlamaServer.REFUSES_FIRST)) {
+        writeFileSync(FakeLlamaServer.refusalOf(this.valueOf("--record")), "");
+        request.socket.destroy();
+        return;
+      }
       const held = this.args.includes("--held") && !existsSync(FakeLlamaServer.releaseOf(this.valueOf("--record")));
       response.statusCode = this.checks === 1 || this.args.includes("--sick") || held ? 503 : 200;
       response.end("{}");

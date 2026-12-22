@@ -22,12 +22,17 @@ LICENSE file in the root directory of this source tree.
 <ng-template #row let-flag let-more="more">
   <div class="row">
     <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="chatId()" [labelled]="false" />
-    <button type="button" class="line" data-truncates (click)="show(flag)" [nolTooltip]="flag.line" [nolTooltipTruncated]="true">{{ flag.line }}</button>
-    @if (more > 0) {
-      <button type="button" nol-button class="more" [variant]="text" [attr.aria-expanded]="isOpen()" (click)="isOpen.set(!isOpen())">{{
-        isOpen() ? resources.showLessLabel : resources.formatMoreFlags(more) }}</button>
-    }
-    <button type="button" nol-button class="answer" [variant]="text" (click)="answer.emit(flag)">{{ resources.answerFlagLabel }}</button>
-    <button type="button" nol-button class="done" [variant]="text" (click)="endAsync(flag)">{{ resources.doneLabel }}</button>
+    <div class="note">
+      <button type="button" class="line" data-truncates (click)="show(flag)" [nolTooltip]="flag.line" [nolTooltipTruncated]="true">{{ flag.line }}</button>
+      <div class="actions">
+        @if (more > 0) {
+          <button type="button" nol-button class="more" [variant]="text" [attr.aria-expanded]="isOpen()" (click)="isOpen.set(!isOpen())"><span
+            class="label">{{ isOpen() ? resources.showLessLabel : resources.formatMoreFlags(more) }}</span></button>
+        }
+        <button type="button" nol-button class="answer" [variant]="text" (click)="answer.emit(flag)"><span
+          class="label">{{ resources.answerFlagLabel }}</span></button>
+        <button type="button" nol-button class="done" [variant]="text" (click)="endAsync(flag)">{{ resources.doneLabel }}</button>
+      </div>
+    </div>
   </div>
 </ng-template>

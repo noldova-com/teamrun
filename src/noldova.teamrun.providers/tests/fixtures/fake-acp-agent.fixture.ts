@@ -16,6 +16,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { FakeCopilotHeadless } from "./fake-copilot-headless.fixture.js";
 import { FakeTaskTree } from "./fake-task-tree.fixture.js";
 import { AntigravityCliRecording } from "./antigravity-cli.recording.js";
+import { AntigravityLimitsRecording } from "./antigravity-limits.recording.js";
 import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-agents.recording.js";
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
@@ -132,6 +133,19 @@ export class FakeAcpAgent {
       if (this.garbled || process.env["TEAMRUN_FAKE_ACP_STAY_OPEN"] === "1") setInterval(() => undefined, 1000);
       else process.exit(0);
     });
+  }
+
+  private reachLimit(id: number, prompt: string): void {
+    const text = (said: string, messageId: string): void =>
+      this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said }, messageId });
+    if (prompt === "limit-after-text" || prompt === "limit-in-message")
+      text("I looked at the build.", prompt === "limit-after-text" ? "step-0" : "step-1");
+    const resets = process.env["TEAMRUN_FAKE_AGY_RESETS"] ?? " Resets in 3h20m50s.";
+    for (const update of prompt === "limit-quoted" ? AntigravityLimitsRecording.quotedUpdates : AntigravityLimitsRecording.usedUpUpdates)
+      this.update(JsonReader.parse(JSON.stringify(update).replace(" Resets in 3h20m50s.", resets)).toJson());
+    if (prompt === "limit-then-more")
+      text("Then it went on.", "step-1");
+    this.respond(id, prompt === "limit-reached" || prompt === "limit-then-more" ? AntigravityLimitsRecording.usedUpAnswer : AntigravityLimitsRecording.quotedAnswer);
   }
 
   private signIn(id: number, params: JsonReader): void {
@@ -393,6 +407,10 @@ export class FakeAcpAgent {
       else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) { this.fail(id, "Authentication required", -32000); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "museLoggedOut") { this.fail(id, "Please log in to Muse before opening a session."); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "fail") { this.fail(id, "Session refused"); return; }
+      else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "crash") process.exit(9);
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "noId") { this.respond(id, {}); return; }
       else this.sessionId = COPILOT ? "copilot-session" : "grok-session";
@@ -400,7 +418,9 @@ export class FakeAcpAgent {
       const answer = (): void => {
         if (!Object.isUndefined(commands))
           this.update({ sessionUpdate: "available_commands_update", availableCommands: commands.split(",").map(t => ({ name: t, description: `Runs ${t}` })) });
-        if (!Object.isNull(this.options)) this.respond(id, { sessionId: this.sessionId, configOptions: this.options });
+        const session = process.env["TEAMRUN_FAKE_ACP_SESSION"];
+        if (!Object.isNull(this.options))
+          this.respond(id, { ...Object.isUndefined(session) ? {} : JsonReader.parse(session).toJson(), sessionId: this.sessionId, configOptions: this.options });
         else this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
           : { sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" }, modes: FakeAcpAgent.parse("TEAMRUN_FAKE_ACP_MODES") });
       };
@@ -508,6 +528,10 @@ export class FakeAcpAgent {
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt.startsWith("limit-")) {
+        this.reachLimit(id, prompt);
         return;
       }
       if (prompt === "noticed") {
@@ -783,6 +807,17 @@ export class FakeAcpAgent {
         this.update({ sessionUpdate: "tool_call_update", toolCallId: "i1", status: "completed",
           rawOutput: { type: "ImageGen", path: join(images, "1.jpg"), filename: "1.jpg" } });
         this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt === "typing calls") {
+        for (const reference of ["e1", "e2"])
+          this.update({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "in_progress",
+            rawInput: { reference, text: "hunter2" } });
+        this.whenReleased("typing-released.txt", () => {
+          for (const reference of ["e1", "e2"])
+            this.update({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+          this.respond(id, { stopReason: "end_turn" });
+        });
         return;
       }
       if (prompt === "failed image") {
@@ -1089,6 +1124,26 @@ export class FakeAcpAgent {
     this.xaiUpdate({ sessionUpdate: "subagent_finished", subagent_id: "grok-child", attempt_id: "attempt", child_session_id: "grok-child", status, tool_calls: 1,
       turns: 1, duration_ms: 3067, ...status === "completed" ? { output: "The capture's first line." } : {}, will_wake: willWake });
     if (!willWake) return;
+    if (!end.hasField("types")) {
+      this.endSubAgentWake();
+      return;
+    }
+    for (const reference of ["e1", "e2"])
+      this.updateWake({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "pending",
+        rawInput: { reference, text: "hunter2" } });
+    this.whenReleased("typing-released.txt", () => {
+      for (const reference of ["e1", "e2"])
+        this.updateWake({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+      this.endSubAgentWake();
+    });
+  }
+
+  private updateWake(update: JsonObject): void {
+    this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId, update,
+      _meta: { promptId: "subagent-completed-grok-child" } } });
+  }
+
+  private endSubAgentWake(): void {
     this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId,
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The sub-agent answered: The capture's first line." } },
       _meta: { promptId: "subagent-completed-grok-child" } } });
@@ -1149,6 +1204,23 @@ export class FakeAcpAgent {
     process.stdout.write(["About Cursor CLI", "", "CLI Version         2026.10.22-27dcf5f", "Latest              disabled", "Model               Auto",
       "Subscription Tier   Free", "OS                  linux (x64)", "User Email          person@example.com", ""].join("\n"));
     process.exit(0);
+  }
+
+  public static antigravityUsage(): void {
+    const usage = process.env["TEAMRUN_FAKE_AGY_USAGE"];
+    if (usage === "room-first" && !existsSync(join(process.cwd(), "usage-held.txt"))) {
+      writeFileSync(join(process.cwd(), "usage-held.txt"), "");
+      const room = JSON.stringify(AntigravityLimitsRecording.usage).replace("\"remaining_fraction\":0,", "\"remaining_fraction\":1,");
+      const waiting = setInterval(() => {
+        if (!existsSync(join(process.cwd(), "usage-released.txt"))) return;
+        clearInterval(waiting);
+        process.stdout.write(room, () => process.exit(0));
+      }, 20);
+      return;
+    }
+    if (usage === "hold") { writeFileSync(join(process.cwd(), "usage-held.txt"), ""); setInterval(() => undefined, 1000); return; }
+    const output = Object.isUndefined(usage) || usage === "room-first" ? JSON.stringify(AntigravityLimitsRecording.usage) : usage;
+    process.stdout.write(output, () => process.exit(usage === "fail" ? 1 : 0));
   }
 
   public static opencodeModels(): void {
@@ -1313,6 +1385,8 @@ else if (CURSOR && process.argv[2] === "about")
   FakeAcpAgent.about();
 else if (OPENCODE && process.argv.slice(2).join(" ") === "models --verbose")
   FakeAcpAgent.opencodeModels();
+else if (process.argv.slice(2).join(" ") === "usage --json")
+  FakeAcpAgent.antigravityUsage();
 else if (FX && process.argv[2] === "status")
   FakeAcpAgent.fxStatus();
 else if (FX && process.argv[2] === "logout")

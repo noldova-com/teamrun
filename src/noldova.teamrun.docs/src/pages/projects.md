@@ -47,6 +47,10 @@ Deleting a chat without a project whose folder holds files says how many files i
 Deleting a chat with an attached folder leaves that folder and its files as they are.
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
+Another chat's reply in the same folder doesn't stop an attach, a detach or a delete, and a rewind of that folder makes them wait until it ends.
+While a rewind's file restore is still finishing after its time ran out, they are refused with a message that says so rather than waiting.
+A chat in an organization that works in the organization's folder counts that folder as its own here.
+Moving a chat without a project into a project is still refused while a reply runs in the project's folder, since the files it copies there would count as that reply's changes.
 
 ## Scratch folders
 
@@ -119,6 +123,8 @@ Rewinding takes a chat back to before one of your messages, and can put your fil
 
 ![The Rewind the chat dialog, with the box that also puts the files back ticked](/screenshots/projects-rewind.png)
 
+The dialog says how many of the replies you see go.
+A reply to a background task that shows nothing isn't counted, but Rewind goes back over it too.
 The message and everything after it are removed, and the message comes back into the message box, ready to edit and send again.
 If the box already held a draft, TeamRun asks whether to replace it.
 

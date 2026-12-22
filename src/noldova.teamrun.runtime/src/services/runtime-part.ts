@@ -26,6 +26,7 @@ import {
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
+  AccountLimits,
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
@@ -35,6 +36,10 @@ import {
   ApiKeysService,
   InstructionsService,
   PersonFlagsService,
+  BranchPushesService,
+  EarlierPushes,
+  OwedPushes,
+  PushRecorder,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -42,6 +47,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   type ILog,
+  type ITimer,
   MessagesService,
   PlanUsageService,
   ProjectsService,
@@ -64,7 +70,7 @@ import {
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
-  WaitingMessageEditParams } from "@noldova/teamrun.protocol";
+  WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -76,7 +82,9 @@ import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
+import { ReplyStepLimitSetting } from "./reply-step-limit-setting.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
+import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
@@ -98,6 +106,7 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
 import { RequestedModeMethod } from "./requested-mode-method.js";
@@ -157,6 +166,7 @@ export class RuntimePart implements IRuntimePart {
   private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
+  private readonly databaseTimer: ITimer;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -164,23 +174,28 @@ export class RuntimePart implements IRuntimePart {
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
+  private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
+  private recorder: PushRecorder | null = null;
   private sweeping: Promise<void> = Promise.resolve();
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
+  private agentStops: Registration[] = [];
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
-    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t)) {
+    commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
+    databaseTimer: ITimer = new NodeTimer()) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
     this.endpoints = endpoints;
+    this.databaseTimer = databaseTimer;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -204,6 +219,9 @@ export class RuntimePart implements IRuntimePart {
     this.answerer = null;
     this.sessionStops?.[Symbol.dispose]();
     this.sessionStops = null;
+    for (const registration of this.agentStops)
+      registration[Symbol.dispose]();
+    this.agentStops = [];
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -213,10 +231,10 @@ export class RuntimePart implements IRuntimePart {
     this.awake = null;
     this.lasting?.[Symbol.dispose]();
     this.lasting = null;
+    this.waiting?.[Symbol.dispose]();
+    this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
-    this.planUsage?.[Symbol.dispose]();
-    this.planUsage = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -234,10 +252,14 @@ export class RuntimePart implements IRuntimePart {
     finally {
       try {
         await this.sweeping;
+        await this.recorder?.whenIdleAsync();
         await this.tasks?.closeAsync();
       }
       finally {
         this.tasks = null;
+        this.planUsage?.[Symbol.dispose]();
+        await this.planUsage?.whenKeptAsync();
+        this.planUsage = null;
         try {
           await this.database?.[Symbol.asyncDispose]();
         }
@@ -247,6 +269,7 @@ export class RuntimePart implements IRuntimePart {
           this.registry = null;
           this.awaited = [];
           this.sweepStop = null;
+          this.recorder = null;
           this.sweeping = Promise.resolve();
         }
       }
@@ -257,10 +280,11 @@ export class RuntimePart implements IRuntimePart {
     const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
-    const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
+    const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
-    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
+    const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
+      ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
@@ -277,7 +301,8 @@ export class RuntimePart implements IRuntimePart {
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log);
+    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+      TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
     const sharedServers = new SharedMcpServersService(database, providers, teammates, registry, () => context.readEnvironmentAsync(), context.secrets,
@@ -303,10 +328,19 @@ export class RuntimePart implements IRuntimePart {
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
+    this.agentStops = [
+      context.tools.onStopped(() => void engine.stopAgentsAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatStopFailed(CoreResources.formatFailureKind(error))))),
+      context.tools.onResumed(() => void engine.resumeAgentsAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
+    ];
+    if (context.tools.isStopped)
+      await engine.stopAgentsAsync();
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
+    await planUsage.restoreAsync(new AccountLimits(database), await providers.listAsync());
     await engine.reconcileAsync();
     await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
@@ -324,7 +358,13 @@ export class RuntimePart implements IRuntimePart {
     await pages.serveAsync(context, new NodeTimer());
     const sweepStop = new AbortController();
     this.sweepStop = sweepStop;
-    this.sweeping = engine.sweepFoldersAsync(sweepStop.signal);
+    const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
+    const recorder = new PushRecorder(database, messages, remotes, events, context.log);
+    this.subscriptions.push(events.subscribe(recorder));
+    this.sweeping = Promise.all([engine.sweepFoldersAsync(sweepStop.signal),
+      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
+    this.recorder = recorder;
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
     const grants = Object.isNull(this.answerer) ? null
@@ -332,10 +372,11 @@ export class RuntimePart implements IRuntimePart {
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
-      new InstructionsService(database, events), new PersonFlagsService(database, events));
+      new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));
+    context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
       () => this.endpoints(context.log), context.log, context.appWindows);
     this.outside = outside;
@@ -364,7 +405,11 @@ export class RuntimePart implements IRuntimePart {
     this.lasting = lasting;
     this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
+    const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
+    this.waiting = waiting;
+    this.subscriptions.push(events.subscribe(waiting));
     void lasting.refresh();
+    void waiting.refresh();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {
@@ -390,7 +435,7 @@ export class RuntimePart implements IRuntimePart {
       teammates));
     context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
     context.tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
-      Resources.lineArgument, ProtocolResources.lineField));
+      Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
     context.tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
@@ -461,6 +506,15 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
   }
 
+  private static noSend(): null {
+    return null;
+  }
+
+  private static async sendWaitingNowOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const sent = await engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageSendNow, request.payload, sent.toJson());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -475,6 +529,8 @@ export class RuntimePart implements IRuntimePart {
         t => RuntimePart.addWaitingOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
         t => RuntimePart.editWaitingOutsideAsync(engine, t))
+      : method === MethodName.WaitingMessageSendNow ? new RequestedModeMethod(dispatched, engine, RuntimePart.noSend,
+        t => RuntimePart.sendWaitingNowOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

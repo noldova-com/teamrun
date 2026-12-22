@@ -41,7 +41,8 @@ export class ProviderKindTests {
     carriesSessions: false,
     sessionsChecked: true,
     apiKeyVendors: ["OpenAI", "Anthropic"],
-    takesServerAddress: true
+    takesServerAddress: true,
+    limitPools: [{ id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }]
   };
 
   @TestMethod
@@ -65,6 +66,18 @@ export class ProviderKindTests {
     Assert.isNull(ProviderKind.fromJson({ ...ProviderKindTests.json, profile: null }).toJson()["profile"]);
     const claude = new ProviderKind("claude", "Claude Code", true, false, null, new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login"));
     Assert.areEqual("claude auth login", ProviderKind.fromJson(claude.toJson()).profile?.signInCommand);
+  }
+
+  @TestMethod
+  public namesThePoolWhoseLimitsAModelSharesAndTheFirstForItsDefaultModel(): void {
+    const value = ProviderKind.fromJson(ProviderKindTests.json);
+    const gemini = ProviderKind.fromJson({ ...ProviderKindTests.json, limitPools: [{ id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }] });
+
+    Assert.areEqual("gemini,3p,gemini", ["gemini-4-neon", "claude-opus-5-5", null].map(t => value.limitPoolOf(t)).join(","));
+    Assert.isNull(gemini.limitPoolOf("claude-opus-5-5"));
+    for (const none of [new ProviderKind("claude", "Claude Code", true), ProviderKind.fromJson({ ...ProviderKindTests.json, limitPools: undefined })])
+      Assert.areEqual("0 null null", `${none.limitPools.length} ${none.limitPoolOf(null)} ${none.limitPoolOf("opus")}`);
+    Assert.areEqual(2, value.withNamesChats(false).limitPools.length);
   }
 
   @TestMethod

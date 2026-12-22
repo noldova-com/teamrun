@@ -17,7 +17,7 @@ import { HistoryMessageComponent } from "../history-message/history-message.comp
 @Component({
   selector: "nol-teamrun-history-warm-up",
   imports: [HistoryMessageComponent],
-  host: { "aria-hidden": "true", "inert": "" },
+  host: { "class": "nol-type-scope", "aria-hidden": "true", "inert": "" },
   templateUrl: "./history-warm-up.component.html",
   styleUrl: "./history-warm-up.component.css"
 })

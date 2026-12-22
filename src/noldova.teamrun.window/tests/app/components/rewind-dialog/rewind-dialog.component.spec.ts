@@ -10,14 +10,15 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
-  RequestedSettings } from "@noldova/teamrun.protocol";
+import { AbilityCell, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, Message,
+  MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import type { MockInstance } from "vitest";
 
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
 import type { RewoundDraft } from "../../../../src/app/models/rewound-draft";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -119,6 +120,17 @@ describe("RewindDialogComponent", () => {
     expect([closes, draftsAtClose, store.rewoundDraft()?.conversationId]).toEqual([1, [null], "c1"]);
   });
 
+  it.each([
+    { replies: 3, removed: "This message and everything after it will be removed, including 3 replies." },
+    { replies: 1, removed: "This message and everything after it will be removed, including 1 reply." },
+    { replies: 0, removed: Resources.rewindRemovedText }
+  ])("says how many replies the rewind removes when it removes $replies", async ({ replies, removed }) => {
+    await create(t => t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(null, replies).toJson()));
+
+    await Wait.until(() => expect(text()).toBe(`${removed} ${Resources.rewindKeptText}`));
+    expect(note()).toBeNull();
+  });
+
   it("is described by what a rewind removes and keeps, under the title, when Rewind takes the first focus", async () => {
     await create();
     fixture.destroy();
@@ -159,6 +171,18 @@ describe("RewindDialogComponent", () => {
     await create(showing(messages), true, target);
 
     expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+  });
+
+  it("asks for the count without the wakes' replies the chat doesn't show, also under an old saved on value of the removed Why a reply started", async () => {
+    await create();
+    context.changeSetting(Resources.emptyRepliesSetting, ["."]);
+    ChatDetails.register(context);
+    await store.readRewindScope(SampleData.userMessage);
+    context.changeSetting("teamrun.showWakeReason", true);
+    await store.readRewindScope(SampleData.userMessage);
+    ChatDetails.release(context);
+
+    expect(context.allParametersOf(MethodName.ChatRewindScope).map(t => ChatRewindParams.fromJson(t).emptyTexts)).toEqual([[], ["."], ["."]]);
   });
 
   it("says before a rewind with Restore files that it puts back the whole folder, and why, and nothing once the box is cleared", async () => {

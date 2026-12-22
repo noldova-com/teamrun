@@ -1779,6 +1779,37 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async listsTheFoldersWithoutTheirSignInsWhileTheEnvironmentIsStillRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const home = join(host.directory.path, "home");
+    const adapter = ProvidersServiceTests.register(host, "found", join(home, ".found"), [join(home, ".found")]);
+    ProvidersServiceTests.file(join(home, ".found"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".found-work"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".found-used"), "settings.json");
+    await host.providers.createAsync(new ProviderCreateParams("found", "Used", join(home, ".found-used")));
+    const environment = Promise.withResolvers<void>();
+    let reads = 0;
+    adapter.refreshDescriptorAsync = () => {
+      reads++;
+      return environment.promise;
+    };
+
+    const checked = host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found"]));
+    const folders = await host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found"], false));
+    const checksMeanwhile = adapter.foundCheckedProviders.length;
+    environment.resolve();
+    const found = await checked;
+
+    const describe = (t: DiscoveredProfile): string => `${t.profileDir} ${t.label} ${t.usual} ${t.authStatus}`;
+    Assert.areEqual([`${join(home, ".found")} Fake provider true Unknown`, `${join(home, ".found-work")} found-work false Unknown`].join("|"),
+      folders.profiles.map(describe).join("|"));
+    Assert.areEqual(0, checksMeanwhile);
+    Assert.areEqual(1, reads);
+    Assert.areEqual(2, adapter.foundCheckedProviders.length);
+    Assert.areEqual(2, found.profiles.length);
+  }
+
+  @TestMethod
   public async checksEachFoundFolderWithTheKindsFoundCheckAndNeverWithTheFullOneThatReachesTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const home = join(host.directory.path, "home");

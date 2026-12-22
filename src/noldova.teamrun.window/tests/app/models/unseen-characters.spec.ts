@@ -50,4 +50,18 @@ describe("UnseenCharacters", () => {
     expect(UnseenCharacters.escape("1\u{E01EF}")).toBe("1\\u{E01EF}");
     expect(UnseenCharacters.escape("\u00A9\uFE01")).toBe("\u00A9\\u{FE01}");
   });
+
+  it("writes no two texts the same way when one holds a hidden character and the other its code, with a Windows line break as a line break", () => {
+    const pieces = ["\t", "\\t", "\\u{0009}", "\n", "\\n", "\\u{000A}", "\r", "\\r", "\u200b", "\\u{200B}", "\\", "\\\\", "t", "r", "a", "C:", "D:\\"];
+    const texts = [...new Set(pieces.flatMap(t => pieces.flatMap(u => [t, `${t}${u}`, ...pieces.map(v => `${t}${u}${v}`)])))]
+      .filter(t => !t.includes("\r\n"));
+
+    expect(new Set(texts.map(t => UnseenCharacters.escape(t))).size).toBe(texts.length);
+    expect(new Set(texts.map(t => UnseenCharacters.escapeName(t))).size).toBe(texts.length);
+    expect(new Set(texts.map(t => UnseenCharacters.escapeFileText(t))).size).toBe(texts.length);
+  });
+
+  it("writes a line break in a name as its code, apart from that code in the name itself", () => {
+    expect(["a\nb", "a\r\nb", "a\\nb", "a\\\nb"].map(t => UnseenCharacters.escapeName(t))).toEqual(["a\\u{000A}b", "a\\u{000A}b", "a\\nb", "a\\\\\\u{000A}b"]);
+  });
 });

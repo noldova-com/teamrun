@@ -34,6 +34,10 @@ export class PersonFlagStore {
     return new PersonFlagsPayload(chatId, (await this.listAsync(transaction)).filter(t => t.chatId === chatId));
   }
 
+  public async answeredAsync(chatId: string, ids: readonly string[], transaction?: SqlTransaction): Promise<readonly PersonFlag[]> {
+    return ids.length === 0 ? [] : (await this.ofChatAsync(chatId, transaction)).flags.filter(t => ids.includes(t.id));
+  }
+
   public async addAsync(flag: PersonFlag, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.insertPersonFlag, [flag.id, flag.chatId, flag.messageId, JSON.stringify(flag.toJson())]));
   }
@@ -44,9 +48,7 @@ export class PersonFlagStore {
 
   public async removeAnsweredAsync(chatId: string, ids: readonly string[], recipients: readonly (string | null)[],
     transaction: SqlTransaction): Promise<PersonFlagsPayload | null> {
-    if (ids.length === 0)
-      return null;
-    const answered = (await this.ofChatAsync(chatId, transaction)).flags.filter(t => ids.includes(t.id) && recipients.includes(t.teammateId));
+    const answered = (await this.answeredAsync(chatId, ids, transaction)).filter(t => recipients.includes(t.teammateId));
     for (const flag of answered)
       await this.removeAsync(flag.id, transaction);
     return answered.length === 0 ? null : await this.ofChatAsync(chatId, transaction);

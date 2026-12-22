@@ -19,7 +19,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, ModeGate, ModeGateCeiling, type ModeGateItem,
   ModeGatePath, MovableCommand, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, SteerOutcome, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
-  TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
+  TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
@@ -61,6 +61,28 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     await new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path).onTitleAsync("The agent's title");
     Assert.areEqual(chat.title, (await host.chats.findAsync(chat.id))?.title);
+  }
+
+  @TestMethod
+  public async showsTheAccountARunningReplyMovedToOnceItsRunStartsAndRepeatsNothingWithoutAMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const moved = new Provenance("spare", ReplyRunTests.requested, new ObservedSettings(null, null, null, null), null, false);
+    const seen: string[] = [];
+    for (const provenance of [moved, ReplyRunTests.provenance]) {
+      const id = `reply-${provenance.providerId}`;
+      const active = new ActiveRun(id);
+      const reply = new Message(id, chat.id, seen.length, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [])
+        .withStart(active.startOnce("t1"));
+      await host.messages.insertAsync(reply);
+
+      await new ReplyRun(reply, provenance, active, host.messages, host.approvals, host.events, host.directory.path).answerAsync("Nothing to do.");
+
+      const updates = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).filter(t => t.id === id);
+      seen.push(updates.map(t => `${t.status} ${t.provenance?.providerId} ${t.details.length}`).join(","));
+    }
+
+    Assert.areEqual("Running spare 0,Completed spare 1|Completed null 1", seen.join("|"));
   }
 
   @TestMethod
@@ -107,7 +129,7 @@ export class ReplyRunTests {
     }));
     const stopped: string[] = [];
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     wake.onInterrupt(() => stopped.push("stopped"));
     const saved = await host.messages.findAsync(reply.id);
 
@@ -256,7 +278,7 @@ export class ReplyRunTests {
     await host.messages.insertAsync(reply);
     const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, approvals, host.events, host.directory.path);
-    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", null, false);
+    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", { module: "notes", subject: null, risk: "Low", details: [] }, false);
 
     const decided = await run.decideAsync(ask, new AbortController().signal);
     const answered = await run.onPermissionRequested(ask, new AbortController().signal);
@@ -307,7 +329,7 @@ export class ReplyRunTests {
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm test", null, "c1"));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm run build", null, "c2"));
 
-    await run.followAsync(wake);
+    await run.followAsync(wake, host.adapter);
     const woken = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(MessageStatus.Failed, woken?.status);
@@ -431,6 +453,26 @@ export class ReplyRunTests {
     Assert.areEqual("null", await errorAsync(Listed.at(plain.replies, 0).id));
     Assert.areEqual(JSON.stringify({ action: ReplyAction.ChooseModel }), await errorAsync(Listed.at(offered.replies, 0).id));
     Assert.areEqual(MessageStatus.Failed, (await host.messages.findAsync(Listed.at(offered.replies, 0).id))?.status);
+  }
+
+  @TestMethod
+  public async showsAReachedStepLimitsOwnWordsAloneAndOffersNoNewSessionWhenTheNextReplyReachesItToo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = (await host.providerOfAsync()).id;
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "Claude Code stopped after 400 steps.";
+    host.adapter.action = ReplyAction.RaiseStepLimit;
+    const errors: string[] = [];
+    for (const text of ["one", "two"]) {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
+      await host.engine.waitForIdle();
+      const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
+      errors.push(`${error?.text}|${JSON.stringify(error?.payload)}`);
+    }
+
+    const said = `Claude Code stopped after 400 steps.|${JSON.stringify({ action: ReplyAction.RaiseStepLimit })}`;
+    Assert.areEqual([said, said].join("\n"), errors.join("\n"));
   }
 
   @TestMethod
@@ -592,6 +634,49 @@ export class ReplyRunTests {
     await run.onStartedAsync(new TurnStart("second", true));
 
     Assert.areEqual(JSON.stringify(["first"]), JSON.stringify(gate.started));
+  }
+
+  @TestMethod
+  public async stopsWithItsNoteWhenItsGateDoesntConfirmItsStartAndClosesNothingOnAProviderThatCantCloseSessions(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)]),
+      JSON.stringify([stored?.status, stored?.details.findLast(t => t.kind === DetailKind.Note)?.text]));
+  }
+
+  @TestMethod
+  @TestData(TurnOutcome.Completed, null)
+  @TestData(TurnOutcome.Failed, "Fixture failed")
+  public async endsAsStoppedWithItsNoteOnceWhenItsStartIsntConfirmedHoweverItsProviderEndsTheTurn(outcome: TurnOutcome, error: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("unconfirmed-ended");
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("unconfirmed-ended-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.guardLaunch(new ScriptedLaunchGate(true, [], false));
+    host.adapter.runTurn = async (_request, listener) => {
+      await listener.onStartedAsync(new TurnStart("session-1", false));
+      return new TurnResult(outcome, "session-1", ReplyRunTests.provenance.observed, error);
+    };
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "start", ReplyRunTests.requested, null));
+
+    const stored = await host.messages.findAsync(reply.id);
+    const note = Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, 1, 0]), JSON.stringify([stored?.status, stored?.details.filter(t => t.text === note).length,
+      stored?.details.filter(t => t.kind === DetailKind.Error).length]));
   }
 
   @TestMethod
@@ -1197,6 +1282,56 @@ export class ReplyRunTests {
     Assert.areEqual(`${["drawn.png", "new.png"].map(t => join(folder, "shots", t)).join(",")}|${["old.png", "gone.png"].map(t => join(folder, "shots", t)).join(",")}`,
       `${reader.pathsOf(reply, folder).join(",")}|${reader.unconfirmedPathsOf(reply, folder).join(",")}`);
     Assert.isTrue(reply.details.some(t => t.text === Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)));
+  }
+
+  @TestMethod
+  @TestData(".DS_Store", true)
+  @TestData(".DS_Store", false)
+  @TestData("Thumbs.db", true)
+  @TestData("Thumbs.db", false)
+  @TestData("desktop.ini", true)
+  @TestData("desktop.ini", false)
+  @TestData("Desktop.ini", false)
+  public async saysNothingOfAFileManagersFileThatChangedWhileNoToolRan(name: string, isRepository: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "sub/kept.txt": "one\n" });
+    if (isRepository)
+      ReplyRunTests.git(folder, "init", "-q");
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool("codex", "look");
+    host.adapter.steps = [open, close, () => ReplyRunTests.changeOutside(folder, { [name]: "new", [join("sub", name)]: "new" })];
+
+    const reply = await ReplyRunTests.send(host, chat.id);
+
+    Assert.areEqual(MessageStatus.Completed, reply.status);
+    Assert.isUndefined(ReplyRunTests.ownChanges(reply));
+    Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+    Assert.isFalse(reply.details.some(t => ReplyRunTests.isJsonObject(t.payload) && t.payload["source"] === Resources.workingTreeSource));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesTheFileManagersFilesOutOfTheNoteAndItsCountAndKeepsThoseThatChangedDuringATool(isRepository: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", ".DS_Store": "old", "sub/desktop.ini": "old" });
+    if (isRepository)
+      ReplyRunTests.git(folder, "init", "-q");
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const { open, close } = ReplyRunTests.tool("codex", "edit");
+    host.adapter.steps = [open, () => {
+      writeFileSync(join(folder, "own.txt"), "two\n");
+      writeFileSync(join(folder, "desktop.ini"), "new");
+      rmSync(join(folder, "sub", "desktop.ini"));
+    }, close, () => ReplyRunTests.changeOutside(folder, { ".DS_Store": "new", "Thumbs.db": "new",
+      ...Object.fromEntries(["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt"].map(t => [t, "new\n"])) })];
+
+    const reply = await ReplyRunTests.send(host, chat.id);
+
+    Assert.areEqual([join(folder, "desktop.ini"), join(folder, "own.txt"), join(folder, "sub", "desktop.ini")].join(),
+      ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField).toSorted().join());
+    Assert.areEqual(6, ReplyRunTests.outsideFiles(reply).length);
+    Assert.isTrue(reply.details.some(t => t.text === "Changed while this reply ran, but not by its tools: 1.txt, 2.txt, 3.txt, 4.txt, 5.txt and 1 more"));
   }
 
   @TestMethod
@@ -2122,6 +2257,20 @@ export class ReplyRunTests {
     return { run, active, executed, approval };
   }
 
+  @TestMethod
+  public async storesWhetherARequestsSummaryHoldsAllOfItAsTheProviderRecordedIt(): Promise<void> {
+    for (const isWhole of [true, false]) {
+      await using host = await CoreHost.createAsync();
+      const { summary, options } = ReplyRunTests.ask("npm test");
+      const ask = new ApprovalAsk(summary, ApprovalKind.Command, "command", summary, null, options, isWhole);
+      const { executed, approval } = await ReplyRunTests.decidedAsync(host, ask, new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null));
+      await executed;
+
+      Assert.areEqual(isWhole, approval.isSummaryWhole);
+      Assert.areEqual(isWhole, (await host.approvals.findAsync(approval.id))?.isSummaryWhole);
+    }
+  }
+
   private static allowedAsync(): Promise<void> {
     return Promise.resolve();
   }
@@ -2636,6 +2785,202 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public givesNoRecordToADeniedStepOfTheSameCall(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const click = { servedTool: "browser_click", servedInput: { ref: "e5" } };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Click Pay", click, "c1"),
+        new TurnDetail(DetailKind.Note, "Click Pay", { ...click, denied: true }, "c1"),
+        new TurnDetail(DetailKind.Note, "Click Pay", click, "c2"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", { ref: "e5" }, { page: ReplyRunTests.cart }))
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...click, denied: true }, { ...click, page: ReplyRunTests.cart }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  public givesNoRecordToACallWhoseSeparateResultSaysItWasDenied(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const click = (toolUseId: string): JsonObject => ({ toolUseId, servedTool: "browser_click", servedInput: { ref: "e5" } });
+      const denial = { toolUseId: "tu-1", isError: true, denied: true };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Click Pay", click("tu-1"), "c1"),
+        new TurnDetail(DetailKind.Note, "Denied by the TeamRun user.", denial, "r1"),
+        new TurnDetail(DetailKind.Note, "Click Pay", click("tu-2"), "c2"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", { ref: "e5" }, { page: ReplyRunTests.cart }))
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([click("tu-1"), denial, { ...click("tu-2"), page: ReplyRunTests.cart }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  public keepsARecordThatComesBeforeItsStepFromADeniedStepOfTheSameCall(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const click = { servedTool: "browser_click", servedInput: { ref: "e5" } };
+      host.adapter.steps = [
+        () => tools.records[0]?.(new ToolCallRecord("browser_click", { ref: "e5" }, { page: ReplyRunTests.cart })),
+        new TurnDetail(DetailKind.Note, "Click Pay", { ...click, denied: true }, "c1"),
+        new TurnDetail(DetailKind.Note, "Click Pay", click, "c2")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([{ ...click, denied: true }, { ...click, page: ReplyRunTests.cart }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public passesARecordOnWhenItsStepTurnsOutToBeDenied(isOnItsOwnStep: boolean): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const type = (toolUseId: string, text: string): JsonObject => ({ toolUseId, servedTool: "browser_type", servedInput: { ref: "e5", text } });
+      const fields = { page: ReplyRunTests.cart, element: { name: "Name", isSecret: false } };
+      const denial = isOnItsOwnStep ? { ...type("tu-1", "Ada"), denied: true } : { toolUseId: "tu-1", isError: true, denied: true };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-1", "Ada"), "c1"),
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-2", "Ada"), "c2"),
+        () => ReplyRunTests.recordAsync(host, tools, new ToolCallRecord("browser_type", { ref: "e5", text: "Ada" }, fields)),
+        new TurnDetail(DetailKind.Note, "Denied", denial, isOnItsOwnStep ? "c1" : "r1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const masked = type("tu-1", "••••••••");
+      const ran = { ...type("tu-2", "Ada"), ...fields };
+      Assert.areEqual(JSON.stringify(isOnItsOwnStep ? [{ ...masked, denied: true }, ran] : [masked, ran, denial]),
+        JSON.stringify(ReplyRunTests.notesOf(reply)));
+      const denied = reply.details.find(t => JSON.stringify(t.payload).includes("tu-1"));
+      Assert.areEqual(isOnItsOwnStep ? "Denied" : "Type ••••••••", denied?.text);
+    });
+  }
+
+  @TestMethod
+  public passesThePagesRecordOnAlsoWhenTheProviderHidTheTypedTextInBothSteps(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const type = (toolUseId: string, text: string): JsonObject => ({ toolUseId, servedTool: "browser_type", servedInput: { reference: "e5", text } });
+      const fields = { page: ReplyRunTests.cart, element: { name: "Name", isSecret: false } };
+      const denied = { ...type("tu-1", "••••••••"), denied: true };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "browser_type", type("tu-1", "••••••••"), "c1", null, "Ada"),
+        new TurnDetail(DetailKind.Note, "browser_type", type("tu-2", "••••••••"), "c2", null, "Ada"),
+        () => ReplyRunTests.recordAsync(host, tools, new ToolCallRecord("browser_type", { reference: "e5", text: "Ada" }, fields)),
+        new TurnDetail(DetailKind.Note, "browser_type", denied, "c1", null, "Ada")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      Assert.areEqual(JSON.stringify([denied, { ...type("tu-2", "Ada"), ...fields }]), JSON.stringify(ReplyRunTests.notesOf(reply)));
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public movesTheLaterRecordsAlongInOrderWhenTheFirstOfThreeSameCallsIsDeniedLate(hasWaitingRecord: boolean): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const shot = { servedTool: "browser_screenshot", servedInput: { type: "png" } };
+      const other = { servedTool: "browser_screenshot", servedInput: { type: "jpeg" } };
+      const record = (page: JsonObject, decision: string): ToolCallRecord => new ToolCallRecord("browser_screenshot", { type: "png" }, { page },
+        { data: ReplyRunTests.png, mediaType: "image/png" }, { id: decision, risk: "Medium", decision, isRemembered: false });
+      const last = { url: "https://shop.test/done", title: "Done" };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Take A", shot, "a"),
+        new TurnDetail(DetailKind.Note, "Take another kind", other, "x"),
+        new TurnDetail(DetailKind.Note, "Take B", shot, "b"),
+        new TurnDetail(DetailKind.Note, "Take C", shot, "c"),
+        () => ReplyRunTests.recordAsync(host, tools, record(ReplyRunTests.cart, "AllowedOnce")),
+        () => ReplyRunTests.recordAsync(host, tools, record(ReplyRunTests.paid, "AllowedAlways")),
+        ...hasWaitingRecord ? [(): Promise<void> => ReplyRunTests.recordAsync(host, tools, record(last, "AllowedOnce")),
+          (): Promise<void> => {
+            tools.records[0]?.(record(last, "Expired"));
+            return new Promise<void>(resolve => setImmediate(resolve));
+          }] : [],
+        new TurnDetail(DetailKind.Note, "Take A", { ...shot, denied: true }, "a"),
+        new TurnDetail(DetailKind.Note, "Take D", shot, "d"),
+        new TurnDetail(DetailKind.Note, "Take E", shot, "e")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+
+      const ran = (page: JsonObject, decision: string, sequence: number): JsonObject => ({ ...shot, page,
+        storedPath: join(host.directory.path, "images", `${reply.id}-${sequence}.png`),
+        permission: { risk: "Medium", decision, isRemembered: false, isAsked: false } });
+      const records = [ran(ReplyRunTests.cart, "AllowedOnce", 0), ran(ReplyRunTests.paid, "AllowedAlways", 2),
+        ...hasWaitingRecord ? [ran(last, "AllowedOnce", 3), ran(last, "Expired", 5)] : [shot, shot]];
+      Assert.areEqual(JSON.stringify([{ ...shot, denied: true }, other, ...records]).toLowerCase(), JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
+    });
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public storesAndPublishesALateDenialOnlyAfterItsStepLostTheRecordOfTheOtherCall(isOnItsOwnStep: boolean): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const type = (toolUseId: string): JsonObject => ({ toolUseId, servedTool: "browser_type", servedInput: { ref: "e5", text: "Ada" } });
+      const fields = { page: ReplyRunTests.cart, element: { name: "Name", isSecret: false } };
+      const writes: string[] = [];
+      const update = host.messages.updateAsync.bind(host.messages);
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-1"), "c1"),
+        new TurnDetail(DetailKind.Note, "Type Ada", type("tu-2"), "c2"),
+        (): Promise<void> => ReplyRunTests.recordAsync(host, tools, new ToolCallRecord("browser_type", { ref: "e5", text: "Ada" }, fields)),
+        (): void => {
+          host.listener.events.length = 0;
+          host.messages.updateAsync = (message, transaction): Promise<void> => {
+            writes.push(JSON.stringify(ReplyRunTests.notesOf(message)));
+            return update(message, transaction);
+          };
+        },
+        new TurnDetail(DetailKind.Note, "Denied", isOnItsOwnStep ? { ...type("tu-1"), denied: true } : { toolUseId: "tu-1", isError: true, denied: true },
+          isOnItsOwnStep ? "c1" : "r1")
+      ];
+
+      await ReplyRunTests.replyAsync(host, alice);
+
+      const masked = { ...type("tu-1"), servedInput: { ref: "e5", text: "••••••••" } };
+      const second = { ...type("tu-2"), servedInput: { ref: "e5", text: "••••••••" } };
+      const ran = { ...type("tu-2"), ...fields };
+      const denial = { toolUseId: "tu-1", isError: true, denied: true };
+      const first = isOnItsOwnStep ? { ...masked, denied: true } : masked;
+      const expected = [[first, second], [first, ran], ...isOnItsOwnStep ? [] : [[first, ran, denial]]].map(t => JSON.stringify(t));
+      Assert.areEqual(expected.join("\n"), [...new Set(writes)].join("\n"));
+      const published = host.listener.events.filter(t => t.name === EventName.DetailAppended || t.name === EventName.DetailUpdated)
+        .map(t => JSON.stringify(t.payload)).filter(t => t.includes(`"kind":"${DetailKind.Note}"`));
+      Assert.areEqual(JSON.stringify(isOnItsOwnStep ? [false, true] : [false, true, false]),
+        JSON.stringify(published.map(t => t.includes(ReplyRunTests.cart.url))));
+    });
+  }
+
+  @TestMethod
+  public movesAScreenshotsFileToTheStepThatRanWithoutWritingItAgain(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const shot = { servedTool: "browser_screenshot", servedInput: { type: "png" } };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Take it", shot, "c1"),
+        new TurnDetail(DetailKind.Note, "Take it", shot, "c2"),
+        () => ReplyRunTests.recordAsync(host, tools, new ToolCallRecord("browser_screenshot", { type: "png" }, { page: ReplyRunTests.cart },
+          { data: ReplyRunTests.png, mediaType: "image/png" })),
+        new TurnDetail(DetailKind.Note, "Take it", { ...shot, denied: true }, "c1")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+      const stored = join(host.directory.path, "images", `${reply.id}-0.png`);
+
+      Assert.areEqual(JSON.stringify([{ ...shot, denied: true }, { ...shot, page: ReplyRunTests.cart, storedPath: stored }]).toLowerCase(),
+        JSON.stringify(ReplyRunTests.notesOf(reply)).toLowerCase());
+      Assert.areEqual(JSON.stringify([`${reply.id}-0.png`]), JSON.stringify(readdirSync(join(host.directory.path, "images"))));
+      Assert.areEqual(ReplyRunTests.png, readFileSync(stored).toString("base64"));
+    });
+  }
+
+  @TestMethod
   public marksARecordsPermissionAsAskedOnlyWhenTheReplyShowedACardForIt(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       const click = (element: string): { servedTool: string; servedInput: { element: string } } => ({ servedTool: "browser_click", servedInput: { element } });
@@ -2974,6 +3319,12 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
     await test(host, tools, await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", (await host.createProviderAsync("fake", "Alice")).id, Harness.Provider, null,
       null)));
+  }
+
+  private static async recordAsync(host: CoreHost, tools: FakeTurnToolSessions, record: ToolCallRecord): Promise<void> {
+    const stored = host.listener.next(EventName.DetailUpdated);
+    tools.records[0]?.(record);
+    await stored;
   }
 
   private static async replyAsync(host: CoreHost, alice: Teammate): Promise<Message> {

@@ -20,6 +20,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
+  ContentClip,
+  ContentRange,
   DetailKind,
   ErrorCode,
   EventName,
@@ -29,6 +31,10 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PermissionDetail,
+  PermissionDetailKind,
+  PermissionPayload,
+  PermissionRisk,
   Provenance,
   QuestionOption,
   RequestedSettings
@@ -121,6 +127,50 @@ describe("ReplyApprovalsComponent", () => {
     ChatStoreService.release(context);
   });
 
+  it("reads a pending request's cut input for its card, and shows it whole", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Tool, "write", "write", { tool: "write", input: { text: "abc…" } }, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false, [new ContentClip("$.\"payload\".\"input\".\"text\"", 9_000)]);
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()])
+      .answer(MethodName.ApprovalContentRead, () => [new ContentRange("abc and the rest", 9_000, true).toJson()]);
+    await render();
+    await Wait.until(() => expect(cards()[0]?.textContent).toContain("Text: abc and the rest"));
+
+    expect(cards()[0]?.textContent).not.toContain(Resources.approvalPartialNote);
+  });
+
+  it("says a long message to another chat isn't whole while it is read, and not once it is whole", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    const held = new DeferredResponse();
+    const shown = (): readonly (boolean | undefined)[] => [cards()[0]?.textContent.includes(Resources.approvalPartialNote),
+      cards()[0]?.textContent.includes("The first part and the rest")];
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()]).answer(MethodName.ApprovalContentRead, () => held.promise);
+    await render();
+    await Wait.until(() => expect(context.count(MethodName.ApprovalContentRead)).toBe(1));
+    const waiting = shown();
+    held.resolve([new ContentRange("The first part and the rest", 5_000, true).toJson()]);
+    await Wait.until(() => expect(shown()).toEqual([false, true]));
+
+    expect(waiting).toEqual([true, false]);
+  });
+
+  it("keeps saying a long message to another chat isn't whole when it can't be read", async () => {
+    const cut = new Approval("ap1", "m2", ApprovalKind.Permission, "teamrun.sendMessage", "Send a message to another chat",
+      new PermissionPayload("teamrun", "c2", PermissionRisk.Medium,
+        [new PermissionDetail("Message", PermissionDetailKind.AgentText, "The first part")]).toJson(),
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null, [], null, false,
+      [new ContentClip("$.\"payload\".\"details\"[0].\"value\"", 5_000)]);
+    context.answer(MethodName.ApprovalList, () => [cut.toJson()]).answer(MethodName.ApprovalContentRead, () => Promise.reject(new TypeError("Broken.")));
+    await render();
+    await Wait.until(() => expect(context.lines.some(t => t.includes(MethodName.ApprovalContentRead))).toBe(true));
+    fixture.detectChanges();
+
+    expect(cards()[0]?.textContent).toContain(Resources.approvalPartialNote);
+  });
+
   it("shows a pending approval in its reply with what the teammate asks to do", async () => {
     await render();
 
@@ -141,7 +191,7 @@ describe("ReplyApprovalsComponent", () => {
     await render();
     const note = required(".nol-permission-card-description");
 
-    expect(textOf(".nol-permission-card-more")).toBe("Show all 31 lines");
+    expect(textOf(".nol-permission-card-more")).toBe("Show all 32 lines");
     expect(textOf(".nol-permission-card-code")).not.toContain("line 30");
     expect(note.textContent?.trim()).toBe("Part of this request is nested too deeply to show. If you allow it, the tool gets all of it.");
     expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
@@ -163,7 +213,7 @@ describe("ReplyApprovalsComponent", () => {
 
     expect(shown).toEqual([["Codex · command", true, true], ["Codex · file change", true, true]]);
     expect(cards().slice(1).map(t => [t.querySelector(".nol-permission-card-heading")?.textContent?.trim(), t.querySelector(".nol-permission-card-code")?.textContent]))
-      .toEqual([["Run a command", "run tests\nKind: commandExecution"], ["Change files", "run tests\nKind: fileChange"]]);
+      .toEqual([["Run a command", "run tests"], ["Change files", "run tests"]]);
   });
 
   it("names the requested provider when the reply observed none, and leaves the kind line out for a provider TeamRun doesn't know or its own message", async () => {
@@ -665,6 +715,41 @@ describe("ReplyApprovalsComponent", () => {
       expect(details.textContent).toBe("\u2502 Name the chat's folder\n\nM src/a.ts\nA src/b.ts\n\nAuthor: Site Author");
       expect(root().querySelector(".nol-permission-card-more")).toBeNull();
       AppearanceFixture.expectPixels(content, 6 * Number.parseFloat(style.lineHeight));
+    });
+
+    it("starts each file of a narrow Stage card with a bar at one edge when a later name starts with spaces, and not the rest of a wrapped name", async () => {
+      const long = "notes/a-long-trail-name-that-goes-on-past-the-edge-of-a-narrow-card-and-wraps.md";
+      context.answer(MethodName.ApprovalList, () => [new Approval("ap1", "m2", ApprovalKind.Permission, "git.stage", "Stage 2 files", { module: "git",
+        subject: "teamrun", risk: "Low", details: [{ label: "Files", kind: "Code", value: `${long}\n    b.md`, isBare: true }] }, SampleData.approval.options,
+        ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson()]);
+      await render();
+      root().style.width = "20rem";
+      const details = required(".nol-permission-card-code");
+      const range = document.createRange();
+      const walker = document.createTreeWalker(details, NodeFilter.SHOW_TEXT);
+      const rows = new Map<number, string>();
+      const bars: DOMRect[] = [];
+      for (let node = walker.nextNode(); !Object.isNull(node); node = walker.nextNode())
+        for (const [index, character] of [...node.textContent ?? ""].entries()) {
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const box = range.getBoundingClientRect();
+          if (character === "\n" || box.width === 0)
+            continue;
+          rows.set(Math.round(box.top), `${rows.get(Math.round(box.top)) ?? ""}${character}`);
+          if (character === "\u2502")
+            bars.push(box);
+        }
+      const drawn = [...rows.entries()].sort(([a], [b]) => a - b).map(([, text]) => text);
+      const edge = details.getBoundingClientRect();
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      expect(drawn.length).toBeGreaterThan(2);
+      expect([drawn.map(t => t.startsWith("\u2502")), drawn.at(-1)]).toEqual([drawn.map((_, i) => i === 0 || i === drawn.length - 1), "\u2502     b.md"]);
+      expect(drawn.slice(0, -1).join("").replaceAll(" ", "")).toBe(`\u2502${long}`);
+      expect(bars).toHaveLength(2);
+      AppearanceFixture.expectPixels(bars[0]!.left, bars[1]!.left);
+      expect(bars.every(t => t.left >= edge.left && t.right <= edge.right && t.top >= edge.top && t.bottom <= edge.bottom)).toBe(true);
     });
 
     it("names under a served call's title its module, its tool, the teammate and the chat, never the action's ID, as the design draws it", async () => {

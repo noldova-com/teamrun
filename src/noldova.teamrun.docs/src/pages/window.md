@@ -40,6 +40,9 @@ A chat row shows a mark while something happens in it:
 - a blue dot: **For you, no rush**, something a teammate [flagged for you](messages.md#flags-for-you).
 
 A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, a still amber one while a reply waits for your approval, and a blue one while a teammate has something for you that can wait, which fades in and out while a reply runs.
+
+![Three chats' tabs: Photo import with a green dot, Offline maps with an amber one and Release notes with a blue one](/screenshots/window-tabs.png)
+
 The same dot shows on a reply's **Working for** line, a running sub-agent in the **Sub-agents** panel and an Organization card's running line, amber on the reply's line and the card while it waits for you.
 
 Click a chat to preview it in a tab; double-click to keep its tab open.

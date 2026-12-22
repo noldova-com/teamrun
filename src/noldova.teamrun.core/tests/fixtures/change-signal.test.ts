@@ -223,7 +223,7 @@ export class ChangeSignalTests {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
     const opened = host.until("the opening", () => tools.opened.length === 1);
 
-    const session = tools.open("chat", "chat-1", host.directory.path, null, "Ada", () => undefined);
+    const session = tools.open("chat", "chat-1", null, host.directory.path, null, "Ada", () => undefined);
 
     await opened;
     const ended = host.until("the end", () => session.ends === 1);

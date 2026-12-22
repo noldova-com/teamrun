@@ -9,11 +9,12 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, InstructionKey, PlanStepStatus, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
 import { WriteKind } from "./enums/write-kind.js";
+import type { ITypedTool } from "./interfaces/i-typed-tool.js";
 import { CmdletParameters } from "./models/cmdlet-parameters.js";
 import { CodexChildAnswer } from "./models/codex-child-answer.js";
 import { CommandFlags } from "./models/command-flags.js";
@@ -21,7 +22,10 @@ import { CursorReleaseTarget } from "./models/cursor-release-target.js";
 import { GrokReleaseTarget } from "./models/grok-release-target.js";
 import type { ListedProcess } from "./models/listed-process.js";
 import { NameGroup } from "./models/name-group.js";
+import { TypedAction } from "./models/typed-action.js";
+import { TypedBatchTool } from "./models/typed-batch-tool.js";
 import { TypedDispatcher } from "./models/typed-dispatcher.js";
+import { TypedToolWords } from "./models/typed-tool-words.js";
 import { TypedTool } from "./models/typed-tool.js";
 import { ClaudeKeyResources } from "./services/claude/claude-key-resources.js";
 import { ApiKeyResources } from "./services/keys/api-key-resources.js";
@@ -421,6 +425,7 @@ export class Resources {
   public static readonly acpAgentInfoField: string = "agentInfo";
   public static readonly acpVersionField: string = "version";
   public static readonly acpModelCategory: string = "model";
+  public static readonly acpMessageIdField: string = "messageId";
   public static readonly acpThoughtLevelCategory: string = "thought_level";
   public static readonly acpResourceLinkType: string = "resource_link";
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
@@ -729,6 +734,8 @@ export class Resources {
   public static readonly keepPlanningLabel: string = "Keep planning";
   public static readonly acpJsonRpcVersion: string = "2.0";
   public static readonly acpMaximumPending: number = 128;
+  public static readonly acpLateStepTitle: string = "An earlier step";
+  public static readonly acpLateStepFields: readonly string[] = ["sessionUpdate", "toolCallId", "status", "kind"];
   public static readonly acpMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly rpcMaximumBufferedCharacters: number = 16 * 1024 * 1024;
   public static readonly acpKillWait: number = 5000;
@@ -890,8 +897,22 @@ export class Resources {
   public static readonly antigravityMcpServerField: string = "ServerName";
   public static readonly antigravityMcpToolField: string = "ToolName";
   public static readonly antigravityMcpArgumentsField: string = "Arguments";
-  public static readonly antigravityModelsFile: string = ".teamrun-models.json";
-  public static readonly antigravityModelsField: string = "models";
+  public static readonly antigravityUsageArgument: string = "usage";
+  public static readonly antigravityTierField: string = "tier";
+  public static readonly antigravityGroupsField: string = "groups";
+  public static readonly antigravityBucketsField: string = "buckets";
+  public static readonly antigravityBucketSeparator: string = "-";
+  public static readonly antigravityWindowField: string = "window";
+  public static readonly antigravityRemainingField: string = "remaining_fraction";
+  public static readonly antigravityResetField: string = "reset_time";
+  public static readonly antigravityWindowNames: ReadonlyMap<string, PlanWindowName> = new Map([["5h", PlanWindowName.FiveHour], ["weekly", PlanWindowName.Weekly]]);
+  public static readonly antigravityLimitPools: readonly LimitPool[] = [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", "")];
+  public static readonly antigravityLimitMark: string = "\u26A0 ";
+  public static readonly antigravityLimitPattern: RegExp =
+    /^\n\u26A0 Individual quota reached\. Please upgrade your subscription to increase your limits\.(?: Resets in (?=\d)(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?\.)?\n$/u;
+  public static readonly antigravityLevels: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  public static readonly antigravityLevelNames: Readonly<Record<string, string>> = { xhigh: "Extra" };
+  public static readonly antigravityResetUnits: readonly number[] = [86_400_000, 3_600_000, 60_000, 1_000];
   public static readonly antigravityTempKeyLength: number = 12;
   public static readonly antigravityHomeVariable: string = "GEMINI_HOME";
   public static readonly antigravityDirectoryName: string = ".gemini";
@@ -973,6 +994,11 @@ export class Resources {
   public static readonly claudeMessageStatesVersion: string = "2.1.206";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
+  public static readonly claudeModelSuffix: RegExp = /\[\w+\]$/u;
+  public static readonly claudeExactModel: RegExp = /\d/u;
+  public static readonly claudeModelDate: RegExp = /-\d{8}$/u;
+  public static readonly claudeLongContextSuffix: string = "[1m]";
+  public static readonly claudeLongContextNote: string = " (1M context)";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;
   public static readonly claudeModelId: RegExp = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[\w+\])?$/u;
   public static readonly localImageInputType: string = "localImage";
@@ -1233,9 +1259,6 @@ export class Resources {
     "codex-path/rg", "codex-resources/bwrap"];
   public static readonly codexSessionSourceArgument: string = "--session-source";
   public static readonly codexHiddenSessionSource: string = "app-server";
-  public static readonly codexThreadsListedNotice: string = "TeamRun's Codex chats show in the Codex app's recent chats until TeamRun downloads "
-    + "Codex's app server for this version from GitHub, which it does when Noldova Desktop's Check for updates setting allows it, when you choose "
-    + "Check for updates, and when you install or update Codex here.";
   public static readonly helpArgument: string = "--help";
   public static readonly windowsExecutableExtension: string = ".exe";
   public static readonly codexPreviousReleaseName: string = "previous";
@@ -1533,7 +1556,7 @@ export class Resources {
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES", "CLAUDE_CODE_GZIP_REQUEST_BODIES", "CLAUDE_CODE_HIDE_CWD", "CLAUDE_CODE_IDE_HOST_OVERRIDE",
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL", "CLAUDE_CODE_IDE_SKIP_VALID_CHECK", "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_MAX_RETRIES",
-    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_TURNS", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
+    "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION",
     "CLAUDE_CODE_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
     "CLAUDE_CODE_NATIVE_CURSOR", "CLAUDE_CODE_NEW_INIT", "CLAUDE_CODE_NONBLOCKING_STDOUT", "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES",
     "CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE", "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH", "CLAUDE_CODE_OTEL_DIAG_STDERR",
@@ -1594,7 +1617,8 @@ export class Resources {
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
   public static readonly maximumInputValueLength: number = 200;
-  public static readonly claudeMaximumTurns: number = 400;
+  public static readonly claudeStepLimit: number = 400;
+  public static readonly claudeStepLimitSubtype: string = "error_max_turns";
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
   public static readonly projectInstructionsFileName: string = "CLAUDE.md";
@@ -1731,8 +1755,6 @@ export class Resources {
   public static readonly powerShellNames: readonly string[] = ["pwsh", "powershell"];
   public static readonly powerShellFlags: readonly string[] = ["-nologo", "-noprofile"];
   public static readonly powerShellScriptFlags: readonly string[] = ["-command", "-c"];
-  public static readonly powerShellEncodingLinePattern: RegExp =
-    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[ \t]*[^;\n{}]+?[ \t]*;?[ \t]*(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/i;
   public static readonly cmdShellName: string = "cmd";
   public static readonly cmdFlags: readonly string[] = ["/d", "/s", "/q"];
   public static readonly cmdScriptFlags: readonly string[] = ["/c", "/k"];
@@ -2011,6 +2033,12 @@ export class Resources {
   public static readonly cmdSwitchPattern: RegExp = /^\/[A-Za-z?-]+$/u;
   public static readonly acpRawInputField: string = "rawInput";
   public static readonly acpCommandFields: readonly string[] = ["command", "CommandLine", "command_line"];
+  public static readonly acpPermissionFields: readonly string[] = ["sessionId", "toolCall", "options"];
+  public static readonly acpCommandCallFields: readonly string[] = ["toolCallId", "title", "kind", "status", "rawInput"];
+  public static readonly acpAskedCallFields: readonly string[] = ["title", "kind", "rawInput", "content", "locations"];
+  public static readonly codexRequestFields: readonly string[] = ["threadId", "turnId", "itemId", "approvalId", "startedAtMs", "availableDecisions"];
+  public static readonly codexCommandRequestFields: readonly string[] = [...Resources.codexRequestFields, "command", "commandActions"];
+  public static readonly codexOtherFieldsField: string = "otherFields";
   public static readonly useToolNameField: string = "tool_name";
   public static readonly useToolInputField: string = "tool_input";
   public static readonly useToolFileField: string = "tool_input_file";
@@ -2078,6 +2106,7 @@ export class Resources {
   public static readonly threadUnarchiveMethod: string = "thread/unarchive";
   public static readonly threadUnsubscribeMethod: string = "thread/unsubscribe";
   public static readonly threadForkMethod: string = "thread/fork";
+  public static readonly excludeTurnsField: string = "excludeTurns";
   public static readonly lastTurnIdField: string = "lastTurnId";
   public static readonly threadNameSetMethod: string = "thread/name/set";
   public static readonly threadNotFoundMarker: string = "thread not found";
@@ -2479,6 +2508,7 @@ export class Resources {
 
   public static readonly claudeAllowDecision: string = "allow";
   public static readonly claudeDenyDecision: string = "deny";
+  public static readonly claudeBashTool: string = "Bash";
   public static readonly claudeCommandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly claudePowerShellTool: string = "PowerShell";
   public static readonly claudeReadTool: string = "Read";
@@ -2495,6 +2525,8 @@ export class Resources {
     + "TeamRun's tools: it expired or the teammate was added again. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForToolsChange: string = "Claude's open chat ended, and its background tasks with it, because the tools TeamRun serves "
     + "changed, such as when computer use turned on. This turn resumes the chat on a new one.";
+  public static readonly claudeChatEndedForStepLimit: string = "Claude's open chat ended, and its background tasks with it, because Steps per reply changed "
+    + "in Settings. This turn resumes the chat on a new one.";
   public static readonly claudeChatEndedForSignOut: string = "Claude's open chat ended, and its background tasks with it, because its provider signed out "
     + "while it ran. This turn resumes the chat on a new one under the current sign-in.";
   public static readonly sendTools: readonly string[] = ["teamrun_send_message", "teamrun_message_report"];
@@ -2502,30 +2534,67 @@ export class Resources {
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
   public static readonly browserTypeTool: string = "browser_type";
-  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool];
+  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool,
+    ...ProtocolResources.computerTypingTools];
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
-  public static readonly typedTerminalTool: TypedTool =
-    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], [], false);
-  public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", "text", ["tab"], ["submit"], true);
-  public static readonly typedToolNamePattern: RegExp =
-    /^(?:(?:[A-Za-z]+: )?(?:\S*[^A-Za-z0-9\s])?teamrun[^A-Za-z0-9]{1,3})?(?:terminal_write|browser_type)(?![A-Za-z0-9_])(?! \((?!teamrun)[^)]*\))/u;
-  public static readonly terminalKeysSent: string = "The keys were sent.";
-  public static readonly terminalKeysFailed: string = "The call failed, so the keys may not have been sent.";
-  public static readonly terminalKeysDenied: string = "The keys weren't sent: the call was denied.";
-  public static readonly terminalKeysRefusals: ReadonlyMap<string, RegExp> = new Map([
-    ["The keys weren't sent: the terminal waits for a password or another secret, which only the person types.",
-      /^[A-Za-z]+ \(terminal\.awaitingSecret\): Terminal \S+ waits for a password or another secret\. Only the person types it; ask them to\.$/u],
-    ["The keys weren't sent: the terminal's line wasn't empty.", new RegExp("^[A-Za-z]+ \\(terminal\\.lineInUse\\): Terminal \\S+ has text on its line, "
-      + "or the person just typed in it, so the keys would join their line and nothing was sent\\. Read it with terminal_read, and write once its line "
-      + "is empty\\.$", "u")],
-    ["The keys weren't sent: the terminal has ended.", /^[A-Za-z]+ \(terminal\.ended\): Terminal \S+ has ended\.$/u],
-    ["The keys weren't sent: there's no such terminal.",
-      /^[A-Za-z]+ \(terminal\.notFound\): No terminal \S+ that this session opened or that the person shared with it\. terminal_list lists them\.$/u],
-    ["The keys weren't sent: the terminal changed after the person allowed the call.",
-      /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
+  public static readonly typedCallDenied: string = "the call was denied.";
+  public static readonly terminalKeysWords: TypedToolWords = new TypedToolWords("The keys were sent.", "The call failed, so the keys may not have been sent.",
+    "The keys weren't sent: ", Resources.typedCallDenied, new Map([
+      ["the terminal waits for a password or another secret, which only the person types.",
+        /^[A-Za-z]+ \(terminal\.awaitingSecret\): Terminal \S+ waits for a password or another secret\. Only the person types it; ask them to\.$/u],
+      ["the terminal's line wasn't empty.", new RegExp("^[A-Za-z]+ \\(terminal\\.lineInUse\\): Terminal \\S+ has text on its line, "
+        + "or the person just typed in it, so the keys would join their line and nothing was sent\\. Read it with terminal_read, and write once its line "
+        + "is empty\\.$", "u")],
+      ["the terminal has ended.", /^[A-Za-z]+ \(terminal\.ended\): Terminal \S+ has ended\.$/u],
+      ["there's no such terminal.",
+        /^[A-Za-z]+ \(terminal\.notFound\): No terminal \S+ that this session opened or that the person shared with it\. terminal_list lists them\.$/u],
+      ["the terminal changed after the person allowed the call.",
+        /^[A-Za-z]+ \(terminal\.stale\): Terminal \S+ changed after the person allowed the action, so nothing was sent\.$/u]
+    ]));
+  public static readonly computerFailureStart: string = "^[A-Za-z]+(?: \\(computer-use\\.[A-Za-z]+\\))?: "
+    + "(?:[0-9]+ of [0-9]+ actions ran; action [0-9]+ \\([a-z]+\\) failed: )?";
+  public static readonly computerReasons: ReadonlyMap<string, RegExp> = new Map([
+    ["the focused field is a password field, or may be one.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the focused field is a password field, or may be one, as after a Tab or Enter\\.$", "u")],
+    ["the focused field couldn't be identified, and it may be a password field.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the focused field couldn't be identified, and it may be a password field\\. "
+      + "Click the field and try again, or ask the person\\.$", "u")],
+    ["an app has secure keyboard entry on.",
+      new RegExp(`${Resources.computerFailureStart}The input was refused: an app has secure keyboard entry on\\.$`, "u")],
+    ["the window isn't in front.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the target window isn't in front\\. Nothing was sent\\. Take a new screenshot before acting again\\.$", "u")],
+    ["the keyboard focus is outside the window.", new RegExp(`${Resources.computerFailureStart}`
+      + "The input was refused: the keyboard focus is outside the target window\\. Nothing was sent\\. Take a new screenshot before acting again\\.$", "u")],
+    ["the person didn't allow the input.",
+      new RegExp(`${Resources.computerFailureStart}The person didn't allow this input\\. Nothing was sent\\.$`, "u")],
+    ["the person stopped control.", new RegExp(`${Resources.computerFailureStart}`
+      + "The person stopped control before any input was sent\\. Wait for the person to resume it, and don't retry\\.$", "u")],
+    ["the person used the pointer or the keyboard.", new RegExp(`${Resources.computerFailureStart}`
+      + "The person used the pointer or the keyboard\\. Nothing was sent\\. Wait for the person to resume control, and don't retry\\.$", "u")]
   ]);
+  public static readonly typedTerminalTool: TypedTool =
+    new TypedTool(Resources.terminalWriteTool, Resources.terminalIdKey, Resources.terminalKeysKey, ["explanation"], [], Resources.terminalKeysWords);
+  public static readonly typedComputerTool: TypedTool = new TypedTool(ProtocolResources.computerTypeTool, Resources.summaryField, Resources.textField, [], [],
+    new TypedToolWords("The text was typed.", "The call failed, so the text may not have been typed.", "The text wasn't typed: ", Resources.typedCallDenied,
+      Resources.computerReasons));
+  public static readonly typedComputerActions: readonly TypedAction[] = [
+    new TypedAction("click", null, ["control", "button", "modifiers"], ["x", "y", "count"], [], []),
+    new TypedAction("scroll", null, ["control", "direction"], ["x", "y", "amount"], [], ["direction", "amount"]),
+    new TypedAction("move", null, ["control"], ["x", "y"], [], []),
+    new TypedAction("drag", null, ["button", "modifiers"], [], ["from", "to"], ["to"]),
+    new TypedAction("type", Resources.textField, [], [], [], [Resources.textField]),
+    new TypedAction("key", null, ["keys"], ["repeat"], [], ["keys"])
+  ];
+  public static readonly typedBatchTool: TypedBatchTool = new TypedBatchTool(ProtocolResources.computerBatchTool, "actions", Resources.summaryField,
+    Resources.typedComputerActions, new TypedToolWords("The actions ran.", "The call failed, so some of the actions may not have run.",
+      "The batch stopped: ", Resources.typedCallDenied, Resources.computerReasons));
+  public static readonly typedPageTool: TypedTool = new TypedTool(Resources.browserTypeTool, "reference", Resources.textField, ["tab"], ["submit"]);
+  public static readonly typedWordedTools: readonly ITypedTool[] = [Resources.typedTerminalTool, Resources.typedComputerTool, Resources.typedBatchTool];
+  public static readonly typedToolNamePattern: RegExp = new RegExp("^(?:(?:[A-Za-z]+: )?(?:\\S*[^A-Za-z0-9\\s])?teamrun[^A-Za-z0-9]{1,3}"
+    + "|(?!\\S+ \\((?!teamrun )[^)]* MCP Server\\)))"
+    + `(?:${[...Resources.typedWordedTools, Resources.typedPageTool].map(t => t.name).join("|")})(?=$|[\\s:([{])`, "u");
   public static readonly typedCallDone: string = "Done.";
   public static readonly typedCallFailed: string = "The call failed.";
   public static readonly typedServer: string = ProtocolResources.mcpServerName;
@@ -2535,7 +2604,17 @@ export class Resources {
       Resources.antigravityMcpArgumentsField),
     new TypedDispatcher("mcp", "server", "tool", "args")
   ];
-  public static readonly typedInputFields: readonly string[] = ["input", "args", "arguments", "Arguments", "tool_input", "toolInput", "params", "parameters"];
+  public static readonly typedCallFields: readonly string[] = [...new Set(ProtocolResources.hiddenInputFields.values()), Resources.typedBatchTool.list];
+  public static readonly unnamedTypedCall: string = "A TeamRun tool that types";
+  public static readonly unreadTypedInput: string = "Hidden, because TeamRun can't tell what it types.";
+  public static readonly acpTypedCallValues: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.acpSessionUpdateField, [Resources.acpToolCall, Resources.acpToolUpdate]],
+    [Resources.statusField, [Resources.acpPendingStatus, "in_progress", Resources.acpCompletedStatus, Resources.acpFailedStatus]],
+    [Resources.kindField, ["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode", "other"]]
+  ]);
+  public static readonly acpTypedMetaFields: readonly string[] = [Resources.xaiToolMetaField, Resources.nameField, Resources.geminiCliMetaField,
+    Resources.geminiCliMcpField, Resources.geminiCliServerNameField, Resources.geminiCliToolNameField];
+  public static readonly acpAllowOnceLabel: string = "Allow once";
   public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
   public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
@@ -2791,6 +2870,7 @@ export class Resources {
   public static readonly idleSessionState: string = "idle";
   public static readonly claudeMessageStateType: "command_lifecycle" = "command_lifecycle";
   public static readonly claudeMessageStartedState: string = "started";
+  public static readonly claudeMessageCompletedState: string = "completed";
   public static readonly claudeMessageDroppedStates: readonly string[] = ["cancelled", "discarded", "refused"];
   public static readonly claudeShellTaskType: string = "local_bash";
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent" = "owned_by_subagent";
@@ -3037,7 +3117,7 @@ export class Resources {
   public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
   public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
   public static readonly addDirOption: string = "--add-dir";
-  public static readonly antigravityExtraFoldersAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI takes extra folders for a session, but TeamRun doesn't pass them";
+  public static readonly antigravityExtraFoldersAbility: string = "ACP's additionalDirectories when a session starts or resumes, but its tools can read and write outside them without asking, so removing a folder doesn't reliably take access away";
   public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
   public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
   public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";
@@ -3061,14 +3141,14 @@ export class Resources {
   public static readonly grokChooseSpeedAbility: string = "as its own model, grok-4.7-build-fast, in the model list";
   public static readonly opencodeChooseSpeedAbility: string = "TeamRun doesn't support this for it yet; OpenCode keeps the speed inside each model, which hasn't been checked";
   public static readonly cursorChooseSpeedAbility: string = "its models each have one fixed speed, fast or normal";
-  public static readonly antigravityChooseSpeedAbility: string = "it offers one model with thinking levels and no speed choice";
+  public static readonly antigravityChooseSpeedAbility: string = "it offers models with thinking levels and no speed choice";
   public static readonly piChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly acpAgentChooseSpeedAbility: string = "the standard way TeamRun talks to added agents has no place for this, so TeamRun can't offer it";
   public static readonly copilotChooseContextAbility: string = "TeamRun doesn't support this for it yet; its long-context setting gives about 1M tokens where the model and account offer it";
   public static readonly grokChooseContextAbility: string = "its model fixes the context size";
   public static readonly opencodeChooseContextAbility: string = "TeamRun doesn't support this for it yet; OpenCode keeps the context size inside each model, which hasn't been checked";
   public static readonly cursorChooseContextAbility: string = "each of its models comes with one context size, and it refuses any other";
-  public static readonly antigravityChooseContextAbility: string = "its context size is fixed at 1,048,576";
+  public static readonly antigravityChooseContextAbility: string = "each model's context size is fixed";
   public static readonly piChooseContextAbility: string = "its model fixes the context size";
   public static readonly grokPlanModeAbility: string = "approval through x.ai/exit_plan_mode";
   public static readonly opencodePlanModeAbility: string = "permission set at launch";
@@ -3118,7 +3198,7 @@ export class Resources {
   public static readonly copilotReplyUsageAbility: string = "the prompt answer's usage";
   public static readonly opencodeReplyUsageAbility: string = "usage_update";
   public static readonly cursorReplyUsageAbility: string = "it reports no usage and no tokens for a reply";
-  public static readonly antigravityReplyUsageAbility: string = "it sends only its context meter, with no tokens for a reply";
+  public static readonly antigravityReplyUsageAbility: string = "TeamRun doesn't support this for it yet; newer versions of the Antigravity CLI send a reply's tokens, but TeamRun shows only its context meter";
   public static readonly fxReplyUsageAbility: string = "the prompt answer's usage";
   public static readonly acpAgentReplyUsageAbility: string = "the prompt answer's usage, where the agent sends it";
   public static readonly museReplyUsageAbility: string = "version 1.4.14 reports its context and its cost when known, but no tokens for a reply";
@@ -3126,7 +3206,8 @@ export class Resources {
   public static readonly grokPlanLimitsAbility: string = "x.ai/billing";
   public static readonly opencodePlanLimitsAbility: string = "it has no plan of its own, only model limits and token prices";
   public static readonly cursorPlanLimitsAbility: string = "it offers no plan-limit meters";
-  public static readonly antigravityPlanLimitsAbility: string = "it offers no plan-limit meters";
+  public static readonly antigravityPlanLimitsAbility: string =
+    "agy usage: the five-hour and weekly limits of its Gemini models, and of its Claude and GPT models";
   public static readonly piPlanLimitsAbility: string = "it offers no plan-limit meters";
   public static readonly opencodeSubAgentRowsAbility: string = "it sends nothing to make rows from, since a sub-agent's task is a plain tool call";
   public static readonly cursorSubAgentRowsAbility: string = "TeamRun doesn't support this for it yet; TeamRun doesn't read the sub-agent details Cursor sends";
@@ -3270,7 +3351,7 @@ export class Resources {
   public static readonly cursorAccountAbility: string = "cursor-agent about";
   public static readonly piAccountAbility: string = "it doesn't report the account; its sign-in check names only the provider and the kind of sign-in";
   public static readonly museAccountAbility: string = "it names the signed-in account only on a status card in its own window";
-  public static readonly antigravityAccountAbility: string = "it doesn't report the account; the CLI keeps its sign-in in the computer's keychain, which TeamRun never reads";
+  public static readonly antigravityAccountAbility: string = "it reports only the plan, not the account; the CLI keeps its sign-in in the computer's keychain, which TeamRun never reads";
   public static readonly opencodeInstallAbility: string = "moves it to a terminal";
   public static readonly piInstallAbility: string = "moves it to a terminal; you update it with pi update";
   public static readonly fxInstallAbility: string = "moves it to a terminal on macOS and Linux, since fx has no Windows build; you update it with fx upgrade";
@@ -3283,8 +3364,8 @@ export class Resources {
   public static readonly localFilesAbility: string = "it takes only images";
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
   public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
-  public static readonly localChatTitleAbility: string = "it names no chats";
-  public static readonly localChooseEffortAbility: string = "thinking on or off";
+  public static readonly localChatTitleAbility: string = "asked with thinking off or at its lowest known level where it can be, or else as its server sets";
+  public static readonly localChooseEffortAbility: string = "the levels its model's server names, or else thinking on or off";
   public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
   public static readonly localPlanModeAbility: string = "it has no plan mode";
@@ -3456,6 +3537,10 @@ export class Resources {
 
   public static formatClaudeServerNotSet(name: string, error: string): string {
     return `Claude couldn't set the MCP server ${name}: ${error}`;
+  }
+
+  public static formatClaudeServersTimedOut(timeout: number): string {
+    return `Claude Code didn't answer within ${timeout} ms.`;
   }
 
   public static formatClaudeServerPendingAtTurnEnd(name: string): string {
@@ -3879,6 +3964,11 @@ export class Resources {
     return `${kind} reached its usage limit.`;
   }
 
+  public static formatStepLimitReached(kind: string, limit: number): string {
+    return `${kind} stopped after ${limit === 1 ? "1 step" : `${limit} steps`}, the most one reply may take. Send a message to continue, or raise Steps per reply in `
+      + "Settings › TeamRun › Replies.";
+  }
+
   public static formatContextFull(kind: string): string {
     return `${kind}'s context is full. Send /compact to compact it, then retry.`;
   }
@@ -3933,6 +4023,10 @@ export class Resources {
 
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
+  }
+
+  public static formatOptionInAgentsWords(label: string, words: string): string {
+    return `${label}: ${words}`;
   }
 
   public static formatToolWithCommand(tool: string, command: string): string {

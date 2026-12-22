@@ -9,12 +9,13 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources, TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind } from "@noldova/teamrun.protocol";
+import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { ShellDialect } from "../enums/shell-dialect.js";
 import { ShellStep } from "../models/shell-step.js";
 import type { TerminalToolResult } from "../models/terminal-tool-result.js";
 import { Resources } from "../resources.js";
+import { TypedCallReader } from "./typed-call.reader.js";
 
 export class TerminalToolReader {
   public static isStepTool(tool: string): boolean {
@@ -26,8 +27,12 @@ export class TerminalToolReader {
   }
 
   public static writeFailureOf(text: string, isDenied: boolean): string {
-    return isDenied ? Resources.terminalKeysDenied
-      : [...Resources.terminalKeysRefusals].find(([, pattern]) => pattern.test(text.trim()))?.[0] ?? Resources.terminalKeysFailed;
+    return Resources.terminalKeysWords.failureOf(text, isDenied);
+  }
+
+  public static servedFieldsOf(tool: string, input: JsonValue): JsonObject {
+    const shown = TypedCallReader.read(input, tool).input;
+    return { [ProtocolResources.servedToolField]: tool, ...Object.isNull(shown) ? {} : { [ProtocolResources.servedInputField]: shown } };
   }
 
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string,

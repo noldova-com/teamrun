@@ -22,6 +22,9 @@ export class ChatRewindParamsTests {
 
     Assert.areEqual(JSON.stringify(ChatRewindParamsTests.json), JSON.stringify(value.toJson()));
     Assert.isTrue(value.restoreFiles);
+    Assert.isNull(value.emptyTexts);
+    const json = { ...ChatRewindParamsTests.json, emptyTexts: ["."] };
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(ChatRewindParams.fromJson(json).toJson()));
   }
 
   @TestMethod

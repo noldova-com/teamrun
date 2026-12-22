@@ -33,7 +33,9 @@ import type {
   MessageSearchResult,
   OrganizationChat,
   ChatPlace,
-  RunOutput
+  RunOutput,
+  TeammateChatSettings,
+  TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
@@ -41,11 +43,13 @@ import type { IGitHubAccountAnswers } from "./i-github-account-answers.js";
 
 export interface IChatsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
+  listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
   addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
   removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
   findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
   setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
     transaction?: SqlTransaction): Promise<ChatMember>;
+  restoreMemberSessionAsync(expected: string | null, before: ChatMember, transaction?: SqlTransaction): Promise<boolean>;
   setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
   setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat>;
@@ -62,7 +66,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
   findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
   listPullRequestsAsync(): Promise<CreatedPullRequestList>;
   createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
     members?: readonly string[]): Promise<Chat>;
@@ -70,15 +74,17 @@ export interface IChatsService extends IGitHubAccountAnswers {
   setPlaceAsync(chatId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Chat>;
   renameAsync(params: ChatRenameParams, transaction?: SqlTransaction): Promise<Chat>;
   giveTitleAsync(chatId: string, title: string, transaction?: SqlTransaction): Promise<Chat | null>;
-  moveAsync(params: ChatMoveParams): Promise<Chat>;
-  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  moveAsync(params: ChatMoveParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<void>;
   countFolderFilesAsync(params: ChatIdParams): Promise<number>;
   requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
-  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
+  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>, guardAsync?: () => Promise<void>,
+    leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
   addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
   removeFolderAsync(params: ChatFolderAttachParams): Promise<Chat>;
   checkFoldersAsync(params: ChatIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
-  detachFolderAsync(params: ChatIdParams): Promise<Chat>;
+  detachFolderAsync(params: ChatIdParams, guardAsync?: () => Promise<void>, leavingAsync?: (chat: Chat, transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
   removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]>;
   saveRunOutputAsync(output: RunOutput, transaction?: SqlTransaction): Promise<void>;

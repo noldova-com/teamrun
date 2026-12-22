@@ -73,6 +73,17 @@ export class ContentClipTests {
   }
 
   @TestMethod
+  public findsTheValueAtItsPathAndNothingForAPathThatIsNotThere(): void {
+    const item = { payload: { rows: [{ text: "b" }] } };
+    const valueAt = (...segments: readonly (string | number)[]): string =>
+      JSON.stringify(new ContentClip(ContentClip.pathOf(segments), 0).valueIn(item) ?? null);
+
+    Assert.areEqual("\"b\"", valueAt("payload", "rows", 0, "text"));
+    Assert.areEqual("null,null,null,null,null", [valueAt("other"), valueAt("payload", 0), valueAt("payload", "rows", "length"),
+      valueAt("payload", "rows", 0, "text", "length"), valueAt("toString")].join(","));
+  }
+
+  @TestMethod
   public rejectsAnInvalidPathOrLength(): void {
     Assert.throws(() => new ContentClip("payload.output", 1), ArgumentException);
     Assert.throws(() => new ContentClip("$", 1), ArgumentException);

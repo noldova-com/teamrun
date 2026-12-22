@@ -33,6 +33,10 @@ export class ResourcesTests {
     Assert.areEqual("Apply file changes: why (grant root /r)", Resources.formatFileChangeApproval("why", "/r"));
     Assert.areEqual("subtype", Resources.formatClaudeFailure("subtype", []));
     Assert.areEqual("subtype: a; b", Resources.formatClaudeFailure("subtype", ["a", "b"]));
+    Assert.areEqual("Claude Code stopped after 400 steps, the most one reply may take. Send a message to continue, or raise Steps per reply in Settings › TeamRun › Replies.",
+      Resources.formatStepLimitReached("Claude Code", 400));
+    Assert.areEqual("Claude Code stopped after 1 step, the most one reply may take. Send a message to continue, or raise Steps per reply in Settings › TeamRun › Replies.",
+      Resources.formatStepLimitReached("Claude Code", 1));
     Assert.areEqual("Bash: ls", Resources.formatToolWithCommand("Bash", "ls"));
     Assert.areEqual("Read (a, b)", Resources.formatToolWithKeys("Read", "a, b"));
     Assert.areEqual("Codex rerouted the model from a to b (why).", Resources.formatModelRerouted("a", "b", "why"));

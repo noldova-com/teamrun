@@ -34,6 +34,7 @@ import { FlakyTest } from "./flaky-test.ts";
 import type { ISelectableCheck } from "./interfaces/i-selectable-check.ts";
 import { PackageCoverage } from "./package-coverage.ts";
 import { PackageTestEntry } from "./package-test-entry.ts";
+import { PowershellWatch } from "./powershell-watch.ts";
 import { ShardProgress } from "./shard-progress.ts";
 import { ShardResults } from "./shard-results.ts";
 
@@ -75,6 +76,7 @@ export class PackageTestCheck implements ISelectableCheck {
   private readonly flaky: FlakyRecord | null;
   private readonly skipsTestDetails: boolean;
   private readonly coverage: PackageCoverage;
+  private readonly watch: PowershellWatch | null;
   private started: number = 0;
 
   public readonly title: string = "Package tests and coverage";
@@ -87,6 +89,7 @@ export class PackageTestCheck implements ISelectableCheck {
     this.flaky = flaky;
     this.skipsTestDetails = options.skipsTestDetails;
     this.coverage = new PackageCoverage(options.skipsCoverageDetails);
+    this.watch = PowershellWatch.createHosted(process.platform, environment);
   }
 
   public async runAsync(output: Writable): Promise<boolean> {
@@ -155,7 +158,7 @@ export class PackageTestCheck implements ISelectableCheck {
         return new CheckSelection(testsPassed && result.discovered > 0, PackageTestCheck.UNIT, result.discovered, result.selected);
       }
       const covered = packages.filter(t => !t.isAngular);
-      const count = await this.coverage.measureAsync(coverage, covered.map(t => ({ name: t.name, productionDirectory: layout.locateInstalled(t), sourceDirectory: layout.locateSource(t, PackageTestCheck.SOURCE_FOLDER) })), output,
+      const count = await this.coverage.measureAsync(coverage, covered.map(t => ({ name: t.name, productionDirectory: layout.locateInstalled(t.name), sourceDirectory: layout.locateSource(t, PackageTestCheck.SOURCE_FOLDER) })), output,
         PackageTestCheck.listWindowEntries(covered, packages));
       const excluding = packages.filter(t => t.coverageExclusions !== PackageTestCheck.NO_EXCLUSIONS).map(t => t.name);
       if (excluding.length > 0)
@@ -282,7 +285,9 @@ export class PackageTestCheck implements ISelectableCheck {
     this.started = 0;
     const alone = [...isolated];
     const pool = { ...environment, [PackageTestEntry.CLAIMS_VARIABLE]: claims, [PackageTestEntry.CLAIMING_VARIABLE]: String(PackageTestCheck.CLAIMING_MILLISECONDS) };
-    const ends = await Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
+    const runLanesAsync = (): Promise<PromiseSettledResult<boolean>[]> =>
+      Promise.allSettled(Array.from({ length: count }, () => this.runLaneAsync(alone, commandArguments, environment, pool, output)));
+    const ends = await (Object.isNull(this.watch) ? runLanesAsync() : this.watch.watchAsync(runLanesAsync, output));
     for (const end of ends)
       if (end.status === "rejected")
         throw end.reason;

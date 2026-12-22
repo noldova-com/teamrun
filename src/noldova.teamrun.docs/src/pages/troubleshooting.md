@@ -36,7 +36,7 @@ See [Providers](providers.md).
 
 **The model isn't offered.**
 When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply says so.
-Choose **Choose a model** in the reply, or open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
+Open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
 Claude Code and Codex say this in their own words.
 
 **"Not in catalog".**
@@ -51,6 +51,10 @@ Cursor can't compact its context, and the reply says so.
 **The usage limit is reached.**
 The reply stops with "Stopped: … reached its usage limit" and when it resets, if the provider says.
 To keep work going on another account or provider, see [When usage runs out](sustain.md).
+
+**Claude Code stopped after a number of steps.**
+The reply reached **Steps per reply** in [Settings](settings.md#replies), 400 by default.
+Send a message, such as "Go on", to continue it, or raise the setting, or choose **Unlimited**.
 
 **A teammate stopped messaging other chats.**
 A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
@@ -152,9 +156,8 @@ Try again; a turn on another model fails saying the same.
 ## Antigravity
 
 **Antigravity's models aren't listed.**
-Antigravity names its models only in a signed-in session, so they appear after its first reply.
-Until then it uses its own default.
-Choose **Refresh models** after the first reply.
+Antigravity names its models only when it is signed in, so sign in first.
+Then choose **Refresh models**, which lists them or says why it can't.
 
 **A reply says to sign in to Google for Antigravity.**
 The Antigravity CLI isn't signed in, or its sign-in has expired.

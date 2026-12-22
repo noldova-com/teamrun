@@ -44,12 +44,13 @@ export class ProviderRows {
     return new ProviderGroup(kind, name, rows, installation);
   }
 
-  public foundRowOf(profile: DiscoveredProfile): ProviderFoundRow {
+  public foundRowOf(profile: DiscoveredProfile, isChecking: boolean): ProviderFoundRow {
+    const isWaiting = isChecking && profile.authStatus === AuthStatus.Unknown;
     const status = Resources.providerStatusLabels[profile.authStatus];
     const known = ProviderIdentity.describeAccount(profile.authStatus, profile.identity);
     const isUnchecked = Object.isNull(known) && profile.authStatus === AuthStatus.Unknown;
-    const account = known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
-    const state = isUnchecked ? Resources.checksWhenAdded : status;
+    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
+    const state = isWaiting ? String.empty : isUnchecked ? Resources.checksWhenAdded : status;
     const detail = [account, profile.identity?.organization ?? "", Resources.formatProfileFolder(profile.profileDir)].filter(t => !String.isNullOrWhitespace(t))
       .join(Resources.titleSeparator);
     const plan = ProviderRows.planTagOf(profile.kind, profile.identity?.plan);
@@ -119,9 +120,10 @@ export class ProviderRows {
         ProviderRows.unencryptedWarningOf(provider));
     if (Object.isNull(account))
       return this.noted(provider, status, dot, dot !== Resources.quietStatusDot, null);
-    const usedUp = this.usage.usedUpNote(this.store.planUsageOf(provider.kind, provider.id));
-    if (!Object.isNull(usedUp))
-      return this.row(provider, status, Resources.warningStatusDot, account, false, false, false, null, null, null, usedUp);
+    const usedUp = this.store.planUsagesOf(provider.kind, provider.id).map(t => this.usage.usedUpNote(t, this.store.limitPoolNameOf(t.kind, t.pool)))
+      .filter(t => !Object.isNull(t));
+    if (usedUp.length > 0)
+      return this.row(provider, status, Resources.warningStatusDot, account, false, false, false, null, null, null, usedUp.join(Resources.titleSeparator));
     const key = ProviderRows.accountKey(provider.identity);
     const same = earlier.find(t => !Object.isNull(key) && ProviderRows.accountKey(t.identity) === key)?.label ?? null;
     return this.row(provider, status, dot, account, false, false, false, null, null, same, null);
@@ -141,15 +143,15 @@ export class ProviderRows {
 
   private row(provider: Provider, status: string, dot: string, account: string, isNote: boolean, isFailed: boolean, isError: boolean,
     announcement: string | null, hint: string | null, sameAccountAs: string | null, warning: string | null, command: string | null = null): ProviderRow {
-    const plan = provider.enabled ? this.store.planUsageOf(provider.kind, provider.id) : null;
+    const plans = provider.enabled ? this.store.planUsagesOf(provider.kind, provider.id) : [];
     const known = isNote ? ProviderIdentity.describeAccount(provider.authStatus, provider.identity) ?? "" : "";
     const runs = provider.binaryPath ?? this.store.installations().get(provider.kind)?.foundPath ?? null;
-    const detail = [hint ?? account, known, provider.identity?.organization ?? "", ...(Object.isNull(plan) ? [] : this.usage.otherLines(plan)),
+    const detail = [hint ?? account, known, provider.identity?.organization ?? "", ...plans.flatMap(t => this.usage.otherLines(t, this.store.limitPoolNameOf(t.kind, t.pool))),
       Resources.formatProfileFolder(provider.profileDir), Object.isNull(runs) ? "" : Resources.formatBinaryPath(runs)]
       .filter(t => !String.isNullOrWhitespace(t)).join(Resources.titleSeparator);
-    const tag = ProviderRows.planTagOf(provider.kind, ProviderRows.planOf(provider.identity, plan));
-    const limits = Object.isNull(plan) ? [] : this.usage.limitsOf(plan);
-    const limitsNote = Object.isNull(plan) || limits.length > 0 ? null : Resources.formatNoLimits(this.kindNameOf(provider.kind));
+    const tag = ProviderRows.planTagOf(provider.kind, ProviderRows.planOf(provider.identity, plans.at(0) ?? null));
+    const limits = plans.flatMap(t => this.usage.limitsOf(t, this.store.limitPoolNameOf(t.kind, t.pool)));
+    const limitsNote = plans.length === 0 || limits.length > 0 ? null : Resources.formatNoLimits(this.kindNameOf(provider.kind));
     const apiKey = Object.isNull(provider.apiKeyId) ? null
       : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
         this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));

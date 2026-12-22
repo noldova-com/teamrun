@@ -12,16 +12,18 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
-import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, CommandStartParams, ErrorCode, EventName, Harness, type Message, MessageDelivery,
-  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request,
-  SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams,
-  WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, ErrorCode, EventName,
+  Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
+  PermissionPayload, PermissionRisk, type Provider,
+  QuestionAnswer, QuestionOption, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
+  TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { HeldReply } from "../../fixtures/held-reply.fixture.js";
 
 @TestClass
 export class ModeGatePathsTests {
@@ -199,13 +201,38 @@ export class ModeGatePathsTests {
     const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     await host.engine.planFirstAsync(chat.id);
-    const decided = await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    const deciding = host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    const late = returns ? null : await Assert.throwsAsync(() => deciding, ServiceException);
+    await Promise.allSettled([deciding]);
+    const decided = await host.approvals.findAsync(plan.id);
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
     const refused = Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"));
 
-    Assert.areEqual(returns ? ApprovalStatus.Approved : ApprovalStatus.Denied, decided.status);
+    Assert.areEqual(returns ? ApprovalStatus.Approved : ApprovalStatus.Denied, decided?.status);
+    Assert.areEqual(returns ? undefined : ErrorCode.Conflict, late?.info.name);
     Assert.areEqual(`${String(returns)} ${String(!returns)}`, `${String(texts.includes("left plan true"))} ${String(texts.includes(refused))}`);
+  }
+
+  @TestMethod
+  public async withdrawsAWaitingAskAndKeepsTheReplyRunningWhenItsSessionConfirmsItReturnedToPlanOncePlanFirstTurnsOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    host.adapter.approvalAsk = ModeGatePathsTests.ask(true);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, false));
+    host.adapter.returnsToPlan = true;
+
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    const withdrawn = await host.approvals.findAsync(pending.id);
+    await host.engine.waitForIdle();
+    const texts = await ModeGatePathsTests.textsAsync(host, chat);
+
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.isTrue(texts.includes("decided no"));
+    Assert.isFalse(texts.includes(Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
+    Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
   }
 
   @TestMethod
@@ -635,6 +662,332 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  public async cancelsAWaitingCardThatOffersNoDenyAndKeepsTheReplyRunningOnceItsSessionReturnedToPlanForPlanFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const held = Promise.withResolvers<void>();
+    host.adapter.approvalAsk = null;
+    host.adapter.holdTurn = () => held.promise;
+    host.adapter.returnsToPlan = true;
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, false));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob tidy the notes", null, null, [], [bob.id]));
+    await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
+    const asked = host.adapter.lastListener?.onApprovalRequested(ModeGatePathsTests.ask(false)).catch(() => "withdrawn");
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    const answer = await asked;
+    const withdrawn = await host.approvals.findAsync(card.id);
+    const status = (await host.messages.findAsync(sent.replies[0]?.id ?? ""))?.status;
+    held.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("withdrawn", answer);
+    Assert.areEqual(`${ApprovalStatus.Cancelled} null`, `${withdrawn?.status ?? ""} ${String(withdrawn?.decision)}`);
+    Assert.areEqual(MessageStatus.Running, status);
+  }
+
+  @TestMethod
+  @TestData("teamrun.addChatFolder", "teamrun")
+  @TestData("browser.click", "browser")
+  @TestData("terminal.write", "terminal")
+  public async withdrawsAToolsWaitingCardAsDeniedAndStopsTheReplyOnceItsChatTurnsPlanFirstOnWithNoAnswer(action: string, module: string): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.planMode = "plan";
+    await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const ask = new PermissionAsk(action, "Change it", { module, subject: "s1", risk: "High", details: [] }, false);
+
+    const asked = host.engine.askPermissionAsync("session-1", module, ask, new AbortController().signal);
+    await host.until("the card", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const card = (await host.approvals.listAsync(new ChatIdParams(chat.id)))[0];
+    Assert.isDefined(card);
+    host.engine.modeChanged(null, chat.id);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.engine.modeChanged(null, chat.id);
+    await host.engine.planFirstAsync(chat.id);
+    const answer = await asked;
+    const late = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)), ServiceException);
+    await host.engine.waitForIdle();
+    const withdrawn = await host.approvals.findAsync(card.id);
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(ErrorCode.Conflict, late.info.name);
+    const stopped = Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(stopped));
+  }
+
+  @TestMethod
+  @TestData("teamrun.addChatFolder", "teamrun", "teamrun_add_chat_folder")
+  @TestData("browser.click", "browser", "browser_click")
+  @TestData("terminal.write", "terminal", "terminal_write")
+  @TestData("notes.deleteItem", "notes", null)
+  public async withdrawsAToolsWaitingCardAsDeniedAndKeepsTheReplyRunningOnceTheChatsOwnModeTurnsReadOnly(action: string, module: string,
+    tool: string | null): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const asked = host.engine.askPermissionAsync("session-1", module, ModeGatePathsTests.toolAsk(action, module, tool), new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    await ModeGatePathsTests.readOnlyAsync(host, chat, work);
+    const answer = await asked;
+    const late = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)), ServiceException);
+    const withdrawn = await host.approvals.findAsync(card.id);
+    const status = (await host.messages.findAsync(reply))?.status;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(ErrorCode.Conflict, late.info.name);
+    Assert.areEqual(MessageStatus.Running, status);
+  }
+
+  @TestMethod
+  public async leavesTheCardsANewCallWouldStillAskWaitingOnceTheChatsOwnModeTurnsReadOnlyAndAllowsAReadOne(): Promise<void> {
+    const sessions = new FakeTurnToolSessions();
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, sessions);
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const [session] = sessions.opened;
+    Assert.isDefined(session);
+    session.reads = ["git_github_read"];
+    const signal = new AbortController().signal;
+    const reading = host.engine.askPermissionAsync("session-1", "git", ModeGatePathsTests.toolAsk("git.read", "git", "git_github_read"), signal);
+    const account = host.engine.askPermissionAsync("session-1", "teamrun", ModeGatePathsTests.toolAsk(Resources.gitHubAccountAction, "teamrun", null), signal);
+    const edit = host.adapter.lastListener?.onApprovalRequested(ModeGatePathsTests.ask(true)).catch(() => "cancelled");
+    const question = host.adapter.lastListener?.onQuestionsAsked(new QuestionAsk("req-q", "AskUserQuestion", [new ApprovalQuestion("platform", "Platform",
+      "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)])).catch(() => null);
+    await host.until("the cards", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 4, host.runs());
+
+    await ModeGatePathsTests.readOnlyAsync(host, chat, work);
+    const cards = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    await host.engine.decideAsync(new ApprovalDecideParams(cards.find(t => t.nativeKind === "git.read")?.id ?? "", Resources.allowOnceOptionId));
+    const read = await reading;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+    await Promise.all([account, edit, question]);
+
+    Assert.areEqual("Pending,Pending,Pending,Pending", cards.map(t => t.status).join(","));
+    Assert.areEqual(PermissionAnswer.AllowedOnce, read);
+  }
+
+  @TestMethod
+  public async deniesAnAllowedToolsAskWhoseChatsOwnModeTurnedReadOnlyBeforeTheAnswerReachedItsCall(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const asked = host.engine.askPermissionAsync("session-1", "browser", ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click"),
+      new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    const withdrawing = mock.method(ReplyRun.prototype, "withdrawRefusedAsync", () => Promise.resolve());
+
+    await ModeGatePathsTests.readOnlyAsync(host, chat, work).finally(() => withdrawing.mock.restore());
+    const published = ModeGatePathsTests.statusesOf(host, card);
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const answer = await asked;
+    const saved = await host.approvals.findAsync(card.id);
+    const next = await host.engine.askPermissionAsync("session-1", "browser", ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click"),
+      new AbortController().signal);
+    const cards = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(PermissionAnswer.Denied, next);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${ApprovalStatus.Denied}`, `${decided.status} ${saved?.status ?? ""}`);
+    Assert.areEqual(0, cards.length);
+    Assert.areEqual(ApprovalStatus.Denied, published.join(","));
+  }
+
+  @TestMethod
+  public async savesAnAllowedToolsAskAsDeniedWhenTheChatsOwnSettingsChangeWhileTheDecisionIsSaved(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const asked = host.engine.askPermissionAsync("session-1", "browser", ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click"),
+      new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    const find = host.approvals.findAsync.bind(host.approvals);
+    const changes: Promise<void>[] = [];
+    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
+      if (!Object.isUndefined(args[1]) && changes.length === 0)
+        changes.push(ModeGatePathsTests.readOnlyAsync(host, chat, work));
+      return find(...args);
+    });
+
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)).finally(() => finding.mock.restore());
+    const answer = await asked;
+    await Promise.all(changes);
+    const saved = await host.approvals.findAsync(card.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, changes.length);
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${ApprovalStatus.Denied}`, `${decided.status} ${saved?.status ?? ""}`);
+  }
+
+  @TestMethod
+  public async givesBackTheRefusalOfAnAllowedToolsAskWhoseCardIsWithdrawnBeforeItsDecisionIsSaved(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const asked = host.engine.askPermissionAsync("session-1", "browser", ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click"),
+      new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    const published = ModeGatePathsTests.statusesOf(host, card);
+    const withdrawn = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const changes: Promise<void>[] = [];
+    const update = host.approvals.updateAsync.bind(host.approvals);
+    const updating = mock.method(host.approvals, "updateAsync", async (...args: Parameters<typeof update>) => {
+      withdrawn.resolve();
+      await released.promise;
+      await update(...args);
+    });
+    const granting = mock.method(ReplyRun.prototype, "grantVerdictAsync");
+    const find = host.approvals.findAsync.bind(host.approvals);
+    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
+      if (Object.isUndefined(args[1]))
+        return find(...args);
+      finding.mock.restore();
+      host.engine.modeChanged(null, chat.id);
+      granting.mock.mockImplementationOnce(async function (this: ReplyRun, path: ModeGatePath): Promise<ModeGateVerdict> {
+        changes.push(ModeGatePathsTests.readOnlyAsync(host, chat, work));
+        await withdrawn.promise;
+        return await this.grantVerdictAsync(path);
+      });
+      return find(...args);
+    });
+
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)).finally(() => {
+      finding.mock.restore();
+      granting.mock.restore();
+      released.resolve();
+    });
+    const answer = await asked;
+    await Promise.all(changes);
+    updating.mock.restore();
+    const saved = await host.approvals.findAsync(card.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, changes.length);
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Denied, ApprovalStatus.Denied, [ApprovalStatus.Denied]]),
+      JSON.stringify([decided.status, saved?.status, published]));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsAnAllowWhenOnlyTheChatsModelChangesWhileItIsSaved(afterSave: boolean): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const asked = host.engine.askPermissionAsync("session-1", "browser", ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click"),
+      new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    const published = ModeGatePathsTests.statusesOf(host, card);
+    const changes: Promise<unknown>[] = [];
+    const change = (): void => {
+      if (changes.length === 0)
+        changes.push(host.engine.setResponderAsync(new ChatResponderParams(chat.id,
+          new ChatResponder(null, new RequestedSettings("fake", "fake-small", null, null, "edit"), work.id))));
+    };
+    const find = host.approvals.findAsync.bind(host.approvals);
+    const update = host.approvals.updateAsync.bind(host.approvals);
+    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
+      if (!afterSave && !Object.isUndefined(args[1]))
+        change();
+      return find(...args);
+    });
+    const updating = mock.method(host.approvals, "updateAsync", async (...args: Parameters<typeof update>) => {
+      await update(...args);
+      if (afterSave)
+        change();
+    });
+
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)).finally(() => {
+      finding.mock.restore();
+      updating.mock.restore();
+    });
+    const answer = await asked;
+    await Promise.all(changes);
+    const saved = await host.approvals.findAsync(card.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, changes.length);
+    Assert.areEqual(PermissionAnswer.AllowedOnce, answer);
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Approved, ApprovalStatus.Approved, [ApprovalStatus.Approved]]),
+      JSON.stringify([decided.status, saved?.status, published]));
+  }
+
+  @TestMethod
+  public async withdrawsASendsWaitingCardOfAReplyWithoutAToolSessionOnceTheChatsOwnModeTurnsReadOnly(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.allowsSends = false;
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const other = await host.createChatAsync();
+    const sending = Assert.throwsAsync(() => host.engine.sendAsync(ModeGatePathsTests.from(host, other.id)), ServiceException);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    await ModeGatePathsTests.readOnlyAsync(host, chat, work);
+    const withdrawn = await host.approvals.findAsync(card.id);
+    const refused = await sending;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(ApprovalStatus.Denied, withdrawn?.status);
+    Assert.areEqual(Resources.sendNotAllowed, refused.info.message);
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async sendsNothingForASendsCardOnceTheChatsOwnModeTurnsReadOnlyWhileItWaits(withdraws: boolean): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    host.allowsSends = false;
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host);
+    const other = await host.createChatAsync();
+    const sending = Assert.throwsAsync(() => host.engine.sendAsync(ModeGatePathsTests.from(host, other.id)), ServiceException);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    const published = ModeGatePathsTests.statusesOf(host, card);
+    const withdrawing = withdraws ? null : mock.method(ReplyRun.prototype, "withdrawRefusedAsync", () => Promise.resolve());
+
+    await ModeGatePathsTests.readOnlyAsync(host, chat, work).finally(() => withdrawing?.mock.restore());
+    if (!withdraws)
+      await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const refused = await sending;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.sendNotAllowed, refused.info.message);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${ApprovalStatus.Denied}`, `${(await host.approvals.findAsync(card.id))?.status ?? ""} ${published.join(",")}`);
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
+  }
+
+  @TestMethod
+  public async keepsASendsCardWaitingAndSendsOnceAllowedWhenAReadOnlyChatOnlyChangesItsModel(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    host.allowsSends = false;
+    const { chat, work, reply } = await ModeGatePathsTests.holdOwnAsync(host, "read");
+    const other = await host.createChatAsync();
+    const sending = host.engine.sendAsync(ModeGatePathsTests.from(host, other.id));
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", "fake-small", null, null, "read"), work.id)));
+    const status = (await host.approvals.findAsync(card.id))?.status;
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const sent = await sending;
+    for (const id of [reply, ...sent.replies.map(t => t.id)])
+      await host.engine.cancelAsync(new MessageIdParams(id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Pending, other.id]), JSON.stringify([status, sent.sent.chatId]));
+  }
+
+  @TestMethod
   public async refusesARetryOfAToolsAskAllowedBeforeItsTeammatesModeWasLoweredWithoutACard(): Promise<void> {
     await using host = await ModeGatePathsTests.toolsHostAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
@@ -754,21 +1107,16 @@ export class ModeGatePathsTests {
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
     host.adapter.approvalAsk = ModeGatePathsTests.ask(true);
     const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
-    const find = host.approvals.findAsync.bind(host.approvals);
-    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
-      if (!Object.isUndefined(args[1]))
-        host.engine.modeChanged(bob.id, null);
-      return find(...args);
-    });
+    const saving = ModeGatePathsTests.lowerAtTheSave(host, chat, bob, false);
 
-    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => finding.mock.restore());
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => saving.mock.restore());
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
     Assert.areEqual(`${ApprovalStatus.Denied} no`, `${decided.status} ${decided.decision ?? ""}`);
     Assert.areEqual(ApprovalStatus.Denied, (await host.approvals.findAsync(pending.id))?.status);
-    Assert.isTrue(texts.includes("decided no"));
-    Assert.isFalse(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+    Assert.isFalse(texts.includes("decided yes"));
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
   }
 
   @TestMethod
@@ -778,20 +1126,23 @@ export class ModeGatePathsTests {
     host.adapter.approvalAsk = ModeGatePathsTests.ask(false);
     const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
     const update = host.approvals.updateAsync.bind(host.approvals);
-    const updating = mock.method(host.approvals, "updateAsync", async (...args: Parameters<typeof update>) => {
-      await update(...args);
-      if (!Object.isUndefined(args[1]))
-        host.engine.modeChanged(bob.id, null);
+    const statuses: ApprovalStatus[] = [];
+    const updating = mock.method(host.approvals, "updateAsync", (...args: Parameters<typeof update>) => {
+      statuses.push(args[0].status);
+      return update(...args);
     });
+    const saving = ModeGatePathsTests.lowerAtTheSave(host, chat, bob, true);
 
-    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => updating.mock.restore());
+    const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => saving.mock.restore());
     await host.engine.waitForIdle();
+    updating.mock.restore();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(`${ApprovalStatus.Approved},${ApprovalStatus.Cancelled}`, statuses.slice(0, 2).join());
     Assert.areEqual(ApprovalStatus.Cancelled, decided.status);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(pending.id))?.status);
     Assert.isFalse(texts.includes("decided yes"));
-    Assert.isFalse(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
   }
 
   @TestMethod
@@ -846,6 +1197,32 @@ export class ModeGatePathsTests {
     Assert.areEqual(`${ErrorCode.Unauthorized} The gate refuses it.`, `${refused.info.name} ${refused.info.message}`);
     Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
     Assert.areEqual(stops, (await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped("The gate refuses it.")));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async withdrawsABackgroundCommandsWaitingCardAndStartsNothingOnceTheModeTurnsReadOnly(own: boolean): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    host.allowsCommands = false;
+    const { chat, work, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    const reply = own ? await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work) : await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const starting = Assert.throwsAsync(() => host.engine.startCommandAsync(ModeGatePathsTests.commandOf(host)), ServiceException);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+
+    if (own)
+      await ModeGatePathsTests.readOnlyAsync(host, chat, work);
+    else
+      await host.dispatcher.dispatch(new Request("lower", MethodName.ChatSetMemberMode, new ChatMemberModeParams(chat.id, bob.id, "read").toJson()));
+    const refused = await starting;
+    const withdrawn = await host.approvals.findAsync(card.id);
+    await host.engine.cancelAsync(new MessageIdParams(reply)).catch(() => null);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.commandStartAction, card.nativeKind);
+    Assert.areEqual(own ? `${ApprovalStatus.Denied} ${Resources.denyOptionId}` : `${ApprovalStatus.Cancelled} `, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(ErrorCode.Unauthorized, refused.info.name);
+    Assert.areEqual(0, host.commands.started.length);
   }
 
   @TestMethod
@@ -967,6 +1344,46 @@ export class ModeGatePathsTests {
     return granting;
   }
 
+  private static lowerAtTheSave(host: CoreHost, chat: Chat, bob: Teammate, after: boolean): ReturnType<typeof mock.method> {
+    const lowerAsync = async (): Promise<void> => {
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+      host.engine.modeChanged(bob.id, chat.id);
+    };
+    if (!after) {
+      const judging = mock.method(ReplyRun.prototype, "decisionVerdictAsync", async function (this: ReplyRun, approval: Approval): Promise<ModeGateVerdict> {
+        judging.mock.restore();
+        const verdict = await this.decisionVerdictAsync(approval);
+        await lowerAsync();
+        return verdict;
+      });
+      return judging;
+    }
+    const connection = host.context.database.connection;
+    const save = connection.runInTransactionAsync.bind(connection);
+    const find = host.approvals.findAsync.bind(host.approvals);
+    const deciding = new Set<unknown>();
+    const finding = mock.method(host.approvals, "findAsync", (...args: Parameters<typeof find>) => {
+      deciding.add(args[1]);
+      return find(...args);
+    });
+    const saving = mock.method(connection, "runInTransactionAsync", async (...args: Parameters<typeof save>): Promise<unknown> => {
+      const [work, ...rest] = args;
+      let decides = false;
+      const saved = await save(async transaction => {
+        const result = await work(transaction);
+        decides = deciding.has(transaction);
+        return result;
+      }, ...rest);
+      if (decides) {
+        saving.mock.restore();
+        finding.mock.restore();
+        await lowerAsync();
+      }
+      return saved;
+    });
+    return saving;
+  }
+
   private static async steerAsync(lowers: boolean = false, late: boolean = false): Promise<{ steers: readonly string[]; texts: readonly string[] }> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
@@ -993,6 +1410,50 @@ export class ModeGatePathsTests {
     held.resolve();
     await host.engine.waitForIdle();
     return { steers, texts: await ModeGatePathsTests.textsAsync(host, chat) };
+  }
+
+  private static toolAsk(action: string, module: string, tool: string | null): PermissionAsk {
+    const served = Object.isNull(tool) ? null : { tool, input: {} };
+    return new PermissionAsk(action, "Change it", new PermissionPayload(module, "s1", PermissionRisk.High, [], served).toJson(), false);
+  }
+
+  private static async holdOwnAsync(host: CoreHost, mode: string = "edit"): Promise<HeldReply> {
+    const { chat, work } = await ModeGatePathsTests.arrangeAsync(host);
+    return new HeldReply(chat, work, await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work, mode));
+  }
+
+  private static async holdOwnReplyAsync(host: CoreHost, chat: Chat, work: Provider, mode: string = "edit"): Promise<string> {
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "tidy the notes", new RequestedSettings("fake", null, null, null, mode), work.id));
+    await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
+    const reply = sent.replies[0];
+    Assert.isDefined(reply);
+    return reply.id;
+  }
+
+  private static async onlyCardAsync(host: CoreHost, chat: Chat): Promise<Approval> {
+    await host.until("the card", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const card = (await host.approvals.listAsync(new ChatIdParams(chat.id)))[0];
+    Assert.isDefined(card);
+    return card;
+  }
+
+  private static statusesOf(host: CoreHost, card: Approval): ApprovalStatus[] {
+    const statuses: ApprovalStatus[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name !== EventName.ApprovalUpdated)
+          return;
+        const approval = Approval.fromJson(event.payload);
+        if (approval.id === card.id)
+          statuses.push(approval.status);
+      }
+    });
+    return statuses;
+  }
+
+  private static async readOnlyAsync(host: CoreHost, chat: Chat, work: Provider): Promise<void> {
+    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "read"), work.id)));
   }
 
   private static toolsHostAsync(): Promise<CoreHost> {

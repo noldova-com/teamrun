@@ -26,6 +26,7 @@ export class RecordingWebView implements IWebViewHandle {
   public placements: number = 0;
   public isClosed: boolean = false;
   public zoom: number = 1;
+  public readonly isFullScreen: boolean = false;
   public failNavigation: boolean = false;
   public commits: boolean = true;
   public readonly goBackAsync: IWebViewHandle["goBackAsync"] = RecordingWebView.unused;
@@ -36,6 +37,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly findPreviousAsync: IWebViewHandle["findPreviousAsync"] = RecordingWebView.unused;
   public readonly endFind: IWebViewHandle["endFind"] = RecordingWebView.unused;
   public readonly openLayerAsync: IWebViewHandle["openLayerAsync"] = RecordingWebView.unused;
+  public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;

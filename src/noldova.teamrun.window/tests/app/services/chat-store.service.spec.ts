@@ -71,6 +71,7 @@ import {
   MessageAuthor,
   MessageDetail,
   MessageIdParams,
+  MessageIdsParams,
   MessageSearchHit,
   MessageSearchResult,
   MessagePage,
@@ -288,12 +289,12 @@ describe("ChatStoreService", () => {
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
-      "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
+      "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
-      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
+      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammatePullRequestsChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
 
@@ -654,6 +655,104 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBe("Disconnected");
   });
 
+  it("names a chat's terminal from its history and its running replies, keeps the name once the reply ends, and forgets it with the chat", async () => {
+    const named = (message: Message, terminalId: string, terminalTitle: string): Message =>
+      message.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId, terminalTitle }, SampleData.timestamp)]);
+    const running = named(SampleData.withStatus(SampleData.reply, MessageStatus.Running), "t1", "Tools");
+    const other = new Message("m9", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [running, other].map(t => t.toJson()))
+      .answer(MethodName.MessagePage, () => SampleData.page([named(SampleData.userMessage, "t2", "Build")], false, false).toJson());
+    const names = (): readonly (string | null)[] => ["t1", "t2", "t3"].map(t => store.terminalNameOf("c1", t));
+    const elsewhere = (): readonly (string | null)[] => ["t1", "t3"].map(t => store.terminalNameOf("c2", t));
+    await store.initialize();
+    const before = [names(), elsewhere()];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, named(SampleData.withStatus(other, MessageStatus.Completed), "t3", "Logs").toJson());
+    const ended = [names(), elsewhere()];
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(names()).toEqual(["Tools", "Build", null]));
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+
+    expect([before, ended, elsewhere()]).toEqual([[["Tools", null, null], [null, null]], [["Tools", null, null], [null, "Logs"]], [null, null]]);
+  });
+
+  it("reads the messages up to a reply for its terminals' names once, and none when the reply is gone", async () => {
+    await store.initialize();
+    const pages: (number | null)[] = [];
+    const summary = ReplySummary.fromMessage(SampleData.reply).toJson();
+    context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "gone" ? null : summary)
+      .answer(MethodName.MessagePage, t => {
+        pages.push(MessagePageParams.fromJson(t).beforeSequence);
+        return SampleData.page([SampleData.reply.withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" },
+          SampleData.timestamp)])], false, false).toJson();
+      });
+    const asked = context.count(MethodName.MessageSummary);
+
+    await store.readTerminalNames("c1", "gone");
+    const before = [store.terminalNameOf("c1", "t1"), pages.length];
+    await store.readTerminalNames("c1", "m2");
+    await store.readTerminalNames("c1", "m2");
+
+    expect([before, store.terminalNameOf("c1", "t1"), pages, context.count(MethodName.MessageSummary) - asked]).toEqual([[null, 0], "Tools", [2], 2]);
+  });
+
+  it("takes a renamed terminal's name from the reply that ended, not from the older copy of it the window held", async () => {
+    const named = (title: string, status: MessageStatus): Message => SampleData.withStatus(SampleData.reply, status)
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: title }, SampleData.timestamp)]);
+    context.answer(MethodName.MessageListOpen, () => [named("Tools", MessageStatus.Running).toJson()]);
+    await store.initialize();
+    const before = store.terminalNameOf("c1", "t1");
+
+    context.emit(EventName.MessageUpdated, named("Build", MessageStatus.Completed).toJson());
+
+    expect([before, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Build"]);
+  });
+
+  it("forgets a chat's terminal names once that chat is rewound, and reads a reply's names again", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const names: (string | null)[] = [];
+    let messages: readonly Message[] = [named("n1", 0, "Tools"), named("n3", 3, "Build")];
+    await store.initialize();
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    messages = messages.slice(0, 1);
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    names.push(store.terminalNameOf("c1", "t1"));
+    await store.readTerminalNames("c1", "m2");
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Build", "Build", null, "Tools"]);
+  });
+
+  it("doesn't take a terminal's name from messages whose read began before a rewind removed them", async () => {
+    const named = (id: string, sequence: number, terminalTitle: string): Message => SampleData.wake(id, "c1", sequence, "")
+      .withDetails([new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle }, SampleData.timestamp)]);
+    const pageOf = (...messages: readonly Message[]): JsonValue => SampleData.page(messages, false, false).toJson();
+    const old = new DeferredResponse();
+    const names: (string | null)[] = [];
+    await store.initialize();
+    const reads = context.count(MethodName.MessagePage);
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson())
+      .answer(MethodName.MessagePage, () => old.promise);
+
+    const delayed = store.readTerminalNames("c1", "m2");
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(reads + 1));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
+    context.answer(MethodName.MessagePage, () => pageOf(named("n1", 0, "Tools")));
+    await store.readTerminalNames("c1", "m2");
+    names.push(store.terminalNameOf("c1", "t1"));
+    old.resolve(pageOf(named("n1", 0, "Tools"), named("n3", 3, "Build")));
+    await delayed;
+
+    expect([...names, store.terminalNameOf("c1", "t1")]).toEqual(["Tools", "Tools"]);
+  });
+
   it("tells the reply watchers once when a working reply ends, and stops telling one that unwatched", async () => {
     const first = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
     context.answer(MethodName.MessageListOpen, () => [first.toJson()]);
@@ -700,7 +799,7 @@ describe("ChatStoreService", () => {
     expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
   });
 
-  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when one of its steps changes", async () => {
+  it("keeps the files a cut reply came with once its earlier steps are read, and drops them when a step that edits files comes, not a text", async () => {
     const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const cut = whole.withDetails(details.slice(-1), true).withFiles([new FileChangeSummary("a.ts", "update", 3, 1, true)]);
@@ -714,9 +813,12 @@ describe("ChatStoreService", () => {
     const updated = messages().at(-1)?.files?.map(t => t.path);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(3, DetailKind.Text, "part 3")).toJson());
-
-    expect([completed, updated]).toEqual([["a.ts"], ["a.ts"]]);
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3]"));
+    const said = messages().at(-1)?.files?.map(t => t.path);
+    context.emit(EventName.DetailAppended, new DetailEventPayload(whole.id, SampleData.detail(4, DetailKind.FileChange, "Changed files")).toJson());
+
+    expect([completed, updated, said]).toEqual([["a.ts"], ["a.ts"], ["a.ts"]]);
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2,3,4]"));
     expect(messages().at(-1)?.files).toBeNull();
   });
 
@@ -1852,6 +1954,33 @@ describe("ChatStoreService", () => {
     expect(store.selectedConversationId()).toBeNull();
   });
 
+  it("knows which replies asked while their chat is open, and reads it again with the chat", async () => {
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage, SampleData.reply], false, false, 2, [SampleData.reply.id]).toJson());
+    context.answer(MethodName.ApprovalList, () => []).answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const asked = [store.hasAsked(SampleData.reply), store.hasAsked(SampleData.userMessage)];
+    store.deselectConversation();
+    asked.push(store.hasAsked(SampleData.reply));
+    await store.selectConversation("c1");
+
+    expect([...asked, store.hasAsked(SampleData.reply)]).toEqual([true, false, false, true]);
+  });
+
+  it("still knows that a reply asked once the runtime no longer lists its question after a reconnect", async () => {
+    context.answer(MethodName.ApprovalList, () => []).answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    await store.selectConversation("c1");
+    const before = store.hasAsked(SampleData.reply);
+    context.emit(EventName.ApprovalCreated, SampleData.approval.toJson());
+    const resyncs = store.resyncs();
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(store.resyncs()).toBe(resyncs + 1));
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+
+    expect([before, store.approvalsOf(SampleData.reply.id), store.hasAsked(SampleData.reply)]).toEqual([false, [], true]);
+  });
+
   it("has no history while no conversation is selected", () => {
     expect(store.selectedConversationId()).toBeNull();
     expect(store.history()).toBeNull();
@@ -2070,7 +2199,7 @@ describe("ChatStoreService", () => {
       new MessagePageParams("c1", 2, null, 2, true).toJson(), new MessagePageParams("c1", 1, null, 1, true).toJson()]);
   });
 
-  it("keeps a whole block that comes after its place was left, and starts no earlier read that was left while it waited", async () => {
+  it("cancels a running read once its place is left, and starts no earlier read that was left while it waited", async () => {
     const [left, unread] = [new AbortController(), new AbortController()];
     const block = new DeferredResponse();
     context.answer(MethodName.MessagePage, () => new MessagePage(numbered.slice(3), true, false, numbered.length).toJson());
@@ -2085,12 +2214,14 @@ describe("ChatStoreService", () => {
     const waiting = source.readEarlierAsync(0, 3, unread.signal);
     unread.abort();
     await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+    const running = context.cancelled.length;
     left.abort();
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     block.resolve(new MessagePage(numbered.slice(0, 3), false, true, numbered.length).toJson());
-    await late;
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
-    expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4]);
+    expect([running, context.cancelled.map(t => t.parameters)]).toEqual([0, [new MessagePageParams("c1", 3, null, 3, true).toJson()]]);
+    expect(source.held.map(t => t.sequence)).toEqual([3, 4]);
   });
 
   it("reads the earlier steps of a block's cut replies one reply after the other, also those of a block that comes meanwhile", async () => {
@@ -2164,7 +2295,7 @@ describe("ChatStoreService", () => {
     expect(reads).toEqual(order);
   });
 
-  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back, and the far block comes late", async () => {
+  it("still reads the earlier steps of the replies in view when the person jumps far away and straight back", async () => {
     const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const reads: string[] = [];
     const rests: DeferredResponse[] = [];
@@ -2196,8 +2327,7 @@ describe("ChatStoreService", () => {
     const late = source.readAsync(0, 2, left.signal);
     await Wait.until(() => expect(context.count(MethodName.MessagePage) - opened).toBe(1));
     left.abort();
-    far.resolve(pageBefore(2, 2));
-    await late;
+    await expect(late).rejects.toMatchObject({ code: FailureCode.Cancelled });
     const order = ["m2301", "m2300"];
     for (const [index, id] of order.entries()) {
       await Wait.until(() => expect(reads).toHaveLength(index + 1));
@@ -2222,7 +2352,7 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     const opened = context.count(MethodName.MessagePage);
 
-    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(store.history()?.readAsync(0, 3, left.signal)).rejects.toMatchObject({ code: FailureCode.Cancelled });
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
   });
@@ -3125,23 +3255,23 @@ describe("ChatStoreService", () => {
     const release = store.showConversation("c1");
     await Wait.until(() => expect(store.isHistoryLoaded("c1")).toBe(true));
 
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 1]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 1]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     isFolder = false;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 2]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 2]);
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 2).toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 3]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 3]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 4]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 4]);
     isFolder = false;
     release();
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 5]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 5]);
     isFolder = true;
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([true, 6]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([true, 6]);
     isFolder = false;
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
-    expect([await store.isLinkedFolderAsync(SampleData.reply, path), reads()]).toEqual([false, 7]);
+    expect([await store.isLinkedFolderAsync(SampleData.reply.chatId, path), reads()]).toEqual([false, 7]);
   });
 
   it("drops a chat another window or the CLI deleted, forgetting its tab and telling the deletion watchers", async () => {
@@ -3678,37 +3808,97 @@ describe("ChatStoreService", () => {
     expect(context.count(MethodName.MessageCancel)).toBe(2);
   });
 
+  it("names only the chat's replies that run when told to stop them, asks nothing while that stop is under way or none runs", async () => {
+    const stop = new DeferredResponse();
+    const open = (id: string, chatId: string, sequence: number, status: MessageStatus): Message =>
+      new Message(id, chatId, sequence, MessageAuthor.Provider, "m1", status, [], SampleData.provenance, SampleData.timestamp,
+        status === MessageStatus.Pending ? null : SampleData.timestamp, null);
+    const asking = open("m3", "c1", 2, MessageStatus.AwaitingApproval);
+    const queued = open("m4", "c1", 3, MessageStatus.Pending);
+    const elsewhere = open("m5", "c2", 0, MessageStatus.Running);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply, asking, queued, elsewhere].map(t => t.toJson()))
+      .answer(MethodName.RunningRepliesStop, () => stop.promise);
+    await store.initialize();
+
+    const first = store.stopRunning("c1");
+    const stopping = [store.isStopping("c1"), ...["m2", "m3", "m4", "m5"].map(t => store.isCancelling(t))];
+    const second = await store.stopRunning("c1");
+    stop.resolve([SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson()]);
+    const stopped = await first;
+    const third = await store.stopRunning("c1");
+
+    expect([stopping, second, stopped, store.isStopping("c1"), third]).toEqual([[true, true, false, false, false], false, true, false, false]);
+    expect([context.count(MethodName.RunningRepliesStop), context.parametersOf(MethodName.RunningRepliesStop)]).toEqual([1, { messageIds: ["m2"] }]);
+    expect(store.workingReplies().map(t => t.id)).toEqual(["m3", "m4", "m5"]);
+  });
+
+  it("stops no reply that started while the Stop of the one before it was on its way", async () => {
+    const stop = new DeferredResponse();
+    const queued = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson(), queued.toJson()])
+      .answer(MethodName.RunningRepliesStop, () => stop.promise);
+    await store.initialize();
+
+    const stopping = store.stopRunning("c1");
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(queued, MessageStatus.Running).toJson());
+    const started = store.isCancelling("m3");
+    stop.resolve([]);
+
+    expect([await stopping, started, store.runningRepliesOf("c1").map(t => t.id), context.noticeText()]).toEqual([true, false, ["m3"], null]);
+    expect([context.count(MethodName.RunningRepliesStop), context.parametersOf(MethodName.RunningRepliesStop)]).toEqual([1, { messageIds: ["m2"] }]);
+  });
+
+  it.each([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval])("asks to stop a reply that shows %s whatever it shows", async status => {
+    const reply = new Message("m3", "c1", 2, MessageAuthor.Provider, "m1", status, [], SampleData.provenance, SampleData.timestamp,
+      status === MessageStatus.Pending ? null : SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [reply.toJson()])
+      .answer(MethodName.MessageCancel, () => SampleData.withStatus(reply, MessageStatus.Cancelled).toJson());
+    await store.initialize();
+
+    expect([await store.cancel("m3"), store.workingReplies(), context.parametersOf(MethodName.MessageCancel)]).toEqual([true, [], { messageId: "m3" }]);
+    expect(context.count(MethodName.RunningRepliesStop)).toBe(0);
+  });
+
   it.each([
-    { name: "a reply", isChat: false, again: 2 },
-    { name: "a chat", isChat: true, again: 1 }
+    { name: "a reply", stop: (t: ChatStoreService): Promise<boolean> => t.cancel(SampleData.reply.id), chatStops: 0, ownStops: 1, again: 2 },
+    { name: "a chat's running replies", stop: (t: ChatStoreService): Promise<boolean> => t.stopRunning("c1"), chatStops: 0, ownStops: 0, again: 2 },
+    { name: "a chat", stop: (t: ChatStoreService): Promise<boolean> => t.stop("c1"), chatStops: 1, ownStops: 0, again: 1 }
   ])("goes on stopping $name past a request's time limit, and leaves a reply that started after the press its own stop", async target => {
     const overdue = new DeferredResponse();
     const held = new DeferredResponse();
+    const heldReplies = new DeferredResponse();
     const ids: string[] = [];
     const later = new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,
       null);
+    const cancelled = SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson();
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
       .answer(MethodName.ChatCancel, () => overdue.promise)
       .answer(MethodName.MessageCancel, t => {
         ids.push(MessageIdParams.fromJson(t).messageId);
-        return !target.isChat && ids.length === 1 ? overdue.promise : held.promise;
+        return target.ownStops === 1 && ids.length === 1 ? overdue.promise : held.promise;
+      })
+      .answer(MethodName.RunningRepliesStop, t => {
+        ids.push(...MessageIdsParams.fromJson(t).messageIds);
+        return ids.length === 1 ? overdue.promise : heldReplies.promise;
       });
     await store.initialize();
 
-    const stopping = target.isChat ? store.stop("c1") : store.cancel(SampleData.reply.id);
+    const stopping = target.stop(store);
     context.emit(EventName.MessageCreated, later.toJson());
     const laterBefore = store.isCancelling(later.id);
     overdue.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long."));
-    await Wait.until(() => expect(context.count(MethodName.MessageCancel)).toBe(target.again));
+    await Wait.until(() => expect(ids).toHaveLength(target.again));
     const whileHeld = [store.isCancelling(SampleData.reply.id), laterBefore, store.isCancelling(later.id), context.noticeText()];
     const asked = [...new Set(ids)];
     const stoppingLater = store.cancel(later.id);
     const laterPressed = store.isCancelling(later.id);
-    held.resolve(SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+    held.resolve(cancelled);
+    heldReplies.resolve([cancelled]);
 
     expect([await stopping, whileHeld, store.isCancelling(SampleData.reply.id), context.noticeText()]).toEqual([true, [true, false, false, null], false, null]);
     expect([await stoppingLater, laterPressed, asked, ids.at(-1)]).toEqual([true, true, [SampleData.reply.id], later.id]);
-    expect(context.count(MethodName.ChatCancel)).toBe(target.isChat ? 1 : 0);
+    expect(context.count(MethodName.ChatCancel)).toBe(target.chatStops);
   });
 
   it("asks once to stop a chat whose stop is under way, takes every reply it answers with, and asks again once it ends", async () => {
@@ -3871,6 +4061,36 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
 
     expect(store.approvalsOf("m2").map(t => [t.id, t.status])).toEqual([["ap1", ApprovalStatus.Approved], ["ap2", ApprovalStatus.Pending]]);
+  });
+
+  const tied = (id: string): Approval => new Approval(id, "m2", ApprovalKind.Tool, "tool", id, null, SampleData.approval.options,
+    ApprovalStatus.Pending, null, SampleData.timestamp, null);
+
+  it("keeps a reply's requests of one moment in the order they were asked, whatever their ids, live and after a refresh", async () => {
+    const ids = (): readonly string[] => store.approvalsOf("m2").map(t => t.id);
+    context.answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+    for (const id of ["z", "m", "b"])
+      context.emit(EventName.ApprovalCreated, tied(id).toJson());
+    const live = ids();
+    context.emit(EventName.ApprovalUpdated, tied("z").withCancellation(SampleData.timestamp).toJson());
+    const decided = ids();
+
+    context.answer(MethodName.ApprovalListPending, () => [tied("m").toJson(), tied("b").toJson(), tied("a").toJson()]);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(ids()).toContain("a"));
+
+    const order = ["z", "m", "b"];
+    expect([live, decided, ids()]).toEqual([order, order, [...order, "a"]]);
+  });
+
+  it("lists a reply's requests of one moment in the order they were asked after a reload, whatever their ids", async () => {
+    context.answer(MethodName.ApprovalListPending, () => [tied("b").toJson()]);
+    context.answer(MethodName.ApprovalList, () => [tied("z").withCancellation(SampleData.timestamp), tied("m"), tied("b"), tied("a")].map(t => t.toJson()));
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    expect(store.approvalsOf("m2").map(t => t.id)).toEqual(["z", "m", "b", "a"]);
   });
 
   it("counts a person's decision that another window's beat as settled, with no error", async () => {
@@ -4174,7 +4394,17 @@ describe("ChatStoreService", () => {
       const reported: string[] = [];
 
       expect(await store.discoverProfiles(t => reported.push(t), ["codex"])).toEqual([found]);
-      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"] }, []]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: true }, []]);
+    });
+
+    it("asks for the folders alone, without their sign-ins", async () => {
+      const found = new DiscoveredProfile("codex", "D:\\profiles\\codex-home", "codex-home", false, AuthStatus.Unknown);
+      context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([found]).toJson());
+      await store.initialize();
+      const reported: string[] = [];
+
+      expect(await store.discoverProfiles(t => reported.push(t), ["codex"], false)).toEqual([found]);
+      expect([context.parametersOf(MethodName.ProviderProfileDiscover), reported]).toEqual([{ kinds: ["codex"], checksSignIns: false }, []]);
     });
 
     it("answers no folders and reports the reason when the search fails", async () => {
@@ -6697,14 +6927,14 @@ describe("ChatStoreService", () => {
       await store.initialize();
 
       await Wait.until(() => expect(store.contextOf("c1", "alice")?.context).toEqual(used(90_000)));
-      expect(store.planUsageOf("claude", "a1")).toEqual(plan(30, "2026-10-22T09:00:00.000Z"));
-      expect([store.planUsageOf("claude", null), store.planUsageOf("codex", "a1"), store.contextOf("c1", "bob"), store.contextOf("c2", "alice"),
+      expect(store.planUsageOf("claude", "a1", null)).toEqual(plan(30, "2026-10-22T09:00:00.000Z"));
+      expect([store.planUsageOf("claude", null, null), store.planUsageOf("codex", "a1", null), store.contextOf("c1", "bob"), store.contextOf("c2", "alice"),
         store.contextOf("c1", "gone")]).toEqual([null, null, null, null, null]);
       context.emit(EventName.PlanUsageUpdated, plan(10, "2026-10-22T08:00:00.000Z").toJson());
-      expect(store.planUsageOf("claude", "a1")?.windows[0]?.usedPercent).toBe(30);
+      expect(store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent).toBe(30);
       context.emit(EventName.PlanUsageUpdated, plan(85, "2026-10-22T10:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T10:00:00.000Z", null).toJson());
-      expect([store.planUsageOf("claude", "a1")?.windows[0]?.usedPercent, store.planUsageOf("claude", null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
+      expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
     });
 
     it("keeps the window working when Core can't list usage", async () => {
@@ -6761,8 +6991,8 @@ describe("ChatStoreService", () => {
       await store.readPlanUsage("claude", null);
       expect(reads).toEqual([new PlanUsageParams("codex", "a1"), new PlanUsageParams("codex", "a1"), new PlanUsageParams("grok", null),
         new PlanUsageParams("grok", null), new PlanUsageParams("claude", null)]);
-      expect([store.planUsageOf("codex", "a1"), store.planUsageOf("grok", null)]).toEqual([null, null]);
-      expect(store.planUsageOf("claude", null)).toEqual(plan(12, "2026-10-22T09:00:00.000Z", null));
+      expect([store.planUsageOf("codex", "a1", null), store.planUsageOf("grok", null, null)]).toEqual([null, null]);
+      expect(store.planUsageOf("claude", null, null)).toEqual(plan(12, "2026-10-22T09:00:00.000Z", null));
       expect(context.noticeText()).toBeNull();
     });
 

@@ -11,9 +11,9 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ParticipantContext, Resources, UsageLimit } from "@noldova/teamrun.core";
 import {
-  ChatSessionResetParams, ChatMemberParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams,
-  TeammateFallback, TeammateUpdateParams
+  ChatSessionResetParams, ChatMemberParams, ChatRewindParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
+  MessageListParams, MessageSendParams, MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -105,6 +105,55 @@ export class SessionResetsTests {
 
     Assert.isTrue(flagged ?? false);
     Assert.areEqual("null,null,null", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
+  }
+
+  @TestMethod
+  public async resumesNoSessionFromBeforeAResetAfterARewindToAMessageStoppedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    host.adapter.forksWhenResuming = true;
+    const chat = await host.createChatAsync();
+    const settings = new RequestedSettings("fake", null, null);
+    const provider = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
+    await host.engine.waitForIdle();
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", settings, provider));
+    await host.adapter.requested(2);
+    await host.engine.cancelAsync(new MessageIdParams(stopped.replies[0]?.id ?? ""));
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the release", settings, provider));
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(rewound.sessionKept);
+    Assert.isNull(rewound.chat.forkedSession);
+    Assert.isTrue(rewound.chat.sessionReset);
+    Assert.areEqual("null,null,null", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.isFalse(host.adapter.requests[2]?.prompt.includes("Write the release notes") ?? true);
+  }
+
+  @TestMethod
+  public async forksTheSessionAfterARewindToAMessageBeforeItsReset(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    host.adapter.forksWhenResuming = true;
+    const chat = await host.createChatAsync();
+    const settings = new RequestedSettings("fake", null, null);
+    const provider = (await host.providerOfAsync()).id;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "Shorten them", settings, provider));
+    await host.engine.waitForIdle();
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
+
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+
+    Assert.isTrue(rewound.sessionKept);
+    Assert.areEqual("turn-1", rewound.chat.forkedSession?.resumeAt);
+    Assert.isFalse(rewound.chat.sessionReset);
   }
 
   @TestMethod

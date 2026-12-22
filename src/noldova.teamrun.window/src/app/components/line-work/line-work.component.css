@@ -1,0 +1,100 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-teamrun-row-gap: var(--nol-space-2);
+
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--nol-teamrun-row-gap);
+  min-width: min-content;
+  height: var(--nol-line-label);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.work-dot {
+  margin-inline-start: calc((var(--nol-spinner) - var(--nol-teamrun-running-dot)) / 2);
+}
+
+.work-words {
+  overflow: hidden;
+  max-width: min(50cqw, var(--nol-teamrun-words-room, 50cqw));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:host(:has(> .work-running)) > .work-words:not(.written) {
+  max-width: min(50cqw, max(8ch, 100cqw - 20rem * var(--nol-type-scale)));
+}
+
+:host(:has(> .work-running.several)) > .work-words {
+  min-width: 4ch;
+  max-width: min(50cqw, max(4ch, 100cqw - 26rem * var(--nol-type-scale)));
+}
+
+.work-words > .opens {
+  cursor: pointer;
+}
+
+:is(.work-words > .opens:hover, .work-dot.opens:hover + .work-words) {
+  color: var(--nol-text);
+}
+
+.work-words.written {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 8ch;
+  max-width: none;
+}
+
+.work-stop {
+  flex: none;
+  margin-block: calc((var(--nol-line-label) - var(--nol-icon-button-target)) / 2);
+}
+
+.work-waiting {
+  flex: none;
+  box-sizing: border-box;
+  min-height: var(--nol-pointer-target);
+  margin-block: calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.work-waiting:hover,
+.work-waiting[aria-expanded="true"] {
+  color: var(--nol-text);
+}
+
+.work-stop {
+  margin-inline-start: auto;
+}
+
+.work-stop + .work-running {
+  margin-inline-start: 0;
+}
+
+@container (width < 25em) {
+  :host(:has(> .work-running)) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    height: auto;
+  }
+
+  :host(:has(> .work-running)) > .work-words {
+    display: none;
+  }
+}

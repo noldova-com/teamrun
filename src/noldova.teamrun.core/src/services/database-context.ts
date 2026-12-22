@@ -28,7 +28,9 @@ import { MessageTable } from "./messages/message-table.js";
 import { PersonFlagStore } from "./person-flags/person-flag-store.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { NodeTimer } from "./node-timer.js";
+import { BranchPushStore } from "./pushes/branch-push-store.js";
 import { ProjectActivity } from "./projects/project-activity.js";
+import { MessageChangeCut } from "./message-change-cut.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
@@ -40,6 +42,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatScratch: ChatScratchFolders;
   public readonly instructionEdits: InstructionEditStore;
   public readonly personFlags: PersonFlagStore;
+  public readonly branchPushes: BranchPushStore;
   public readonly messageTable: MessageTable;
   private readonly log: ILog | null;
   private readonly owedFile: string;
@@ -59,6 +62,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
+    this.branchPushes = new BranchPushStore(this);
     this.messageTable = new MessageTable(this, log);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
@@ -139,7 +143,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       await StepPace.yieldAsync();
       const isIndexed = !owed.has(Resources.indexWork) || await this.remakeSearchIndexAsync(signal);
       const isMerged = isIndexed && await this.mergeOwedAsync(owed.has(Resources.mergeWork), signal);
-      const vacuum = owed.get(Resources.vacuumWork);
+      const vacuum = (owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed).get(Resources.vacuumWork);
       if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
@@ -182,6 +186,19 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       this.log?.write(Resources.formatMessageTextNotRemade(Resources.formatDatabaseFailure(error)));
       return false;
     }
+  }
+
+  private async cutMessageChangesAsync(signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+    const cut = new MessageChangeCut(this.database.connection, this.pace);
+    try {
+      await cut.runAsync(signal);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatMessageChangesNotCut(Resources.formatDatabaseFailure(error)));
+    }
+    if (cut.keptCount > 0)
+      this.log?.write(Resources.formatMessageChangesKept(cut.keptCount));
+    return this.readOwedAsync();
   }
 
   private async mergeOwedAsync(isOwed: boolean, signal: AbortSignal): Promise<boolean> {

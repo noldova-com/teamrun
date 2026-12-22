@@ -42,6 +42,8 @@ export class SummaryTextTests {
     Assert.isTrue(SummaryText.isSecretTool("terminal_write"));
     Assert.isTrue(SummaryText.isSecretTool("mcp__teamrun__browser_type"));
     Assert.isTrue(SummaryText.isSecretTool("mcp__teamrun__terminal_write"));
+    Assert.isTrue(SummaryText.isSecretTool("mcp__teamrun__computer_type"));
+    Assert.isTrue(SummaryText.isSecretTool("computer_batch"));
     Assert.isFalse(SummaryText.isSecretTool("mcp__teamrun__browser_navigate"));
     Assert.isFalse(SummaryText.isSecretTool("mcp__other__browser_type"));
     Assert.isFalse(SummaryText.isSecretTool("terminal_run"));

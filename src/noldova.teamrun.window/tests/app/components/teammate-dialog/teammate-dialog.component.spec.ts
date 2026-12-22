@@ -15,6 +15,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import {
   AbilityCell,
   AuthStatus,
+  ChatMemberSettings,
   DefaultTeammate,
   DefaultTeammateSetParams,
   ErrorCode,
@@ -39,8 +40,10 @@ import {
   ProviderSpeed,
   RequestedSettings,
   Teammate,
+  TeammateChatSettings,
   TeammateCreateParams,
   TeammateFallback,
+  TeammateIdParams,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { DialogTokens, SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
@@ -57,7 +60,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { ModeMoveCase } from "../../../fixtures/mode-move-case.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoices } from "../../../fixtures/select-choices.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -214,6 +217,15 @@ describe("TeammateDialogComponent", () => {
     expect(save().disabled).toBe(false);
     await choose("model", "gpt-5");
     expect(select("effort").value()).toBe("high");
+  });
+
+  it("shows a teammate saved under a name that can move on the exact model, apart from the default that runs it", async () => {
+    const alice = new TeammateFixture(SampleData.createContext()).alice;
+    await create(TeammateUpdateParams.of(alice.id, { model: "opus" }, alice.providerId).applyTo(alice, alice.updatedAt), t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("default", "Opus 5.5", "", ["high"], true, "claude-opus-5-5", true),
+      new ProviderModel("claude-opus-5-5", "Opus 5.5", "", ["high"], false, "claude-opus-5-5", true, null, {}, [], null, null, null, null, {}, ["opus"])])));
+
+    expect([select("model").value(), titles("model")]).toEqual(["claude-opus-5-5", [Resources.formatDefaultModel("Opus 5.5"), "Opus 5.5"]]);
   });
 
   describe("when usage runs out", () => {
@@ -925,6 +937,80 @@ describe("TeammateDialogComponent", () => {
     expect(modeField.previousElementSibling).toBe(field("nol-select.nol-teamrun-effort").closest(".nol-teamrun-field"));
     expect([modeHint()?.parentElement, modeHint()?.textContent?.trim(), select("mode").describedBy()])
       .toEqual([modeField, Listed.at(modes, 0).description, "nol-teamrun-mode-hint"]);
+  });
+
+  describe("for a teammate whose chats have their own settings", () => {
+    const speeds = [new ProviderSpeed("standard", "Standard"), new ProviderSpeed("fast", "Fast")];
+    const chatted = (chats: readonly TeammateChatSettings[]): (context: FakeWindowPartContext) => void => t => {
+      t.answer(MethodName.TeammateChatSettingsList, () => chats.map(u => u.toJson()));
+      t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "gpt-5", "", ["medium", "high"], true, null, true, "medium", {}, speeds, "standard"),
+        new ProviderModel("gpt-5-mini", "gpt-5-mini", "", ["medium", "high"], false, null, true, "medium")], true, false, null, false, modes, "auto"));
+    };
+    const noted = (name: string): readonly string[] => [...element().querySelectorAll(`.nol-teamrun-${name}-chats > span`)].map(t => t.textContent.trim());
+    const every = (): readonly (readonly string[])[] => ["model", "effort", "speed", "mode"].map(t => noted(t));
+    const alice = (): Teammate => new TeammateFixture(SampleData.createContext()).alice;
+    const own = (title: string, choice: string): string => Resources.formatChatOwnChoice(title, choice);
+
+    it("says under each setting which chat keeps another one, and has the select read it", async () => {
+      await create(alice(), chatted([new TeammateChatSettings("c1", "Fix login", "full-access", new ChatMemberSettings("gpt-5", "medium", "fast")),
+        new TeammateChatSettings("c2", "Docs", null, new ChatMemberSettings("gpt-5-mini", "high"))]));
+
+      expect(TeammateIdParams.fromJson(context.parametersOf(MethodName.TeammateChatSettingsList)).teammateId).toBe("alice");
+      expect(every()).toEqual([[own("Docs", "gpt-5-mini, High effort")], [own("Fix login", "Medium effort")], [own("Fix login", "Fast speed")],
+        [own("Fix login", "Full Access")]]);
+      expect(["model", "effort", "speed", "mode"].map(t => select(t).describedBy())).toEqual(["nol-teamrun-model-chats", "nol-teamrun-effort-chats",
+        "nol-teamrun-speed-chats", "nol-teamrun-mode-hint nol-teamrun-mode-chats"]);
+      expect(["model", "effort", "speed", "mode"].map(t => field(`#nol-teamrun-${t}-chats`).parentElement))
+        .toEqual(["model", "effort", "speed", "mode"].map(t => field(`nol-select.nol-teamrun-${t}`).parentElement));
+      AccessibilityFixture.expectNamed(element());
+    });
+
+    it("shows nothing new for chats that chose what the teammate uses, and none once the dialog's choice is the chat's or the provider changes", async () => {
+      await create(alice(), withHome(chatted([new TeammateChatSettings("c1", "Fix login", "full-access", new ChatMemberSettings("gpt-5", "high", "standard"))])));
+
+      expect(every()).toEqual([[], [], [], [own("Fix login", "Full Access")]]);
+      await choose("mode", "read-only");
+      expect(noted("mode")).toEqual([own("Fix login", "Full Access")]);
+      await choose("model", "gpt-5-mini");
+      expect(noted("model")).toEqual([own("Fix login", "gpt-5, High effort, Standard speed")]);
+      await choose("provider", home.id);
+      expect(every()).toEqual([[], [], [], []]);
+    });
+
+    it("shows nothing new for a teammate without a chat of its own settings, for a new one, and when the chats can't be read", async () => {
+      await create(alice(), chatted([]));
+      expect([every(), select("model").describedBy(), select("effort").describedBy(), select("speed").describedBy(), select("mode").describedBy()])
+        .toEqual([[[], [], [], []], null, null, null, "nol-teamrun-mode-hint"]);
+
+      ChatStoreService.release(context);
+      TestBed.resetTestingModule();
+      await create(null, chatted([]));
+      expect(context.requests.some(t => t.method === FakeWindowPartContext.qualify(MethodName.TeammateChatSettingsList))).toBe(false);
+
+      ChatStoreService.release(context);
+      TestBed.resetTestingModule();
+      await create(alice(), t => {
+        chatted([])(t);
+        t.fail(MethodName.TeammateChatSettingsList, "unread");
+      });
+      expect(every()).toEqual([[], [], [], []]);
+      expect(context.noticeText()).toBeNull();
+    });
+
+    it("keeps the chats of the teammate it shows when an earlier teammate's answer comes later", async () => {
+      const late = new DeferredResponse();
+      await create(alice(), t => {
+        chatted([])(t);
+        t.answer(MethodName.TeammateChatSettingsList, u => TeammateIdParams.fromJson(u).teammateId === "alice" ? late.promise
+          : [new TeammateChatSettings("c1", "Fix login", "full-access", null).toJson()]);
+      });
+      fixture.componentRef.setInput("teammate", new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t"));
+      await settle();
+      late.resolve([new TeammateChatSettings("c2", "Docs", "read-only", null).toJson()]);
+      await settle();
+
+      expect(noted("mode")).toEqual([own("Fix login", "Full Access")]);
+    });
   });
 
   it("lists each mode the provider's rows refuse as a disabled option after its modes, with the rows' reasons in a note the select reads after its description", async () => {
@@ -1692,6 +1778,29 @@ describe("TeammateDialogComponent", () => {
     await choose("effort", "low");
     await choose("model", "claude-sonnet");
     expect([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]).toEqual([Resources.modelDefaultEffort, ["High"], [null]]);
+    await submit();
+    expect(stored().effort).toBeNull();
+  });
+
+  it("tags no level of a local model, starts it at Thinking off, and tags another provider's default", async () => {
+    const erin = new Teammate("erin", "Erin", null, SampleData.provider.id, Harness.Provider, null, null, "t", "t");
+    await create(erin, t => {
+      data.teammates.push(erin);
+      t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+        new ProviderModel("gemma", "Gemma", "", ["off", "on"], true, null, true, null, { off: "Thinking off", on: "Thinking on" }, [], null, null, null, "off"),
+        new ProviderModel("muse", "Muse", "", ["low", "xhigh"], false, null, true, null, { xhigh: "Extra high" }),
+        new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], false, null, true, "high")]));
+    });
+    const seen = [[select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]];
+
+    for (const model of ["muse", "gpt-5"]) {
+      await choose("model", model);
+      seen.push([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]);
+    }
+
+    expect(seen).toEqual([["off", ["Thinking off", "Thinking on"], [null, null]],
+      [Resources.modelDefaultEffort, ["Low", "Extra high"], [null, null]],
+      ["high", ["Low", "High"], [null, Resources.recommendedEffortTag]]]);
     await submit();
     expect(stored().effort).toBeNull();
   });

@@ -14,7 +14,8 @@ import { Resources } from "../../../src/resources";
 
 describe("KeptComposerDraftService", () => {
   const key = Resources.keptComposerDraftsStorageKey;
-  const textOf = async (drafts: KeptComposerDraftService, id: string): Promise<string | null> => (await drafts.restore(id))?.text ?? null;
+  const textOf = (drafts: KeptComposerDraftService, id: string): string => drafts.open(id).take().text;
+  const keep = (drafts: KeptComposerDraftService, id: string, text: string): void => drafts.open(id).edit(new ComposerDraft(id, text, []));
 
   beforeEach(() => {
     localStorage.removeItem(key);
@@ -25,51 +26,44 @@ describe("KeptComposerDraftService", () => {
     localStorage.removeItem(key);
   });
 
-  it("keeps each recipient set's text and drops one without touching the others", async () => {
+  it("keeps each recipient set's text and drops one without touching the others", () => {
     const drafts = new KeptComposerDraftService();
-    drafts.schedule(new ComposerDraft("a+b", "For both", []));
-    drafts.schedule(new ComposerDraft("c", "For one", []));
-    drafts.drop("a+b");
-    drafts.drop("gone");
+    keep(drafts, "a+b", "For both");
+    keep(drafts, "c", "For one");
+    keep(drafts, "a+b", "");
+    keep(drafts, "gone", "");
 
-    expect([await textOf(drafts, "a+b"), await textOf(drafts, "c"), JSON.parse(localStorage.getItem(key) ?? "null")])
-      .toEqual([null, "For one", { c: "For one" }]);
+    expect([textOf(drafts, "a+b"), textOf(drafts, "c"), JSON.parse(localStorage.getItem(key) ?? "null")])
+      .toEqual(["", "For one", { c: "For one" }]);
   });
 
-  it("restores no draft from stored text that isn't JSON, and replaces it on the next change", async () => {
+  it("restores no draft from stored text that isn't JSON, and replaces it on the next change", () => {
     localStorage.setItem(key, "{not json");
     const drafts = new KeptComposerDraftService();
 
-    expect(await textOf(drafts, "a+b")).toBeNull();
-    drafts.schedule(new ComposerDraft("a+b", "Fresh", []));
+    expect(textOf(drafts, "a+b")).toBe("");
+    keep(drafts, "a+b", "Fresh");
     expect(localStorage.getItem(key)).toBe(JSON.stringify({ "a+b": "Fresh" }));
   });
 
-  it("skips stored values that aren't text, and a stored value that isn't an object", async () => {
+  it("skips stored values that aren't text, and a stored value that isn't an object", () => {
     const drafts = new KeptComposerDraftService();
     localStorage.setItem(key, JSON.stringify({ "a+b": 3, c: "Kept", d: null }));
-    const kept = [await textOf(drafts, "a+b"), await textOf(drafts, "c"), await textOf(drafts, "d")];
+    const kept = [textOf(drafts, "a+b"), textOf(drafts, "c"), textOf(drafts, "d")];
     localStorage.setItem(key, JSON.stringify(["Not", "drafts"]));
 
-    expect([kept, await textOf(drafts, "0")]).toEqual([[null, "Kept", null], null]);
+    expect([kept, textOf(drafts, "0")]).toEqual([["", "Kept", ""], ""]);
   });
 
-  it("has nothing stale to watch and nothing left to save, since each change is kept at once", async () => {
+  it("goes on when the storage refuses a change", () => {
     const drafts = new KeptComposerDraftService();
-    drafts.schedule(new ComposerDraft("c", "Kept", []));
-
-    expect([drafts.onStale()(), await drafts.save(), await drafts.flush(), await textOf(drafts, "c")]).toEqual([undefined, undefined, true, "Kept"]);
-  });
-
-  it("goes on when the storage refuses a change", async () => {
-    const drafts = new KeptComposerDraftService();
-    drafts.schedule(new ComposerDraft("c", "Earlier", []));
+    keep(drafts, "c", "Earlier");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Full", "QuotaExceededError");
     });
 
-    expect(() => drafts.schedule(new ComposerDraft("c", "Later", []))).not.toThrow();
-    expect(() => drafts.drop("c")).not.toThrow();
-    expect(await textOf(drafts, "c")).toBe("Earlier");
+    expect(() => keep(drafts, "c", "Later")).not.toThrow();
+    expect(() => keep(drafts, "c", "")).not.toThrow();
+    expect(textOf(drafts, "c")).toBe("Earlier");
   });
 });

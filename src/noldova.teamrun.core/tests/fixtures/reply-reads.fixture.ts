@@ -15,7 +15,7 @@ import type { CoreHost } from "./core-host.fixture.js";
 import { OpenReply } from "./open-reply.fixture.js";
 
 export class ReplyReads {
-  public static readonly NAMES: readonly string[] = ["list", "digest", "first", "outlines", "page", "earlier", "later", "endedAfter", "find", "details", "content", "cut",
+  public static readonly NAMES: readonly string[] = ["list", "digest", "first", "outlines", "page", "earlier", "later", "endedAfter", "repliesEndedAfter", "find", "details", "content", "cut",
     "summary", "activity", "changes", "plan", "subAgents", "openReply", "lastReply", "session", "window", "attachment", "refusal", "usage", "folders", "folder", "open",
     "agents", "search", "files"];
 
@@ -43,6 +43,7 @@ export class ReplyReads {
       case "earlier": return (await messages.pageAsync(new MessagePageParams(chatId, 9, null, 5))).toJson();
       case "later": return (await messages.pageAsync(new MessagePageParams(chatId, null, 0, 5))).toJson();
       case "endedAfter": return (await messages.listEndedAfterAsync(chatId, 9, "a")).map(t => t.toJson());
+      case "repliesEndedAfter": return (await messages.listRepliesEndedAfterAsync(chatId, teammateId, 9, "a")).map(t => t.toJson());
       case "find": return (await messages.findAsync(id))?.toJson();
       case "details": return (await messages.readDetailsPageAsync(new MessageDetailsPageParams(id, null)))?.toJson();
       case "content": return (await messages.readContentAsync(new MessageContentReadParams(id, OpenReply.TEXT, "$.\"text\"", 0))).toJson();

@@ -14,13 +14,13 @@ export class RuntimeApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     const expected = [
-      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandMoveTool", "PersonFlagTool", "CommandStartTool", "CommandTool", "DispatchedMethod", "EventCallback", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting", "ClaudeMemorySetting",
+      "TitleModelSetting", "AfterFirstAnswerMethod", "ChangeGuard", "ChangeSubjects", "ChangeView", "ChatPagesRemover", "ChatTerminalsCloser", "CommandMoveTool", "PersonFlagTool", "CommandStartTool", "CommandTool", "DispatchedMethod", "EventCallback", "EventForwarder", "FileShareMethod", "GrantedAttachmentMethod", "HopLimitSetting", "IdleCompactionSetting", "ClaudeMemorySetting", "ReplyStepLimitSetting",
       "HostedMigrations", "InProcessCliContext", "LastingWorkReport", "MainProcessMethod", "McpHttpEndpoint", "McpHttpTransport", "MethodFailures", "MethodTool", "ModuleDatabaseConnection", "OutsideConnectionMethod", "OutsideSessions", "PermissionTitle",
       "ModuleDatabaseProvider", "ModuleDatabaseSession", "PanelTool", "PermissionAnswerer", "ProviderCreateMethod", "ProviderKindRegistryFactory", "ProviderUpdateMethod", "ReplyFailureNotices", "ReplyWork", "ReplyAwake", "RequestedModeMethod", "Resources", "RuntimeAppDescriptions",
       "GitHubRepositoryQuery",
-      "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "SessionResetTool", "ChatSettingsTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCall", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
-      "SubAgentMethod", "SubAgentTools", "CommandTools", "CreatedPullRequests", "CreatedPullRequestUnreadException", "TeammateCommandFolder",
-      "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
+      "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "SessionResetTool", "ChatSettingsTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
+      "SubAgentMethod", "SubAgentTools", "CommandTools", "CreatedPullRequests", "PushRemotes", "CreatedPullRequestUnreadException", "TeammateCommandFolder",
+      "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WaitingAnswers", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
       "Pages", "TeamRunPagesHost"
     ];
 

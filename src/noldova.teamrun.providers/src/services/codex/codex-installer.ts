@@ -100,13 +100,13 @@ export class CodexInstaller implements IProviderKindInstallation {
   public async readVersions(checksLatest: boolean): Promise<ProviderKindVersions> {
     const located = this.locate();
     const standalone = !Object.isNull(located) && this.isStandalone;
-    const [installed, latest, notice] = await Promise.all([
+    const [installed, latest] = await Promise.all([
       Object.isNull(located) ? null : this.versionReader.read(located.toCommand(), this.environment),
       !checksLatest || Object.isNull(this.target) || !standalone ? null
         : this.readRelease(this.target, AbortSignal.timeout(this.channelTimeout)).then(t => t.version, () => null),
-      Object.isNull(located) || Object.isNull(this.serverProgram) ? null : this.serverProgram.readNotice(located.toCommand(), this.environment, checksLatest)
+      checksLatest && !Object.isNull(located) ? this.serverProgram?.startDownload(located.toCommand(), this.environment) : undefined
     ]);
-    return new ProviderKindVersions(installed, latest, notice);
+    return new ProviderKindVersions(installed, latest);
   }
 
   public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
@@ -173,7 +173,7 @@ export class CodexInstaller implements IProviderKindInstallation {
       const now = await this.versionReader.read(installed.toCommand(), this.environment);
       if (now !== release.version)
         throw new InstallFailedException(Resources.formatCodexShadowed(release.version, this.binDirectory, installed.path, now));
-      void this.serverProgram?.readNotice(installed.toCommand(), this.environment, true);
+      void this.serverProgram?.startDownload(installed.toCommand(), this.environment);
       InstallStaging.tidy(releases);
       return installed.path;
     }

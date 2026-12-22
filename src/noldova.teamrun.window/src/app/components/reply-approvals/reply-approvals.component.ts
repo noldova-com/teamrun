@@ -6,16 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OutputEmitterRef, type Signal, computed, inject, input, output } from "@angular/core";
+import { Component, type InputSignal, type OutputEmitterRef, type Signal, computed, effect, inject, input, output, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { ApprovalKind, ApprovalStatus, type Message, type QuestionAnswer } from "@noldova/teamrun.protocol";
+import { type Approval, ApprovalKind, ApprovalStatus, type Message, type QuestionAnswer } from "@noldova/teamrun.protocol";
 import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent } from "@noldova/ui.components.angular";
 
 import { ApprovalPermission } from "../../models/approval-permission";
 import { MessageControlState } from "../../models/message-control-state";
 import { ReplyApproval } from "../../models/reply-approval";
 import { Resources } from "../../../resources";
+import { ApprovalContentService } from "../../services/approval-content.service";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { FormatterService } from "../../services/formatter.service";
 import { QuestionCardComponent } from "../question-card/question-card.component";
@@ -23,12 +24,13 @@ import { QuestionCardComponent } from "../question-card/question-card.component"
 @Component({
   selector: "nol-teamrun-reply-approvals",
   imports: [PermissionCardComponent, QuestionCardComponent],
-  providers: [ChatStoreService.provider],
+  providers: [ApprovalContentService.provider, ChatStoreService.provider],
   templateUrl: "./reply-approvals.component.html",
   styleUrl: "./reply-approvals.component.css"
 })
 export class ReplyApprovalsComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly contents: ApprovalContentService = inject(ApprovalContentService);
   private readonly formatter: FormatterService = inject(FormatterService);
 
   protected readonly requester: Signal<string> = computed(() => this.formatter.authorLabel(this.reply(), this.store.kinds(), this.store.providers()));
@@ -38,15 +40,19 @@ export class ReplyApprovalsComponent {
     return this.store.kinds().find(t => t.id === kind)?.displayName ?? null;
   });
   protected readonly chatTitle: Signal<string | null> = computed(() => this.store.conversation(this.reply().chatId)?.title ?? null);
+  protected readonly shown: Signal<readonly Approval[]> = computed(() => {
+    const ids = this.ids();
+    return this.store.approvalsOf(this.reply().id).filter(t => (t.kind === ApprovalKind.Question || t.status === ApprovalStatus.Pending)
+      && (Object.isNull(ids) || ids.includes(t.id)));
+  });
   protected readonly approvals: Signal<readonly ReplyApproval[]> = computed(() => {
     const requester = this.requester();
     const providerName = this.providerName();
     const chatTitle = this.chatTitle();
-    const ids = this.ids();
-    return this.store.approvalsOf(this.reply().id).filter(t => (t.kind === ApprovalKind.Question || t.status === ApprovalStatus.Pending)
-      && (Object.isNull(ids) || ids.includes(t.id))).map(t => {
+    return this.shown().map(t => {
       const answer = this.store.answerOf(t.id);
-      return new ReplyApproval(t, answer, t.kind === ApprovalKind.Question ? null : ApprovalPermission.toRequest(t, requester, answer, providerName, chatTitle));
+      return new ReplyApproval(t, answer, t.kind === ApprovalKind.Question ? null
+        : ApprovalPermission.toRequest(this.contents.withRead(t), requester, answer, providerName, chatTitle));
     });
   });
 
@@ -66,6 +72,17 @@ export class ReplyApprovalsComponent {
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
   public readonly fileActivate: OutputEmitterRef<string> = output<string>();
+
+  public constructor() {
+    effect(() => {
+      const shown = this.shown();
+      this.store.resyncs();
+      untracked(() => {
+        for (const approval of shown)
+          void this.contents.readAsync(approval);
+      });
+    });
+  }
 
   protected decide(approvalId: string, optionId: string): void {
     void this.store.decide(approvalId, optionId);

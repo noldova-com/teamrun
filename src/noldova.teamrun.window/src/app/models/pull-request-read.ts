@@ -12,8 +12,22 @@ export class PullRequestRead {
   public readonly pullRequest: ChatPullRequest | null;
   public readonly failure: string | null;
 
-  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null) {
+  public readonly others: readonly ChatPullRequest[];
+  public readonly unread: ReadonlyMap<number, string>;
+
+  public constructor(pullRequest: ChatPullRequest | null, failure: string | null = null, others: readonly ChatPullRequest[] = [],
+    unread: ReadonlyMap<number, string> = new Map()) {
     this.pullRequest = pullRequest;
     this.failure = failure;
+    this.others = [...others];
+    this.unread = new Map(unread);
+  }
+
+  public unreadOf(number: number): string | null {
+    return this.unread.get(number) ?? null;
+  }
+
+  public numbered(number: number): ChatPullRequest | null {
+    return [this.pullRequest, ...this.others].find(t => t?.item.reference.number === number) ?? null;
   }
 }

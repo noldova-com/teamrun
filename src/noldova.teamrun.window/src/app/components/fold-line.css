@@ -34,12 +34,15 @@
   flex-direction: column;
   gap: var(--nol-space-2);
   padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-message);
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+:is(.sent-line, .wake-line) + .sent-text {
+  margin-block-start: var(--nol-space-2);
 }
 
 .sent-markdown {
@@ -71,6 +74,18 @@
   inset-block: calc((100% - var(--nol-pointer-target)) / 2);
   inset-inline: 0;
   content: "";
+}
+
+:is(.sent-line:not(.work-open), .wake-line, .sender-label):has(> :is(.sent-chevron, .wake-chevron)) {
+  padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
+}
+
+:is(.sent-line, .wake-line, .sender-label) > * {
+  max-width: 100%;
+}
+
+:is(.sent-line, .wake-line, .sender-label) > :is(.sent-chevron, .wake-chevron) {
+  margin-inline-end: calc(-1 * (var(--nol-icon-button-target) + var(--nol-space-1)));
 }
 
 :is(.sent-chevron, .wake-chevron, .cancel-on-line, .step-move-live) {

@@ -34,36 +34,13 @@
 .dot {
   flex: none;
   margin-inline: var(--nol-teamrun-status-dot-inset, 0);
-  border: 0.1875rem solid currentColor;
+  border: calc(var(--nol-teamrun-running-dot) / 2) solid currentColor;
   border-radius: 50%;
   color: var(--nol-badge);
 }
 
 .working {
   color: var(--nol-status-ok);
-  animation: fade 1.6s ease-in-out infinite;
-}
-
-.fading {
-  animation: fade 1.6s ease-in-out infinite;
-}
-
-@keyframes fade {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.25;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .working,
-  .fading {
-    animation: none;
-  }
 }
 
 .waiting {
@@ -76,9 +53,9 @@
 
 .stopped {
   box-sizing: border-box;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-width: 0.125rem;
+  width: calc(0.5rem * var(--nol-type-scale));
+  height: calc(0.5rem * var(--nol-type-scale));
+  border-width: calc(0.125rem * var(--nol-type-scale));
   color: var(--nol-status-failed);
 }
 

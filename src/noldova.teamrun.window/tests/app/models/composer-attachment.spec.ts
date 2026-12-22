@@ -13,6 +13,7 @@ import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { SavedAttachment } from "../../../src/app/models/saved-attachment";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
 import { CodedError } from "../../fixtures/coded-error.fixture";
+import { Required } from "../../fixtures/required.fixture";
 
 describe("ComposerAttachment", () => {
   const address = "desktop-file://0123456789abcdef0123456789abcdef/";
@@ -45,6 +46,28 @@ describe("ComposerAttachment", () => {
       new ViewedImage(stored.key, "c1", "photo.png", "image/png", saved.path, null),
       null
     ]);
+  });
+
+  it("shares a saved image once for two views that ask at the same time, and releases that share, also when it closes and opens again meanwhile", async () => {
+    const stored = new SavedAttachment(new MessageAttachment("photo.png", "image/png", 5, "D:/data/attachments/drafts/c1/photo.png"));
+    const releases = [vi.fn(), vi.fn()];
+    const answers: ((share: FileShare) => void)[] = [];
+    const share = (): Promise<FileShare> => new Promise(resolve => answers.push(resolve));
+
+    const first = [stored.loadPreview(share), stored.loadPreview(share)];
+    stored.dispose();
+    first.push(stored.loadPreview(share));
+    const asked = answers.length;
+    answers[0]?.(new FileShare("desktop-file://a/", Required.of(releases[0])));
+    await Promise.all(first);
+    const shown = stored.previewUrl();
+    const second = stored.loadPreview(share);
+    answers[1]?.(new FileShare("desktop-file://b/", Required.of(releases[1])));
+    await second;
+    const shownNext = stored.previewUrl();
+    stored.dispose();
+
+    expect([asked, shown, shownNext, releases.map(t => t.mock.calls.length)]).toEqual([1, "desktop-file://a/", "desktop-file://b/", [1, 1]]);
   });
 
   it("shows no preview of an image that can't be read back", async () => {

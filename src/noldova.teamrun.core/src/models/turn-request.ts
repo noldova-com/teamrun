@@ -120,6 +120,13 @@ export class TurnRequest {
       this.instructionEdits);
   }
 
+  public withoutSession(): TurnRequest {
+    return new TurnRequest(this.provider, this.workingDirectory, this.freshPrompt ?? this.prompt, this.requested, null, this.attachments, this.instructions,
+      this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, null, this.senderAdopter, this.sharedValues,
+      this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
+      this.delegates, this.instructionEdits);
+  }
+
   public withoutImages(): TurnRequest {
     const images = this.attachments.filter(t => t.isImage).map(t => JSON.stringify(t.name));
     if (images.length === 0)

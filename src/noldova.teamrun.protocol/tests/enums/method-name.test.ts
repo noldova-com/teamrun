@@ -62,6 +62,9 @@ export class MethodNameTests {
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
     Assert.areEqual("CreatedPullRequestList", MethodName.CreatedPullRequestList);
+    Assert.areEqual("PushedRepositoryList", MethodName.PushedRepositoryList);
+    Assert.areEqual("PullRequestsMatch", MethodName.PullRequestsMatch);
+    Assert.areEqual("TeammatePullRequestList", MethodName.TeammatePullRequestList);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonFlagAdd", MethodName.PersonFlagAdd);
     Assert.areEqual("PersonFlagRemove", MethodName.PersonFlagRemove);
@@ -76,6 +79,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
+    Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);
     Assert.areEqual("MessageCutRead", MethodName.MessageCutRead);
     Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
@@ -83,6 +87,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageCommandMove", MethodName.MessageCommandMove);
     Assert.areEqual("ReportCommandMove", MethodName.ReportCommandMove);
     Assert.areEqual("ChatCancel", MethodName.ChatCancel);
+    Assert.areEqual("RunningRepliesStop", MethodName.RunningRepliesStop);
     Assert.areEqual("ApprovalList", MethodName.ApprovalList);
     Assert.areEqual("ApprovalDecide", MethodName.ApprovalDecide);
     Assert.areEqual("BackgroundTaskList", MethodName.BackgroundTaskList);
@@ -152,6 +157,7 @@ export class MethodNameTests {
     Assert.areEqual("OrganizationLayoutRead", MethodName.OrganizationLayoutRead);
     Assert.areEqual("OrganizationLayoutSave", MethodName.OrganizationLayoutSave);
     Assert.areEqual("TeammateWorkRead", MethodName.TeammateWorkRead);
+    Assert.areEqual("TeammateChatSettingsList", MethodName.TeammateChatSettingsList);
   }
 
   @TestMethod

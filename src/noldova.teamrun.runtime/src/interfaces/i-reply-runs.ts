@@ -6,8 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { RunningReply } from "@noldova/teamrun.core";
+
 export interface IReplyRuns {
   readonly activeRunCount: number;
+  readonly runningReplies: readonly RunningReply[];
 
+  onLastingWorkChanged(listener: () => void): () => void;
   waitForIdle(): Promise<void>;
 }

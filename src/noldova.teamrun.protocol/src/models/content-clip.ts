@@ -47,6 +47,14 @@ export class ContentClip {
       : t[1].replace(Resources.contentPathEscapedPattern, "$1"));
   }
 
+  public valueIn(item: JsonValue): JsonValue | undefined {
+    let current: JsonValue | undefined = item;
+    for (const segment of this.segments())
+      current = Array.isArray(current) ? Object.isNumber(segment) ? current[segment] : undefined
+        : Object.isObject(current) && Object.isString(segment) ? Object.entries(current).find(([key]) => key === segment)?.[1] : undefined;
+    return current;
+  }
+
   public filled(item: JsonValue, value: JsonValue): JsonValue {
     return ContentClip.replaced(item, this.segments(), value);
   }

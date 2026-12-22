@@ -122,6 +122,11 @@ export class FakeCodexAppServer {
     });
   }
 
+  private static turnsOver(params: Json): Json[] {
+    return params["excludeTurns"] === true && params["threadId"] !== "endless" ? []
+      : [{ id: "turn-old", items: [{ id: "old", type: "agentMessage", text: "x".repeat(17 * 1024 * 1024) }] }];
+  }
+
   private handleLine(line: string): void {
     let message: Json;
     try {
@@ -206,6 +211,8 @@ export class FakeCodexAppServer {
         this.handleRequirementsRead(id);
         break;
       case "thread/start":
+        if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "crash")
+          process.exit(4);
         if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "hold" && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "thread-start-held"))) {
           FakeCodexAppServer.holdUntilReleased("thread-start", id, () => this.handleThreadStart(id, params));
           break;
@@ -217,6 +224,12 @@ export class FakeCodexAppServer {
         this.lastResumeParams = params;
         if (FakeCodexAppServer.startsMcpServers(params))
           this.fail(id, -32000, "the person's MCP servers would start");
+        else if (params["threadId"] === "crashing")
+          process.exit(3);
+        else if (params["threadId"] === "long" || params["threadId"] === "endless")
+          this.respond(id, {
+            thread: { id: String(params["threadId"]), turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null
+          });
         else if (this.loaded.has(String(params["threadId"])))
           this.resumeLoaded(id, params);
         else if (this.stored.has(String(params["threadId"])))
@@ -246,6 +259,8 @@ export class FakeCodexAppServer {
           FakeCodexAppServer.mark("fork-tries", String(this.forkTries));
           this.fail(id, -32600, "thread busy already has an active writer");
         }
+        else if (params["threadId"] === "long")
+          this.respond(id, { thread: { id: "fork-long", turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null });
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived"))) {
           this.lastForkParams = params;
           this.respond(id, {

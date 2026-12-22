@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AccountLimits } from "@noldova/teamrun.core";
+import { AccountLimits, LimitedAccount } from "@noldova/teamrun.core";
 import { PlanUsage, PlanWindow, PlanWindowName } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -19,21 +19,21 @@ export class AccountLimitsTests {
   public async holdsALimitWithAResetUntilThatTimeEvenThroughALaterReadWithRoom(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const limits = new AccountLimits(host.context);
-    await limits.recordAsync("work", new Date(1000).toISOString(), new Date(5000).toISOString());
+    await limits.recordAsync(new LimitedAccount("work"), new Date(1000).toISOString(), new Date(5000).toISOString());
     const later = AccountLimitsTests.usage("work", 2000, 40);
 
-    Assert.areEqual("true,true,false", [await limits.isOutAsync("work", 4999, null), await limits.isOutAsync("work", 4999, later), await limits.isOutAsync("work", 5000, later)].join(","));
-    Assert.isTrue(await new AccountLimits(host.context).isOutAsync("work", 4999, null));
+    Assert.areEqual("true,true,false", [await limits.isOutAsync(new LimitedAccount("work"), 4999, null), await limits.isOutAsync(new LimitedAccount("work"), 4999, later), await limits.isOutAsync(new LimitedAccount("work"), 5000, later)].join(","));
+    Assert.isTrue(await new AccountLimits(host.context).isOutAsync(new LimitedAccount("work"), 4999, null));
   }
 
   @TestMethod
   public async holdsALimitWithoutAResetUntilAReadThatBeganAfterItShowsRoom(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const limits = new AccountLimits(host.context);
-    await limits.recordAsync("work", new Date(1000).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(1000).toISOString(), null);
 
-    Assert.areEqual("true,true,true,false", [await limits.isOutAsync("work", 9000, null), await limits.isOutAsync("work", 9000, AccountLimitsTests.usage("work", 1000, 40)),
-      await limits.isOutAsync("work", 9000, AccountLimitsTests.usage("work", 2000, 100)), await limits.isOutAsync("work", 9000, AccountLimitsTests.usage("work", 2000, 40))].join(","));
+    Assert.areEqual("true,true,true,false", [await limits.isOutAsync(new LimitedAccount("work"), 9000, null), await limits.isOutAsync(new LimitedAccount("work"), 9000, AccountLimitsTests.usage("work", 1000, 40)),
+      await limits.isOutAsync(new LimitedAccount("work"), 9000, AccountLimitsTests.usage("work", 2000, 100)), await limits.isOutAsync(new LimitedAccount("work"), 9000, AccountLimitsTests.usage("work", 2000, 40))].join(","));
   }
 
   @TestMethod
@@ -41,21 +41,36 @@ export class AccountLimitsTests {
     await using host = await CoreHost.createAsync();
     const limits = new AccountLimits(host.context);
 
-    Assert.areEqual("false,false,true", [await limits.isOutAsync("spare", 0, null), await limits.isOutAsync("spare", 0, AccountLimitsTests.usage("spare", 0, 40)),
-      await limits.isOutAsync("spare", 0, AccountLimitsTests.usage("spare", 0, 100))].join(","));
-    await limits.recordAsync("spare", new Date(1000).toISOString(), null);
-    await limits.recordAsync("spare", new Date(2000).toISOString(), new Date(3000).toISOString());
-    Assert.areEqual("true,false", [await limits.isOutAsync("spare", 2999, AccountLimitsTests.usage("spare", 1500, 40)), await limits.isOutAsync("spare", 3000, null)].join(","));
+    Assert.areEqual("false,false,true", [await limits.isOutAsync(new LimitedAccount("spare"), 0, null), await limits.isOutAsync(new LimitedAccount("spare"), 0, AccountLimitsTests.usage("spare", 0, 40)),
+      await limits.isOutAsync(new LimitedAccount("spare"), 0, AccountLimitsTests.usage("spare", 0, 100))].join(","));
+    await limits.recordAsync(new LimitedAccount("spare"), new Date(1000).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("spare"), new Date(2000).toISOString(), new Date(3000).toISOString());
+    Assert.areEqual("true,false", [await limits.isOutAsync(new LimitedAccount("spare"), 2999, AccountLimitsTests.usage("spare", 1500, 40)), await limits.isOutAsync(new LimitedAccount("spare"), 3000, null)].join(","));
   }
 
   @TestMethod
   public async readsTheResetOfAKeptLimitAndNoneWithoutOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const limits = new AccountLimits(host.context);
-    await limits.recordAsync("work", new Date(1000).toISOString(), new Date(5000).toISOString());
-    await limits.recordAsync("spare", new Date(1000).toISOString(), null);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(1000).toISOString(), new Date(5000).toISOString());
+    await limits.recordAsync(new LimitedAccount("spare"), new Date(1000).toISOString(), null);
 
-    Assert.areEqual([new Date(5000).toISOString(), "null", "null"].join(","), [await limits.resetOfAsync("work"), await limits.resetOfAsync("spare"), await limits.resetOfAsync("none")].map(t => String(t)).join(","));
+    Assert.areEqual([new Date(5000).toISOString(), "null", "null"].join(","), [await limits.resetOfAsync(new LimitedAccount("work")), await limits.resetOfAsync(new LimitedAccount("spare")), await limits.resetOfAsync(new LimitedAccount("none"))].map(t => String(t)).join(","));
+  }
+
+  @TestMethod
+  public async keepsTheLimitOfOnePoolApartFromTheOtherPoolsAndTheWholeAccounts(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const limits = new AccountLimits(host.context);
+    const gemini = new LimitedAccount("work", "gemini");
+    const others = new LimitedAccount("work", "3p");
+    await limits.recordAsync(gemini, new Date(1000).toISOString(), new Date(5000).toISOString());
+
+    Assert.areEqual("true,false,false", [await limits.isOutAsync(gemini, 4999, null), await limits.isOutAsync(others, 4999, null),
+      await limits.isOutAsync(new LimitedAccount("work"), 4999, null)].join(","));
+    Assert.areEqual(new Date(5000).toISOString(), await limits.resetOfAsync(gemini));
+    Assert.isNull(await limits.resetOfAsync(others));
+    Assert.isFalse(await limits.isOutAsync(gemini, 5000, null));
   }
 
   private static usage(providerId: string, readAt: number, usedPercent: number): PlanUsage {

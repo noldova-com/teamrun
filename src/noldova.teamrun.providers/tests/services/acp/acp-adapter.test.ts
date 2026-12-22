@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
   TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
@@ -27,11 +27,11 @@ import { FailureKeepingAcpAdapter } from "../../fixtures/failure-keeping-acp-ada
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import type { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
-import { MemoryAcpModelStore } from "../../fixtures/memory-acp-model-store.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { TestAcpAgent } from "../../fixtures/test-acp-agent.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -77,7 +77,32 @@ export class AcpAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, null, [Resources.formatCommandUnlisted("Fake ACP", "/review", [])]]),
       JSON.stringify([unlisted.outcome, unlisted.nativeSessionId, listener.texts]));
     Assert.areEqual("Fake ACP listed no commands, so TeamRun didn't send /review.", Resources.formatCommandUnlisted("Fake ACP", "/review", []));
-    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "earlier"]), JSON.stringify([interrupted.outcome, interrupted.nativeSessionId]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "earlier", false]), JSON.stringify([interrupted.outcome, interrupted.nativeSessionId, interrupted.isSent]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsTheWholeChatAndHomeInstructionsAgainAfterATurnStoppedAsItsPromptWasMade(withLostImage: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const prompts = host.directory.resolve("prompts.jsonl");
+    const agent = new TestAcpAgent(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_COMMANDS: "review", TEAMRUN_FAKE_ACP_PROMPTS: prompts }, host.directory.path);
+    Object.assign(agent, { readHomeInstructions: () => "Home rules" });
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, host.elapsing(Resources.acpCommandsWait));
+    const edits = new StoppingInstructionEdits();
+
+    const lost = withLostImage ? [new MessageAttachment("lost.png", "image/png", 3, host.directory.resolve("lost.png"))] : [];
+
+    const opened = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, null, "/review", [], new Map()), new RecordingTurnListener(), new AbortController().signal);
+    const stopped = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, opened.nativeSessionId, null, lost, edits), new RecordingTurnListener(),
+      edits.controller.signal);
+    const next = await adapter.runTurn(AcpAdapterTests.wholeChatRequest(host, opened.nativeSessionId, null, [], new Map()), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "grok-session", TurnOutcome.Interrupted, false, TurnOutcome.Completed]),
+      JSON.stringify([opened.outcome, opened.nativeSessionId, stopped.outcome, stopped.isSent, next.outcome]));
+    Assert.areEqual(JSON.stringify(["/review", Resources.formatRolePrompt(`Home rules${Resources.lineSeparator}${Resources.lineSeparator}Be brief`, "The whole chat")]),
+      JSON.stringify(readFileSync(prompts, "utf8").trim().split("\n").map(t => JsonReader.parse(t).readString("text"))));
   }
 
   @TestMethod
@@ -218,6 +243,19 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async showsALimitNoticeAsTextWhereTheAdapterReadsNoLimits(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
+    agent.isLimitNotice = t => t.includes("Individual quota reached.");
+    const listener = new RecordingTurnListener();
+
+    const turn = await host.createAcpAdapter(agent).runTurn(host.request("limit-reached"), listener, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} null null`, `${turn.outcome} ${turn.limit} ${turn.error}`);
+    Assert.isTrue(listener.texts.join("").includes("Individual quota reached."), listener.texts.join("|"));
+  }
+
+  @TestMethod
   public async keepsTheSessionsProcessForTheIdleLimitForTheChatsNextTurnAndLoadsTheSessionInANewProcessOnceItCloses(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [], resumable, {}, host.idleTimer);
@@ -297,6 +335,33 @@ export class AcpAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first, second, third].map(t => t.outcome)));
     Assert.areEqual(JSON.stringify([opened, ["sender-1"]]), JSON.stringify([kept, adopted]));
     Assert.areEqual(kept[0]! + 1, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async hidesTheStepOfATypingCallTeamRunServedThoughTheAgentDoesntNameItAndShowsAnothersOnceItCompleted(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const tokens = new SessionTokens();
+    tokens.open("turn", "c1/t1");
+    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [],
+      new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, "turn"));
+    const request = new TurnRequest(null, host.directory.path, "typing calls", new RequestedSettings("grok", null, null), null,
+      [], null, null, {}, false, tools);
+
+    const running = AcpAdapterTests.adapter(host, [], AcpAdapterTests.http).runTurn(request, listener, new AbortController().signal);
+    await Wait.until(() => listener.details.length === 2, "The agent's calls were not shown.");
+    const held = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+    tools.noteCall("browser_type", { reference: "e1", text: "hunter2" });
+    writeFileSync(join(host.directory.path, "typing-released.txt"), "");
+    const result = await running;
+
+    const own = JSON.stringify(listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => [t.text, t.payload]));
+    Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
+    Assert.isFalse(held.includes("hunter2"), held);
+    Assert.isFalse(own.includes("hunter2"), own);
+    Assert.areEqual("browser_type|teamrun__browser_type|teamrun__browser_type",
+      listener.details.filter(t => t.providerItemId === "fake-acp-tool-e1").map(t => t.text).join("|"));
+    Assert.areEqual("browser_type|Types hunter2", listener.details.filter(t => t.providerItemId === "fake-acp-tool-e2").map(t => t.text).join("|"));
   }
 
   @TestMethod
@@ -390,7 +455,7 @@ export class AcpAdapterTests {
       { value: "solo", name: "Solo" }] };
     const log = new RecordingLog();
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [grouped, effort, plan], resumable), host.directory.path);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent, undefined, undefined, log);
     const listener = new RecordingTurnListener();
     const turn = await adapter.runTurn(host.request("methods", null, "flash", "flash-low"), listener, new AbortController().signal);
@@ -399,7 +464,7 @@ export class AcpAdapterTests {
     Assert.areEqual("flash:Flash:flash-low,flash-high:null:flash-high:true|bare-one:One:low,medium,high:medium:null:false|solo:Solo:low,medium,high:medium:null:false",
       listed.map(t => [t.id, t.displayName, t.effortLevels?.join(","), String(t.defaultEffort), String(t.configuredEffort), String(t.isDefault)].join(":")).join("|"));
     Assert.areEqual("flash/flash-low", `${String(turn.observed.model)}/${String(turn.observed.effort)}`);
-    Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, turn).methods.join(","));
+    Assert.areEqual("initialize,session/new,session/set_config_option,session/prompt", AcpAdapterTests.echo(listener, turn).methods.join(","));
     const lines = log.lines.filter(t => t.includes("the session's model options"));
     Assert.areEqual(1, lines.length);
     Assert.isTrue(lines[0]!.includes('"group":"flash","groupName":"Flash"') && lines[0]!.includes('"group":"bare","groupName":null')
@@ -414,7 +479,7 @@ export class AcpAdapterTests {
       { group: "bare", options: [{ value: "bare-one", name: "One" }] },
       { value: "solo", name: "Solo" }] };
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [grouped, effort, plan], resumable), host.directory.path);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent);
     const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null,
       "2026-09-09T00:00:00.000Z");
@@ -462,7 +527,7 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, { ...AcpAdapterTests.environment(host, [family, effort], resumable), TEAMRUN_FAKE_ACP_KEEP_OPTIONS: "1" },
       host.directory.path);
     agent.members = new Map([["flash-low", new AcpModelMember("flash", "Flash", "Low")], ["flash-high", new AcpModelMember("flash", "Flash", "High")]]);
-    agent.turnModels = new MemoryAcpModelStore();
+    agent.authenticates = false;
     const adapter = host.createAcpAdapter(agent);
     const resumed = new RecordingTurnListener();
 
@@ -1771,6 +1836,12 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, host.environment, host.directory.path, true, true, null, "fake-acp login");
 
     Assert.isNull(await host.createAcpAdapter(agent).readSignInCommand(provider));
+  }
+
+  private static wholeChatRequest(host: GrokTestHost, resume: string | null, command: string | null, attachments: readonly MessageAttachment[],
+    edits: ReadonlyMap<string, string>): TurnRequest {
+    return new TurnRequest(null, host.directory.path, command ?? "Again", host.request("unused").requested, resume, attachments, "Be brief", "The whole chat", {}, false, null, [],
+      null, () => false, SharedMcpValues.none, null, false, command, false, null, [], null, true, edits);
   }
 
   private static isolated(host: GrokTestHost, prompt: string): TurnRequest {

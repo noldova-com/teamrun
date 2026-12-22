@@ -6,25 +6,29 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
+import {
+  type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind,
+    ToolCallStatus, ToolCallViews
+} from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
-import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
+import { OutputStartDirective } from "../output-start.directive";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
-import type { SourceRows } from "../../models/source-rows";
 import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
+import { WakeTaskRow } from "../../models/wake-task-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -33,10 +37,10 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [EmptyReplyCheckComponent, FileMenuComponent, MarkdownViewComponent],
+  imports: [FileMenuComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
-  styleUrls: ["../column.css", "../fold-line.css", "./wake-line.component.css"],
+  styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()", "[class.nol-teamrun-column]": "alone()" }
 })
 export class WakeLineComponent {
@@ -49,7 +53,6 @@ export class WakeLineComponent {
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly received: InputSignal<WakeReceived> = input.required<WakeReceived>();
   public readonly state: InputSignal<MessageControlState | null> = input<MessageControlState | null>(null);
-  public readonly checkRows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly alone: InputSignal<boolean> = input<boolean>(false);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
@@ -68,7 +71,12 @@ export class WakeLineComponent {
     return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.replyChatId(), rootPath);
   });
   protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
-  protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
+  protected readonly taskRows: Signal<readonly WakeTaskRow[]> = computed(() => this.received().tasks.map((t, index) => {
+    const label = Resources.formatTaskWakeLabel(t.kind, t.name, t.ending);
+    const call = t.kind !== ProtocolResources.wakeCommandTask || Object.isNull(t.text) ? null
+      : new ToolCall(`${this.message().id}:${index}`, label, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: t.text });
+    return new WakeTaskRow(t, label, call);
+  }));
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
@@ -90,9 +98,11 @@ export class WakeLineComponent {
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
   });
   protected readonly label: Signal<string> = computed(() => {
-    const { chatId, chats, end, task } = this.received();
-    if (!Object.isNull(task))
-      return Resources.formatTaskWakeLabel(task.kind, task.name, task.ending);
+    const { chatId, chats, end } = this.received();
+    const rows = this.taskRows();
+    const [first] = rows;
+    if (!Object.isUndefined(first))
+      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
     if (chats.length > 0)
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
@@ -109,7 +119,9 @@ export class WakeLineComponent {
     return Resources.formatSenderToggleLabel(this.chat()?.title ?? null);
   });
   protected readonly regionLabel: Signal<string> = computed(() => {
-    const { end, task } = this.received();
+    const { end, task, tasks } = this.received();
+    if (tasks.length > 1)
+      return Resources.wakeTasksLabel;
     if (Object.isNull(task))
       return Object.isNull(end) ? Resources.wakeRepliesLabel : Resources.wakeNoReplyLabel;
     if (end === ProtocolResources.wakeLostEnd)
@@ -117,8 +129,8 @@ export class WakeLineComponent {
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandOutputLabel : Resources.wakeSubAgentResultLabel;
   });
   protected readonly expandable: Signal<boolean> = computed(() => {
-    const { chats, replies, task } = this.received();
-    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || !Object.isNull(task?.text ?? null);
+    const { chats, replies, tasks } = this.received();
+    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || tasks.length > 1 || tasks.some(t => !String.isNullOrWhitespace(t.text));
   });
   protected readonly notes: Signal<readonly string[]> = computed(() => {
     const message = this.message();
@@ -129,12 +141,18 @@ export class WakeLineComponent {
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 
   public constructor() {
-    effect(() => {
+    effect(onCleanup => {
       const message = this.message();
       const controls = this.controls();
       controls.hasChanges;
-      if (Object.isNull(this.state()))
-        untracked(() => this.store.rememberMessageControls(message.id, controls, message.chatId));
+      if (!Object.isNull(this.state()))
+        return;
+      const remember = (): void => untracked(() => this.store.rememberMessageControls(message.id, controls, message.chatId));
+      remember();
+      onCleanup(() => {
+        if (untracked(() => controls.hasChanges))
+          remember();
+      });
     });
   }
 
@@ -152,6 +170,10 @@ export class WakeLineComponent {
 
   protected open(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected viewsOf(call: ToolCall): ToolCallViews {
+    return ToolCallViews.empty.withExpanded(call, true).withAllLines(call);
   }
 
   protected linked(text: string): string {

@@ -50,6 +50,7 @@ import { PanelRequests } from "./services/panel-requests";
 import { PersonFlagStoreService } from "./services/person-flag-store.service";
 import { PlanUsageStatus } from "./services/plan-usage-status";
 import { ProjectsLayoutService } from "./services/projects-layout.service";
+import { PushedPullRequests } from "./services/pushed-pull-requests";
 import { SubAgentsBadge } from "./services/sub-agents-badge";
 import { TitleModelOptions } from "./services/title-model-options";
 import { TimeFormatService } from "./services/time-format.service";
@@ -83,6 +84,7 @@ export class TeamRunWindowPart implements IWindowPart {
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
+    void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
@@ -198,6 +200,7 @@ export class TeamRunWindowPart implements IWindowPart {
       PanelRequests.release(this.activeContext);
       SubAgentsBadge.release(this.activeContext);
       ChatPullRequests.release(this.activeContext);
+      PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);

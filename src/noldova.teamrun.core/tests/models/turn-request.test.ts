@@ -99,6 +99,27 @@ export class TurnRequestTests {
   }
 
   @TestMethod
+  public asksForAFreshSessionWithTheFreshPromptKeepingAllElse(): void {
+    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [], "Role", "Context and look",
+      { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [], "turn-3", t => t === "t1", undefined, "Role without tools", false, "/review src", true,
+      "D:/data/scratch/c1", ["D:/more"], TurnRequestTests.memory, false);
+
+    const fresh = request.withoutSession();
+
+    Assert.isNull(fresh.resumeNativeSessionId);
+    Assert.isNull(fresh.resumeAt);
+    Assert.areEqual("Context and look", fresh.prompt);
+    Assert.areEqual("D:/work,Role,Context and look,c1,Role without tools,/review src,true,D:/data/scratch/c1,D:/more", [fresh.workingDirectory,
+      fresh.instructions, fresh.freshPrompt, fresh.environment["TEAMRUN_SENDER_TOKEN"], fresh.instructionsWithoutTools, fresh.command,
+      fresh.compactsWhenIdle, fresh.scratchDirectory, ...fresh.extraDirectories].join(","));
+    Assert.areEqual(TurnRequestTests.requested, fresh.requested);
+    Assert.areEqual(TurnRequestTests.memory, fresh.memory);
+    Assert.isFalse(fresh.delegates);
+    Assert.isTrue(fresh.adoptSender("t1"));
+    Assert.areEqual("Look", new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1").withoutSession().prompt);
+  }
+
+  @TestMethod
   public routesAnAdoptedSenderTokenThroughItsCallbackAndItsCopiesAndRefusesEveryTokenWithoutOne(): void {
     const adopted: string[] = [];
     const image = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");

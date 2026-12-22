@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
@@ -73,6 +73,59 @@ export class ReplySustainTests {
     Assert.areEqual([Resources.formatSustainKept("Fake provider", "Spare", "fake-small", "Work"),
       Resources.formatSustainReturned("Fake provider", "Work", "model-b")].join("|"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
     Assert.areEqual(work.id, (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.sessionProviderId);
+  }
+
+  @TestMethod
+  public async movesOnlyTheTeammatesWhoseModelSharesAUsedUpLimitAndBackOnceItResets(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, gemini, claude } = await ReplySustainTests.arrangePoolsAsync(host);
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(reset));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    host.adapter.limits.clear();
+    await ReplySustainTests.ask(host, chat, claude, "two");
+    await ReplySustainTests.ask(host, chat, gemini, "three");
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.ask(host, chat, gemini, "four");
+
+    const ran = host.adapter.requests.map(t => `${t.provider?.id === work.id ? "work" : t.provider?.id === spare.id ? "spare" : "other"}/${t.requested.model}`);
+    Assert.areEqual("work/gemini-neon,spare/claude-opus,work/claude-opus,spare/claude-opus,work/gemini-neon", ran.join(","));
+  }
+
+  @TestMethod
+  public async saysInAReplyStoppedAtAPoolsLimitTheResetItsStatusHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(gemini.id, { sustain: false }));
+    const later = new Date(host.timer.now() + 48 * ReplySustainTests.hour).toISOString();
+    host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.Weekly, 100, later, null, null, false, null, "gemini")], new Date(0).toISOString());
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(new Date(host.timer.now() + ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+
+    const [error] = await ReplySustainTests.errorsAsync(host, chat);
+    Assert.isTrue(error?.includes(Resources.formatUsageLimitResets(Resources.formatSustainResetTime(later, new Date()))) ?? false, String(error));
+    Assert.areEqual(`true ${later}`, host.planUsage.list().map(t => `${t.usedUp} ${t.usedUpUntil}`).join());
+    Assert.areEqual(0, (await new AccountLimits(host.context).listStopsAsync()).size, "Sustain kept a stop of its own");
+  }
+
+  @TestMethod
+  public async movesATeammateToTheOtherLimitOfItsOwnAccountAndNamesEachLimitOnceBothAreUsedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, gemini } = await ReplySustainTests.arrangePoolsAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(gemini.id, { fallbacks: [new TeammateFallback(work.id, "claude-opus", "low")] }));
+    host.adapter.limits.set(`${work.id}/gemini-neon`, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, gemini, "one");
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await ReplySustainTests.ask(host, chat, gemini, "two");
+
+    Assert.areEqual("gemini-neon,claude-opus,claude-opus", host.adapter.requests.map(t => String(t.requested.model)).join(","));
+    const now = new Date(host.timer.now());
+    const named = (pool: string): string => Resources.formatSustainEntryReset(Resources.formatStoppedPool(ReplySustainTests.stopped("Work"), pool), null, now, false);
+    Assert.isTrue((await ReplySustainTests.errorsAsync(host, chat)).at(-1)?.includes(Resources.formatSustainAllOut([named("Gemini"), named("Claude and GPT")])) ?? false,
+      (await ReplySustainTests.errorsAsync(host, chat)).join("|"));
   }
 
   @TestMethod
@@ -1693,6 +1746,19 @@ export class ReplySustainTests {
 
   private static async repliesAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {
     return (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => !Object.isNull(t.teammateId));
+  }
+
+  private static async arrangePoolsAsync(host: CoreHost): Promise<{ chat: Chat; work: Provider; spare: Provider; gemini: Teammate; claude: Teammate }> {
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
+      { id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }] });
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const create = async (name: string, model: string): Promise<Teammate> => {
+      const created = await host.teammates.createAsync(new TeammateCreateParams(name, "Implement carefully", work.id, Harness.Provider, model, "low"));
+      return host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "claude-opus", "low")] }));
+    };
+    return { chat, work, spare, gemini: await create("Gem", "gemini-neon"), claude: await create("Opus", "claude-opus") };
   }
 
   private static async arrangeAsync(host: CoreHost, sustain: boolean): Promise<{ chat: Chat; work: Provider; spare: Provider; bob: Teammate }> {

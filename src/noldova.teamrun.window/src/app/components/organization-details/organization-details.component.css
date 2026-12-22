@@ -68,6 +68,10 @@
   overflow-wrap: anywhere;
 }
 
+.status {
+  display: flex;
+}
+
 .last {
   display: flex;
   flex-direction: column;

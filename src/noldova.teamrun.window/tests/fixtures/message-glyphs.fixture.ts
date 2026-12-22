@@ -13,6 +13,15 @@ export class MessageGlyphs {
     return Number.parseFloat(getComputedStyle(message).getPropertyValue("--nol-message-text-gap"));
   }
 
+  public static lookIn(element: Element, name: string): number {
+    const probe = document.createElement("div");
+    probe.style.cssText = `position:absolute;height:var(--nol-${name})`;
+    element.append(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    return height;
+  }
+
   public static capOf(element: Element): number {
     const probe = document.createElement("span");
     probe.style.display = "inline-block";

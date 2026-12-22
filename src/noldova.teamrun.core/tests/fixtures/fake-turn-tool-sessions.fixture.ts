@@ -22,7 +22,7 @@ export class FakeTurnToolSessions implements ITurnToolSessions {
     this.endpoint = endpoint;
   }
 
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, _teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): FakeTurnToolSession {
     const session = new FakeTurnToolSession(`session-${this.opened.length + 1}`, scope);
     this.opened.push(session);

@@ -11,7 +11,10 @@
   height: 100%;
   min-height: 0;
   container-type: inline-size;
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
 
+  --nol-type-scale: var(--nol-message-scale);
   --nol-teamrun-quiet: light-dark(var(--nol-text-faint), color-mix(in srgb, var(--nol-text-muted) 25%, var(--nol-text-faint)));
 }
 
@@ -22,7 +25,8 @@ nol-teamrun-history-message {
 nol-virtual-list {
   --nol-virtual-list-slot-gap: 0px;
 
-  height: 100%;
+  height: round(down, 100%, 1px);
+  isolation: isolate;
 }
 
 .empty {
@@ -44,7 +48,7 @@ nol-virtual-list {
   margin-top: var(--nol-space-4);
 }
 
-nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-line:not(.nol-teamrun-reply-line-grouped) {
+nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-line {
   padding-block-start: var(--nol-space-1);
 }
 
@@ -53,22 +57,25 @@ nol-teamrun-reply-line.after-folded {
 }
 
 nol-teamrun-history-message.after-line {
-  padding-block-start: var(--nol-teamrun-message-end);
-}
-
-nol-teamrun-history-message.after-source {
   padding-block-start: var(--nol-space-1);
 }
 
-nol-teamrun-history-message.after-source.from-person {
-  padding-block-start: var(--nol-teamrun-message-end);
+nol-teamrun-history-message.after-work.from-person {
+  padding-block-start: calc(var(--nol-space-2) - var(--nol-space-half));
 }
 
-nol-teamrun-history-message.after-source.empty-reply-shown,
-nol-teamrun-wake-line + nol-teamrun-history-message.empty-reply-shown {
-  padding-block-start: var(--nol-space-2);
+.note-row {
+  padding-block: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) - var(--nol-space-half) - var(--nol-line-label) / 2) calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * var(--nol-text-label));
+}
+
+.note-row.after-work {
+  padding-block-start: calc(var(--nol-teamrun-part-gap) - var(--nol-space-2) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2);
 }
 
 .last-row:last-child {
   padding-block-end: var(--nol-teamrun-message-end);
+}
+
+nol-teamrun-history-message.last-row:last-child {
+  padding-block-end: var(--nol-space-3);
 }

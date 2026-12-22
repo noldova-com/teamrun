@@ -34,6 +34,6 @@ export class ShownSteps {
   }
 
   private steps(): readonly ActivityEntry[] {
-    return this.formatter.segments(this.message).flatMap(t => this.formatter.stepsIn(this.message, t));
+    return this.formatter.segments(this.message).flatMap(t => t.entries);
   }
 }

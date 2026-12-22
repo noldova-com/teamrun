@@ -50,6 +50,21 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
+  public namesTheCallAStepServedWithItsKeysAlwaysHidden(): void {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const shown = [TerminalToolReader.servedFieldsOf("terminal_run", run), TerminalToolReader.servedFieldsOf("terminal_write", { terminal_id: "t1", keys: "y\r" }),
+      TerminalToolReader.servedFieldsOf("terminal_write", { terminal_id: "t1", keys: "hunter2\r", explanation: "Sends hunter2" }),
+      TerminalToolReader.servedFieldsOf("terminal_write", { keys: "hunter2" })];
+
+    Assert.areEqual(JSON.stringify([
+      { servedTool: "terminal_run", servedInput: run },
+      { servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" } },
+      { servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••", explanation: "Hidden, because it repeats the typed text." } },
+      { servedTool: "terminal_write" }
+    ]), JSON.stringify(shown));
+  }
+
+  @TestMethod
   public readsARunningCallWithNoTerminalTitleYet(): void {
     const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, null, { toolUseId: "u1" }, "item-1", "agent-1");
 

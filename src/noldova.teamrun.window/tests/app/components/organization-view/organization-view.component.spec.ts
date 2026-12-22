@@ -38,6 +38,7 @@ import { DialogBackdrop } from "../../../fixtures/dialog-backdrop.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FlowLine } from "../../../fixtures/flow-line.fixture";
 import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
 import { NarrowedViewCase } from "../../../fixtures/narrowed-view-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
@@ -184,7 +185,9 @@ describe("OrganizationViewComponent", () => {
     for (const message of messages)
       context.emit(EventName.MessageUpdated, message.toJson());
   };
-  const routes = (): string[] => all(".nol-teamrun-flow-overlay path").map(t => t.getAttribute("class") ?? "");
+  const lines = (): HTMLElement[] => FlowLine.all(one(".nol-teamrun-flow-overlay"));
+  const line = (): HTMLElement => Required.of(lines().at(0));
+  const routes = (): string[] => FlowLine.stagesOf(one(".nol-teamrun-flow-overlay"));
   const end = async (selector: string): Promise<void> => {
     one(`.nol-teamrun-flow-overlay ${selector}`).dispatchEvent(new AnimationEvent("animationend"));
   };
@@ -195,16 +198,16 @@ describe("OrganizationViewComponent", () => {
   };
   const channels = (color: string): number[] => (color.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(t => Number(t));
   const writingContrast = (): number => {
-    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
+    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .dots"));
     const background = opaque(one(".chart .tree"));
     const opacity = Number.parseFloat(dots.opacity);
-    const seen = channels(dots.stroke).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
+    const seen = channels(FlowLine.colorOf(line())).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
     return AppearanceFixture.contrast(`rgb(${seen.join(", ")})`, background);
   };
   const holdFlows = (): void => {
     TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse("2026-09-10T08:05:00.000Z")) });
     const still = document.createElement("style");
-    still.textContent = ".nol-teamrun-flow-overlay path, .nol-teamrun-flow-overlay .pulse, .nol-teamrun-flow-overlay .glow { animation-play-state: paused; }";
+    still.textContent = ".nol-teamrun-flow-overlay path, .nol-teamrun-flow-overlay .dots, .nol-teamrun-flow-overlay .pulse, .nol-teamrun-flow-overlay .glow { animation-play-state: paused; }";
     document.head.append(still);
     onTestFinished(() => still.remove());
   };
@@ -502,7 +505,7 @@ describe("OrganizationViewComponent", () => {
 
     await openMenu(one(".top .cards-show"));
     menuItem("Usage today").click();
-    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1")?.windows.length]).toEqual([1, 1]));
+    await Wait.until(() => expect([saves.length, ChatStoreService.of(context).planUsageOf("codex", "a1", null)?.windows.length]).toEqual([1, 1]));
     await fixture.whenStable();
 
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
@@ -623,18 +626,20 @@ describe("OrganizationViewComponent", () => {
 
   it("draws a message on the Tree while it is written, a pulse once sent, then a glow on its receiver, and fades an answer that stops", async () => {
     holdFlows();
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     await create();
     await flow(asked, answer("r0", asked, "nobody", MessageStatus.Pending), answer("r1", asked, "bob", MessageStatus.Pending));
-    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
-    const dotted = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
-    expect([Number.parseFloat(dotted.opacity), dotted.strokeLinecap, dotted.animationIterationCount]).toEqual([1, "round", "infinite"]);
+    await Wait.until(() => expect(routes()).toEqual(["writing"]));
+    const dotted = getComputedStyle(one(".nol-teamrun-flow-overlay .dots"));
+    expect([Number.parseFloat(dotted.opacity), dotted.backgroundImage, dotted.animationIterationCount])
+      .toEqual([1, expect.stringMatching(/^radial-gradient\(/u), "infinite"]);
     await flow(answer("r1", asked, "bob", MessageStatus.Running));
-    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .pulse").length]).toEqual([["route sent", "route writing"], 1]));
+    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .pulse").length]).toEqual([["sent", "writing"], 1]));
     await end(".pulse");
-    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .glow").length]).toEqual([["route writing"], 1]));
+    await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .glow").length]).toEqual([["writing"], 1]));
     await end(".glow");
     await flow(answer("r1", asked, "bob", MessageStatus.Failed));
-    await Wait.until(() => expect(routes()).toEqual(["route abandoned"]));
+    await Wait.until(() => expect(routes()).toEqual(["abandoned"]));
     await end("path.abandoned");
 
     await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay span")]).toEqual([[], []]));
@@ -645,7 +650,7 @@ describe("OrganizationViewComponent", () => {
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending), answer("r2", asked, "alice", MessageStatus.Pending),
       answer("r3", asked, "offline", MessageStatus.Pending));
 
-    await Wait.until(() => expect(all(".nol-teamrun-flow-overlay path").map(t => getComputedStyle(t).stroke))
+    await Wait.until(() => expect(lines().map(t => FlowLine.colorOf(t)))
       .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]));
     expect(teal).not.toBe(AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent"));
   });
@@ -655,7 +660,7 @@ describe("OrganizationViewComponent", () => {
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Running), answer("r2", asked, "alice", MessageStatus.Running),
       answer("r3", asked, "offline", MessageStatus.Running));
 
-    await Wait.until(() => expect(all(".nol-teamrun-flow-overlay path.writing").map(t => getComputedStyle(t).stroke))
+    await Wait.until(() => expect(lines().filter(t => t.matches(".writing")).map(t => FlowLine.colorOf(t)))
       .toEqual([teal, teal, AppearanceFixture.readColor(FixtureTheme.theme, ThemeMode.Light, "accent")]));
   });
 
@@ -663,9 +668,9 @@ describe("OrganizationViewComponent", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     await create();
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
-    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
+    await Wait.until(() => expect(routes()).toEqual(["writing"]));
 
-    expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
+    expect(FlowLine.colorOf(line())).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
     expect(writingContrast()).toBeGreaterThanOrEqual(3);
   });
 
@@ -681,14 +686,14 @@ describe("OrganizationViewComponent", () => {
           sample.placements);
       });
       await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
-      await Wait.until(() => expect(routes()).toEqual(["route writing"]));
+      await Wait.until(() => expect(routes()).toEqual(["writing"]));
       const probe = document.createElement("span");
       probe.style.color = `var(--nol-swatch-${swatch})`;
       element().append(probe);
       const own = getComputedStyle(probe).color;
       probe.remove();
 
-      expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(own);
+      expect(FlowLine.colorOf(line())).toBe(own);
       expect(writingContrast()).toBeGreaterThanOrEqual(3);
     });
 
@@ -707,7 +712,6 @@ describe("OrganizationViewComponent", () => {
     await sending("s2", "nowhere");
     const none = routes();
     await sending("s3", "org-alice");
-    const round = (value: number): number => Math.round(value * 100) / 100;
 
     expect(none).toEqual([]);
     await Wait.until(() => {
@@ -717,12 +721,9 @@ describe("OrganizationViewComponent", () => {
       const local = (box: DOMRect): DOMRect => new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
       const bob = local(one("[data-flow-node=bob]").getBoundingClientRect());
       const alice = local(one("[data-flow-node=alice]").getBoundingClientRect());
-      const points = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).map(t => t.trim()).filter(t => !String.isNullOrEmpty(t))
-        .map(t => t.split(" ").map(Number));
-      const start = points.at(0) ?? [];
-      const end = points.at(-1) ?? [];
-      expect([routes(), start.join(" "), end.join(" "), bob.top - alice.bottom > 0])
-        .toEqual([["route writing"], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`, `${round(alice.left + alice.width / 2)} ${round(alice.bottom)}`, true]);
+      const points = FlowLine.pointsOf(line());
+      expect([routes(), FlowLine.isAt(points.at(0), bob.left + bob.width / 2, bob.top), FlowLine.isAt(points.at(-1), alice.left + alice.width / 2, alice.bottom),
+        bob.top - alice.bottom > 0]).toEqual([["writing"], true, true, true]);
     });
   });
 
@@ -744,21 +745,19 @@ describe("OrganizationViewComponent", () => {
         .toEqual(next.departmentsUnder(OrganizationParent.person).map(t => t.name)));
       await Wait.until(() => expect(all("nol-teamrun-organization-card").length).toBe(next.placements.length));
     };
-    const round = (value: number): number => Math.round(value * 100) / 100;
     const fromBob = (): boolean => {
       const tree = one(".tree");
       const area = tree.getBoundingClientRect();
       const scale = area.width / FlowFrame.layoutWidthOf(tree);
       const bob = one("[data-flow-node=bob]").getBoundingClientRect();
-      const start = `M ${round((bob.left - area.left + bob.width / 2) / scale)} ${round((bob.top - area.top) / scale)} `;
-      return one(".nol-teamrun-flow-overlay path").getAttribute("d")?.startsWith(start) ?? false;
+      return FlowLine.isAt(FlowLine.pointsOf(line()).at(0), (bob.left - area.left + bob.width / 2) / scale, (bob.top - area.top) / scale);
     };
     await change(placed(false, 0));
     context.emit(EventName.MessageSending, new MessageSendingPayload("s1", "c7", "bob", "org-reviewer").toJson());
     await fixture.whenStable();
     const before = routes();
     await change(placed(true, 0));
-    await Wait.until(() => expect([routes(), fromBob()]).toEqual([["route writing"], true]));
+    await Wait.until(() => expect([routes(), fromBob()]).toEqual([["writing"], true]));
     const size = one(".tree").getBoundingClientRect();
     await change(placed(true, 1));
 
@@ -781,7 +780,6 @@ describe("OrganizationViewComponent", () => {
       new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0), new TeammatePlacement("offline", OrganizationParent.teammate("alice"), 1),
       new TeammatePlacement("reviewer", OrganizationParent.teammate("alice"), 2)]).toJson());
     await Wait.until(() => expect(all("nol-teamrun-organization-card").length).toBe(4));
-    const round = (value: number): number => Math.round(value * 100) / 100;
     const reports = ["bob", "offline", "reviewer"];
     for (const report of reports)
       context.emit(EventName.MessageSending, new MessageSendingPayload(`to-${report}`, "c7", "alice", `org-${report}`).toJson());
@@ -795,24 +793,20 @@ describe("OrganizationViewComponent", () => {
         const box = one(`[data-flow-node=${key}]`).getBoundingClientRect();
         return new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
       };
-      const paths = all(".nol-teamrun-flow-overlay path")
-        .map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
-        .map(u => u.split(" ").map(Number)));
+      const paths = lines().map(t => FlowLine.pointsOf(t));
       const lead = local("alice");
       const fromLead = paths.slice(0, 3).map((t, i) => {
         const report = local(reports[i] ?? "");
-        const start = t.at(0) ?? [];
-        const end = t.at(-1) ?? [];
-        return [(start[0] ?? 0) >= lead.left && (start[0] ?? 0) <= lead.right, t.every(u => (u[1] ?? 0) >= round(lead.bottom)),
-          end.join(" ") === `${round(report.left + report.width / 2)} ${round(report.top)}`];
+        const start = t.at(0)?.x ?? Number.NaN;
+        return [start >= lead.left && start <= lead.right, t.every(u => u.y >= lead.bottom - 0.1), FlowLine.isAt(t.at(-1), report.left + report.width / 2, report.top)];
       });
       const bob = local("bob");
       const reviewer = local("reviewer");
       const between = paths[3] ?? [];
 
-      expect([paths.length, fromLead, (between.at(0) ?? []).join(" "), (between.at(-1) ?? []).join(" "), between.every(t => (t[1] ?? 0) >= round(lead.bottom))])
-        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`,
-          `${round(reviewer.left + reviewer.width / 2)} ${round(reviewer.top)}`, true]);
+      expect([paths.length, fromLead, FlowLine.isAt(between.at(0), bob.left + bob.width / 2, bob.top),
+        FlowLine.isAt(between.at(-1), reviewer.left + reviewer.width / 2, reviewer.top), between.every(t => t.y >= lead.bottom - 0.1)])
+        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], true, true, true]);
     });
   });
 
@@ -826,7 +820,7 @@ describe("OrganizationViewComponent", () => {
     const off = await drawn("r1");
     context.changeSetting(Resources.organizationMessageFlowSetting, true);
     await flow(asked, answer("r2", asked, "alice", MessageStatus.Pending));
-    await Wait.until(() => expect(routes()).toEqual(["route writing"]));
+    await Wait.until(() => expect(routes()).toEqual(["writing"]));
     let reduced: string[] = [];
     try {
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
@@ -1998,9 +1992,7 @@ describe("OrganizationViewComponent", () => {
       const tree = one(".chart .tree");
       const scale = box(tree).width / FlowFrame.layoutWidthOf(tree);
       const at = (x: number, y: number): FlowPoint => new FlowPoint(x, y);
-      const points = (): FlowPoint[] => (one(".nol-teamrun-flow-overlay path:last-of-type").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
-        .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
-        .map(t => at(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
+      const points = (): FlowPoint[] => FlowLine.pointsOf(line()).map(t => at(box(tree).left + t.x * scale, box(tree).top + t.y * scale));
       const expectRoute = (shown: readonly FlowPoint[], listed: readonly FlowPoint[]): void => {
         const expected = listed.filter((point, i) => i === 0 || Math.hypot(point.x - (listed.at(i - 1)?.x ?? 0), point.y - (listed.at(i - 1)?.y ?? 0)) > 0.01);
         expect(shown.length).toBe(expected.length);
@@ -2497,9 +2489,7 @@ describe("OrganizationViewComponent", () => {
         const fay = box(card("Fay"));
         const rail = box(card("Ada")).left - AppearanceFixture.measureLook("space-4") / 2 * scale;
         const bar = fay.top - AppearanceFixture.measureLook("space-3") * scale;
-        const shown = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
-          .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
-          .map(t => new FlowPoint(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
+        const shown = FlowLine.pointsOf(line()).map(t => new FlowPoint(box(tree).left + t.x * scale, box(tree).top + t.y * scale));
         const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(rail, bus), new FlowPoint(rail, bar),
           new FlowPoint(fay.left + fay.width / 2, bar), new FlowPoint(fay.left + fay.width / 2, fay.top)];
 

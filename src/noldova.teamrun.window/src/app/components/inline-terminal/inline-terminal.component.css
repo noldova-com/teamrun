@@ -25,6 +25,18 @@
   color: var(--nol-text-muted);
 }
 
+.live {
+  --nol-content-padding-inline: calc(0.875rem * var(--nol-type-scale));
+  --nol-terminal-foreground: var(--nol-text);
+
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  border: var(--nol-border-width) solid var(--nol-card-border);
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-code);
+}
+
 .live:empty {
   display: none;
 }

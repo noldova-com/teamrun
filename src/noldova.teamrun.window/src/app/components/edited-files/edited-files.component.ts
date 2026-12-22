@@ -10,15 +10,16 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { FormatterService } from "../../services/formatter.service";
 import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-edited-files",
-  imports: [ButtonComponent, FileBadgeComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
+  imports: [FileBadgeComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
   templateUrl: "./edited-files.component.html",
   styleUrl: "./edited-files.component.css"
 })
@@ -32,7 +33,6 @@ export class EditedFilesComponent {
   public readonly foldable: InputSignal<boolean> = input(false);
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly added: DiffLineKind = DiffLineKind.Added;
   protected readonly removed: DiffLineKind = DiffLineKind.Removed;
   protected readonly meta: DiffLineKind = DiffLineKind.Meta;
@@ -85,8 +85,13 @@ export class EditedFilesComponent {
   }
 
   protected linesOf(path: string): readonly DiffLine[] {
-    const edit = this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
+    const edit = this.shownEditOf(path);
     return !Object.isUndefined(edit) && "lines" in edit ? edit.lines : [];
+  }
+
+  protected startsReply(path: string, index: number): boolean {
+    const edit = this.shownEditOf(path);
+    return edit instanceof JoinedFileEdit && edit.laterStarts.has(index);
   }
 
   protected prefixOf(kind: DiffLineKind): string {
@@ -100,6 +105,10 @@ export class EditedFilesComponent {
       default:
         return String.empty;
     }
+  }
+
+  private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {
+    return this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
   }
 
   private relativeOf(path: string): string {

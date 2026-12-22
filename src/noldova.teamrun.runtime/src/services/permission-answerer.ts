@@ -17,9 +17,8 @@ import {
   ToolRisk
 } from "@noldova/desktop.runtime";
 import { type IPermissionAsker, PermissionAnswer, PermissionAsk, SecretMask } from "@noldova/teamrun.core";
-import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
+import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk, ServedCall } from "@noldova/teamrun.protocol";
 
-import { ServedCall } from "../models/served-call.js";
 import { Resources } from "../resources.js";
 import { ServedCalls } from "./served-calls.js";
 

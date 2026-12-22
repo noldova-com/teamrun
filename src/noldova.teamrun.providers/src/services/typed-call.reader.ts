@@ -9,11 +9,10 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
+import type { ITypedTool } from "../interfaces/i-typed-tool.js";
 import { TypedCall } from "../models/typed-call.js";
 import type { TypedDispatcher } from "../models/typed-dispatcher.js";
-import type { TypedTool } from "../models/typed-tool.js";
 import { Resources } from "../resources.js";
-import { TerminalToolReader } from "./terminal-tool.reader.js";
 
 export class TypedCallReader {
   public static read(input: JsonValue, tool: string | null = null, via: string | null = tool): TypedCall {
@@ -35,11 +34,35 @@ export class TypedCallReader {
     return Resources.typedToolNamePattern.exec(text)?.[0] ?? null;
   }
 
+  public static nameFitting(input: JsonValue): string | null {
+    const value = TypedCallReader.parsed(input);
+    if (!TypedCallReader.isJsonObject(value))
+      return null;
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => t.isFitting(value))?.name ?? null;
+  }
+
+  public static isWhole(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).isWhole(input);
+  }
+
+  public static mayCarry(name: string, input: JsonObject): boolean {
+    return TypedCallReader.toolOf(name).mayCarry(input);
+  }
+
+  public static quotedNameIn(text: string): string | null {
+    return [...Resources.typedWordedTools, Resources.typedPageTool].find(t => text.includes(JSON.stringify(t.name)))?.name ?? null;
+  }
+
+  public static parsed(input: JsonValue): JsonValue {
+    return Object.isString(input) ? TypedCallReader.parse(input) ?? input : input;
+  }
+
   public static outputOf(call: TypedCall, text: string, isError: boolean, isDenied: boolean): string {
     if (Object.isNull(call.name))
       return text;
-    if (TerminalToolReader.isWrite(call.name))
-      return isError ? TerminalToolReader.writeFailureOf(text, isDenied) : String.isNullOrWhitespace(text) ? text : Resources.terminalKeysSent;
+    const words = TypedCallReader.toolOf(call.name).words;
+    if (!Object.isNull(words))
+      return isError ? words.failureOf(text, isDenied) : String.isNullOrWhitespace(text) ? text : words.done;
     if (isError)
       return Resources.typedCallFailed;
     if (Object.isNull(call.text))
@@ -47,18 +70,12 @@ export class TypedCallReader {
     return text;
   }
 
-  public static isUnreadPage(call: TypedCall): boolean {
-    return !Object.isNull(call.name) && !TerminalToolReader.isWrite(call.name) && Object.isNull(call.text);
+  public static keepsOutput(call: TypedCall): boolean {
+    return Object.isNull(call.name) || !Object.isNull(call.text);
   }
 
-  public static withoutCopies(value: JsonValue, name: string): JsonValue {
-    if (Array.isArray(value))
-      return value.map(t => TypedCallReader.withoutCopies(t, name));
-    if (!TypedCallReader.isJsonObject(value))
-      return value;
-    const typed = TypedCallReader.toolOf(name).typed;
-    return Object.fromEntries(Object.entries(value).filter(([field]) => field !== typed && !Resources.typedInputFields.includes(field))
-      .map(([field, entry]) => [field, TypedCallReader.withoutCopies(entry, name)]));
+  public static isUnreadPage(call: TypedCall): boolean {
+    return !Object.isNull(call.name) && Object.isNull(call.text) && Object.isNull(TypedCallReader.toolOf(call.name).words);
   }
 
   public static isJsonObject(value: JsonValue): value is JsonObject {
@@ -66,7 +83,7 @@ export class TypedCallReader {
   }
 
   private static written(call: TypedCall): TypedCall {
-    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text);
+    return Object.isNull(call.input) ? call : new TypedCall(call.name, JSON.stringify(call.input), call.text, JSON.stringify(call.endedInput));
   }
 
   private static readObject(value: JsonObject, name: string | null, dispatcher: TypedDispatcher | undefined): TypedCall {
@@ -76,13 +93,18 @@ export class TypedCallReader {
     if (Object.isNull(name))
       return new TypedCall(null, value, null);
     const tool = TypedCallReader.toolOf(name);
-    return tool.isWhole(value) ? new TypedCall(name, tool.hide(value), tool.textOf(value)) : new TypedCall(name, null, null);
+    if (!tool.isWhole(value))
+      return new TypedCall(name, null, null);
+    return tool.isTyping(value) ? new TypedCall(name, tool.hide(value), tool.textOf(value)) : new TypedCall(null, value, null);
   }
 
   private static readRouted(value: JsonObject, name: string, dispatcher: TypedDispatcher): TypedCall {
     const call = TypedCallReader.read(value[dispatcher.input] ?? null, name);
-    const kept = Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name);
-    return new TypedCall(name, { ...Object.fromEntries(kept), ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text);
+    if (!call.isTyped)
+      return new TypedCall(null, value, null);
+    const kept = Object.fromEntries(Object.entries(value).filter(([field]) => field === dispatcher.server || field === dispatcher.name));
+    return new TypedCall(name, { ...kept, ...Object.isNull(call.input) ? {} : { [dispatcher.input]: call.input } }, call.text,
+      { ...kept, [dispatcher.input]: call.endedInput });
   }
 
   private static routedNameOf(value: JsonObject, dispatcher: TypedDispatcher): string | null {
@@ -94,8 +116,8 @@ export class TypedCallReader {
     return isServed ? name : null;
   }
 
-  private static toolOf(name: string): TypedTool {
-    return TerminalToolReader.isWrite(name) ? Resources.typedTerminalTool : Resources.typedPageTool;
+  private static toolOf(name: string): ITypedTool {
+    return Resources.typedWordedTools.find(t => name.endsWith(t.name)) ?? Resources.typedPageTool;
   }
 
   private static parse(text: string): JsonValue | undefined {

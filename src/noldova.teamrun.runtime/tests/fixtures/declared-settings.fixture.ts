@@ -60,6 +60,10 @@ export class DeclaredSettings implements IModuleSettings {
     this.write(name, value, null, this.declare(name).locality === DeclaredSettings.DEVICE_LOCALITY ? this.device : null);
   }
 
+  public readAsWindow(name: string): JsonValue {
+    return this.read(name, null, this.declare(name).locality === DeclaredSettings.DEVICE_LOCALITY ? this.device : null);
+  }
+
   public reset(name: string, _scope: SettingScope | null = null, device: string | null = null): void {
     this.values.delete(this.keyOf(name, device));
   }

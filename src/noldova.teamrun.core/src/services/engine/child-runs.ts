@@ -137,8 +137,12 @@ export class ChildRuns {
   }
 
   public async stopAllAsync(): Promise<void> {
-    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
+    await this.stopSubAgentsAsync();
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
+  }
+
+  public async stopSubAgentsAsync(): Promise<void> {
+    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
   }
 
   public async startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent> {
@@ -186,7 +190,8 @@ export class ChildRuns {
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
       const memory = await this.memories.ofAsync(teammateId, runs.kind);
       if (!reads)
-        child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        child.guardLaunch(new PlanFirstGate(turn.message.chatId, teammateId, runs, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
+          this.log));
       const restricted = await child.restrictedAsync();
       const plansFirst = restricted ? false
         : !Object.isNull(now) ? ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling))
@@ -428,6 +433,7 @@ export class ChildRuns {
 
   public async forgetChildrenAsync(turn: ReplyWork): Promise<void> {
     this.state.replyRuns.delete(turn);
+    this.changeWork();
     const children = this.subAgentsOf(turn, []);
     const commands = [...this.commands.values()].filter(t => t.turn === turn);
     await this.forgetSubAgentsAsync(turn, children);

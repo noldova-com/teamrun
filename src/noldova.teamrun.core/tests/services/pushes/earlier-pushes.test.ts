@@ -1,0 +1,94 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+
+import { join } from "node:path";
+
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { EarlierPushes } from "@noldova/teamrun.core";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
+import { PushRecording } from "../../fixtures/push-recording.fixture.js";
+import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
+import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
+import { StoppingTimer } from "../../fixtures/stopping-timer.fixture.js";
+
+@TestClass
+export class EarlierPushesTests {
+  @TestMethod
+  public async readsEarlierRepliesInStepsAndGoesOnWhereItStoodAfterARestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const names = ["b1", "b2", "b3", "b4"];
+    for (const name of names)
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    await PushRecording.askAsync(host, chat, "Look", null, PushRecording.ended("ls", "a"));
+    const remotes = new FakePushRemotes();
+    remotes.isReady = false;
+    const recorder = PushRecording.recorderOf(host, remotes);
+    const stop = new AbortController();
+
+    await new EarlierPushes(host.context, recorder, remotes, host.log, new StoppingTimer(remotes, stop)).runAsync(stop.signal);
+    const first = await PushRecording.pushesAsync(host);
+    await new EarlierPushes(host.context, recorder, remotes, host.log, new RecordedRests()).runAsync(new AbortController().signal);
+    const owed = await host.context.database.connection.queryAsync(new SqlQuery("SELECT position FROM earlierPushes"));
+
+    Assert.isTrue(first.startsWith("noldova-com/app:b1,noldova-com/app:b2") && !first.includes("b4"), first);
+    Assert.areEqual(names.map(t => `noldova-com/app:${t}`).join(), await PushRecording.pushesAsync(host));
+    Assert.areEqual(0, owed.length);
+  }
+
+  @TestMethod
+  public async stopsReadingEarlierRepliesAfterTheOneItReadsWhenTheAppCloses(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    for (const name of ["b1", "b2"])
+      await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
+        () => clone.push(name, new Date().toISOString()));
+    const remotes = new FakePushRemotes();
+    const stop = new AbortController();
+    remotes.onRead = () => stop.abort();
+
+    await new EarlierPushes(host.context, PushRecording.recorderOf(host, remotes), remotes, host.log, new RecordedRests())
+      .runAsync(stop.signal);
+    const owed = await host.context.database.connection.queryAsync(new SqlQuery("SELECT position FROM earlierPushes"));
+
+    Assert.areEqual("noldova-com/app:b1", await PushRecording.pushesAsync(host));
+    Assert.areEqual(1, owed.length);
+  }
+
+  @TestMethod
+  public async passesOverAnEarlierReplyThatFailsAndSaysWhyItStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    const reply = await PushRecording.askAsync(host, chat, "Push", null, PushRecording.ended("git push origin one", "a"),
+      () => clone.push("one", new Date().toISOString()));
+    const remotes = new FakePushRemotes();
+    remotes.failure = new Error("no git");
+    const recorder = PushRecording.recorderOf(host, remotes);
+    const earlier = new EarlierPushes(host.context, recorder, remotes, host.log, new RecordedRests());
+
+    await earlier.runAsync(new AbortController().signal);
+    const owed = await PushRecording.owedAsync(host);
+    await host.context.database.connection.executeAsync(new SqlQuery("DROP TABLE earlierPushes"));
+    await earlier.runAsync(new AbortController().signal);
+
+    Assert.isTrue(host.log.lines.some(t => t.includes("weren't recorded: Error")), host.log.lines.join("\n"));
+    Assert.areEqual(reply.id, owed);
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("Reading the pushes of earlier replies stopped")), host.log.lines.join("\n"));
+  }
+}

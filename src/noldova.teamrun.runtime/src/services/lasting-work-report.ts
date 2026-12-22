@@ -6,14 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WorkKind } from "@noldova/desktop.protocol";
 import type { IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { type IEventListener, type ILastingWorkSource, type LastingWork, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type IEventListener, type ILastingWorkSource, type LastingWork, LastingWorkKind, Resources as CoreResources } from "@noldova/teamrun.core";
 import type { Event } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
 export class LastingWorkReport implements IEventListener, Disposable {
+  private static readonly KINDS: Readonly<Record<LastingWorkKind, WorkKind | null>> = {
+    [LastingWorkKind.Command]: Resources.commandKind,
+    [LastingWorkKind.SubAgent]: Resources.subAgentKind,
+    [LastingWorkKind.Wait]: null
+  };
+
   private readonly context: IRuntimePartContext;
   private readonly engine: ILastingWorkSource;
   private readonly items: Map<string, WorkItem> = new Map();
@@ -71,7 +78,7 @@ export class LastingWorkReport implements IEventListener, Disposable {
       item[Symbol.dispose]();
     }
     for (const entry of work.filter(t => !this.items.has(t.key))) {
-      const item = this.context.beginWork(entry.description);
+      const item = this.context.beginWork(entry.description, LastingWorkReport.KINDS[entry.kind]);
       this.items.set(entry.key, item);
       const stop = entry.stop;
       if (!Object.isNull(stop))

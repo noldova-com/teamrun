@@ -89,18 +89,18 @@ export class ChatChangesViewComponent {
     return Object.isNull(item.checksState) || item.item.state !== ReferenceState.Open ? null : Resources.teammateCiLabels[item.checksState];
   }
 
-  protected reviewOf(item: ChatPullRequest): string {
+  protected reviewOf(item: ChatPullRequest): string | null {
     const state = item.item.state;
     if (state === ReferenceState.Draft)
       return Resources.teammateDraftPullRequest;
     if (state !== ReferenceState.Open)
       return Resources.pullRequestStateLabels[state];
-    return Resources.teammateReviewLabels[item.reviewDecision];
+    return item.reviewLabel;
   }
 
   protected linesOf(item: ChatPullRequest): string | null {
     const changes = item.item.changes;
-    return Object.isNull(changes) || !changes.isCounted ? null : Resources.formatLineTotals(changes.additions, changes.deletions);
+    return Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : Resources.formatLineTotals(changes.additions, changes.deletions);
   }
 
   protected totalsOf(lines: RepositoryLines): string {

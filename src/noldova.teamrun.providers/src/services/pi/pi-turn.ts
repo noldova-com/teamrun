@@ -11,11 +11,12 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, Resources as CoreResources, TurnDetail,
   TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, JsonDepth, type QuestionAnswer, QuestionOption,
-  ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+  HiddenRequest, ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { ReadStep } from "../../models/read-step.js";
+import { RequestSummary } from "../../models/request-summary.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import type { TypedCall } from "../../models/typed-call.js";
 import { Resources } from "../../resources.js";
@@ -23,7 +24,6 @@ import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { SendResultText } from "../send-result-text.js";
-import { SummaryText } from "../summary-text.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
 import { TypedCallReader } from "../typed-call.reader.js";
@@ -283,9 +283,12 @@ export class PiTurn {
     const input = call.hasField(Resources.inputField) ? call.readValue(Resources.inputField) : null;
     const controller = new AbortController();
     this.approvals.set(id, controller);
-    const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, PiTurn.summarize(tool, input), { tool, input }, [
+    const summary = PiTurn.summarize(tool, input);
+    const typed = TypedCallReader.read(input, tool);
+    const ask = new ApprovalAsk(id, PiTurn.classify(tool), tool, summary.text, { tool, input }, [
       new ApprovalOption(Resources.piAllowDecision, Resources.allowLabel, ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(Resources.piDenyDecision, Resources.denyLabel, ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole,
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.endedInput }) : null);
     let decision: string;
     try {
       decision = await this.listener.onApprovalRequested(ask, controller.signal);
@@ -369,7 +372,7 @@ export class PiTurn {
       : { output: TypedCallReader.outputOf(call, SendResultText.cut(served, text, Resources.maximumToolOutputLength), isError, isDenied), isError };
     const command = detailKind === DetailKind.Command ? UsageValues.fieldOf(input, Resources.piCommandField) : null;
     const writes = Object.isString(command) ? WriteTargetReader.targetsOf(command, PiTurn.dialectOf(tool)) : null;
-    return new TurnDetail(detailKind, PiTurn.summarize(tool, input), { tool, input, toolUseId: toolCallId, ...ended,
+    return new TurnDetail(detailKind, PiTurn.summarize(tool, input).text, { tool, input, toolUseId: toolCallId, ...ended,
       ...(Object.isNull(writes) ? {} : writes.toJson()), ...PiTurn.shellOf(tool, input),
       ...(tool === Resources.piReadTool ? ReadStep.fieldsOf(input, Resources.piReadPathField, false) : {}),
       ...fields }, toolCallId, null, call.text);
@@ -440,9 +443,9 @@ export class PiTurn {
     return ToolTitleReader.shell(command, PiTurn.dialectOf(tool), input);
   }
 
-  private static summarize(tool: string, input: JsonValue): string {
+  private static summarize(tool: string, input: JsonValue): RequestSummary {
     const target = [Resources.piCommandField, Resources.pathField].map(t => UsageValues.fieldOf(input, t)).find(t => Object.isString(t));
-    return Object.isUndefined(target) ? tool : SummaryText.cut(Resources.formatToolWithCommand(tool, String(target)));
+    return Object.isUndefined(target) ? new RequestSummary(tool, RequestSummary.holdsAll(input, null)) : RequestSummary.ofTarget(tool, String(target), input);
   }
 
   private static field(reader: JsonReader, name: string): JsonValue {

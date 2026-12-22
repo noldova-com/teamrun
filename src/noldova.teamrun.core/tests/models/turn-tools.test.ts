@@ -53,6 +53,20 @@ export class TurnToolsTests {
   }
 
   @TestMethod
+  public tellsEachFollowerOfEveryCallWithItsWholeInput(): void {
+    const tools = new TurnTools(TurnToolsTests.host, TurnToolsTests.approvedTools);
+    const seen: string[] = [];
+    const input = { keys: "ls" };
+
+    tools.noteCall("terminal_write", input);
+    tools.followCalls((name, value) => seen.push(`first ${name} ${String(value === input)}`));
+    tools.followCalls(name => seen.push(`second ${name}`));
+    tools.noteCall("terminal_write", input);
+
+    Assert.areEqual("first terminal_write true|second terminal_write", seen.join("|"));
+  }
+
+  @TestMethod
   public async settlesFailedWithTheFirstErrorItIsGivenAndLeavesItsToolsUnlisted(): Promise<void> {
     const tools = new TurnTools(TurnToolsTests.host, TurnToolsTests.approvedTools);
     const first = new Error("The list failed.");
