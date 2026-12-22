@@ -50,5 +50,5 @@ test("records where an app crashed at the end of its quit", async () => {
   }
 
   expect(app.closeFault).toMatch(/^the app (?:exited with code 0x[0-9a-f]+|was ended by SIG[A-Z]+)$/u);
-  expect(app.crashes).toEqual([expect.stringMatching(/^code 0x[0-9a-f]+ at electron[^\n]*\+0x[0-9a-f]+\nparameters: [^\n]+\nplaces in modules [^\n]+\n {2}\S/iu)]);
+  expect(app.crashes).toEqual([expect.stringMatching(/^code 0x[0-9a-f]+ at electron[^\n]*\+0x[0-9a-f]+\naddress: 0x[0-9a-f]+\nparameters: [^\n]+\nplaces in modules [^\n]+\n {2}\S/iu)]);
 });

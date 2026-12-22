@@ -19,6 +19,10 @@ export class CrashDump {
   private static readonly THREADS: number = 3;
   private static readonly MODULES: number = 4;
   private static readonly EXCEPTION: number = 6;
+  private static readonly SYSTEM: number = 7;
+  private static readonly X64: number = 9;
+  private static readonly X64_INSTRUCTION: number = 248;
+  private static readonly ARM64_INSTRUCTION: number = 264;
   private static readonly STREAM_SIZE: number = 12;
   private static readonly THREAD_SIZE: number = 48;
   private static readonly MODULE_SIZE: number = 108;
@@ -59,8 +63,9 @@ export class CrashDump {
     const address = this.bytes.readBigUInt64LE(at + 24);
     const count = Math.min(this.bytes.readUInt32LE(at + 32), CrashDump.MOST_PARAMETERS);
     const parameters = Array.from({ length: count }, (_, index) => `0x${this.bytes.readBigUInt64LE(at + 40 + index * CrashDump.POINTER_SIZE).toString(16)}`);
-    const place = modules.find(t => t.contains(address))?.placeOf(address) ?? `0x${address.toString(16)}, in no module`;
-    return [`code 0x${code.toString(16)} at ${place}`, `parameters: ${parameters.join(", ") || "none"}`,
+    const instruction = this.readInstruction(this.bytes.readUInt32LE(at + 164));
+    const place = modules.find(t => t.contains(instruction))?.placeOf(instruction) ?? `0x${instruction.toString(16)}, in no module`;
+    return [`code 0x${code.toString(16)} at ${place}`, `address: 0x${address.toString(16)}`, `parameters: ${parameters.join(", ") || "none"}`,
       "places in modules on the crashed thread's stack, newest first, which hold its calls and leftovers of earlier ones:",
       ...this.readPlaces(thread, modules).map(t => `  ${t}`)].join("\n");
   }
@@ -73,6 +78,12 @@ export class CrashDump {
         return this.bytes.readUInt32LE(entry + 8);
     }
     return null;
+  }
+
+  private readInstruction(context: number): bigint {
+    const system = this.findStream(CrashDump.SYSTEM);
+    const isX64 = !Object.isNull(system) && this.bytes.readUInt16LE(system) === CrashDump.X64;
+    return this.bytes.readBigUInt64LE(context + (isX64 ? CrashDump.X64_INSTRUCTION : CrashDump.ARM64_INSTRUCTION));
   }
 
   private readModules(): readonly CrashModule[] {
