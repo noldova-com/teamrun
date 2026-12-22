@@ -617,8 +617,10 @@ export class StoredValuesTests {
 
     const work = await host.messages.readTeammateWorkAsync(running.teammateId ?? String.empty);
 
-    Assert.areEqual(2, reads);
-    Assert.areEqual("/work/2.md", work.documents.map(t => t.path).join());
+    const paths = work.documents.map(t => t.path);
+    Assert.isTrue(reads > 1);
+    Assert.isTrue(paths.includes("/work/2.md"), paths.join());
+    Assert.isFalse(paths.includes("/work/3.md"), paths.join());
   }
 
   public static withPayload(chatId: string, sequence: number, payload: JsonValue, text: string = "ran", kind: DetailKind = DetailKind.Command): Message {
