@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { Message, Provenance, Provider } from "@noldova/teamrun.protocol";
+import { Message, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
 import { ReplyProvenance } from "./reply-provenance.js";
 import type { WakeTurn } from "./wake-turn.js";
@@ -150,6 +150,20 @@ export class ReplyWork {
 
   public beginTurn(startedAt: string): void {
     this.current = this.current.withStart(startedAt);
+  }
+
+  public again(): ReplyWork {
+    const { id, chatId, sequence, author, inReplyTo, details, provenance, createdAt, attachments, teammateId, teammateName, mentions, sender, isAwaited,
+      isChatStarted } = this.message;
+    const pending = new Message(id, chatId, sequence, author, inReplyTo, MessageStatus.Pending, details, provenance, createdAt, null, null, attachments,
+      teammateId, teammateName, mentions, sender, false, null, isAwaited, isChatStarted);
+    const work = new ReplyWork(pending, this.provider, this.instructions, this.trigger, this.hop, null, null, null, this.turns);
+    work.joined.push(...this.joined);
+    work.stood.push(...this.stood);
+    work.sending.push(...this.sending);
+    work.taken.push(...this.taken);
+    work.order = this.order;
+    return work;
   }
 
   public end(): void {

@@ -84,6 +84,7 @@ export class ReplyTurns {
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
+  private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
@@ -117,6 +118,7 @@ export class ReplyTurns {
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
     this.releaseAdopted = turns.releaseAdopted;
+    this.waitAgainAsync = turns.waitAgainAsync;
   }
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
@@ -225,13 +227,18 @@ export class ReplyTurns {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
-          if (!compacts)
+          if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
         }
       }
+    }
+    if (run.hasYielded) {
+      this.state.continuing.delete(reply.id);
+      await this.waitAgainAsync(item, work);
+      return;
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
       if (chat.sessionReset) {

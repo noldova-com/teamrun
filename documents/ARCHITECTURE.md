@@ -2926,6 +2926,12 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   Send now sends a waiting message while agents are stopped only when the window asks, whoever queued it, and only then stops the chat's running replies; from another client the message waits for Resume.
   Resume starts no stopped reply again; it sends each chat's waiting answers, messages and wakes in their usual order.
   The stop isn't stored, so after a restart what waited goes as at any start.
+  **An update being prepared** holds replies too, for no program can start until it is over: Noldova Desktop tells the runtime part through `context.updates`, and the part calls `ChatEngine.prepareUpdate`, or `giveUpUpdateAsync` once the update is given up.
+  `AgentStops` then holds every reply that hasn't started, also one the person asks for and one the person's message would have started while agents are stopped; running replies go on.
+  A held reply stays Pending, and `KeptReplies` writes it to `keptReplies` with its hop and turns, so it doesn't matter how the runtime ends: the next start doesn't end it as interrupted but runs it, before the chat's waiting messages and wakes, and deletes its row before it starts, so that it is answered at most once.
+  A wake whose watched reply is kept waits on across that start.
+  A reply that fails while an update is prepared, whichever provider it has, or that the update's stop of the runtime ends, goes back to Pending and waits when it has no step yet; one that has ends as Interrupted, with what it did and a note that an update ended it, and isn't repeated.
+  A used-up limit and a failure that names an action, such as signing in, stay failures, and the provider's own words for a refused program go nowhere but, as a kind, to the log.
   `SessionTokens.adopt` moves a kept token only to an open tool session of the same membership as the one it was issued for, its owner being the member's token, which the engine keeps and never gives a provider, and never a token that isn't kept, was revoked or has expired.
   A kept token keeps every session that adopted it and reaches the latest still open, so a wake that starts while its turn still runs takes the process's calls while it runs and hands them back to the turn as it closes.
   Codex gets the endpoint in the thread's configuration, `mcp_servers.teamrun` with `url` and with `http_headers` holding a token as `Authorization`, in `thread/start` or `thread/resume` over the app-server's standard input.

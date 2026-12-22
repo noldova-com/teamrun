@@ -25,6 +25,7 @@ export { GuidFormatException } from "../exceptions/guid-format.exception.js";
 export type { IApprovalsService } from "../interfaces/i-approvals.service.js";
 export type { IBackgroundTasksService } from "../interfaces/i-background-tasks.service.js";
 export type { IWindowsService } from "../interfaces/i-windows.service.js";
+export type { IPreparedUpdates } from "../interfaces/i-prepared-updates.js";
 export type { IPlanUsageService } from "../interfaces/i-plan-usage.service.js";
 export type { ICeilingWatcher } from "../interfaces/i-ceiling-watcher.js";
 export type { ITrackedSubAgent } from "../interfaces/i-tracked-sub-agent.js";
@@ -112,6 +113,7 @@ export { CoalescedChangesMigration } from "../models/migrations/coalesced-change
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
 export { MessageChangeIdsMigration } from "../models/migrations/message-change-ids-migration.js";
 export { LimitPoolsMigration } from "../models/migrations/limit-pools-migration.js";
+export { KeptRepliesMigration } from "../models/migrations/kept-replies-migration.js";
 export { MessageContentsMigration } from "../models/migrations/message-contents-migration.js";
 export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
 export { OpenReplyStepsMigration } from "../models/migrations/open-reply-steps-migration.js";

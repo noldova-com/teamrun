@@ -96,6 +96,7 @@ import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
+import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -167,6 +168,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
+  private updates: IPreparedUpdates | null = null;
+  private lastUpdate: number = 0;
+  private following: boolean = false;
+  private yielded: boolean = false;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
   private leaveGrant: number;
@@ -317,7 +322,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       finally {
         if (this.run.isCancelled)
           await this.completeAsync(new TurnResult(TurnOutcome.Interrupted, null, this.provenance.observed, null));
-        else
+        else if (!await this.yieldToUpdateAsync(Resources.formatFailureKind(error)))
           await this.failAsync(Resources.formatTurnFailed(ReplyRun.describe(error)), Resources.formatFailureKind(error));
       }
     }
@@ -332,6 +337,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
+    this.following = true;
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -365,7 +371,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       finally {
         if (this.run.isCancelled)
           await this.completeAsync(new TurnResult(TurnOutcome.Interrupted, null, this.provenance.observed, null));
-        else
+        else if (!await this.yieldToUpdateAsync(Resources.formatFailureKind(error)))
           await this.failAsync(Resources.formatTurnFailed(ReplyRun.describe(error)), Resources.formatFailureKind(error));
       }
     }
@@ -391,8 +397,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.dispatched;
   }
 
+  public get hasYielded(): boolean {
+    return this.yielded;
+  }
+
   public guardMode(gate: ModeGate): void {
     this.gate = gate;
+  }
+
+  public followUpdates(updates: IPreparedUpdates): void {
+    this.updates = updates;
+    this.lastUpdate = updates.lastUpdate;
   }
 
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
@@ -1293,6 +1308,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     else
       await this.restoreMemberSessionAsync(started);
     const outcome = Object.isNull(this.unconfirmed) ? result.outcome : TurnOutcome.Interrupted;
+    if (outcome === TurnOutcome.Failed && Object.isNull(result.limit) && Object.isNull(result.action)
+      && await this.yieldToUpdateAsync(Resources.formatTurnKindCoded(Resources.failedTurnKind, result.code)))
+      return;
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
@@ -1306,10 +1324,31 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const status = outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
+    if (status === MessageStatus.Cancelled && this.run.isStoppedByUpdate && await this.yieldToUpdateAsync(Resources.stoppedTurnKind))
+      return;
     const stopNote = this.run.stopNote;
     if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
       await this.appendDetailAsync(DetailKind.Note, stopNote, null);
     await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
+  }
+
+  private async yieldToUpdateAsync(kind: string): Promise<boolean> {
+    const updates = this.updates;
+    const isStopped = this.run.isStoppedByUpdate;
+    if (Object.isNull(updates) || this.run.isCancelled && !isStopped || !isStopped && !updates.hasPreparedSince(this.lastUpdate))
+      return false;
+    const isContinued = this.following || !Object.isNull(this.chain) && this.chain !== this.message.id;
+    if (!isContinued && this.message.details.every(t => t.kind === DetailKind.Note)) {
+      this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
+      this.yielded = true;
+      return true;
+    }
+    if (!isStopped && !updates.isUpdating)
+      return false;
+    this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
+    await this.appendDetailAsync(DetailKind.Note, Resources.replyInterruptedByUpdate, null);
+    await this.updateAsync(t => t.withStatus(MessageStatus.Interrupted, ReplyRun.now()));
+    return true;
   }
 
   private usedUp(): PlanUsage | undefined {

@@ -4849,6 +4849,14 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
+  /** The id of {@link KeptRepliesMigration}. */
+  public static readonly keptRepliesMigrationId: string;
+  /** Keeps a reply that waits for an update: its id, hop and turns. */
+  public static readonly keepReply: string;
+  /** Reads the replies that wait for an update. */
+  public static readonly selectKeptReplies: string;
+  /** Lets go of a kept reply by its id, as it starts. */
+  public static readonly deleteKeptReply: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -6537,6 +6545,13 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+  /** The note of a reply that an update ended after it had done something. */
+  public static readonly replyInterruptedByUpdate: string;
+  /**
+   * The log's line for replies that couldn't be kept for the start after an update.
+   * @param failure The kind of the failure.
+   */
+  public static formatRepliesNotKept(failure: string): string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -9394,6 +9409,16 @@ export declare class ActiveRun {
    * @param stop The stop.
    */
   public noteStopper(stop: ReplyStop): void;
+
+  /**
+   * True once {@link stopForUpdate} ended the run, unless it was cancelled before.
+   */
+  public get isStoppedByUpdate(): boolean;
+
+  /**
+   * Cancels the run because an update stops the runtime.
+   */
+  public stopForUpdate(): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -14799,7 +14824,20 @@ export declare class ChatTitles {
    */
   public forget(chatIds: readonly string[]): void;
 
+  /** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+export interface IPreparedUpdates {
+  /** Whether one is being prepared now. */
+  readonly isUpdating: boolean;
+  /** The number of the last one that is over, for {@link hasPreparedSince}. */
+  readonly lastUpdate: number;
   /**
+   * Whether one began to be prepared after another, also one that was given up.
+   * @param update The {@link lastUpdate} read before.
+   */
+  hasPreparedSince(update: number): boolean;
+}
+
+/**
    * Ends every ask and waits for them.
    * @returns A promise that settles when none is left.
    */
@@ -14959,6 +14997,18 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
+
+  /**
+   * Whether an update ended the run before it did anything, so its reply is still running in the database and goes back to waiting.
+   */
+  public get hasYielded(): boolean;
+
+  /**
+   * Follows the updates that Noldova Desktop prepares from now on. A failure of the provider while one is prepared, and the stop for one, end the
+   * reply as interrupted, or leave it to wait again when it hasn't done anything; a used-up limit and a failure that names an action stay failures.
+   * @param updates The updates being prepared.
+   */
+  public followUpdates(updates: IPreparedUpdates): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -15578,6 +15628,18 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * start again.
    */
   public resumeAgentsAsync(): Promise<void>;
+
+  /**
+   * Holds every reply that hasn't started, whoever asked for it, because an update is being prepared and no program can start until it is over. Running
+   * replies go on. A held reply stays pending and is kept in the database, so that the next start answers it once. {@link shutdown} during the update
+   * ends a running reply that has done something as interrupted, and keeps one that hasn't as it keeps a held one.
+   */
+  public prepareUpdate(): void;
+
+  /**
+   * Lets everything that waited since {@link prepareUpdate} go, in each chat's usual order, because the update was given up.
+   */
+  public giveUpUpdateAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -17790,6 +17852,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
+export declare class KeptRepliesMigration extends SqlMigration {
+  /** Uses the fixed kept replies migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -19453,6 +19524,12 @@ export declare class ReplyWork {
    * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
+
+  /**
+   * The same work with its reply pending again and a run of its own, for a reply that an update ended before it did anything.
+   * @returns The work, not started.
+   */
+  public again(): ReplyWork;
 
   /**
    * Marks the reply's turn as started.

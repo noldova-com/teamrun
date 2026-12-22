@@ -854,6 +854,14 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
+  public static readonly keptRepliesMigrationId: string = "20261222220000_KeptReplies";
+  public static readonly keptRepliesTable: string = "keptReplies";
+  public static readonly replyIdColumn: string = "replyId";
+  public static readonly hopColumn: string = "hop";
+  public static readonly turnsColumn: string = "turns";
+  public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns) VALUES (?, ?, ?)";
+  public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns FROM keptReplies";
+  public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -1234,6 +1242,7 @@ export class Resources {
   public static readonly chatWakesMigrationId: string = "20261031220000_ChatWakes";
   public static readonly unnamedTask: string = "Background work";
   public static readonly stoppedTaskEnding: string = "ended while agents were stopped";
+  public static readonly updatedTaskEnding: string = "ended while TeamRun prepared an update";
   public static readonly chatWakesTable: string = "chatWakes";
   public static readonly insertChatWake: string = "INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateChatWake: string = "UPDATE chatWakes SET state = ?, json = ?, updatedAt = ? WHERE id = ?";
@@ -1846,7 +1855,9 @@ export class Resources {
   public static readonly failureLimitMismatch: string = "Only a failed turn reaches a usage limit.";
   public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
+  public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
   public static readonly windowsPathSeparator: string = "\\";
@@ -3404,9 +3415,21 @@ export class Resources {
     return Object.isNullOrUndefined(told) ? Resources.unnamedTask : Resources.firstLineOf(told);
   }
 
-  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>): string {
+  public static formatStoppedTaskWake(name: string, taskId: string, edits: ReadonlyMap<string, string>, ending: string = Resources.stoppedTaskEnding): string {
     return `${Resources.formatInstruction(InstructionKey.WakeCommand, edits, new Map([[Resources.descriptionVariable, name],
-      [Resources.commandIdVariable, taskId], [Resources.endingVariable, Resources.stoppedTaskEnding]]))}.`;
+      [Resources.commandIdVariable, taskId], [Resources.endingVariable, ending]]))}.`;
+  }
+
+  public static formatRepliesNotKept(failure: string): string {
+    return `The replies that wait for the update could not be kept for the next start: ${failure}.`;
+  }
+
+  public static formatReplyEndedByUpdate(kind: string, failure: string): string {
+    return `A reply of ${kind} ended because an update was being prepared: ${failure}.`;
+  }
+
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string {
+    return `The replies that waited for the update in chat ${chatId} could not start: ${failure}.`;
   }
 
   public static formatWakeReceived(title: string | null): string {
