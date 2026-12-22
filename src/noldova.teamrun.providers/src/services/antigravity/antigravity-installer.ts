@@ -67,7 +67,7 @@ export class AntigravityInstaller implements IProviderKindInstallation {
     }
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, _commit: () => void = () => undefined,
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, _commit?: () => void,
     chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const readRelease = this.readRelease;
     if (Object.isNull(readRelease))

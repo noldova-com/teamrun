@@ -441,6 +441,24 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async looksForTheNewerVersionAgainAfterARefusedOfferEvenWhileItsOwnChecksAreOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const checks = new FakeToolUpdateChecks(true);
+    const [installation, kinds] = ProviderUpdatesTests.provider(host, "agy", checks);
+    using updates = await ProviderUpdatesTests.dueAsync(host, kinds, new RecordingProviderUpdateNotices(), new FakeProviderUpdateSettings(ProviderUpdateChoice.Ask));
+    checks.allows = false;
+    installation.versions = new ProviderKindVersions("1.0.0", "3.0.0");
+    const before = installation.checks.length;
+
+    await Assert.throwsAsync(() => kinds.install(new ProviderKindInstallParams("agy", "2.0.0")), ServiceException);
+    await installation.read;
+    await updates.whenIdleAsync();
+
+    Assert.areEqual("true,true", installation.checks.slice(before).join(","));
+    Assert.areEqual(0, installation.installs);
+  }
+
+  @TestMethod
   public async keepsTheVersionAnInstallByHandBroughtWhenItIsNotTheOneTheCheckFound(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
@@ -456,14 +474,14 @@ export class ProviderUpdatesTests {
     Assert.areEqual("2.0.1", ProviderUpdatesTests.shown(await kinds.listInstallations())?.updatedVersion);
   }
 
-  private static provider(host: CoreHost, kind: string = "agy"): readonly [FakeProviderKindInstallation, ProviderKindsService] {
+  private static provider(host: CoreHost, kind: string = "agy", checks: FakeToolUpdateChecks = new FakeToolUpdateChecks(true)): readonly [FakeProviderKindInstallation, ProviderKindsService] {
     const installation = new FakeProviderKindInstallation();
     installation.isInstalled = true;
     installation.versions = new ProviderKindVersions("1.0.0", "2.0.0");
     const adapter = new FakeProviderAdapter(kind);
     adapter.installation = installation;
     host.registry.register(adapter);
-    return [installation, new ProviderKindsService(host.registry, host.providers, host.events, new FakeToolUpdateChecks(true))];
+    return [installation, new ProviderKindsService(host.registry, host.providers, host.events, checks)];
   }
 
   private static async startAsync(host: CoreHost, kinds: ProviderKindsService, notices: RecordingProviderUpdateNotices,
