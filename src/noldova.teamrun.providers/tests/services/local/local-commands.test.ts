@@ -230,8 +230,8 @@ export class LocalCommandsTests {
   @TestData("exit 0")
   public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(last: string): Promise<void> {
     const command = process.platform === "win32"
-      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -NoNewWindow; Set-Content child $p.Id; Start-Sleep 600"
-      : `sleep 600 & echo $! > child; ${last}`;
+      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -NoNewWindow; Set-Content written $p.Id; Move-Item written child; Start-Sleep 600"
+      : `sleep 600 & echo $! > written; mv written child; ${last}`;
     await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
 
     const result = await chat.runAsync([], { mode: "allow-all" });
@@ -250,8 +250,8 @@ export class LocalCommandsTests {
     const command = `${process.platform === "win32" ? "& " : String.empty}'${process.execPath}' leave.mjs`;
     await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
     writeFileSync(chat.directory.resolve("stay.mjs"), 'import { existsSync } from "node:fs";\nsetInterval(() => existsSync("go") && process.exit(), 50);\n');
-    writeFileSync(chat.directory.resolve("leave.mjs"), 'import { spawn } from "node:child_process";\nimport { writeFileSync } from "node:fs";\n'
-      + 'const child = spawn(process.execPath, ["stay.mjs"], { detached: true, stdio: "inherit" });\nwriteFileSync("child", String(child.pid));\nchild.unref();\n');
+    writeFileSync(chat.directory.resolve("leave.mjs"), 'import { spawn } from "node:child_process";\nimport { renameSync, writeFileSync } from "node:fs";\n'
+      + 'const child = spawn(process.execPath, ["stay.mjs"], { detached: true, stdio: "inherit" });\nwriteFileSync("written", String(child.pid));\nrenameSync("written", "child");\nchild.unref();\n');
 
     const result = await chat.runAsync([], { mode: "allow-all" });
     const started = await LocalCommandsTests.childAsync(chat);
@@ -538,8 +538,8 @@ export class LocalCommandsTests {
   @TestMethod
   public async endsWhatACommandLeftRunningAfterItsShellAndOutputEndedWhenTheChatClosesAsync(): Promise<void> {
     const command = process.platform === "win32"
-      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content child $p.Id"
-      : "sleep 600 > /dev/null 2>&1 & echo $! > child";
+      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content written $p.Id; Move-Item written child"
+      : "sleep 600 > /dev/null 2>&1 & echo $! > written; mv written child";
     await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
 
     const result = await chat.runAsync([], { mode: "allow-all" });
