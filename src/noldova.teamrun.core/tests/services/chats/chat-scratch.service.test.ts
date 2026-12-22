@@ -64,6 +64,28 @@ export class ChatScratchServiceTests {
   }
 
   @TestMethod
+  public async answersOtherRequestsWhileItCountsAVeryLargeFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = host.context.chatScratch.prepare(id);
+    for (let index = 0; index < 5_000; index++)
+      writeFileSync(join(folder, `${index}.txt`), "1");
+    let counted = false;
+
+    const count = host.scratch.measureAsync(new ChatScratchMeasureParams(id)).finally(() => {
+      counted = true;
+    });
+    let answers = 0;
+    for (; !counted && answers < 20; answers++)
+      await ChatScratchServiceTests.answerAsync(host, MethodName.ChatScratchRead, new ChatIdParams(other.id).toJson());
+
+    Assert.areEqual(20, answers);
+    Assert.isFalse(counted);
+    Assert.areEqual(5_000, await count);
+  }
+
+  @TestMethod
   public async listsOnlyChatsThatAreThereAndWhoseFolderHoldsSomething(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const full = await host.chats.createAsync(new ChatCreateParams(null, null));
