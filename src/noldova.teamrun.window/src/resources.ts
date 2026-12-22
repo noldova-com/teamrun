@@ -43,7 +43,9 @@ export class Resources {
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
   public static readonly headingWordsSelector: string = ".work-fixed";
+  public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
+  public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
@@ -232,6 +234,7 @@ export class Resources {
   public static readonly contextWindowNextMessage: string = "A change applies from the teammate's next message.";
   public static readonly recommendedEffortTag: string = "Recommended";
   public static readonly permissionModeLabel: string = "Permission mode";
+  public static readonly shownChatOwnChoices: number = 3;
   public static readonly permissionsLabel: string = "Permissions";
   public static readonly defaultModeTag: string = "Default";
   public static readonly noEffortLevels: string = "Effort levels unavailable. The model's default is used.";
@@ -934,6 +937,7 @@ export class Resources {
   public static readonly senderChatGone: string = "from a deleted chat";
   public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly lastNameSeparator: string = " and ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
@@ -3595,6 +3599,22 @@ export class Resources {
     return Object.isNull(window) ? "The chat is summarised as it nears the model's window." : `The chat is summarised as it nears the model's ${window} window.`;
   }
 
+  public static formatChatOwnChoice(title: string, choice: string): string {
+    return `The chat “${title}” keeps its own choice: ${choice}.`;
+  }
+
+  public static formatMoreChatOwnChoices(count: number): string {
+    return `${count} more chats keep their own choice.`;
+  }
+
+  public static formatEffortChoice(level: string): string {
+    return `${level} effort`;
+  }
+
+  public static formatSpeedChoice(speed: string): string {
+    return `${speed} speed`;
+  }
+
   public static formatUnlisted(value: string): string {
     return `${value} (not in the current catalog)`;
   }
@@ -4620,6 +4640,19 @@ export class Resources {
 
   public static formatGroupedWorking(duration: string): string {
     return ` · working for ${duration}`;
+  }
+
+  public static formatNameList(names: readonly string[]): string {
+    const last = names.slice(-1).join();
+    return names.length < 2 ? last : `${names.slice(0, -1).join(Resources.wakeNamesSeparator)}${Resources.lastNameSeparator}${last}`;
+  }
+
+  public static formatNamedWork(duration: string): string {
+    return ` worked for ${duration}`;
+  }
+
+  public static formatNamedWorking(duration: string): string {
+    return ` working for ${duration}`;
   }
 
   public static formatTurnsWaiting(count: number): string {

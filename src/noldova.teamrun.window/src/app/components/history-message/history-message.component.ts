@@ -555,7 +555,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
-    this.isPerson() || this.continued() ? [] : [this.message(), ...this.followers()]);
+    this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
   protected readonly hasRunningWork: Signal<boolean> = computed(() => this.headers.runningWorkOf(this.workingMembers()).length > 0);
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
@@ -624,7 +624,7 @@ export class HistoryMessageComponent implements OnInit {
     return this.formatter.liveOf(members.reduce(first => first), members.slice(1));
   });
   private readonly nameWorking: Signal<number | null> = computed(() =>
-    Object.isNull(this.nameLive()) ? this.rows()?.work.live.startedIn(this.nameMembers()) ?? null : null);
+    Object.isNull(this.nameLive()) ? this.rows()?.work.live.startedIn(this.hasRunningWork() ? this.workingMembers() : this.nameMembers()) ?? null : null);
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
@@ -633,14 +633,17 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
     && (this.nameHasActivity() || this.nameFolds()?.holdsMore(this.message()) === true));
-  protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
+  protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
     const working = this.nameWorking();
-    const worked = Object.isNull(working) ? this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive())
+    return Object.isNull(working) ? this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive())
       : Resources.formatWorkingFor(Resources.formatDuration(Math.max(0, this.now() - working)));
+  });
+  protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
+    const worked = this.nameWorked();
     const counts = this.fold().isLastTextOnly ? this.nameFolds()?.countsOf(this.message()) ?? [] : [];
-    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(working) || counts.length === 0;
-    const times = [worked, Resources.shortWorkOf(worked)];
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(this.nameWorking()) || counts.length === 0;
+    const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
     const sent = this.fold().isLastTextOnly ? this.nameMembers().flatMap(t => this.formatter.sentOf(t, this.formatter.activity(t))) : [];

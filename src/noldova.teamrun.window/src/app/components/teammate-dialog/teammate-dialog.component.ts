@@ -25,6 +25,7 @@ import {
 import "@noldova/context.core";
 import {
   AuthStatus,
+  ChatMemberSettings,
   DefaultTeammate,
   Harness,
   NameOrder,
@@ -33,9 +34,10 @@ import {
   ProviderContextWindows,
   type ProviderKind,
   type ProviderMode,
-  type ProviderModel,
+  ProviderModel,
   RequestedSettings,
   type Teammate,
+  type TeammateChatSettings,
   TeammateCreateParams,
   type TeammateFallback,
   TeammateName,
@@ -46,6 +48,7 @@ import { ButtonComponent, ButtonVariant, DialogComponent, DialogService, DialogS
 
 import { Resources } from "../../../resources";
 import { AbilityRefusal } from "../../models/ability-refusal";
+import { ChatOwnChoices } from "../../models/chat-own-choices";
 import { ProviderChoice } from "../../models/provider-choice";
 import { ModelCatalog } from "../../models/model-catalog";
 import { RefusedMode } from "../../models/refused-mode";
@@ -111,6 +114,11 @@ export class TeammateDialogComponent {
   protected readonly modeRefusalId: string = "nol-teamrun-mode-refusal";
   protected readonly speedRefusalId: string = "nol-teamrun-speed-refusal";
   protected readonly windowRefusalId: string = "nol-teamrun-context-window-refusal";
+  protected readonly modelChatsId: string = "nol-teamrun-model-chats";
+  protected readonly effortChatsId: string = "nol-teamrun-effort-chats";
+  protected readonly speedChatsId: string = "nol-teamrun-speed-chats";
+  protected readonly modeChatsId: string = "nol-teamrun-mode-chats";
+  private readonly chatSettings: WritableSignal<readonly TeammateChatSettings[]> = signal([]);
   private readonly takenName: WritableSignal<string | null> = signal(null);
   private readonly refusedSustain: WritableSignal<boolean> = signal(false);
   private readonly refusedHandOffs: WritableSignal<boolean> = signal(false);
@@ -124,7 +132,7 @@ export class TeammateDialogComponent {
   protected readonly title: Signal<string> = computed(() => this.choosesDefault() ? Resources.defaultTeammateTitle : this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
-  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => this.catalog()?.models.find(t => t.matches(this.model())));
+  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));
   protected readonly defaultModel: Signal<string> = computed(() =>
     this.descriptor()?.defaultModelName ?? Resources.formatDefaultModel(this.catalog()?.defaultModelName ?? null));
@@ -253,8 +261,19 @@ export class TeammateDialogComponent {
 
   protected readonly modeRefusal: Signal<string | null> = computed(() => this.refusedModes().length === 0 ? null : this.refusedModes().map(t => t.reason).join(" "));
 
+  private readonly chatChoices: Signal<ChatOwnChoices | null> = computed(() => {
+    const catalog = this.catalog();
+    return Object.isNull(catalog) || this.loading() || this.providerId() !== this.teammate()?.providerId ? null
+      : new ChatOwnChoices(this.chatSettings(), catalog, new ChatMemberSettings(this.model(), this.effort(), this.speed()));
+  });
+  protected readonly modelChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.modelNotes() ?? []);
+  protected readonly effortChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.effortNotes() ?? []);
+  protected readonly speedChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.speedNotes() ?? []);
+  protected readonly modeChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.modeNotes(this.mode()) ?? []);
+
   protected readonly modeDescribedBy: Signal<string | null> = computed(() => {
-    const ids = [...Object.isNullOrUndefined(this.selectedMode()?.description) ? [] : [Resources.modeHintId], ...Object.isNull(this.modeRefusal()) ? [] : [this.modeRefusalId]];
+    const ids = [...Object.isNullOrUndefined(this.selectedMode()?.description) ? [] : [Resources.modeHintId], ...this.modeChats().length === 0 ? [] : [this.modeChatsId],
+      ...Object.isNull(this.modeRefusal()) ? [] : [this.modeRefusalId]];
     return ids.length === 0 ? null : ids.join(" ");
   });
 
@@ -275,6 +294,10 @@ export class TeammateDialogComponent {
     effect(() => {
       this.providerId();
       untracked(() => void this.loadModels());
+    });
+    effect(() => {
+      const teammate = this.teammate();
+      untracked(() => void this.loadChatSettings(teammate));
     });
     effect(onCleanup => onCleanup(this.store().onReplyEnded(t => {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
@@ -358,6 +381,7 @@ export class TeammateDialogComponent {
 
     this.catalog.set(catalog);
     this.loading.set(false);
+    this.model.set(catalog.exactModelOf(this.model()));
     const family = catalog.familyOf(this.model());
     if (!Object.isUndefined(family)) {
       this.effort.set(this.model());
@@ -383,6 +407,16 @@ export class TeammateDialogComponent {
     this.speed.set(model === previous ? catalog.resolveSpeed(model, this.speed()) : null);
     this.setWindow(model === previous ? catalog.resolveWindow(model, this.chosenWindow()) : null);
     this.reconcileProvider = null;
+  }
+
+  private async loadChatSettings(teammate: Teammate | null): Promise<void> {
+    if (Object.isNull(teammate)) {
+      this.chatSettings.set([]);
+      return;
+    }
+    const listed = await this.store().listTeammateChatSettings(teammate.id);
+    if (teammate === this.teammate())
+      this.chatSettings.set(listed);
   }
 
   protected dismiss(): void {

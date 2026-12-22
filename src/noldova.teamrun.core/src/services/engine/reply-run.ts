@@ -1258,6 +1258,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = this.account;
     if (this.offersNewSession())
       return Resources.formatTurnFailedAgain(String(result.error));
+    if (result.action === ReplyAction.RaiseStepLimit)
+      return String(result.error);
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
     const held = this.usedUp()?.usedUpUntil ?? null;

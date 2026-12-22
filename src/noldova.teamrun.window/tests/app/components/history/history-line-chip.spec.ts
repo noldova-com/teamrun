@@ -26,7 +26,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   const checks = "nol-teamrun-empty-reply-check, .empty-reply";
   const agent = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, "Search the code",
     new SubAgent(`a${String(sequence)}`, "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(2));
-  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m5", "codex", "npm test",
+  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m4", "codex", "npm test",
     BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
   const kinds: ReadonlyMap<string, readonly [readonly BackgroundTask[], readonly MessageDetail[], readonly string[]]> = new Map([
     ["1 task running", [[task("b1")], [], [Resources.backgroundTasksViewName]]],
@@ -36,19 +36,22 @@ describe("HistoryComponent with the running tasks of a line", () => {
   ]);
   const extras: ReadonlyMap<string, readonly string[]> = new Map([["nothing more", []], ["Copy and Show stats", [".work-copy", ".work-stats"]],
     ["Copy and the token counts", [".work-copy", ".work-stats"]], ["a waiting message", [".work-waiting"]]]);
+  const besideChip = ["nothing more", "a waiting message"];
   let feed: OtherChatsFeed;
+  const addExtra = (extra: string, sequence: number): void => {
+    if (extra === "a waiting message")
+      feed.from("Carol", "Third.", 3).put(sequence + 1, `m${sequence}`, [], MessageStatus.Pending, 3);
+    else if (extra !== "nothing more")
+      feed.from("Carol", "Third.", 3).reply("All done.", 3).measured(12_000, 3_400);
+  };
   const openAsync = async (label: string, status: MessageStatus, width: string, extra: string = "nothing more"): Promise<void> => {
     const [tasks, agents] = Required.of(kinds.get(label));
     feed.view.element().style.width = width;
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
-    feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
-      .set(Resources.showTokenCountsSetting, extra === "Copy and the token counts")
-      .own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
-      .from("Alice", "Second.", 2).put(5, "m4", [...LineSteps.timed(LineSteps.ran, 2), ...agents], status, 2);
-    if (extra === "a waiting message")
-      feed.from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
-    else if (extra !== "nothing more")
-      feed.from("Carol", "Third.", 3).reply("All done.", 3).measured(12_000, 3_400);
+    feed.set(Resources.emptyRepliesSetting, ["."])
+      .own("Go.", 0).from("Bob", "First.", 1).reply(".", 1)
+      .from("Alice", "Second.", 2).put(4, "m3", [...LineSteps.timed(LineSteps.ran, 2), ...agents], status, 2);
+    addExtra(extra, 5);
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual([label]));
   };
@@ -73,7 +76,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   });
 
   describe.each([...kinds.keys()])("with %s", label => {
-    describe.each([...extras.keys()])("and %s", extra => {
+    describe.each(besideChip)("and %s", extra => {
       it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "40rem", "32rem", "30rem", "26rem", "18rem"]
         .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
         "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
@@ -111,14 +114,14 @@ describe("HistoryComponent with the running tasks of a line", () => {
       });
   });
 
-  it.each(["nothing more", "a waiting message"].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
+  it.each([...extras.keys()].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
     .flatMap(width => [false, true].map(isOpen => [extra, width, isOpen] as const))))(
     "keeps Stop in reach and no check in a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
       feed.view.element().style.width = width;
-      feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
+      feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
+        .set(Resources.showTokenCountsSetting, extra === "Copy and the token counts").own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
         .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
-      if (extra === "a waiting message")
-        feed.from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
+      addExtra(extra, 6);
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
@@ -130,7 +133,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
       expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
     });
 
-  it.each([...kinds.keys()].flatMap(label => [...extras.keys()].flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
+  it.each([...kinds.keys()].flatMap(label => besideChip.flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
     "keeps %s with %s in reach and no check %s wide with the largest message text", async (label, extra, width) => {
       SizedChat.paint(TextSizeCase.default.withMessage(18));
       await openAsync(label, MessageStatus.Running, width, extra);
@@ -145,7 +148,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   it.each([MessageStatus.Running, MessageStatus.Completed])(
     "keeps the chip under the heading of an opened line that the reader scrolls past in a narrow chat, in a %s reply", async status => {
       feed.view.element().style.height = "160px";
-      await openAsync("1 task, 1 agent running", status, "18rem", "Copy and Show stats");
+      await openAsync("1 task, 1 agent running", status, "18rem");
       await feed.clickAsync(".work-open");
       await feed.scrollByAsync(-10_000);
       await feed.readAsync("nol-teamrun-work-line", 0, 60);
@@ -159,8 +162,8 @@ describe("HistoryComponent with the running tasks of a line", () => {
 
   it("stands after N waiting, which opens its messages while the chip stays in place", async () => {
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1")]));
-    feed.own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply("Done.", 1).from("Alice", "Second.", 2)
-      .put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Completed, 2).from("Carol", "Third.", 3).put(7, "m6", [], MessageStatus.Pending, 3);
+    feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).from("Bob", "First.", 1).reply(".", 1).from("Alice", "Second.", 2)
+      .put(4, "m3", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Completed, 2).from("Carol", "Third.", 3).put(6, "m5", [], MessageStatus.Pending, 3);
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
     const places = (): readonly number[] => [".work-waiting", chip].flatMap(t => feed.all(t))

@@ -67,17 +67,11 @@
 
 .nol-teamrun-status-dot-live {
   color: var(--nol-accent);
-  animation: nol-teamrun-status-pulse 1.4s ease-in-out infinite;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
+  animation: var(--nol-motion-pulse);
 }
 
-@keyframes nol-teamrun-status-pulse {
-  50% {
-    opacity: 0.35;
-  }
+:host-context(.nol-tab-content-concealed) .nol-teamrun-status-dot-live {
+  animation: none;
 }
 
 .nol-teamrun-status-dot-connected {
