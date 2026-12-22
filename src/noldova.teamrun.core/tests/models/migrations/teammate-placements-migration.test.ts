@@ -51,7 +51,7 @@ export class TeammatePlacementsMigrationTests {
       await execute("INSERT INTO departmentMembers (teammateId, departmentId) VALUES ('t1', 'd2')");
       await execute("INSERT INTO departmentMembers (teammateId, departmentId) VALUES ('t2', 'd1')");
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
     const [organization] = await new OrganizationService(current).listAsync();
     const tables = await connection.queryAsync(new SqlQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'departmentMembers'"));

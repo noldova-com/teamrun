@@ -6,23 +6,39 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DataSource, DbContextOptionsBuilder, type DbContextOptions } from "@noldova/context.data";
 import type { SqlConnection, SqlMigration } from "@noldova/context.data.sql";
-import { DatabaseContext, type ILog, Resources } from "@noldova/teamrun.core";
+import { DatabaseContext, type ILog, type ITimer, NodeTimer, Resources } from "@noldova/teamrun.core";
 
 import { NormalSQLiteProvider } from "./normal-sqlite-provider.fixture.js";
+import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
 
 export class TestDatabase {
   public static readonly FILE_NAME: string = Resources.databaseFileName;
   public static readonly IN_MEMORY: string = ":memory:";
+
+  private static empty: Promise<Buffer> | null = null;
 
   public static options(location: string): DbContextOptions<SqlConnection, SqlMigration> {
     return new DbContextOptionsBuilder().use(new NormalSQLiteProvider(), new DataSource("teamrun", location));
   }
 
   public static async openAsync(directory: string, log: ILog | null = null,
+    location: string = join(directory, TestDatabase.FILE_NAME)): Promise<DatabaseContext> {
+    if (location !== TestDatabase.IN_MEMORY)
+      await TestDatabase.copyEmptyAsync(location);
+    return TestDatabase.migrateAsync(directory, log, location);
+  }
+
+  public static async openFlushedAsync(directory: string, log: ILog | null = null, timer: ITimer = new NodeTimer()): Promise<DatabaseContext> {
+    await TestDatabase.copyEmptyAsync(join(directory, TestDatabase.FILE_NAME));
+    return DatabaseContext.openAsync(directory, log, timer);
+  }
+
+  public static async migrateAsync(directory: string, log: ILog | null = null,
     location: string = join(directory, TestDatabase.FILE_NAME)): Promise<DatabaseContext> {
     const context = DatabaseContext.attach(TestDatabase.options(location), directory, log);
     try {
@@ -34,5 +50,16 @@ export class TestDatabase {
       await context[Symbol.asyncDispose]();
       throw error;
     }
+  }
+
+  private static async copyEmptyAsync(location: string): Promise<void> {
+    if (!existsSync(location))
+      writeFileSync(location, await (TestDatabase.empty ??= TestDatabase.createEmptyAsync()));
+  }
+
+  private static async createEmptyAsync(): Promise<Buffer> {
+    using directory = new TemporaryDataDirectory();
+    await (await TestDatabase.migrateAsync(directory.path))[Symbol.asyncDispose]();
+    return readFileSync(join(directory.path, TestDatabase.FILE_NAME));
   }
 }

@@ -521,9 +521,15 @@ export class Resources {
   public static readonly teammatePullRequestFolderLimit: number = 10;
   public static readonly pullRequestCheckingReadInterval: number = 60_000;
   public static readonly pullRequestOpenReadInterval: number = 180_000;
+  public static readonly pullRequestLiveCheckingReadInterval: number = 300_000;
+  public static readonly pullRequestLiveReadInterval: number = 1_800_000;
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestWakeCheckInterval: number = 30_000;
+  public static readonly pullRequestWakeGap: number = 120_000;
+  public static readonly onlineEvent: string = "online";
+  public static readonly pullRequestFollower: string = "teamrun";
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
@@ -1852,6 +1858,14 @@ export class Resources {
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
+  public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
+  public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
+  public static readonly heldMessageTeammatesUnread: string =
+    "TeamRun couldn't read the chat's teammates, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageModelsUnread: string =
+    "TeamRun couldn't read the models, so the message is back in the message box. Send it again to try once more.";
+  public static readonly heldMessageChanged: string =
+    "The teammate, model or permissions changed before the message went out, so it's back in the message box. Check them, then send it again.";
   public static readonly kindsLoad: string = "kinds";
   public static readonly catalogLoad: string = "catalog";
   public static readonly chatLoad: string = "chat";
@@ -2625,6 +2639,10 @@ export class Resources {
 
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPullRequestsUnfollowed(reason: string): string {
+    return `Couldn't follow the open pull requests live, so they are read on a timer: ${reason}`;
   }
 
   public static formatPushedRepositoriesUnread(reason: string): string {

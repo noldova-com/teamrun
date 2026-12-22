@@ -15,6 +15,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { PullRequestRowComponent } from "../../../../src/app/components/pull-request-row/pull-request-row.component";
 import { ChatPullRequest } from "../../../../src/app/models/chat-pull-request";
+import { FocusPlace } from "../../../fixtures/focus-place.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -42,9 +43,11 @@ describe("PullRequestRowComponent", () => {
     AppearanceFixture.reset();
   });
 
-  it("gives the whole title in a tooltip once it no longer fits on two lines, and no tooltip while it does", async () => {
+  it("gives the whole title in a tooltip once it no longer fits on two lines, and no tooltip while it does", async ({ onTestFailed }) => {
     await fixture.whenStable();
     const button = PartReads.one(element(), ".title");
+    const place = FocusPlace.read();
+    onTestFailed(() => console.error(`Before the Tab press ${place}.`));
     await userEvent.tab();
     expect([document.activeElement, tooltip()]).toEqual([button, undefined]);
 

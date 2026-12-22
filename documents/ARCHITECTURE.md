@@ -402,7 +402,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It is given back to the box, unsent, when the chat, the provider or a teammate it goes to changes, when the chosen model, effort, speed or permissions, or those a teammate it goes to has in the chat, change, as when the chosen account doesn't offer them, when a reply in the chat is stopped, when its tab closes, when a list it waited for can't be read, also when that list had failed before, when the lists show that nobody in the chat takes its images, and when they show that whoever answers may work without asking, whose mark then shows before the next Enter sends it.
   The chat's first load isn't such a change: when it only brings the model, effort, speed or permissions saved for a teammate in this chat, the message goes with those, since the person set them for the chat.
   It is given back after the first load only when the loaded permissions let a teammate it goes to do more without asking than the box showed at that Enter, in the order `UnaskedLevel` gives them, or when the chat's teammates couldn't be read, since nobody then knows their settings.
-  The same holds for a later read of them: `areMembersKnown` turns false when a read of a chat's teammates starts and true only when the newest one succeeds, and a held message to a teammate goes only while it is true.
+  The same holds for a later read of them: `areMembersKnown` turns false when a read of a chat's teammates starts and true only when the newest one succeeds, and a held message to a teammate goes while it is true, or at the end of the read it waited for.
+  When such a read starts while the message is held, as after `StateInvalidated`, the message waits for that read too, whichever read ends first.
+  It waits for one such read at most, so reads that keep starting don't hold it for good: `MembersReads` counts them, and the message goes or comes back when the first one ends, even when the next has already started.
+  A read that a newer one overtook has no answer of its own, so the message waits for the newer one in its place.
+  A message held in one of two chats side by side still goes when the person selects the other: `keepMembers` keeps the first chat's teammates, and their reads, until the wait ends.
+  Only when the other chat is selected before the first one's own load has read its teammates does the message come back, as left, since that load ends without them.
+  A held message that can't go never comes back without a word: `reportHeldBack` posts Message not sent with the reason, which is that the person left the chat, that a reply was stopped, that the teammates or the models couldn't be read, that nobody in the chat takes its images, or that what it goes to isn't what the box showed.
+  A deleted chat gets no such notice, since its message box is gone too.
+  The chat's next sent message dismisses it, and so does an edit of a waiting message that is saved, which leaves the notice of a message the runtime refused.
   Whatever the window learns has changed after the first load, chosen in this tab, another tab or another window, is a change and gives it back.
   `SendHold` names each part that holds Send back, and the composer's card lists the ones that do in `data-send-holds`, which a failed app test attaches.
   Each edit redraws the composer at once, so a message sent before the window's next redraw still clears the box.
@@ -595,6 +603,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A window that closes doesn't withdraw its part, so its notices stay in the list; a window part that is disposed dismisses its loads and its failed terminal show itself.
   Noldova Desktop keeps one list of notices for every window, so each notice has one owner: the window part that acted posts its own, the runtime part posts `teamrun.replyFailed`, and a window dismisses its own on events every window gets.
   - `teamrun.messageNotSent`, keyed by the chat: a send the runtime refused, with the reason as its text, Open chat, and, when the refusal names a provider, Enable provider while it is disabled and Manage providers.
+    A held message that came back to the message box posts it too, with why it couldn't go as its text and Open chat only; from the message box for several chats, which is no chat of its own, it is keyed by that box and has no Open chat.
     It goes when a message is sent in the chat from any window, when the provider it names is enabled or signed in, when the teammate it names moves to another provider, or when the chat is deleted.
   - `teamrun.replyFailed`, keyed by the chat and posted by the runtime part: a reply that failed while no window showed its chat, by the shown chats every window reports, titled by the teammate, with the reply's last error as its text and Open chat; it goes once any window shows the chat or the chat is deleted.
   - `teamrun.loadFailed`, keyed `<window>/<load>` by the window part's own id and what it failed to load: the supported providers, the catalog of projects, chats and teammates, a chat (`chat/<id>`), the running replies, the first-launch check or the providers' tools, with Open chat for a chat and Try again, `teamrun.reload` with the window's `windowId` and the notice's `noticeKey`.
@@ -703,7 +712,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The provider's row says the key goes through TeamRun's key helper, with the update hint on Linux and macOS and without it on Windows, where the helper is always the route (`ProviderRows`).
   A version that can't be read is read again at the next start, and the version a sign-in check reads is the one later starts of the same program use.
   A `ProcessSecret` gives its value once (`take`), so one handoff starts one process; the starter writes it before it announces the start, refuses a secret already taken or a process whose start was aborted, also while the write still waits on a full pipe, and stops a program whose pipe can't take the key, and the SDK's abort signal reaches the starter.
-  It reports that failure, and the program's close after it, only once the program has exited: `ProcessTerminator.stopAsync` kills one that outlasts its grace.
+  It reports that failure, and the program's close after it, only once the program has exited: `ProcessTerminator.stopAsync` kills one that outlasts its grace, and fails if the killed one still runs after the same time again, which the reported failure then says.
   The value sits in a vault private to `ProcessSecret`, not on the object, so a copy or an inspection of it shows nothing.
   The handoff revokes a secret no process took when the start fails.
   On Windows, where Noldova Desktop refuses a secret input, the process gets Claude Code's `apiKeyHelper` setting through `--settings`, from `ApiKeyCommand`.
@@ -1852,7 +1861,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core stores `Message.isChatStarted` with each reply that another chat's message started, also through background tasks: a task's reply takes it from the reply that started the task, so a page that starts between a message and its reply, or a reply that arrives while the one before it isn't loaded, needs no further read.
   Replies stored before that field, whose start isn't loaded, have rows of their own until it is.
   A line holds only messages in a row: the person's message or a reply with rows of its own ends it, and what comes after starts the next line, so no line shows or stops another group's work.
-  A reply whose start isn't loaded can be only in a line that begins at the page's start.
+  A task's reply goes by what it holds itself and by the row above it, never by where the reply that started the task is, so it's in the same place before and after the earlier page is read; only what the line above it says can change then.
+  One exception is a running reply with nothing to list yet: `WorkLines.startsOnReplyAbove` draws it on the row above only when that row is the reply it answers, so with a page that starts right after that reply it has a line of its own until the earlier page is read.
   The line counts the messages it folds, or the commands and steps of a line with none, and " · N sent" counts the messages its replies sent (`WorkRun.sent`), the same while it is open; `WorkLines.isOpen` keeps the line open when any of the lines that joined it was opened.
   `WorkLineComponent` draws a `WorkRun` as its closed line and, opened, one row for each `WorkEntry` that `WorkLines` builds: a message, a reply's steps, a sent message, a note or a command.
   An empty reply's entry counts for the line's check and gets no row while the line has any other entry (`WorkRun.listed`); a jump to such a reply marks the row above it.
@@ -2514,7 +2524,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A branch nobody follows any more keeps its answer until its next read would have been due, so choosing a chat again reads only what is due and what failed at its last read.
   A sign-in or sign-out forgets it.
   A rate-limited answer holds every branch until the time it names: each waiting branch's next read moves to that time, and a branch followed or read again in the meantime sends nothing and shows the limit as its failure.
-  The Git module's live-updates relay isn't published yet, so every branch is polled; reading on its notices comes with the relay.
+  `LivePullRequests` sends the GitHub module the open pull requests on github.com the window shows, with `git-github.followPullRequests`: those with running checks first, then the newest, and none while the window is hidden.
+  The module follows them with GitHub's events and says which are live, and a pull request it names in `git-github.pullRequestsChanged` is read at once.
+  The next read after that one keeps the usual pace, since a check that starts brings no event; then a live pull request is read every 5 minutes while its checks run and every 30 minutes otherwise.
+  One whose last read failed is tried again as soon as one that isn't live.
+  What happened while the connection was away brings no event, so the module names each pull request after a new connection, and the watch reads every live one at once when the computer wakes, which a gap of two minutes in its clock shows, or is online again.
+  One that is live already when it is added is read once, since its events went only to those who followed it.
+  The list is sent again when the runtime comes back or the GitHub module starts, and until the module answers none counts as live.
+  A pull request that isn't live, such as for an account without GitHub's preview, and a branch with none keep the pace above.
   `WorkViewComponent` shows them in groups: **This chat** splits the shown chat's open ones among its teammates by their records, with the rest in a group of the chat, and **All chats** shows each teammate's list and, from `ChatOpenPullRequests`, each chat's own that no teammate's record has.
   **This chat** joins the pull requests of the chat's branches with those the chat opened and those its teammates' records have on these branches, by address, so a branch's second one and one whose branch was renamed show in both scopes.
   A list says whether a read of it is still pending: until none is, the view doesn't say that nothing is open, and a folded group and the card's button show no count.

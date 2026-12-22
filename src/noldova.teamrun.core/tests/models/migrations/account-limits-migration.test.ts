@@ -26,7 +26,7 @@ export class AccountLimitsMigrationTests {
     Assert.areEqual(1, statements.length);
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"providerId\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await context.database.connection.executeAsync(new SqlQuery("INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES ('p', '', 't', NULL)"));
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery("INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES ('p', '', 'u', NULL)")), Error);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery("INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES ('q', '', NULL, NULL)")), Error);
