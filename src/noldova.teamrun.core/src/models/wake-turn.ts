@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
+import type { SteerOutcome } from "../enums/steer-outcome.js";
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
 import type { ApprovalAsk } from "./approval-ask.js";
@@ -21,6 +22,7 @@ import type { TurnDetail } from "./turn-detail.js";
 import type { TurnResult } from "./turn-result.js";
 import type { TurnRetry } from "./turn-retry.js";
 import type { TurnStart } from "./turn-start.js";
+import type { TurnSteer } from "./turn-steer.js";
 import type { TurnTools } from "./turn-tools.js";
 import type { TurnWake } from "./turn-wake.js";
 import type { WakeReach } from "./wake-reach.js";
@@ -150,6 +152,10 @@ export class WakeTurn implements ITurnListener {
 
   public onCommandSettled(toolUseId: string): void {
     this.forward(t => t.onCommandSettled?.(toolUseId));
+  }
+
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
+    this.forward(t => t.onSteerable?.(steer, hold));
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

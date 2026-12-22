@@ -163,6 +163,7 @@ import type {
   ReplyAction,
   ReplyPage,
   ReplyUsage,
+  SteerHold,
   ReplyPanel,
   ReplySummary,
   ContentRange,
@@ -432,6 +433,10 @@ export declare enum SteerOutcome {
    * The turn offers no steer, or the provider refused the message, so the reply never got it.
    */
   Refused = "Refused",
+  /**
+   * The turn can't take the message now, and the provider doesn't have it: it stays a Steer message and goes once the turn offers a steer again.
+   */
+  Held = "Held",
   /**
    * The provider didn't answer, such as in time or before it exited, so the reply may have got the message.
    */
@@ -1256,9 +1261,11 @@ export interface ITurnListener {
    * Offers a way to steer the running turn: a person's message read by the provider at the turn's next step. The adapter offers it once
    * the turn can take one and withdraws it with `null` before the turn ends; absent on a listener that takes no steer.
    * @param steer Gives the provider the message's text and attachments, resolving `true` once the provider took it and `false` when it
-   *   can't, such as when its turn just ended, and rejecting when the provider may have taken it without saying so; `null` withdraws it.
+   *   can't, such as when its turn just ended, `SteerOutcome.Held` when it can't now and may later, and rejecting when the provider may have taken it
+   *   without saying so; `null` withdraws it.
+   * @param hold Why the turn can't take a message now although it may later, which the waiting message shows; `null`, the default, for no reason.
    */
-  onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
    * `toolCallId` of an Agent Client Protocol step's; absent on a listener that takes no move. The adapter withdraws it through
@@ -10577,8 +10584,17 @@ export declare class TurnSteer {
    * The message's attachments, as stored for the chat.
    */
   public readonly attachments: readonly MessageAttachment[];
+  /**
+   * Whether the person wrote all of the text; `false` when TeamRun added the lines of the flags the message answers, which teammates wrote.
+   */
+  public readonly isPersonsOwn: boolean;
 
-  public constructor(text: string, attachments: readonly MessageAttachment[]);
+  /**
+   * @param text The message's text.
+   * @param attachments The message's attachments.
+   * @param isPersonsOwn Whether the person wrote all of the text; `true` by default.
+   */
+  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn?: boolean);
 }
 
 /**
@@ -10616,9 +10632,15 @@ export declare class TurnWake {
    * where `taskId` is `null`.
    */
   public readonly endedTaskIds: readonly string[];
+  /**
+   * Whether the provider began the turn itself right after a turn of its session was stopped, and the session keeps what the turn was started for
+   * when the turn is cut short, as Claude Code does. Such a turn gets no reply while a message waits for the same teammate, so the message is
+   * answered first.
+   */
+  public readonly followsStop: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[]);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
 }
 
 /**
@@ -10771,6 +10793,8 @@ export declare class WakeTurn implements ITurnListener {
   public onRetrying(retry: TurnRetry | null): void;
   /** @inheritdoc */
   public onCommandMovable(command: MovableCommand): void;
+  /** @inheritdoc */
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
@@ -14264,7 +14288,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
    * @param titles Takes a title the provider gave its session; none by default.
-   * @param steerable Called when the turn offers a steer, so the chat's waiting Steer messages can go into it; none by default.
+   * @param steerable Called when the turn offers a steer or why it takes none changes, with whether that reason changed, so the chat's waiting Steer messages can go into it; none by default.
    * @param account The account the reply runs on, as `Resources.formatStoppedAccount` names it, which a turn stopped at a usage limit names in its
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
@@ -14292,7 +14316,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
     titles?: ChatTitles | null,
-    steerable?: (() => Promise<void>) | null,
+    steerable?: ((isHoldChanged: boolean) => Promise<void>) | null,
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
@@ -14331,6 +14355,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
+
+  /**
+   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
+   */
+  public get steerHold(): SteerHold | null;
 
   /**
    * Returns the files a reply's changes details list: the provider's own reports, a command's writes and the working-tree evidence.
@@ -14684,11 +14713,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
 
   /**
-   * Keeps the turn's steer, or drops it with `null`, and calls `steerable` when one is offered, without waiting for it: a failure of `steerable` is
+   * Keeps the turn's steer, or drops it with `null`, and calls `steerable` when one is offered or the hold changes, without waiting for it: a failure of `steerable` is
    * logged as `Resources.formatWaitingMessageNotSent`; ignored after the run ends.
    * @param steer The adapter's steer, or `null`.
+   * @param hold Why the turn can't take a message now, or `null`, the default.
    */
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
    * Gives the provider a person's message through the turn's steer.

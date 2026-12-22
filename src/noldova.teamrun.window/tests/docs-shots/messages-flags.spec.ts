@@ -9,7 +9,7 @@
 import { signal, type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, DetailKind, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, PersonFlag, Teammate, TeammatePlacement,
+import { Chat, ChatListParams, ChatMember, DetailKind, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName, PersonFlag, Teammate, TeammatePlacement,
   OrganizationParent } from "@noldova/teamrun.protocol";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
@@ -92,6 +92,26 @@ describe("the messages page's docs shots of what teammates flag for the person",
     await Wait.until(() => expect(element.querySelector("nol-teamrun-person-flags .line")?.textContent?.trim()).toBe(flags[0]?.line));
     await Wait.until(() => expect(element.textContent).toContain("Two drafts are ready: a round one"));
     await DocsShot.takeAsync("messages-flags", element);
+  });
+
+  it("shows three of the flags its teammates raised in other chats under the chat's own, and how many more there are, in light and dark", async () => {
+    const minute = (index: number): string => `2026-09-10T08:0${index}:00.000Z`;
+    context.answer(MethodName.ChatListMembers, () => team.map(t => new ChatMember("c1", t.id, at, null, false).toJson()));
+    chats.push(new Chat("c4", "p1", "Release notes", at, at));
+    onTestFinished(() => {
+      chats.pop();
+    });
+    SampleFlags.listIn(context, new PersonFlag("f1", "c1", "ada", "m2", 1, "Round or square: which logo?", at),
+      new PersonFlag("f3", "c4", "zoe", "w3", 1, "Which of the two titles do you prefer?", minute(1)),
+      new PersonFlag("f4", "c2", "leo", "w1", 1, "Should the dark icons keep their outline?", minute(2)),
+      new PersonFlag("f5", "c3", "mia", "w2", 1, "May I remove the old index?", minute(3)),
+      new PersonFlag("f6", "c2", "leo", "w1", 1, "The icon set needs your look before the release, the small sizes first, since they changed the most.", minute(4)),
+      new PersonFlag("f7", "c3", "mia", "w2", 1, "Which search words should come first?", minute(5)));
+    await page.viewport(1200, 1500);
+    const element = (await showAsync(ConversationComponent, "560px", "510px", { instance: "c1", title: "Pick the logo" })).nativeElement as HTMLElement;
+    await Wait.until(() => expect(element.querySelectorAll("nol-teamrun-person-flags .elsewhere .line")).toHaveLength(3));
+    await Wait.until(() => expect(element.textContent).toContain("Two drafts are ready: a round one"));
+    await DocsShot.takeAsync("messages-flags-other-chats", element);
   });
 
   it("shows a suggested answer selected under the draft and the quoted line, in light and dark", async () => {

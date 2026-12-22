@@ -141,7 +141,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
       }
 
       expect(seen).toEqual([["Working for 2m 0s"], ["Working for 3m 0s"]]);
-      expect([ownersOf(".line-waiting"), feed.shownTexts(".line-waiting, .work-waiting")]).toEqual([["m1"], [Resources.formatTurnsWaiting(1)]]);
+      expect([ownersOf(".line-waiting"), feed.shownTexts(".line-waiting, .work-waiting")]).toEqual([["m1"], ["1 waiting from Bob"]]);
     });
 
     it.each([["the name row", ".stats-button", (): OtherChatsFeed => feed.own("Build it.", 0)],

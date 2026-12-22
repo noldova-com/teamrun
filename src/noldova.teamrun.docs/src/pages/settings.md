@@ -74,6 +74,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
+- **Questions from other chats**, 3 by default, from 1 to 100, sets how many [flags](messages.md#flags-for-you) that a chat's teammates raised in other chats show above its message box before **Show more**.
 - **Show a message's footer**, **On hover** by default or **Always**, shows what stands beside or under each message only while you point at or focus it, or always: **Copy** and the stats button on a reply's name row or on the line it stands right under, and the time, **Copy** and **Rewind to here** under your own message.
   A reply's time, how long it worked when it ran steps, and a working reply's **Stop** show either way.
 

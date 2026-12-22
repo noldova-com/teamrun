@@ -514,7 +514,7 @@ export class ComposerComponent {
       if (Object.isUndefined(name))
         return null;
       if (this.needsProvider())
-        return Resources.formatProviderNeeded(name);
+        return store.loaded() ? Resources.formatProviderNeeded(name) : null;
       const catalog = this.catalog();
       if (store.providers().find(t => t.id === this.chosenProvider())?.authStatus === AuthStatus.LoggedOut || catalog.signedIn === false)
         return Resources.formatProviderNotSignedIn(name);

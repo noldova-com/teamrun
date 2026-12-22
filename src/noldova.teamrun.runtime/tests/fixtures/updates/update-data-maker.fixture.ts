@@ -37,6 +37,7 @@ export class UpdateDataMaker {
     "teamrun.newTerminals": "Chat",
     "teamrun.openFailedSteps": true,
     "teamrun.organizationMessageFlow": false,
+    "teamrun.otherChatFlags": 5,
     "teamrun.otherChatMessages": "Open",
     "teamrun.outsidePort": 47392,
     "teamrun.outsideSessions": false,
