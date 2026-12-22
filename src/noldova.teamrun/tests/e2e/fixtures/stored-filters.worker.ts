@@ -25,5 +25,6 @@ interface IStoreModule {
 const { services, workFolder, text }: StoredFiltersData = workerData;
 const { FilterCompiler }: ICompilerModule = await import(pathToFileURL(path.join(services, "filter-compiler.js")).href);
 const { FilterStore }: IStoreModule = await import(pathToFileURL(path.join(services, "filter-store.js")).href);
-const bytes = FilterCompiler.compile({ lists: [{ text, isTrusted: true }], scriptlets: JSON.stringify({ redirects: [], scriptlets: [] }) });
+const scriptlets = [{ name: "unused.js", aliases: [], body: "function unused() {}", dependencies: [] }];
+const bytes = FilterCompiler.compile({ lists: [{ text, isTrusted: true }], scriptlets: JSON.stringify({ redirects: [], scriptlets }) });
 await new FilterStore(() => Promise.resolve(workFolder)).writeAsync(bytes, Date.now());
