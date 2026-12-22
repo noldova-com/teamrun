@@ -20,6 +20,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+:host(.only-stops) {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+
 :host(.in-run) {
   padding-block: calc(var(--nol-teamrun-part-gap) - (var(--nol-line-label) - 1cap) / 2) 0;
 }
@@ -210,7 +214,7 @@
 }
 
 .sent-toggle[data-names-left-out] :is(.cuts-first, .work-from),
-.sent-toggle[data-count-left-out]:has(> .work-joint) > :is(.work-count, .work-joint) {
+.sent-toggle[data-count-left-out]:has(.work-joint) :is(.work-count, .work-joint) {
   display: none;
 }
 
@@ -414,6 +418,64 @@
 
 .work-text .strong {
   color: var(--nol-text-muted);
+}
+
+.work-text.waits {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-content: start;
+  height: var(--nol-line-label);
+  white-space: pre;
+}
+
+.work-text.waits::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  height: 0;
+  visibility: hidden;
+  content: attr(data-words);
+}
+
+.work-sender {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  align-content: start;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--nol-line-label);
+  overflow: hidden;
+}
+
+.work-from-word {
+  flex: none;
+  order: 1;
+}
+
+.work-named {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.work-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-waits {
+  flex: none;
+}
+
+.work-text.waits > .work-rest {
+  flex: 1 1 3em;
+  min-width: 0;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .work-rest.replaced {

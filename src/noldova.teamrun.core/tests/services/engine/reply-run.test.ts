@@ -23,7 +23,7 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment,
+  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
   SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
@@ -1545,6 +1545,31 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async movesAnAgentClientProtocolStepsCommandByItsToolCallIdAndMarksItOnlyWhileItIsOffered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.onCommandMovable(new MovableCommand("call-1", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolCallId: "call-1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build", { toolCallId: "call-2" }, "item-2"));
+    run.onCommandMovable(new MovableCommand("call-2", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolCallId: 3 }, "item-3"));
+
+    await run.moveCommandAsync(0, null);
+    const unknown = await Assert.throwsAsync(() => run.moveCommandAsync(2, null), ServiceException);
+    await run.endStoppedAsync();
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 2), unknown.message);
+    Assert.areEqual(JSON.stringify([{ toolCallId: "call-1" }, { toolCallId: "call-2", movable: true }, { toolCallId: 3 }]),
+      JSON.stringify(stored?.details.slice(0, 3).map(t => t.payload)));
+    Assert.areEqual(JSON.stringify({ source: "commandMoved", movedToolUseId: "call-1", byName: null }), JSON.stringify(stored?.details[3]?.payload));
+  }
+
+  @TestMethod
   public async takesACommandsOfferBeforeItMovesSoASecondMoveAtTheSameTimeIsRefused(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2649,6 +2674,45 @@ export class ReplyRunTests {
     Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
+  }
+
+  @TestMethod
+  public async holdsASteerItsTurnCannotTakeNowAndTellsWheneverTheReasonChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("held-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    await host.messages.insertAsync(reply);
+    const told: string[] = [];
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null,
+      host.log, null, null, null, null, null, undefined, null, isHoldChanged => {
+        told.push(`${String(run.steerHold)}:${isHoldChanged}`);
+        return Promise.resolve();
+      });
+    const steer = new TurnSteer("Look again", []);
+    const seen: SteerOutcome[] = [];
+    host.adapter.afterDetails = async () => {
+      run.onSteerable(null, SteerHold.Tool);
+      seen.push(await run.steer(steer));
+      run.onSteerable(null, SteerHold.Tool);
+      run.onSteerable(() => Promise.resolve(SteerOutcome.Held));
+      seen.push(await run.steer(steer));
+      run.onSteerable(() => Promise.resolve(true));
+      const asked = run.steer(steer);
+      run.onSteerable(null, SteerHold.Question);
+      seen.push(await asked);
+      run.onSteerable(() => Promise.resolve(true));
+      const ended = run.steer(steer);
+      run.onSteerable(null);
+      seen.push(await ended);
+    };
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+
+    Assert.areEqual([SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Refused].join(), seen.join());
+    Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true", told.join());
+    Assert.isNull(run.steerHold);
+    Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
   }
 
   @TestMethod

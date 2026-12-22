@@ -89,6 +89,7 @@ import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
+import { FittedTools } from "./fitted-tools.js";
 import { FileShareMethod } from "./file-share-method.js";
 import { GrantedAttachmentMethod } from "./granted-attachment-method.js";
 import { HopLimitSetting } from "./hop-limit-setting.js";
@@ -391,7 +392,7 @@ export class RuntimePart implements IRuntimePart {
       methods.set(name, handler);
     }
     await this.registerToolsAsync(context, methods, windows);
-    pages.register(context.moduleId, context.tools);
+    pages.register(context.moduleId, new FittedTools(context.tools));
     RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization), chats, engine, teammates,
       organization);
     const work = new ReplyWork(context, engine);
@@ -415,37 +416,39 @@ export class RuntimePart implements IRuntimePart {
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {
     const commands = new InProcessCliContext(context.moduleId, methods, context.secrets);
     await new CliPart({}, Readable.from([])).activateAsync(commands);
+    const tools = new FittedTools(context.tools);
     for (const tool of TeamRunTools.all)
-      context.tools.register(tool.descriptor, new CommandTool(context.moduleId, tool, RuntimePart.handlerAt(commands.commands, tool.command)));
-    context.tools.register(TeamRunTools.openPanel, new PanelTool(context.moduleId, windows, true));
-    context.tools.register(TeamRunTools.closePanel, new PanelTool(context.moduleId, windows, false));
+      tools.register(tool.descriptor, new CommandTool(context.moduleId, tool, RuntimePart.handlerAt(commands.commands, tool.command)));
+    tools.register(TeamRunTools.openPanel, new PanelTool(context.moduleId, windows, true));
+    tools.register(TeamRunTools.closePanel, new PanelTool(context.moduleId, windows, false));
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
     chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
+    const tools = new FittedTools(context.tools);
     for (const change of TeamRunChanges.all)
-      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
+      tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
         change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null,
         change.method === MethodName.ChatCancel ? engine : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
-    context.tools.register(TeamRunChanges.send, send);
-    context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
-    context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
+    tools.register(TeamRunChanges.send, send);
+    tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
+    tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
-    context.tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
-    context.tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
+    tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
+    tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
       Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
-    context.tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
+    tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
-    context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
+    tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
-    context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
-    context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
+    tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
+    tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)
-      context.tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
-    context.tools.register(CommandTools.run, new CommandStartTool(context.moduleId, engine, engine));
+      tools.register(tool.descriptor, new SubAgentTool(context.moduleId, tool.descriptor, handlerOf(tool.method), engine, tool.paramsOf));
+    tools.register(CommandTools.run, new CommandStartTool(context.moduleId, engine, engine));
   }
 
   public static handlerAt<T>(handlers: ReadonlyMap<string, T>, name: string): T {

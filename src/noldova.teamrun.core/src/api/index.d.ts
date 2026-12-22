@@ -158,6 +158,7 @@ import type {
   ReplyAction,
   ReplyPage,
   ReplyUsage,
+  SteerHold,
   ReplyPanel,
   ReplySummary,
   ContentRange,
@@ -448,6 +449,10 @@ export declare enum SteerOutcome {
    * The turn offers no steer, or the provider refused the message, so the reply never got it.
    */
   Refused = "Refused",
+  /**
+   * The turn can't take the message now, and the provider doesn't have it: it stays a Steer message and goes once the turn offers a steer again.
+   */
+  Held = "Held",
   /**
    * The provider didn't answer, such as in time or before it exited, so the reply may have got the message.
    */
@@ -1272,12 +1277,15 @@ export interface ITurnListener {
    * Offers a way to steer the running turn: a person's message read by the provider at the turn's next step. The adapter offers it once
    * the turn can take one and withdraws it with `null` before the turn ends; absent on a listener that takes no steer.
    * @param steer Gives the provider the message's text and attachments, resolving `true` once the provider took it and `false` when it
-   *   can't, such as when its turn just ended, and rejecting when the provider may have taken it without saying so; `null` withdraws it.
+   *   can't, such as when its turn just ended, `SteerOutcome.Held` when it can't now and may later, and rejecting when the provider may have taken it
+   *   without saying so; `null` withdraws it.
+   * @param hold Why the turn can't take a message now although it may later, which the waiting message shows; `null`, the default, for no reason.
    */
-  onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
-   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload; absent on a
-   * listener that takes no move. The adapter withdraws it through `onCommandSettled` once the command ends or moved on its own.
+   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
+   * `toolCallId` of an Agent Client Protocol step's; absent on a listener that takes no move. The adapter withdraws it through
+   * `onCommandSettled` once the command ends or moved on its own.
    * @param command The command's tool use id and its move.
    */
   onCommandMovable?(command: MovableCommand): void;
@@ -4734,6 +4742,8 @@ export declare class Resources {
    * as does one whose JSON, or a row of it, isn't valid.
    */
   public static readonly joinOpenReplySteps: string;
+  /** Joins the rows of every message in `openReplySteps`, as `joinOpenReplySteps` does for one, for a migration that reads or changes the JSON. */
+  public static readonly joinAllOpenReplySteps: string;
   /** Deletes a message's rows of `openReplySteps`, by its id. */
   public static readonly deleteOpenReplySteps: string;
   /** Deletes the rows of `openReplySteps` of a chat's messages, by chat id. */
@@ -5087,6 +5097,29 @@ export declare class Resources {
    * under the new message's rowid, so saving a message never fails on an entry a `VACUUM` left there while the index waits to be made again.
    */
   public static readonly replaceMessageTextInsert: readonly string[];
+  /** The fixed id of the migration that keeps what the lists ask of a message. */
+  public static readonly messageFactsMigrationId: string;
+  /** The table that keeps what the lists ask of each message, one row per message. */
+  public static readonly messageFactsTable: string;
+  /**
+   * Saves a message's row of `messageFacts`, taking `MessageFacts.values`, and leaves a row that already says the same alone.
+   */
+  public static readonly saveMessageFacts: string;
+  /** Removes a message's text from `messageText`, by the message's id. */
+  public static readonly removeMessageText: string;
+  /** Removes a message's text from `messageText`, by the message's id, unless it is the given text. */
+  public static readonly removeChangedMessageText: string;
+  /** Adds a text to `messageText` for a message, by its id, unless the message has one there. */
+  public static readonly addMissingMessageText: string;
+  /** Selects each saved message's row of `messageFacts` from the indexes that hold the same answers, before `replaceMessageIndexes` drops them. */
+  public static readonly selectFactsOfIndexes: string;
+  /** Fills `messageFacts` for the messages already saved from the indexes that hold the same answers, reading no stored JSON. */
+  public static readonly fillMessageFacts: string;
+  /**
+   * The statements that drop the indexes of `messages` that search its JSON and index `messageFacts` in their place, drop the triggers that
+   * read a message's text from its JSON, and have a trigger remove a deleted message's row of `messageFacts`.
+   */
+  public static readonly replaceMessageIndexes: readonly string[];
   /**
    * Reads the next rowids after a position that `messages` or `messageText` holds, in order, each with the bytes a step reads for it, so a
    * step also covers entries whose message is gone, after the last message too. It takes the position and the limit for each of the two,
@@ -8654,6 +8687,14 @@ export declare class Resources {
   public static formatLikePattern(query: string): string;
 
   /**
+   * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
+   *
+   * @param row The message row's name in the statement, such as `new`.
+   * @returns The condition.
+   */
+  public static formatSettled(row: string): string;
+
+  /**
    * Renders the SQL condition for a Completed provider reply with valid JSON, the condition the last-reply index covers, so `json_extract` never reads
    * a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
@@ -8662,7 +8703,8 @@ export declare class Resources {
   public static formatFinishedReply(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexed
+   * before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8670,14 +8712,16 @@ export declare class Resources {
 
   /**
    * Renders the SQL condition that a message row's JSON may hold a `SubAgent` detail still running, the condition
-   * `IX_messages_chatId_sequence_runningSubAgents` indexes; it also holds while the reply itself runs, so the details decide.
+   * `IX_messages_chatId_sequence_runningSubAgents` indexed before `messageFacts`, kept for the migrations; it also holds while the reply itself
+   * runs, so the details decide.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatMayRunSubAgent(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexes.
+   * Renders the SQL condition that a message row's JSON names attachments, the condition `IX_messages_chatId_sequence_attachments` indexed before
+   * `messageFacts`, kept for the migrations.
    * A row whose JSON isn't valid counts too, so the sweep of sent files still fails on it rather than remove files it may name.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
@@ -8685,8 +8729,8 @@ export declare class Resources {
   public static formatHasAttachments(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexes; never a
-   * row whose JSON isn't valid.
+   * Renders the SQL condition that a message row's JSON reports usage, the condition `IX_messages_chatId_teammateId_usage` indexed before
+   * `messageFacts`, kept for the migrations; never a row whose JSON isn't valid.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -8700,14 +8744,16 @@ export declare class Resources {
   public static formatChatsFound(rows: string): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
+   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexed before
+   * `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
   public static formatHasPlanDetail(row: string | null): string;
 
   /**
-   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
+   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written`
+   * indexed before `messageFacts`, kept for the migrations.
    * @param row The message row's name in the statement, or null for the table's own columns.
    * @returns The condition.
    */
@@ -10282,9 +10328,9 @@ export declare class SearchIndexRebuild extends SteppedWork {
 
   /**
    * Reads `Resources.selectOwedIndex`, takes the next rows with `Resources.selectIndexStepRows`, at least one and as many as its bytes allow,
-   * removes their entries, makes them again from the settled messages and records the last rowid. The triggers on `messages` keep both the part
-   * that's done and the part that isn't right for a message saved, changed or deleted meanwhile. The step that finds no row left clears
-   * `Resources.indexWork`.
+   * removes their entries, makes them again from the settled messages and records the last rowid. `MessageTable.saveFactsAsync` keeps both the
+   * part that's done and the part that isn't right for a message saved or changed meanwhile, and the delete trigger on `messages` for a deleted
+   * one. The step that finds no row left clears `Resources.indexWork`.
    */
   protected override stepAsync(transaction: SqlTransaction, budget: number): Promise<boolean>;
 }
@@ -10568,8 +10614,17 @@ export declare class TurnSteer {
    * The message's attachments, as stored for the chat.
    */
   public readonly attachments: readonly MessageAttachment[];
+  /**
+   * Whether the person wrote all of the text; `false` when TeamRun added the lines of the flags the message answers, which teammates wrote.
+   */
+  public readonly isPersonsOwn: boolean;
 
-  public constructor(text: string, attachments: readonly MessageAttachment[]);
+  /**
+   * @param text The message's text.
+   * @param attachments The message's attachments.
+   * @param isPersonsOwn Whether the person wrote all of the text; `true` by default.
+   */
+  public constructor(text: string, attachments: readonly MessageAttachment[], isPersonsOwn?: boolean);
 }
 
 /**
@@ -10607,9 +10662,15 @@ export declare class TurnWake {
    * where `taskId` is `null`.
    */
   public readonly endedTaskIds: readonly string[];
+  /**
+   * Whether the provider began the turn itself right after a turn of its session was stopped, and the session keeps what the turn was started for
+   * when the turn is cut short, as Claude Code does. Such a turn gets no reply while a message waits for the same teammate, so the message is
+   * answered first.
+   */
+  public readonly followsStop: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[]);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean);
 }
 
 /**
@@ -10763,6 +10824,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onCommandMovable(command: MovableCommand): void;
   /** @inheritdoc */
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
@@ -10866,11 +10929,12 @@ export declare class TurnStart {
 }
 
 /**
- * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail.
+ * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail, or by the `toolCallId` of an
+ * Agent Client Protocol step.
  */
 export declare class MovableCommand {
   /**
-   * The `toolUseId` of the command's detail payload.
+   * The `toolUseId` of the command's detail payload, or the `toolCallId` of an Agent Client Protocol step's.
    */
   public readonly toolUseId: string;
   /**
@@ -12160,7 +12224,7 @@ export declare class MessagesService implements IMessagesService {
    * @param teammateId The teammate's id.
    * @returns The working folder of each chat it answered in, the latest first, and at most 20 Markdown and text files its replies created or changed,
    * each once, the latest changed first; a relative path is resolved against the chat's working folder, and a deleted file is left out.
-   * @remarks Two queries through the `IX_messages_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
+   * @remarks Two queries through the `IX_messageFacts_teammateId_endedAt` index, the second reading only the replies whose text names such a file.
    */
   public readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
 
@@ -14239,7 +14303,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    *   its evidence; none by default, so the reply has neither.
    * @param folder The folder the reply works in, its project's or its chat's own; none by default.
    * @param titles Takes a title the provider gave its session; none by default.
-   * @param steerable Called when the turn offers a steer, so the chat's waiting Steer messages can go into it; none by default.
+   * @param steerable Called when the turn offers a steer or why it takes none changes, with whether that reason changed, so the chat's waiting Steer messages can go into it; none by default.
    * @param account The account the reply runs on, as `Resources.formatStoppedAccount` names it, which a turn stopped at a usage limit names in its
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
@@ -14267,7 +14331,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     folder?: WorkFolder | null,
     sharedFailures?: ReportedSharedMcpFailures,
     titles?: ChatTitles | null,
-    steerable?: (() => Promise<void>) | null,
+    steerable?: ((isHoldChanged: boolean) => Promise<void>) | null,
     account?: string | null,
     chain?: string | null,
     owedWakes?: OwedWakes | null,
@@ -14306,6 +14370,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the turn offers a steer now; never after the run ends.
    */
   public get isSteerable(): boolean;
+
+  /**
+   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
+   */
+  public get steerHold(): SteerHold | null;
 
   /**
    * Returns the files a reply's changes details list: the provider's own reports, a command's writes and the working-tree evidence.
@@ -14659,11 +14728,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
 
   /**
-   * Keeps the turn's steer, or drops it with `null`, and calls `steerable` when one is offered, without waiting for it: a failure of `steerable` is
+   * Keeps the turn's steer, or drops it with `null`, and calls `steerable` when one is offered or the hold changes, without waiting for it: a failure of `steerable` is
    * logged as `Resources.formatWaitingMessageNotSent`; ignored after the run ends.
    * @param steer The adapter's steer, or `null`.
+   * @param hold Why the turn can't take a message now, or `null`, the default.
    */
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
    * Gives the provider a person's message through the turn's steer.
@@ -17118,6 +17188,19 @@ export declare class DraftWritesMigration extends SqlMigration {
 }
 
 /**
+ * Creates the `messageFacts` table, one row per message with what the lists ask of it, so a write no longer searches the message's whole JSON
+ * for each index. It joins the steps of the open replies, fills the table from the indexes of `messages` that hold the same answers, reading no
+ * other stored JSON, and drops those indexes and the triggers that read a message's text from its JSON.
+ */
+export declare class MessageFactsMigration extends SqlMigration {
+  /** Uses the fixed message facts migration id. */
+  public constructor();
+
+  /** Creates and fills the table, and replaces the indexes and the triggers. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Keys the `accountLimits` and `sustainAttempts` tables by an account's limit pool too, empty for the whole account: it keeps the limits stored
  * before, each for its whole account, and empties `sustainAttempts`, whose chains end at a restart.
  */
@@ -17159,6 +17242,39 @@ export declare class MessageChangeIdsMigration extends SqlMigration {
 }
 
 /**
+ * What the lists and the search ask of a message, worked out from the whole message: its row of `messageFacts` and its text in `messageText`.
+ * Each flag is 1 or 0. `teammateId` is kept for a finished reply or one with usage, `endedAt` for a finished reply, and `text`, its text details
+ * joined by spaces, for a message that isn't open.
+ */
+export declare class MessageFacts {
+  public readonly messageId: string;
+  public readonly chatId: string;
+  public readonly sequence: number;
+  public readonly teammateId: string | null;
+  public readonly endedAt: string | null;
+  public readonly isFinished: number;
+  public readonly hasUsage: number;
+  public readonly hasAttachments: number;
+  public readonly hasPlan: number;
+  public readonly hasSubAgent: number;
+  public readonly hasRunningSubAgent: number;
+  public readonly hasWrites: number;
+  public readonly isOpen: boolean;
+  public readonly text: string | null;
+  public constructor(message: Message);
+  /** The row's values, in the order `Resources.saveMessageFacts` takes them. */
+  public get values(): readonly (string | number | null)[];
+  /** Whether a message with the status is still open, and so isn't in the search yet. */
+  public static isOpenStatus(status: MessageStatus): boolean;
+  /**
+   * Whether the lists get the same answers of a step before and after it changed.
+   * @param before The step as it was, or undefined for a new one.
+   * @param after The step as it is now.
+   */
+  public static tellsSame(before: MessageDetail | undefined, after: MessageDetail): boolean;
+}
+
+/**
  * One row of `openReplySteps`: what changed in an open reply since its message was last written whole, either the step at a position or, at
  * `Resources.headerPosition`, all but the steps.
  */
@@ -17176,6 +17292,13 @@ export declare class SavedReply {
   public constructor(message: Message);
   /** Notes that the save was committed; until then, the next save writes the message whole. */
   public markStored(): void;
+  /**
+   * Whether the next save leaves the message's row of `messageFacts` and its text in the search as this one saved them.
+   * @param next The same reply as it is saved now.
+   * @param step The row that leads from this reply to the next, as `stepTo` gives it.
+   * @returns True when the reply is open and the one step that changed gives the lists the same answers; false otherwise.
+   */
+  public tellsSameAs(next: SavedReply, step: OpenReplyStep): boolean;
   /**
    * The one row that leads from this reply to the next.
    * @param next The same reply as it is saved now.
@@ -17310,6 +17433,11 @@ export declare class MessageTable {
    * last change it read. A save that fails leaves what was saved, and the next one writes the reply whole.
    */
   public updateOpenAsync(message: Message): Promise<void>;
+  /**
+   * Saves what the lists and the search ask of a message, its row of `messageFacts` and its text in `messageText`, from the message itself, never
+   * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
+   */
+  public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */

@@ -29,7 +29,7 @@ Teammates can work with TeamRun itself:
   One stop of several replies gives one such turn, and each counts towards **Teammate turns**.
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's department and manager; check a provider's sign-in; and add, change or delete a teammate.
-- **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Changes, Edited files, Plan or Background tasks.
+- **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Work, Edited files, Plan or Background tasks.
   TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
 - **Approvals:** see which cards wait for you.

@@ -311,6 +311,48 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  @TestData("a waiting message", true, false, true)
+  @TestData("a waiting message", false, false, false)
+  @TestData("a waiting message to another teammate", true, false, false)
+  @TestData("the next reply", true, false, true)
+  @TestData("the next reply", true, true, true)
+  @TestData("the next reply", false, true, false)
+  @TestData("nothing", true, false, false)
+  public async givesATurnAProviderStartsAfterAStopNoReplyWhileAMessageWaitsForTheSameTeammate(next: string, followsStop: boolean, precedesReply: boolean,
+    isRefused: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const bob = await WakeTurnsTests.teammateAsync(host, "Bob");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice watch the files", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const earlier = WakeTurnsTests.listenerOf(host.adapter);
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice run the tests", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running
+      && host.adapter.lastListener !== earlier);
+    const to = next === "a waiting message to another teammate" ? bob : alice;
+    if (next.startsWith("a waiting message"))
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, `@${to.name} what is left?`, null, null, [], [to.id]),
+        MessageDelivery.Queue));
+    const listener = next === "the next reply" && !precedesReply ? earlier : WakeTurnsTests.listenerOf(host.adapter);
+
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm run watch", false, null, precedesReply, false, ["task-1"], followsStop));
+
+    Assert.areEqual(isRefused, Object.isNull(wake));
+    Assert.areEqual(isRefused ? 0 : 1, (await WakeTurnsTests.afterAsync(host, chat.id, own.sequence)).length);
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    if (next.startsWith("a waiting message"))
+      await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(next.startsWith("a waiting message") ? 3 : 2, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async holdsAWakeUpThatWaitsItsTurnWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

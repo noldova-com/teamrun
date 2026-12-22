@@ -44,6 +44,7 @@ import type {
   SharedMcpFailure,
   SharedMcpRefusal,
   SignInCheck,
+  SteerOutcome,
   TaskEnd,
   TaskStart,
   TurnDetail,
@@ -62,7 +63,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import type { ContextUsage, DetailKind, ForkedSession, ObservedSettings, PlanStep, PlanStepStatus, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderSpeed, ProviderTool, ReplyUsage, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import type {
   AcpAgentListing,
   AcpLocalCommandAddParams,
@@ -1104,6 +1105,13 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageS
   setPermissionMode(mode: PermissionMode): Promise<void>;
 
   /**
+   * Takes back a message Claude Code hasn't read yet; the SDK has it but doesn't declare it.
+   * @param messageUuid The message's uuid.
+   * @returns Whether the message was taken back, so Claude Code never reads it.
+   */
+  cancelAsyncMessage?(messageUuid: string): Promise<boolean>;
+
+  /**
    * Reads model metadata without a user prompt.
    */
   supportedModels(): Promise<import("@anthropic-ai/claude-agent-sdk").ModelInfo[]>;
@@ -2118,6 +2126,10 @@ export declare class ProviderTimings {
    * How long a stopped ACP turn may take to settle before the session log names the step it still waits on, in milliseconds.
    */
   public readonly stopReportWait: number;
+  /**
+   * How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
+   */
+  public readonly commandMoveWait: number;
 
   /**
    * Initializes the timings.
@@ -2140,9 +2152,10 @@ export declare class ProviderTimings {
    * @param silenceLimit How long a session held open only by its background work stays open while that work is silent, in milliseconds.
    * @param idleLimit How long a kept session with no turn, or a kept process with no session left, stays open, in milliseconds.
    * @param stopReportWait How long a stopped ACP turn may take to settle before the session log names the step it still waits on, in milliseconds.
+   * @param commandMoveWait How long Grok may take to answer a command's move, and then to say that it moved the command, in milliseconds.
    * @throws ArgumentOutOfRangeException when a value is not a positive integer.
    */
-  public constructor(versionTimeout: number, signInCheckTimeout: number, initializeTimeout: number, requestTimeout: number, interruptTimeout: number, interruptGrace: number, stopGrace: number, killWait: number, abortGrace: number, streamInterval: number, resumeRetryDelay: number, wakeGrace?: number, taskOutputInterval?: number, accountTimeout?: number, modelListTimeout?: number, silenceLimit?: number, idleLimit?: number, stopReportWait?: number);
+  public constructor(versionTimeout: number, signInCheckTimeout: number, initializeTimeout: number, requestTimeout: number, interruptTimeout: number, interruptGrace: number, stopGrace: number, killWait: number, abortGrace: number, streamInterval: number, resumeRetryDelay: number, wakeGrace?: number, taskOutputInterval?: number, accountTimeout?: number, modelListTimeout?: number, silenceLimit?: number, idleLimit?: number, stopReportWait?: number, commandMoveWait?: number);
 
   /**
    * Returns the production timings.
@@ -3216,6 +3229,22 @@ export declare class Resources {
   public static readonly xaiSubAgentCancelMethods: readonly string[];
 
   /**
+   * Grok's request that moves a running command to the background, with and without the extension prefix. Its answer is empty whether or not
+   * it moved one, so only `task_backgrounded` tells that it did.
+   */
+  public static readonly xaiCommandMoveMethods: readonly string[];
+
+  /**
+   * The field of Grok's move request that holds the command's tool call id: `terminalId`.
+   */
+  public static readonly xaiTerminalIdParam: string;
+
+  /**
+   * The raw output type of a tool call whose command Grok runs in the foreground: `Bash`.
+   */
+  public static readonly xaiCommandOutput: string;
+
+  /**
    * The field of the cancel's `result` that says Grok cancelled a running sub-agent and will report its end: `cancelled`.
    */
   public static readonly xaiCancelledField: string;
@@ -4223,6 +4252,19 @@ export declare class Resources {
    * The first Claude Code version that says when it queued, started and completed each message.
    */
   public static readonly claudeMessageStatesVersion: string;
+  /**
+   * The first Claude Code version that moves a running tool to the background for a message and reads it in the same turn.
+   */
+  public static readonly claudeSteeringVersion: string;
+  /**
+   * How long a tool that reports no task runs before a message may move it, in milliseconds, so that a permission it asks for shows first.
+   */
+  public static readonly claudeSteerSettleTime: number;
+  /**
+   * How long a message sent to be read after the running tool may stay unread before it goes back to the waiting messages, in milliseconds.
+   */
+  public static readonly claudeSteerReadLimit: number;
+  public static readonly claudeSteerUnanswered: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -4235,6 +4277,7 @@ export declare class Resources {
   public static readonly userMessageItemType: string;
   public static readonly streamEventType: "stream_event";
   public static readonly messageStartEventType: "message_start";
+  public static readonly messageStopEventType: "message_stop";
   public static readonly contentBlockDeltaEventType: "content_block_delta";
   public static readonly textDeltaType: "text_delta";
   public static readonly thinkingDeltaType: "thinking_delta";
@@ -4248,6 +4291,7 @@ export declare class Resources {
   public static readonly silenceLimitParameterName: string;
   public static readonly idleLimitParameterName: string;
   public static readonly stopReportWaitParameterName: string;
+  public static readonly commandMoveWaitParameterName: string;
   /**
    * Codex local-image input discriminator.
    */
@@ -4448,6 +4492,7 @@ export declare class Resources {
   public static readonly acpRegistryVariablePattern: RegExp;
   public static readonly localAcpKindPrefix: string;
   public static readonly acpPendingStatus: string;
+  public static readonly acpInProgressStatus: string;
   public static readonly acpAuthRequiredCode: number;
   public static readonly acpRegistryWebsiteField: string;
   public static readonly acpRegistryRepositoryField: string;
@@ -5264,6 +5309,10 @@ export declare class Resources {
    * The type of a Claude Code task that runs a shell command: `local_bash`.
    */
   public static readonly claudeShellTaskType: string;
+  /**
+   * The type of a Claude Code task that runs an MCP tool moved to the background: `mcp_task`.
+   */
+  public static readonly claudeMcpTaskType: string;
   public static readonly claudeOwnedBySubAgentField: "owned_by_subagent";
   /**
    * The background task status of each status Claude Code ends a task with.
@@ -5617,6 +5666,10 @@ export declare class Resources {
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
   public static readonly stopReportWait: number;
+  /**
+   * Milliseconds Grok may take to answer a command's move, and then to say that it moved the command: 10,000.
+   */
+  public static readonly commandMoveWait: number;
   /**
    * Milliseconds after its last turn that a Claude chat which may compact while idle does so: 54 minutes, inside Claude's one-hour prompt cache.
    */
@@ -6499,6 +6552,13 @@ export declare class Resources {
   public static readonly claudeEditToolPattern: RegExp;
   public static readonly claudeFileToolPathKeys: ReadonlyMap<string, string>;
   public static readonly claudeMcpToolPattern: string;
+  public static readonly claudeMcpToolPrefix: string;
+  public static readonly claudeWebTools: readonly string[];
+  public static readonly claudeDetachedCallField: "detachedToolCall";
+  public static readonly claudeMovedCommandField: string;
+  public static readonly claudeSteerNow: "now";
+  public static readonly claudeSteerNext: "next";
+  public static readonly claudePersonOrigin: "human";
   public static readonly claudeMcpToolKind: string;
   public static readonly claudeMcpNameSeparator: string;
   /** TeamRun's tools that send a message: `teamrun_send_message` and `teamrun_message_report`. */
@@ -7263,6 +7323,10 @@ export declare class Resources {
    */
   public static formatTaskNotListed(providerName: string): string;
   public static formatTaskProcessUnknown(providerName: string): string;
+  /**
+   * Why a command's move failed when the provider answered the request but didn't say in time that it moved the command.
+   */
+  public static formatCommandMoveUnconfirmed(providerName: string): string;
   public static formatAcpTerminalUnknown(terminalId: string): string;
   public static formatAcpTerminalRefused(providerName: string, command: string): string;
   /**
@@ -9926,7 +9990,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   public onRetrying(retry: TurnRetry | null): void;
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
@@ -10435,8 +10499,29 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
-   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background, and offers
-   * the listener its move through the query's `backgroundTasks` with its tool use id.
+   * Finds the tool call that started a running task.
+   * @param taskId The task's id.
+   * @returns The tool call's id, or `null` for a task that isn't shown running or that no tool call started.
+   */
+  public callOf(taskId: string): string | null;
+
+  /**
+   * Tells whether a shown task that a tool call started is still running.
+   * @param toolUseId The tool call's id.
+   * @returns Whether one is.
+   */
+  public isRunningCall(toolUseId: string): boolean;
+
+  /**
+   * Tells, once for each call, whether an MCP tool's call moved to the background.
+   * @param toolUseId The tool call's id.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
+
+  /**
+   * Handles a `task_started` message: a backgrounded shell task starts, an MCP tool moved to the background starts too, a foreground one waits until it moves
+   * to the background, and offers the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
    * @param query The session that stops and moves the task.
    * @param listener Receives the task's start, output and end.
@@ -10535,6 +10620,13 @@ export declare class ClaudeSubAgents {
    * @returns The sub-agent, or `undefined`.
    */
   public of(toolUseId: string): IClaudeSubAgent | undefined;
+
+  /**
+   * Tells, once for each call, whether a sub-agent moved to the background after it had started outside it.
+   * @param toolUseId The id of the tool call that started it.
+   * @returns Whether it moved since it was last asked for.
+   */
+  public takeMoved(toolUseId: string): boolean;
 
   /**
    * Finds a sub-agent by its task's id, or by the agent id its tool's result gave.
@@ -11173,6 +11265,33 @@ export declare class ClaudeTurn {
    * @returns A promise that settles once the listener took the note and the turn ended.
    */
   public endUnsentAsync(note: string | null): Promise<void>;
+
+  /**
+   * Takes the result of a Claude Code turn whose reply goes on, since a message the person steered into it starts Claude Code's next turn: the text so far
+   * and the usage are kept, and the turn gets no outcome.
+   * @param message The result.
+   */
+  public continueAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): Promise<void>;
+
+  /**
+   * Gives the turn the outcome its result tells, unless it has one.
+   * @param message The result.
+   */
+  public settleResult(message: import("@anthropic-ai/claude-agent-sdk").SDKResultMessage): void;
+
+  /**
+   * Reports again the result of a call that moved to the background and has now ended, as no longer running; does nothing for another call.
+   * @param toolUseId The tool call's id.
+   * @returns A promise that settles once the listener took the result.
+   */
+  public endMovedAsync(toolUseId: string): Promise<void>;
+
+  /**
+   * Tells whether a tool result only says that the call moved to the background, as a web search's does when a message arrives.
+   * @param structured The result's `tool_use_result`.
+   * @returns Whether the call still runs.
+   */
+  public static isDetached(structured: unknown): boolean;
 
   /**
    * Asks the listener whether a tool may run. `AskUserQuestion` goes to the listener as its questions instead, each
@@ -11875,6 +11994,9 @@ export declare class CodexFileChange {
 
   /** The change as a request's card reads it: `path`, which is the name, `kind` and `diff`. */
   public toJson(): JsonObject;
+
+  /** The change as a reply's step keeps it: `path`, `kind`, with the new path as `move_path` for a moved file, and `diff`. */
+  public toChangeJson(): JsonObject;
 }
 
 /**
@@ -13441,7 +13563,8 @@ export declare class TerminalToolReader {
    * Reads a call into a command detail: the command or the keys typed, the terminal's id and title, the exit code, a `terminal_run`'s output from
    * Terminal's report, TeamRun's own words for a failed `terminal_write`, whose result isn't kept, a status of `inProgress` until
    * the result comes, then `failed` for a failed call or a killed command and `completed` otherwise, and the title
-   * {@link Resources.formatTerminalStepTitle} gives.
+   * {@link Resources.formatTerminalStepTitle} gives. A call that moved to the background is read without a result, with `detached` in its payload:
+   * its status is `completed`, its typed keys stay hidden and it has no output.
    * @param tool The tool, `terminal_run` or `terminal_write`.
    * @param input The call's arguments.
    * @param result What the call returned, or `null` while it runs.
@@ -14693,6 +14816,8 @@ export declare class LocalAdapter implements IProviderAdapter {
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
    * @param starter What starts `llama-server`, the model's commands, `icacls` on the key's folder and the check for a leftover server, which
    * owns their stops; in the app, Noldova Desktop's process starter, which ends a stopped command's whole tree and a crashed TeamRun's server.
+   * It starts the shared stdio MCP servers too.
+   * @param clientInfo How TeamRun names itself to the shared MCP servers.
    * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
    * leftover `llama-server` is found; this computer's by default.
    * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
@@ -14702,9 +14827,13 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
    * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
    * two minutes by default.
+   * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
+   * without those that didn't; 30 seconds by default.
+   * @param idleTimer Tells the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
+   * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
    */
-  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
-    startTimeout?: number, commandTimeout?: number);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, idleTimer?: ITimer, idleLimit?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -14717,6 +14846,21 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  /**
+   * Refuses only a server that names the variable of TeamRun's own sender token.
+   */
+  public sharedServerUnavailable(server: SharedMcpServerDefinition): SharedMcpRefusal | null;
+  /**
+   * `null`: TeamRun itself gives a saved value to the server, and writes it nowhere.
+   */
+  public savedSecretsUnavailable(): SharedMcpRefusal | null;
+  /**
+   * Closes the shared MCP servers the sessions' chats keep connected.
+   */
+  public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+  /**
+   * Stops `llama-server` and closes every chat's shared MCP servers.
+   */
   public shutdown(): Promise<void>;
 }
 
@@ -19750,6 +19894,9 @@ export declare class AcpSessionOpener {
  * are its output, each holding all of it so far, the one that says `BackgroundTaskStarted` names its process, `background_tasks` says whether Grok
  * still runs it, and `task_completed` ends it, Stopped when TeamRun stopped it or Grok killed it, Completed for exit code 0 and Failed otherwise, with
  * the rest of the output its snapshot holds. A task's Stop ends its process tree, only while Grok lists it as running and once it named its process.
+ * It also offers each command Grok runs in the foreground for a move, once an `in_progress` update with the raw output type `Bash` says it runs,
+ * and withdraws the offer when the command's call ends or `task_backgrounded` names it. A move resolves `true` only on that `task_backgrounded`,
+ * `false` when the command ended first, and rejects when the request fails or nothing tells the move in time.
  */
 export declare class AcpTasks {
   /**
@@ -19759,9 +19906,13 @@ export declare class AcpTasks {
    * @param timer Gives the time a task's process id arrives, by which that process had started.
    * @param endTree Ends a task's process tree, with that time, refusing a process that isn't the task's any more or no longer runs under the agent's.
    * @param expectWake Called when an ended task's `will_wake` says Grok starts a turn on its own for it.
+   * @param commandListener The listener of the reply that runs now, which gets a command's offer and its withdrawal.
+   * @param moveCommand Asks the agent to move a tool call's command to the background.
+   * @param moveWait How long the agent may take, after its answer, to say that it moved the command, in milliseconds.
    */
   public constructor(listener: ITurnListener, sessionId: string, providerName: string, timer: ITimer,
-    endTree: (processId: number, startedBy: number) => Promise<void>, expectWake: (wake: TurnWake) => void);
+    endTree: (processId: number, startedBy: number) => Promise<void>, expectWake: (wake: TurnWake) => void,
+    commandListener: () => ITurnListener, moveCommand: (toolCallId: string) => Promise<void>, moveWait: number);
 
   /**
    * Whether no task is running.
@@ -19780,7 +19931,7 @@ export declare class AcpTasks {
   public stopAll(): Promise<void>;
 
   /**
-   * Ends every running task, as when the agent stops: Stopped when TeamRun stopped it, else Ended. A task the agent ends meanwhile keeps its own end.
+   * Withdraws every offered move and ends every running task, as when the agent stops: Stopped when TeamRun stopped it, else Ended. A task the agent ends meanwhile keeps its own end.
    */
   public endAllAsync(): Promise<void>;
 }
@@ -20079,6 +20230,8 @@ export declare class AcpChannel implements IAcpClientListener {
    * @param endTree Ends a task's process tree, with the time its id arrived, refusing a process that isn't the task's any more or no longer runs
    * under the agent's.
    * @param cancelSubAgent Asks the agent to cancel a background sub-agent a turn keeps, by its Grok id; resolves whether the agent will report its end.
+   * @param moveCommand Asks the agent to move the command of a session's tool call to the background.
+   * @param moveWait How long the agent may take, after its answer, to say that it moved the command, in milliseconds.
    * @param commands Keeps each session's listed commands, from every notification before it is routed.
    * @param terminals Answers the session's terminal requests and follows its terminals, for an agent TeamRun offers terminals; `null` by default.
    * The process stays open while a terminal runs, its stop and end stop them, and the turn's release follows each still running as a task.
@@ -20086,7 +20239,7 @@ export declare class AcpChannel implements IAcpClientListener {
   public constructor(turn: AcpTurn, listener: ITurnListener | null, timer: ITimer, wakeGrace: number, createTurn: (wake: WakeTurn, signal: AbortSignal) => Promise<AcpTurn>,
     cancel: (sessionId: string) => void, resultOf: (stopReason: string, sessionId: string, observed: ObservedSettings) => TurnResult,
     providerName: string, endTree: (processId: number, startedBy: number) => Promise<void>, cancelSubAgent: (subAgentId: string) => Promise<boolean>,
-    commands: AcpCommands, terminals?: AcpTerminals | null);
+    moveCommand: (sessionId: string, toolCallId: string) => Promise<void>, moveWait: number, commands: AcpCommands, terminals?: AcpTerminals | null);
 
   /**
    * Whether nothing more runs on the process: no task, no turn the agent started and none it said it would start, and no background sub-agent

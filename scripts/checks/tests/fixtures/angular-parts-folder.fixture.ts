@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
 
+import { AngularSpecs } from "../../../parts/angular-specs.ts";
 import { ProcessRunner } from "../../../processes/process-runner.ts";
 import { Test } from "../../../test.ts";
 import { JsonFields } from "../../../totals/json-fields.ts";
@@ -18,6 +19,7 @@ import { SeparateTestRun } from "./separate-test-run.fixture.ts";
 
 export class AngularPartsFolder {
   public static readonly SPECS: readonly string[] = ["app/a.spec.ts", "app/b.spec.ts", "app/c.spec.ts"];
+  public static readonly TIMES: Readonly<Record<string, number>> = { "app/c.spec.ts": 90 };
 
   private static readonly PREFIX: string = "angular-parts-";
   private static readonly CLI_RUN: readonly string[] = ["_build", "cli-run.json"];
@@ -52,7 +54,8 @@ export class AngularPartsFolder {
     AngularPartsFolder.write(root, "node_modules/playwright/cli.js", "");
     mkdirSync(path.join(root, "src", "noldova.teamrun.window", "tests", "fixtures", "failure-screenshot"), { recursive: true });
     AngularPartsFolder.writeOptions(root, { include: ["app/**/*.spec.ts"], coverageReporters: ["text", "json-summary"], coverageThresholds: thresholds });
-    AngularPartsFolder.SPECS.forEach((t, i) => AngularPartsFolder.write(root, `src/${t}`, "x".repeat((AngularPartsFolder.SPECS.length - i) * 100)));
+    AngularPartsFolder.SPECS.forEach((t, i) => AngularPartsFolder.write(root, `src/${t}`, "x".repeat((AngularPartsFolder.SPECS.length - i) * 10_000)));
+    AngularPartsFolder.write(root, `src/${AngularSpecs.TIMES_FILE}`, JSON.stringify(AngularPartsFolder.TIMES));
     AngularPartsFolder.write(root, "parts/one/angular-blob.json", "[\"one\"]\n");
     AngularPartsFolder.write(root, "parts/two/angular-blob.json", "[\"two\"]\n");
     mkdirSync(path.join(root, "empty"));

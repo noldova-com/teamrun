@@ -55,7 +55,6 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());
     await feed.openAsync();
     await feed.clickAsync(".work-open");
-    await feed.clickAsync(".work-waiting");
     await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
     await feed.clickAsync(".work-remove");
 
@@ -159,7 +158,6 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
     feed.from("Alice", "Before.", 1).fromWith("Bob", [wake], 2).put(3, "m2", [], MessageStatus.Pending, 3);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
-    await feed.clickAsync(".work-waiting");
     await feed.clickAsync(".work-entry button.work-row");
     await Wait.until(() => expect(feed.context.count(MethodName.MessageContentRead)).toBe(1));
     await feed.view.settleAsync();

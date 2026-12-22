@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Type } from "@angular/core";
+import { type Signal, signal, type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 
@@ -26,8 +26,10 @@ export class PullRequestViewPage<T> {
     return PartReads.elementOf(this.fixture.nativeElement);
   }
 
-  public static async renderAsync<T>(component: Type<T>, context: FakeWindowPartContext): Promise<PullRequestViewPage<T>> {
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+  public static async renderAsync<T>(component: Type<T>, context: FakeWindowPartContext,
+    shown: Signal<boolean> = signal(true)): Promise<PullRequestViewPage<T>> {
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.shown, useValue: shown }] });
     const fixture = TestBed.createComponent(component);
     fixture.autoDetectChanges();
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));

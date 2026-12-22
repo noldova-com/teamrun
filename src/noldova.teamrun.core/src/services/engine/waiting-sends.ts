@@ -13,7 +13,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment, MessageAuthor,
   MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
-  WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -374,7 +374,7 @@ export class WaitingSends {
   }
 
   private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
-    return new WaitingMessagesPayload(chatId, await this.listShownAsync(chatId), false, await this.listNoticesAsync(chatId));
+    return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId));
   }
 
   private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
@@ -406,6 +406,22 @@ export class WaitingSends {
         await this.stopAsync(item);
     else
       await this.sendWaitingAsync(message.chatId);
+  }
+
+  private holdOf(waiting: WaitingMessage): SteerHold | null {
+    const group = this.findGroup(waiting.chatId);
+    if (waiting.delivery !== MessageDelivery.Steer || waiting.fromOutside || Object.isNull(group))
+      return null;
+    for (const [item, run] of this.state.replyRuns)
+      if (group.includes(item) && !Object.isNull(run.steerHold) && WaitingSends.steersInto(waiting.message, item.message, []))
+        return run.steerHold;
+    return null;
+  }
+
+  public async followSteeringAsync(chatId: string, isHoldChanged: boolean): Promise<void> {
+    if (isHoldChanged && (await this.listShownAsync(chatId)).some(t => t.delivery === MessageDelivery.Steer))
+      await this.showWaitingAsync(chatId);
+    await this.sendWaitingAsync(chatId);
   }
 
   private async steerWaitingAsync(chatId: string): Promise<void> {
@@ -466,19 +482,19 @@ export class WaitingSends {
         : await this.context.personFlags.promptOfAsync(waiting.chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
           waiting.message.answeredFlagIds);
       outcome = SteerOutcome.Unknown;
-      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved));
+      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved, flags.length === 0));
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(waiting.chatId, Resources.formatFailureKind(error)));
     }
     finally {
       if (outcome === SteerOutcome.Unknown) {
-        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, reply.teammateId, saved, false, new Date().toISOString())];
+        this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, reply.teammateId, saved, outcome, new Date().toISOString())];
         this.held.delete(waiting.id);
         await this.showWaitingAsync(waiting.chatId);
       }
       else
-        await this.settleSteerAsync(new HandedSteer(waiting, reply.id, reply.teammateId, saved, outcome === SteerOutcome.Accepted, new Date().toISOString()));
+        await this.settleSteerAsync(new HandedSteer(waiting, reply.id, reply.teammateId, saved, outcome, new Date().toISOString()));
     }
   }
 
@@ -529,7 +545,7 @@ export class WaitingSends {
     const params = waiting.message;
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (!steer.accepted) {
-        await this.waiting.updateAsync(waiting.withDelivery(MessageDelivery.Queue), transaction);
+        await this.waiting.updateAsync(steer.isHeld ? waiting : waiting.withDelivery(MessageDelivery.Queue), transaction);
         return null;
       }
       if (Object.isNull(await this.chats.findAsync(chatId, transaction)))

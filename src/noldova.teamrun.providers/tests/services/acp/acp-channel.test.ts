@@ -102,7 +102,7 @@ export class AcpChannelTests {
     const turn = new AcpTurn("agent", "Agent", "Agent tool", person, new AbortController().signal, 1);
     const channel = new AcpChannel(turn, null, new HeldDelayTimer(1000), 1000, t => Promise.resolve(new AcpTurn("agent", "Agent", "Agent tool", t, new AbortController().signal, 1)),
       () => undefined, (_, sessionId, observed) => new TurnResult(TurnOutcome.Completed, sessionId, observed, null), "Agent", () => Promise.resolve(),
-      () => Promise.resolve(true), new AcpCommands());
+      () => Promise.resolve(true), () => Promise.resolve(), 1000, new AcpCommands());
     const observed = new ObservedSettings("agent", null, null, null);
     await turn.beginAsync("s", false, observed);
     channel.follow("s", observed);
@@ -314,12 +314,43 @@ export class AcpChannelTests {
     Assert.isTrue(channel.isIdle);
   }
 
+  @TestMethod
+  public async offersACommandToTheReplyThatRunsItThePersonsOrTheOneTheAgentStarted(): Promise<void> {
+    const person = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    person.wakeTurn = new WakeTurn({});
+    const woken = person.wakeTurn.follow(reply, new AbortController().signal);
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", person, new AbortController().signal, 1);
+    const channel = AcpChannelTests.channel(turn, person, []);
+    const observed = new ObservedSettings("agent", null, null, null);
+    const runAsync = (id: string, promptId: string): Promise<void> => channel.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s",
+      update: { sessionUpdate: "tool_call_update", toolCallId: id, status: "in_progress", rawOutput: { type: "Bash" } }, _meta: { promptId } }));
+    await turn.beginAsync("s", false, observed);
+    channel.follow("s", observed);
+
+    await runAsync("asked", "p");
+    await channel.onNotificationAsync("_x.ai/task_backgrounded", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "task_backgrounded", task_id: "t",
+      tool_call_id: "asked", command: "npm test" } }));
+    await turn.finishAsync();
+    await channel.onNotificationAsync("_x.ai/task_completed", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "task_completed", task_snapshot: { task_id: "t", exit_code: 0 },
+      will_wake: true } }));
+    await AcpChannelTests.chunkAsync(channel, "woken", { _meta: { promptId: "task-completed-t" } });
+    await runAsync("later", "task-completed-t");
+    await channel.endAsync();
+    await woken;
+
+    Assert.areEqual("asked", person.movables.map(t => t.toolUseId).join(","));
+    Assert.areEqual("asked", person.settledCommands.join(","));
+    Assert.areEqual("later", reply.movables.map(t => t.toolUseId).join(","));
+    Assert.areEqual("later", reply.settledCommands.join(","));
+  }
+
   private static channel(turn: AcpTurn, listener: RecordingTurnListener, cancelled: string[],
     cancelSubAgent: (subAgentId: string) => Promise<boolean> = () => Promise.resolve(true),
     createTurn: (wake: WakeTurn, signal: AbortSignal) => Promise<AcpTurn> = t => Promise.resolve(new AcpTurn("agent", "Agent", "Agent tool", t, new AbortController().signal, 1))): AcpChannel {
     return new AcpChannel(turn, listener, new HeldDelayTimer(1000), 1000, createTurn,
       t => cancelled.push(t), (_, sessionId, observed) => new TurnResult(TurnOutcome.Completed, sessionId, observed, null), "Agent",
-      () => Promise.resolve(), cancelSubAgent, new AcpCommands());
+      () => Promise.resolve(), cancelSubAgent, () => Promise.resolve(), 1000, new AcpCommands());
   }
 
   private static async spawnAsync(channel: AcpChannel, id: string, description: string, background: boolean): Promise<void> {
