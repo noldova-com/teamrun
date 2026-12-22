@@ -127,7 +127,7 @@ export class ConversationMembersComponent {
   private folderChecks: number = 0;
   private readonly defaultSettings: Signal<ComposerSettings | null> = computed(() => this.choices.choiceOf(this.conversationId())
     ?? ComposerSettings.startingWith(this.store.defaultTeammate(), this.defaults.defaultChoice()));
-  private readonly defaultKind: Signal<string | null> = computed(() => this.defaultSettings()?.kind ?? this.store.kinds()[0]?.id ?? null);
+  private readonly defaultKind: Signal<string | null> = computed(() => this.defaultSettings()?.kind ?? this.store.startingKind());
   protected readonly defaultDescription: Signal<string> = computed(() => {
     const settings = this.defaultSettings();
     const kind = this.defaultKind();

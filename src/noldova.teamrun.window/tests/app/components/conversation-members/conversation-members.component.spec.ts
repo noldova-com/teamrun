@@ -317,6 +317,17 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(avatars()[0]?.getAttribute("aria-label")).toBe([Resources.defaultTeammateLabel, "Codex", "gpt-other", "Low"].join(Resources.titleSeparator)));
   });
 
+  it.each([
+    { title: "after TeamRun, not after a provider the person hasn't chosen, while none is added", providers: [], name: Resources.teamRunLabel },
+    { title: "after the kind of the only provider added", providers: ["claude"], name: "Claude Code" }
+  ])("names the default teammate $title", async ({ providers, name }) => {
+    await create(t => t.answer(MethodName.ProviderList, () => providers.map(u =>
+      new Provider(`${u}-1`, u, "Work", `/profiles/${u}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson())));
+
+    expect(avatars()[0]?.getAttribute("aria-label")).toContain(`${Resources.defaultTeammateLabel} · ${name}`);
+    expect(avatars()[0]?.getAttribute("aria-label")).not.toContain("Codex");
+  });
+
   it("names the default teammate after TeamRun when no provider is known", async () => {
     await create(t => t.answer(MethodName.ProviderKindList, () => []));
 

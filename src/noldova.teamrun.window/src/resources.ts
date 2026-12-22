@@ -4637,6 +4637,11 @@ export class Resources {
     return `Exited with code ${code}`;
   }
 
+  public static formatNoProviderYet(found: readonly string[]): string {
+    const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
+    return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
+  }
+
   public static formatProviderNeeded(kind: string): string {
     return `Choose a ${kind} provider for this chat in the Provider menu, or add one on the Providers page.`;
   }

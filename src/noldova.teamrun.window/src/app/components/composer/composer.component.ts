@@ -514,6 +514,8 @@ export class ComposerComponent {
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
     this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
     this.unavailableReason = computed(() => {
+      if (store.loaded() && store.providers().length === 0)
+        return Resources.formatNoProviderYet(store.foundKindNames());
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
         return null;
@@ -656,12 +658,17 @@ export class ComposerComponent {
       untracked(() => this.loadModels());
     });
     effect(() => {
+      if (store.loaded() && store.kinds().length > 0 && store.providers().length === 0)
+        untracked(() => void store.searchFoundKinds());
+    });
+    effect(() => {
       const kinds = store.kinds();
       const own = this.ownChoice();
       const kept = this.keptChoice();
       const conversationId = this.conversationId();
       const preferred = store.defaultTeammate();
       const only = store.onlyTeammateChoice();
+      const starting = store.startingKind();
       untracked(() => {
         const first = kinds.at(0);
         if (Object.isUndefined(first))
@@ -675,7 +682,7 @@ export class ComposerComponent {
         const opens = Object.isNull(own) && Object.isNullOrUndefined(kept) && (!Object.isNull(found) || Object.isNull(this.kind()));
         const local = opens ? this.store.startingChoiceOf(this.store.membersOf(conversationId).map(t => t.teammateId), found) : found;
         const listed = Object.isNull(local) || !kinds.some(t => t.id === local.kind) ? null : local;
-        const base = listed ?? this.currentSettings() ?? new ComposerSettings(first.id, null, null, null);
+        const base = listed ?? this.currentSettings() ?? new ComposerSettings(starting ?? first.id, null, null, null);
         const remembered = follows ? base.following(kept) : local;
         const applies = !Object.isNull(remembered) && kinds.some(t => t.id === remembered.kind);
         if (applies) {
@@ -684,8 +691,8 @@ export class ComposerComponent {
           if (follows && !remembered.equals(own))
             this.choices.remember(conversationId, remembered);
         }
-        else if (Object.isNull(this.kind()))
-          this.selectKind(first.id, false);
+        else if (Object.isNull(this.kind()) && !Object.isNull(starting))
+          this.selectKind(starting, false);
         if (!follows || applies) {
           this.keptConversationId = conversationId;
           this.lastKept = kept;
