@@ -20,6 +20,7 @@ import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const SNAPSHOT: string = "browser_snapshot";
+const CLOSE_PANEL: string = "teamrun_close_panel";
 const VIEW_CLOSED: string = "browser.viewClosed";
 const PAGE_NOT_CHANGED: string = "Browser page:";
 
@@ -37,6 +38,28 @@ test("a teammate's Browser call, asked from the message box, opens the chat's pa
   await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
   await expect(app.composer).toHaveValue("");
   await expect(app.composer).toBeEditable();
+});
+
+test("a teammate closes its chat's Browser page, closing it again changes nothing, and its next Browser call opens the page again", async ({ app }) => {
+  const page = await app.openChatAsync();
+  const tab = page.getByRole("tab", { name: "New tab", exact: true });
+  const answers = (tool: string): readonly string[] => existsSync(app.codexLog) ? readFileSync(app.codexLog, "utf8").split("\n").filter(t => t.includes(` ${tool}: `)) : [];
+  await app.submitAsync(`${CodexDouble.BROWSER_PREFIX}${SNAPSHOT}`);
+  await expect(tab).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => answers(SNAPSHOT).length, TeamRunApp.pollOf(60_000)).toBe(1);
+  const chatId = /"id":"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
+  const close = `${CodexDouble.BROWSER_PREFIX}${CLOSE_PANEL} ${JSON.stringify({ panel: "Page", chat_id: chatId })}`;
+
+  for (const count of [1, 2]) {
+    await app.submitAsync(close);
+    await expect.poll(() => answers(CLOSE_PANEL).map(t => t.includes('"isError":false')), TeamRunApp.pollOf(60_000)).toEqual(new Array(count).fill(true));
+    await expect(tab).toHaveCount(0);
+  }
+  await app.submitAsync(`${CodexDouble.BROWSER_PREFIX}${SNAPSHOT}`);
+
+  await expect(tab).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => answers(SNAPSHOT).map(t => t.includes('"isError":false')), TeamRunApp.pollOf(60_000)).toEqual([true, true]);
+  expect(app.unexpectedFailures.filter(t => t.includes(VIEW_CLOSED) || t.includes(PAGE_NOT_CHANGED))).toEqual([]);
 });
 
 test("a teammate opens a site on this computer without a card at Low risk, reads it and fills its form after the person allows each change, and the site gets the form", async ({ app }, testInfo) => {

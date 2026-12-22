@@ -319,7 +319,7 @@ export class Resources {
   public static readonly runStepSitePrefix: string = "step:";
   public static readonly terminalNewCommand: string = "terminal.new";
   public static readonly browserOpenPageCommand: string = "browser.openPage";
-  public static readonly browserPageDocumentName: string = "browser.page";
+  public static readonly browserClosePageCommand: string = "browser.closePage";
   public static readonly browserProfileKeyField: string = "profileKey";
   public static readonly browserInstanceField: string = "instance";
   public static readonly browserModuleId: string = "browser";
