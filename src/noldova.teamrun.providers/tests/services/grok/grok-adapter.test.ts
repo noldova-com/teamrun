@@ -107,10 +107,10 @@ export class GrokAdapterTests {
   }
 
   private static readonly hooks: JsonObject = { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["deny", "block"] } };
-  private static readonly turnCases: number = 17;
+  private static readonly turnCases: number = 18;
   private static readonly turnAbilities: readonly ProviderAbility[] = [ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact,
     ProviderAbility.Images, ProviderAbility.Files, ProviderAbility.SteerTurn, ProviderAbility.PermissionCards, ProviderAbility.Questions, ProviderAbility.PlanChecklist,
-    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
+    ProviderAbility.ReplyUsage, ProviderAbility.SubAgentRows, ProviderAbility.BackgroundCommands, ProviderAbility.MoveCommand, ProviderAbility.GeneratedImages, ProviderAbility.BackgroundSubAgents,
     ProviderAbility.StopSubAgent, ProviderAbility.ApprovedTools];
   private static readonly editRefused: string = Resources.formatReadOnlyChatRefused(Resources.grokDisplayName, "Edit notes.md");
 
@@ -1824,6 +1824,7 @@ export class GrokAdapterTests {
   @TestData(ProviderAbility.ReplyUsage)
   @TestData(ProviderAbility.SubAgentRows)
   @TestData(ProviderAbility.BackgroundCommands)
+  @TestData(ProviderAbility.MoveCommand)
   @TestData(ProviderAbility.GeneratedImages)
   @TestData(ProviderAbility.BackgroundSubAgents)
   @TestData(ProviderAbility.StopSubAgent)
@@ -1856,6 +1857,7 @@ export class GrokAdapterTests {
       ...turns.probes({ [ProviderAbility.Questions]: "grok-question", [ProviderAbility.PlanChecklist]: "plan", [ProviderAbility.ReplyUsage]: "usage",
         [ProviderAbility.SubAgentRows]: "background-sub-agent", [ProviderAbility.BackgroundCommands]: "background", [ProviderAbility.GeneratedImages]: "image",
         [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
+      ...turns.move("movable"),
       ...turns.subAgents("background-sub-agent"),
       [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: Resources.grokRoutedMcpTool,
         rawInput: { variant: "UseTool", tool_name: `teamrun__${TurnAbilityProbes.approvedTool}`, tool_input: {} } })
