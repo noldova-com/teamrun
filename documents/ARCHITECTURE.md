@@ -2484,7 +2484,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `PullRequestWatch` keeps a branch's answer after its last follower leaves until the next read would have been due, so a change of scope or a return to the tab shows it and reads only what is due.
   `GitHubAccount` tells the watch and `PushedPullRequests` of each sign-in and whether it is the same account's; for another one both forget every answer and the former account's rate limit, and drop the answers still on their way.
   It follows the accounts beside the first one too, since a repository may be read with any of them: one that is gone counts as another account, and one added has everything read again.
-  A repository that GitHub shows to no sign-in fails with that reason and drops what was shown of it, while other failed reads keep the last answer.
+  A repository that GitHub doesn't show to the sign-in it's read with fails with that reason and drops what was shown of it, in the list of open ones too, while other failed reads keep the last answer.
   A read knows which numbers it was asked for, so a number followed since counts as still being read until its own answer or failure is there.
   While a rate limit holds every read, a branch or repository that was never read has the limit as its failure, so the view says why it shows nothing.
   Each `SourceFailure` has its source's key, and its retry reads only that branch, number, repository, folder or list again.
