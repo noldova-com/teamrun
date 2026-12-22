@@ -322,6 +322,9 @@ export class Resources {
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
+  public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
+  public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
+  public static readonly lostFocusSelector: string = "body, .nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
@@ -3969,6 +3972,10 @@ export class Resources {
 
   public static formatStepSelector(step: number): string {
     return `li[data-step="${step}"]`;
+  }
+
+  public static formatGroupButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
   }
 
   public static formatRunNoteSelector(step: number): string {
