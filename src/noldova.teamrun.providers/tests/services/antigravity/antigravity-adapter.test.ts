@@ -82,7 +82,7 @@ export class AntigravityAdapterTests {
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, host.environment,
-      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
     const providerOf = (kind: string, folder: string): Provider => new Provider("a1", kind, "Work", folder, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
 
     const checks = [await adapter.checkFoundSignIn(providerOf("antigravity", signedIn)),
@@ -189,7 +189,7 @@ export class AntigravityAdapterTests {
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, host.environment,
-      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, log);
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, log, host.tree);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     try {
       await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "role-payload"), new RecordingTurnListener(), new AbortController().signal);
@@ -429,7 +429,7 @@ export class AntigravityAdapterTests {
       const capabilities: JsonObject = { agentCapabilities: {}, authMethods: [], agentInfo: { name: "antigravity-acp", version } };
       const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Path)], installer,
         process.platform, { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) }, host.directory.resolve("default"),
-        host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+        host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
       try {
         Assert.isFalse(adapter.installation.isInstalled, version);
         const versions = await adapter.installation.readVersions(true);
@@ -921,7 +921,7 @@ export class AntigravityAdapterTests {
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [], installer, process.platform, host.environment, host.directory.resolve("default"),
-      host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+      host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
     try {
       Assert.areEqual("antigravity", adapter.descriptor.id);
       Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.antigravity);
@@ -943,7 +943,7 @@ export class AntigravityAdapterTests {
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [], installer, process.platform, host.environment, host.directory.resolve("default"),
-      host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+      host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
     try {
       Assert.isNull(await adapter.listOwnMcpServers(null));
       Assert.areEqual(0, host.programs.started.length);
@@ -951,6 +951,16 @@ export class AntigravityAdapterTests {
     finally {
       await adapter.shutdown();
     }
+  }
+
+  @TestMethod
+  public endsWhatItsStoppedServerLeftThroughTheProcessTreeItWasGiven(): Promise<void> {
+    return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
+      await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.shutdown();
+
+      Assert.isTrue(host.tree.asked.includes("endLeftovers"), host.tree.asked.join(","));
+    });
   }
 
   @TestMethod
@@ -966,7 +976,7 @@ export class AntigravityAdapterTests {
       1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform,
       { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([levels, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) },
-      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, null, host.tree);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     const turns = new TurnAbilityProbes(adapter, (prompt, resume, attachments) => new TurnRequest(provider, host.directory.path, prompt,
       new RequestedSettings("antigravity", null, null), resume, attachments), host.directory.path);
@@ -1035,7 +1045,7 @@ export class AntigravityAdapterTests {
       TEAMRUN_FAKE_ACP_SESSION: JSON.stringify(AntigravityLimitsRecording.sessionNew), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities), ...extra };
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter), 1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, environment,
-      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(starter(host)), host.timings, host.timer);
+      host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(starter(host)), host.timings, host.timer, null, host.tree);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     try {
       await test(adapter, host, provider);

@@ -23,28 +23,58 @@ describe("PullRequestTimer", () => {
     expect(isCancelledRun).toBe(false);
   });
 
-  it("tells when the window is shown again, not when it is hidden, and nothing once it is released", () => {
+  it("tells when the window is shown again and when it is hidden, each only then, and nothing once it is released", () => {
     const timer = new PullRequestTimer();
     let isHidden = false;
     let shown = 0;
+    let hides = 0;
     const hidden = vi.spyOn(document, "hidden", "get").mockImplementation(() => isHidden);
-    const release = timer.onShown(() => shown++);
+    const releases = [timer.onShown(() => shown++), timer.onHidden(() => hides++)];
     const change = (value: boolean): void => {
       isHidden = value;
       document.dispatchEvent(new Event("visibilitychange"));
     };
     try {
       change(true);
-      expect([timer.isHidden(), shown]).toEqual([true, 0]);
+      expect([timer.isHidden(), shown, hides]).toEqual([true, 0, 1]);
       change(false);
-      expect([timer.isHidden(), shown]).toEqual([false, 1]);
-      release();
+      expect([timer.isHidden(), shown, hides]).toEqual([false, 1, 1]);
+      for (const release of releases)
+        release();
+      change(true);
       change(false);
-      expect(shown).toBe(1);
+      expect([shown, hides]).toEqual([1, 1]);
     }
     finally {
-      release();
+      for (const release of releases)
+        release();
       hidden.mockRestore();
+    }
+  });
+
+  it("tells when the computer wakes, by the gap in its clock, and when the network is back, and nothing once it is released", () => {
+    vi.useFakeTimers();
+    try {
+      const timer = new PullRequestTimer();
+      let backs = 0;
+      const release = timer.onBack(() => backs++);
+      vi.advanceTimersByTime(300_000);
+      expect(backs).toBe(0);
+
+      vi.setSystemTime(Date.now() + 3_600_000);
+      vi.advanceTimersByTime(30_000);
+      expect(backs).toBe(1);
+      vi.advanceTimersByTime(30_000);
+      expect(backs).toBe(1);
+      window.dispatchEvent(new Event("online"));
+      expect(backs).toBe(2);
+
+      release();
+      window.dispatchEvent(new Event("online"));
+      expect([backs, vi.getTimerCount()]).toEqual([2, 0]);
+    }
+    finally {
+      vi.useRealTimers();
     }
   });
 });

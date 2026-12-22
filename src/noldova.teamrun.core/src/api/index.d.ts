@@ -6564,6 +6564,8 @@ export declare class Resources {
    * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
    */
   public static readonly commandMovedSource: string;
+  /** The `source` of the note that says why TeamRun ended a background task. */
+  public static readonly taskEndedSource: string;
   /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
@@ -8322,6 +8324,23 @@ export declare class Resources {
    * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
    */
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
+   * @param chatId The chat.
+   * @param failureKind The kind of the failure.
+   * @returns The line.
+   */
+  public static formatTaskEndNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the note a reply gets when TeamRun ended a background task it started: "The background task `npm start` ended." and why.
+   * @param description What the task is for, which names it, or `null`.
+   * @param command The task's command, whose first line names it when it has no description.
+   * @param reason Why, as a sentence.
+   * @returns The note.
+   */
+  public static formatTaskEndedNote(description: string | null, command: string, reason: string): string;
 
   /**
    * Composes the message for a reply that waits on no command that can move to the background.
@@ -11486,15 +11505,20 @@ export declare class TaskEnd {
    * The reported exit code, or `null` when the provider reports none.
    */
   public readonly exitCode: number | null;
+  /**
+   * Why TeamRun ended the task itself, as a sentence a person reads, which its row and a note in the reply that started it show, or `null`.
+   */
+  public readonly reason: string | null;
 
   /**
    * Initializes the end.
    * @param taskId The provider's id of the task.
    * @param status How the task ended.
    * @param exitCode The reported exit code; `null` by default.
+   * @param reason Why TeamRun ended the task itself; `null` by default.
    * @throws ArgumentException when `taskId` is blank or `status` is `Running`.
    */
-  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null);
+  public constructor(taskId: string, status: BackgroundTaskStatus, exitCode?: number | null, reason?: string | null);
 }
 
 /**
