@@ -10,15 +10,18 @@ import type { Approval } from "@noldova/teamrun.protocol";
 import type { PermissionRequest } from "@noldova/ui.components.angular";
 
 import type { ApprovalAnswer } from "./approval-answer";
+import type { ApprovalPlan } from "./approval-plan";
 
 export class ReplyApproval {
   public readonly approval: Approval;
   public readonly answer: ApprovalAnswer | null;
   public readonly request: PermissionRequest | null;
+  public readonly plan: ApprovalPlan | null;
 
-  public constructor(approval: Approval, answer: ApprovalAnswer | null, request: PermissionRequest | null) {
+  public constructor(approval: Approval, answer: ApprovalAnswer | null, request: PermissionRequest | null, plan: ApprovalPlan | null = null) {
     this.approval = approval;
     this.answer = answer;
     this.request = request;
+    this.plan = plan;
   }
 }

@@ -98,7 +98,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     this.stops.delete(task.id);
     this.teammates.delete(task.id);
     this.tasks.delete(task.id);
-    const ended = running.withEnd(end.status, end.exitCode, this.now());
+    const ended = running.withEnd(end.status, end.exitCode, this.now(), end.reason);
     this.store(ended);
     await this.saved?.saveAsync(ended);
     this.endings.get(task.id)?.resolve();

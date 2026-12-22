@@ -41,7 +41,7 @@ export class OpenReplyStepsMigrationTests {
         "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES ('m1', 'c1', 0, 'Running', ?, 't', 't')", [json]));
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
 
     Assert.areEqual(json, await OpenReply.readStoredAsync(current, "m1"));
     Assert.areEqual("", await OpenReply.readRowsAsync(current));

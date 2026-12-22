@@ -25,7 +25,7 @@ export class LocalPlanTests {
   @TestMethod
   public async plansWithoutChangingAnythingThenWorksInTheTeammatesModeOnceApprovedAsync(): Promise<void> {
     await using chat = await SharedChat.startAsync(SharedChat.call("write_file", { path: "early.txt", content: "early" }),
-      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("write_file", { path: "page.txt", content: "page" }), { text: "Done." });
+      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN, note: "Short" }), SharedChat.call("write_file", { path: "page.txt", content: "page" }), { text: "Done." });
     chat.listener.decisions.push("approve-plan");
 
     const result = await chat.runAsync([], { mode: "allow-all", planFirst: true });
@@ -37,8 +37,8 @@ export class LocalPlanTests {
     Assert.areEqual("There's no tool write_file.", chat.toldAt(1));
     Assert.isFalse(chat.server.toolNames(2).includes("submit_plan"));
     Assert.isTrue(chat.toldAt(2).startsWith("The person approved the plan"), chat.toldAt(2));
-    Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "submit_plan", "Add a page", ["approve-plan", "keep-planning"]]]),
-      JSON.stringify(chat.listener.asks.map(t => [t.kind, t.nativeKind, t.summary, t.options.map(u => u.id)])));
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Plan, "submit_plan", "Add a page", ["approve-plan", "keep-planning"], { plan: LocalPlanTests.PLAN, input: { note: "Short" } }]]),
+      JSON.stringify(chat.listener.asks.map(t => [t.kind, t.nativeKind, t.summary, t.options.map(u => u.id), t.payload])));
     Assert.areEqual(JSON.stringify([2, 1, ["allow-all"]]), JSON.stringify([chat.listener.planLeavings, chat.listener.planLefts, chat.listener.leftPlans]));
     Assert.areEqual(JSON.stringify([[LocalPlanTests.PLAN, false, false], [LocalPlanTests.PLAN, true, false]]), LocalPlanTests.plans(chat));
   }

@@ -109,6 +109,7 @@ export class NodeProcessStarter implements IProcessStarter {
   }
 
   private refuse(started: StartedProcess, child: ChildProcess, reason: string): void {
-    this.refusals.set(started, this.terminator.stopAsync(child).then(() => started.fail(new InvalidOperationException(reason))));
+    this.refusals.set(started, this.terminator.stopAsync(child).then(() => reason, (error: Error) => Resources.formatRefusedStillRunning(reason, error))
+      .then(message => started.fail(new InvalidOperationException(message))));
   }
 }

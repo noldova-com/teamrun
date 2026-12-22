@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonReader, JsonValue } from "@noldova/context.json";
-import type { ITimer, ITurnListener, TurnResult, TurnWake, WakeTurn } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnListener, type TurnResult, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import type { ObservedSettings } from "@noldova/teamrun.protocol";
 
 import type { IAcpClientListener } from "../../interfaces/i-acp-client-listener.js";
@@ -40,6 +40,8 @@ export class AcpChannel implements IAcpClientListener {
   private released: boolean = false;
   private switching: number = 0;
   private woken: AcpTurn[] = [];
+  private readonly refused: Set<string> = new Set();
+  private last: AcpTurn;
   private readonly commands: AcpCommands;
   private readonly terminals: AcpTerminals | null;
 
@@ -48,6 +50,7 @@ export class AcpChannel implements IAcpClientListener {
     providerName: string, endTree: (processId: number, startedBy: number) => Promise<void>, cancelSubAgent: (subAgentId: string) => Promise<boolean>,
     moveCommand: (sessionId: string, toolCallId: string) => Promise<void>, moveWait: number, commands: AcpCommands, terminals: AcpTerminals | null = null) {
     this.turn = turn;
+    this.last = turn;
     this.listener = listener;
     this.timer = timer;
     this.wakeGrace = wakeGrace;
@@ -127,6 +130,8 @@ export class AcpChannel implements IAcpClientListener {
     }
     const promptId = AcpChannel.promptIdOf(params);
     const waking = this.waking ?? (Object.isNull(promptId) ? null : await this.wakeAsync(promptId));
+    if (!Object.isNull(promptId) && this.refused.has(promptId))
+      return;
     if (Object.isNull(waking) || (promptId !== waking.promptId && (this.turn.isActive || !Object.isNull(promptId)))) {
       await this.turn.onNotificationAsync(method, params);
       return;
@@ -170,6 +175,7 @@ export class AcpChannel implements IAcpClientListener {
 
   private expect(promptId: string, wake: TurnWake): void {
     const waited = new AbortController();
+    this.refused.delete(promptId);
     this.expected.set(promptId, { wake, waited });
     void this.timer.delayAsync(this.wakeGrace, waited.signal).then(() => {
       this.expected.delete(promptId);
@@ -186,11 +192,14 @@ export class AcpChannel implements IAcpClientListener {
     const stopped = new AbortController();
     let waking: { promptId: string; turn: AcpTurn; target: WakeTurn } | null = null;
     try {
-      const target = await this.listener!.onWakeAsync(expected.wake);
+      const { taskId, command, compaction, description, precedesReply, waitsItsTurn, endedTaskIds } = expected.wake;
+      const target = await this.listener!.onWakeAsync(new TurnWake(taskId, command, compaction, description, precedesReply, waitsItsTurn, endedTaskIds,
+        this.last.isStopped));
       if (!Object.isNull(target)) {
-        target.onInterrupt(() => {
-          stopped.abort();
-          this.cancel(this.sessionId!);
+        target.onInterrupt(reason => {
+          stopped.abort(reason);
+          if (Object.isNull(waking) || this.waking === waking)
+            this.cancel(this.sessionId!);
         });
         waking = { promptId, turn: await this.createTurn(target, stopped.signal), target };
       }
@@ -199,12 +208,14 @@ export class AcpChannel implements IAcpClientListener {
       this.expected.delete(promptId);
     }
     if (Object.isNull(waking)) {
+      this.refused.add(promptId);
       this.cancel(this.sessionId!);
       this.settle();
       return null;
     }
     const { turn } = waking;
     this.waking = waking;
+    this.last = turn;
     await turn.beginAsync(this.sessionId!, true, this.observed!);
     this.keep(turn);
     this.woken.push(turn);

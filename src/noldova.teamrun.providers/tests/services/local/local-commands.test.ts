@@ -196,6 +196,36 @@ export class LocalCommandsTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
+  public async saysWhetherTheReplyBeforeAnEndWasStoppedSoAWaitingMessageGoesFirstAsync(stopped: boolean): Promise<void> {
+    await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("one", "first", { background: true }),
+      SharedChat.call("run_command", { command: "wait later; echo second", background: true }), { text: "Looking." }, { text: "Done." });
+    const held = Promise.withResolvers<void>();
+    chat.listener.heldDetail = held.promise;
+    chat.listener.heldDetailText = "Looking.";
+    const stop = new AbortController();
+
+    const running = chat.runAsync([], { mode: "allow-all", signal: stop.signal });
+    await chat.listener.textAsync("Looking.");
+    if (stopped)
+      stop.abort();
+    held.resolve();
+    const first = await running;
+    chat.starter.signal("go");
+    await Wait.until(() => chat.listener.droppedTasks.length === 1, "The refused reply's end wasn't kept.", LocalCommandsTests.PATIENCE);
+    await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
+    const told = chat.toldAt(3);
+    chat.starter.signal("later");
+    await Wait.until(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.", LocalCommandsTests.PATIENCE);
+
+    Assert.areEqual(stopped ? TurnOutcome.Interrupted : TurnOutcome.Completed, first.outcome);
+    Assert.areEqual(JSON.stringify([stopped, false]), JSON.stringify(chat.listener.wakes.map(t => t.followsStop)));
+    Assert.areEqual(JSON.stringify(chat.listener.taskStarts.map(t => [t.taskId])), JSON.stringify(chat.listener.wakes.map(t => t.endedTaskIds)));
+    Assert.isTrue(told.includes("first\n[exit code 0]"), told);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
   public async tellsAnEndAgainWithTheNextMessageWhenTheTurnToldItFailedBeforeItsFirstAnswerAsync(woken: boolean): Promise<void> {
     await using chat = await LocalCommandsTests.playedAsync(LocalCommandsTests.play("begun", "finished", { background: true }), { text: "Waiting." }, { error: "The model stopped." },
       { text: "Done." }, { text: "Done again." });

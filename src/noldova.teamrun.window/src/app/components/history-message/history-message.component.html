@@ -24,7 +24,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (hasNameWork()) {
     <div #line nolMessageHeader nolTeamrunRowStart class="activity-line name-work">
-      @if (isWorkActive()) {
+      @if (showsWorkDot()) {
         <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" [nolTeamrunTextClick]="nameOpens() ? line : null"
           aria-hidden="true"></span>
       } @else {
@@ -50,8 +50,15 @@ LICENSE file in the root directory of this source tree.
   @if (waitsForTurn()) {
     <span nolMessageHeader class="turn-waiting">{{ resources.waitingTurnWord }}</span>
   }
+  @if (waitsForTurn()) {
+    <button type="button" nol-icon-button nolMessageHeader class="turn-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
+      [attr.aria-description]="author().name" [attr.aria-disabled]="isLeavingQueue() ? 'true' : null" (click)="removeFromQueue()"></button>
+  }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="header-chip sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
+  }
+  @if (isUrgent()) {
+    <nol-chip nolMessageHeader class="header-chip urgent-chip" [kind]="taskKind">{{ resources.urgentChip }}</nol-chip>
   }
   @if (statusLabel(); as label) {
     <nol-chip nolMessageHeader class="header-chip" [kind]="statusKind()">{{ label }}</nol-chip>
@@ -76,7 +83,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
-      @if (isWorkActive()) {
+      @if (showsWorkDot()) {
         <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()" aria-hidden="true"></span>
       }
       <p class="activity-label">{{ activityLabel() }}</p>
@@ -176,7 +183,7 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.activitySlot" [nolMessageSlotLine]="true">
     @if (areSlotsShown()) {
       <div #line class="activity-line">
-        @if (isWorkActive()) {
+        @if (showsWorkDot()) {
           <span class="running-dot activity-dot" [class.waiting]="isWorkWaiting()"
             [nolTeamrunTextClick]="fold().isLastTextOnly && groupHasSteps() ? line : null" aria-hidden="true"></span>
         }
@@ -417,6 +424,9 @@ LICENSE file in the root directory of this source tree.
 <ng-template #liveStep>
   @if (latestStep(); as step) {
     <p class="activity-step">
+      @if (hasLiveDot()) {
+        <span class="running-dot live-mark" aria-hidden="true"></span>
+      }
       @if (liveOpens()) {
         <button type="button" class="step-live-toggle" data-nol-resizes-row [attr.aria-expanded]="isLiveStepOpen()" (click)="toggleLiveStep(step.sequence)">
           <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
@@ -428,16 +438,17 @@ LICENSE file in the root directory of this source tree.
           <span class="activity-step-title" [nolTooltip]="step.fullTitle" [nolTooltipTruncated]="step.fullTitle === step.title">{{ stepTitleOf(step) }}</span>
         </span>
       }
+      @let movable = liveMovable();
+      @let waiting = liveWaiting();
       <span class="step-live-end">
-        @let movable = liveMovable();
         @if (movable !== null) {
           <button type="button" nol-button class="step-move-live" [variant]="text" [size]="compact" [attr.aria-disabled]="pendingMoves().has(liveCardMessage().id, movable) ? 'true' : null"
             (click)="moveCommand(movable, liveCardMessage())">{{ resources.moveToBackgroundLabel }}</button>
         }
-        @if (liveWaiting(); as waiting) {
+        @if (waiting !== null) {
           <span class="step-live-waiting">{{ waiting }}</span>
         } @else {
-          <span class="step-live-state" role="img" [attr.aria-label]="resources.liveStepRunningLabel"><nol-spinner /></span>
+          <span class="run-state step-live-state">{{ resources.liveStepRunningLabel }}</span>
         }
       </span>
     </p>

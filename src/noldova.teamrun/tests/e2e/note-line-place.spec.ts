@@ -172,6 +172,7 @@ test("a note's blue dot stands at a running reply's text edge with its text afte
   await expect(more).toBeHidden();
   await NoteLinePlace.expectInLineAsync(page, 1, "with one note");
   expect(app.unexpectedFailures).toEqual([]);
+  await ChatDocks.quitAsync(app, [], true);
 });
 
 test("a note's buttons stand under it when it doesn't fit beside them, in a wide, a half-width and a side-panel chat, with several notes and one",
@@ -197,6 +198,7 @@ test("a note's buttons stand under it when it doesn't fit beside them, in a wide
     await NoteLinePlace.keepNewestAsync(panel);
     await NoteLinePlace.expectButtonsAsync(panel, NoteLinePlace.UNDER, "the only one in the side panel");
     expect(app.unexpectedFailures).toEqual([]);
+    await ChatDocks.quitAsync(app, [], true);
   });
 
 test("a note's buttons stay within a side-panel chat at the largest message text size, with several notes, folded and open", async ({ app }) => {
@@ -213,4 +215,5 @@ test("a note's buttons stay within a side-panel chat at the largest message text
   await expect(panel.getByRole("button", { name: "Show less", exact: true })).toBeVisible();
   await NoteLinePlace.expectWithinAsync(panel, "open");
   expect(app.unexpectedFailures).toEqual([]);
+  await ChatDocks.quitAsync(app, [], true);
 });

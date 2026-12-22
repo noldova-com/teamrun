@@ -80,6 +80,10 @@ export class HeaderGroups {
     return !Object.isNull(before) && this.partOf(before).groupEnd > run.first.sequence;
   }
 
+  public isUnderReply(run: WorkRun): boolean {
+    return !ChatDetails.lastTextOnly() && this.rows.shownBefore(run.first)?.author === MessageAuthor.Provider;
+  }
+
   public othersOn(run: WorkRun, workers: readonly Message[]): readonly string[] {
     const above = this.rows.shownBefore(run.first);
     const replies = [...run.replies, ...workers].filter(t => !this.formatter.isWaitingForTurn(t));
