@@ -4142,6 +4142,8 @@ export declare class Resources {
   /** The field of a `call_mcp_tool` input that names the server's tool: `ToolName`. */
   public static readonly antigravityMcpToolField: string;
   public static readonly antigravityMcpArgumentsField: string;
+  /** The title of a `call_mcp_tool` call that types into a terminal, as Antigravity asks for it: `MCP Tool terminal_write`. */
+  public static readonly antigravityTerminalWriteTitle: string;
   /** All fields of a `call_mcp_tool` input: `ServerName`, `ToolName` and `Arguments`. */
   public static readonly antigravityMcpFields: readonly string[];
   /** The Antigravity CLI's program name outside Windows, `agy`, on `PATH`, in `~/.local/bin` and in TeamRun's version folders. */

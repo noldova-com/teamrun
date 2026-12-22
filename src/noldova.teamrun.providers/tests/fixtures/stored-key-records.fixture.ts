@@ -128,8 +128,7 @@ export class StoredKeyRecords {
     ["an ACP agent's request that names the tool", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ title: "teamrun-terminal_write", rawInput: StoredKeyRecords.input(t) }))],
     ["Grok's routed request", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t, {}))],
     ["Grok's routed request titled by its router", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t, { title: "use_tool" }))],
-    ["Antigravity's wrapped request", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ name: "call_mcp_tool", title: "MCP Tool terminal_write",
-      args: StoredKeyRecords.wrapped(t), rawInput: StoredKeyRecords.wrapped(t) }))]
+    ["Antigravity's wrapped request", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t, {}))]
   ]);
 
   public static readonly leftRequests: ReadonlyMap<string, StoredKeyRecord> = new Map([
@@ -152,8 +151,15 @@ export class StoredKeyRecords {
       { server: "other", message: "Allow the other MCP server to run tool \"terminal_write\"?", tool: null, arguments: { terminal_id: "t1", key: t } }))],
     ["an ACP request that names another server", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ title: "teamrun-terminal_write", rawInput: StoredKeyRecords.input(t),
       _meta: { "gemini-cli": { mcp: { server_name: "other", tool_name: "terminal_write" } } } }))],
-    ["an ACP request for another server's tool", new StoredKeyRecord(t => StoredKeyRecords.acpRequest(
-      { name: "call_mcp_tool", rawInput: { ServerName: "other", ToolName: "terminal_write", Arguments: StoredKeyRecords.input(t) } }))],
+    ["an ACP request for another server's tool", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t,
+      { args: { ...StoredKeyRecords.wrapped(t), ServerName: "other" }, rawInput: { ...StoredKeyRecords.wrapped(t), ServerName: "other" } }))],
+    ["a wrapped request for another tool", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t,
+      { args: { ...StoredKeyRecords.wrapped(t), ToolName: "echo" }, rawInput: { ...StoredKeyRecords.wrapped(t), ToolName: "echo" } }))],
+    ["a wrapped request with another title", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t, { title: "MCP Tool echo" }))],
+    ["a wrapped request without a title", new StoredKeyRecord(t => StoredKeyRecords.acpRequest(
+      { name: "call_mcp_tool", args: StoredKeyRecords.wrapped(t), rawInput: StoredKeyRecords.wrapped(t) }))],
+    ["a wrapped request without its copy", new StoredKeyRecord(t => StoredKeyRecords.acpRequest(
+      { name: "call_mcp_tool", title: "MCP Tool terminal_write", rawInput: StoredKeyRecords.wrapped(t) }))],
     ["an ACP request routed to another server's tool", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ title: "teamrun__terminal_write",
       rawInput: { ...StoredKeyRecords.input(t), tool_name: "other__terminal_write" } }))],
     ["a routed request whose metadata names another server", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t,
@@ -170,11 +176,11 @@ export class StoredKeyRecords {
       { rawInput: { tool_name: "teamrun__terminal_write", tool_input: StoredKeyRecords.input(t), server: "other" } }))],
     ["a routed request with keys in a list", new StoredKeyRecord(t => StoredKeyRecords.routedRequest(t,
       { rawInput: { tool_name: "teamrun__terminal_write", tool_input: { terminal_id: "t1", keys: [t] } } }))],
-    ["a wrapped request with metadata", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ name: "call_mcp_tool", rawInput: StoredKeyRecords.wrapped(t),
+    ["a wrapped request with metadata", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t, {
       _meta: { "gemini-cli": { mcp: { server_name: "other", tool_name: "terminal_write" } } } }))],
-    ["a wrapped request with a field too many", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ name: "call_mcp_tool", rawInput: { ...StoredKeyRecords.wrapped(t), server: "other" } }))],
-    ["a wrapped request whose copy differs", new StoredKeyRecord(t => StoredKeyRecords.acpRequest(
-      { name: "call_mcp_tool", args: StoredKeyRecords.wrapped("other keys"), rawInput: StoredKeyRecords.wrapped(t) }))],
+    ["a wrapped request with a field too many", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t,
+      { args: { ...StoredKeyRecords.wrapped(t), server: "other" }, rawInput: { ...StoredKeyRecords.wrapped(t), server: "other" } }))],
+    ["a wrapped request whose copy differs", new StoredKeyRecord(t => StoredKeyRecords.wrappedRequest(t, { args: StoredKeyRecords.wrapped("other keys") }))],
     ["an ACP request without a title", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ rawInput: StoredKeyRecords.input(t) }))],
     ["an ACP request written as text", new StoredKeyRecord(t => StoredKeyRecords.acpRequest({ title: "teamrun-terminal_write", rawInput: JSON.stringify(StoredKeyRecords.input(t)) }))],
     ["an ACP request without a session", new StoredKeyRecord(t => StoredKeyRecords.request("Tool", "other", { toolCall: { title: "teamrun-terminal_write", rawInput: StoredKeyRecords.input(t) } }))],
@@ -239,6 +245,11 @@ export class StoredKeyRecords {
 
   private static wrapped(keys: string): JsonObject {
     return { Arguments: StoredKeyRecords.input(keys), ServerName: "teamrun", ToolName: "terminal_write" };
+  }
+
+  private static wrappedRequest(keys: string, call: JsonObject): JsonObject {
+    return StoredKeyRecords.acpRequest({ kind: "execute", name: "call_mcp_tool", title: "MCP Tool terminal_write", args: StoredKeyRecords.wrapped(keys),
+      rawInput: StoredKeyRecords.wrapped(keys), ...call });
   }
 
   private static routedRequest(keys: string, call: JsonObject): JsonObject {

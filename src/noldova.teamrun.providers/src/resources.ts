@@ -902,6 +902,7 @@ export class Resources {
   public static readonly antigravityMcpServerField: string = "ServerName";
   public static readonly antigravityMcpToolField: string = "ToolName";
   public static readonly antigravityMcpArgumentsField: string = "Arguments";
+  public static readonly antigravityTerminalWriteTitle: string = "MCP Tool terminal_write";
   public static readonly antigravityMcpFields: readonly string[] = ["ServerName", "ToolName", "Arguments"];
   public static readonly antigravityUsageArgument: string = "usage";
   public static readonly antigravityTierField: string = "tier";

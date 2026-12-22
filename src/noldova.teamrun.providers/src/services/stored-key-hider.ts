@@ -132,9 +132,10 @@ export class StoredKeyHider implements IStoredKeyHider {
 
   private static isOwnRequest(call: JsonObject, raw: JsonObject): boolean {
     const isRouted = !Object.isNull(StoredKeyHider.argumentsFieldOf(call, raw));
-    if (Object.hasOwn(call, Resources.nameField))
-      return isRouted && !Object.hasOwn(call, Resources.acpMetaField) && StoredKeyHider.hasOnly(raw, Resources.antigravityMcpFields);
     const title = call[Resources.titleField];
+    if (Object.hasOwn(call, Resources.nameField))
+      return isRouted && title === Resources.antigravityTerminalWriteTitle && Object.hasOwn(call, Resources.acpArgsField)
+        && !Object.hasOwn(call, Resources.acpMetaField) && StoredKeyHider.hasOnly(raw, Resources.antigravityMcpFields);
     if (!Object.hasOwn(raw, Resources.useToolNameField))
       return StoredKeyHider.isOwnTool(title) && !Object.hasOwn(call, Resources.acpMetaField);
     return isRouted && StoredKeyHider.isGrokRouter(call[Resources.acpMetaField] ?? null) && StoredKeyHider.hasOnly(raw, Resources.useToolFields)
