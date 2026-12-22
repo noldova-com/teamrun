@@ -33,6 +33,7 @@ import { HandedTeammate } from "../../models/handed-teammate.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -183,8 +184,10 @@ export class ChildRuns {
       const runs = Object.isNull(now) ? requested : now.requested;
       const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
       const reads = Object.isNull(now) ? readOnly : ReadOnlyLaunch.isReadOnly(runs, this.registry.get(runs.kind));
-      const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, Object.isNull(now) ? turn.provider : now.provider,
-        launched => this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal])));
+      const chosen = Object.isNull(now) ? turn.provider : now.provider;
+      const selectAsync = (launched: Provider | null): Promise<SharedMcpSelection> =>
+        this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal]));
+      const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, chosen, selectAsync);
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
@@ -202,7 +205,8 @@ export class ChildRuns {
       child.useInstructionEdits(edits);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, edits),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits);
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits,
+        isExplorer ? undefined : async () => await parent.hasLeftPlanAsync(child.id) ? await selectAsync(chosen) : SharedMcpSelection.none);
     };
     this.subAgents.set(child.id, child);
     this.watchUntilReleased(child, turn);

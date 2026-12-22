@@ -3290,6 +3290,36 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async selectsTheSharedServersOfAHandedTeammateOnlyOnceItLeftItsPlanAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    other.planMode = "plan";
+    other.sharedServerUnavailable = () => null;
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, dana.providerId, true));
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const seen: string[] = [];
+    other.holdTurn = async request => {
+      const names = async (): Promise<string> => (await request.selectServersAsync()).servers.map(t => t.name).join();
+      seen.push(request.sharedServers.map(t => t.name).join(), await names());
+      other.lastListener?.onPlanLeft?.();
+      seen.push(await names());
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.areEqual(JSON.stringify(["", "", "search"]), JSON.stringify(seen));
+  }
+
+  @TestMethod
   public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "ask");

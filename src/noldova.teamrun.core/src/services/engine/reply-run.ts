@@ -260,8 +260,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteMovedAsync(moved, Object.isNull(handover) ? { source: Resources.sustainSource }
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
-      for (const note of notes)
-        await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
+      await this.noteServersAsync(notes);
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
       const gate = this.launchGate;
@@ -437,6 +436,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     this.stopRefused(verdict.refusal);
     return false;
+  }
+
+  public async hasLeftPlanAsync(helper: string | null = null): Promise<boolean> {
+    if (Object.isNull(helper) ? !this.leftPlan || !Object.isNull(await this.readsAsync()) : !this.helpersLeftPlan.has(helper))
+      return false;
+    return Object.isNull((await this.grantVerdictAsync(ModeGatePath.Grant, helper)).refusal);
+  }
+
+  public async noteServersAsync(notes: readonly string[]): Promise<void> {
+    for (const note of notes)
+      await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
   }
 
   public onPlanReturned(): void {
@@ -1646,7 +1656,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
     const chats = this.chats;
-    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || !this.provenance.requested.planFirst || Object.isNull(chats)
+    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || Object.isNull(chats)
+      || !this.provenance.requested.planFirst && !this.returnedToPlan
       || (await chats.findAsync(this.message.chatId))?.plansFirst(this.message.teammateId) !== true)
       return;
     let approved: boolean;

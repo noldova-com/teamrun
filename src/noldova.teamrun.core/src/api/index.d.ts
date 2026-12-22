@@ -9826,6 +9826,7 @@ export declare class TurnRequest {
    * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
+   * @param selectServers Selects the shared MCP servers for the turn once its plan is approved; none by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -9852,7 +9853,8 @@ export declare class TurnRequest {
     extraDirectories?: readonly string[],
     memory?: TurnMemory | null,
     delegates?: boolean,
-    instructionEdits?: ReadonlyMap<string, string>);
+    instructionEdits?: ReadonlyMap<string, string>,
+    selectServers?: () => Promise<SharedMcpSelection>);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -9875,6 +9877,21 @@ export declare class TurnRequest {
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
+
+  /**
+   * Selects the shared MCP servers of a turn that was launched to plan, and so without any, after the person approved its plan. It asks the
+   * same consent as a launch does, and notes in the reply the servers left out. An adapter that keeps the session it planned in calls it once
+   * it has reported `onPlanLeft`.
+   * @returns The selection; none when the reply still plans, or its mode only reads or is no longer allowed.
+   */
+  public selectServersAsync(): Promise<SharedMcpSelection>;
+
+  /**
+   * This request with other shared MCP servers.
+   * @param selection The servers, with their saved secrets' values.
+   * @returns A new request, the same in all else.
+   */
+  public withServers(selection: SharedMcpSelection): TurnRequest;
 
   /**
    * This request with other settings.
@@ -14383,6 +14400,19 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param helper The id of the helper whose turn left it, or `null` (the default) for the reply's own turn.
    */
   public onPlanLeft(helper?: string | null): void;
+
+  /**
+   * Tells whether a turn that planned may now work: it left its plan mode, its tools no longer only read, and the gate still allows its mode.
+   * @param helper The id of the helper whose turn it is, or `null` (the default) for the reply's own turn.
+   * @returns Whether it may, so its shared MCP servers can be selected.
+   */
+  public hasLeftPlanAsync(helper?: string | null): Promise<boolean>;
+
+  /**
+   * Adds the notes about shared MCP servers a turn was left without.
+   * @param notes The notes, one step each.
+   */
+  public noteServersAsync(notes: readonly string[]): Promise<void>;
 
   /**
    * Notes that the reply's own session returned to its plan mode after Plan first was turned on during the turn, so its gate checks a later plan

@@ -98,6 +98,7 @@ export class LocalResources {
   public static readonly submitPlan: string = "submit_plan";
   public static readonly planNote: string = "[TeamRun] You're in plan mode: read what you need, change nothing, and hand in your plan with submit_plan when it's complete.";
   public static readonly planShown: string = "The person sees the checklist.";
+  public static readonly planStepsMissing: string = "Give at least one step with its text in steps. The checklist the person sees hasn't changed.";
   public static readonly planMissing: string = "Give the whole plan as text in plan.";
   public static readonly planKept: string = "The person wants you to keep planning, so you still can't change anything. End your reply by asking what the plan should do differently.";
   public static readonly planApproved: string = "The person approved the plan, and you can now change files and run commands as far as this chat's mode allows. Carry it out.";

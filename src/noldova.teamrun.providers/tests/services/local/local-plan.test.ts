@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
+import { TurnOutcome, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
 
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
@@ -51,9 +51,9 @@ export class LocalPlanTests {
     const decision = Promise.withResolvers<string>();
     chat.listener.heldDecisions.push(decision.promise);
 
-    const running = chat.runAsync([web.definitionOf("web")], { mode: "allow-all", planFirst: true });
+    const running = chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")] });
     await Wait.until(() => chat.listener.asks.length === 1, "The model didn't hand in its plan.");
-    const before = [web.countOf("tools/call"), chat.starter.processes.length];
+    const before = [web.countOf("initialize"), chat.starter.processes.length];
     decision.resolve("approve-plan");
     await running;
 
@@ -101,28 +101,98 @@ export class LocalPlanTests {
     await using chat = await SharedChat.startAsync(
       SharedChat.call("update_plan", { steps: [{ step: "Read", status: "completed" },
         { step: "Write", status: "in_progress" }, { step: "Test", status: "later" }, { step: "Ship" }] }),
-      SharedChat.call("update_plan", { steps: "Read, then write" }), { text: "Done." });
+      SharedChat.call("update_plan", { steps: "Read, then write" }), SharedChat.call("update_plan", { steps: [] }),
+      SharedChat.call("update_plan", { steps: [{ step: " ", status: "completed" }] }),
+      SharedChat.call("update_plan", { steps: [{ step: "Read", status: "completed" }, { step: "Write", status: "completed" }] }), { text: "Done." });
 
     await chat.runAsync([]);
 
     const plans = chat.listener.details.filter(t => t.kind === DetailKind.Plan);
-    Assert.areEqual(JSON.stringify(["teamrun-plan"]), JSON.stringify(plans.map(t => t.providerItemId)));
-    Assert.areEqual(JSON.stringify([["Read", PlanStepStatus.Completed], ["Write", PlanStepStatus.InProgress],
-      ["Test", PlanStepStatus.Pending], ["Ship", PlanStepStatus.Pending]]),
-      JSON.stringify(plans.flatMap(t => ReplyPlan.fromJson(t.payload).steps.map(u => [u.text, u.status]))));
+    Assert.areEqual(JSON.stringify(["teamrun-plan", "teamrun-plan"]), JSON.stringify(plans.map(t => t.providerItemId)));
+    Assert.areEqual(JSON.stringify([[["Read", PlanStepStatus.Completed], ["Write", PlanStepStatus.InProgress],
+      ["Test", PlanStepStatus.Pending], ["Ship", PlanStepStatus.Pending]], [["Read", PlanStepStatus.Completed], ["Write", PlanStepStatus.Completed]]]),
+      JSON.stringify(plans.map(t => ReplyPlan.fromJson(t.payload).steps.map(u => [u.text, u.status]))));
     Assert.areEqual("The person sees the checklist.", chat.toldAt(1));
     Assert.isTrue(chat.toldAt(2).includes("steps"), chat.toldAt(2));
+    Assert.isTrue([3, 4].every(t => chat.toldAt(t).startsWith("Give at least one step")), chat.toldAt(3));
+    Assert.areEqual("The person sees the checklist.", chat.toldAt(5));
     Assert.areEqual(0, chat.listener.asks.length);
   }
 
   @TestMethod
   public async failsWhenTheChecklistCantBeKeptAsync(): Promise<void> {
-    await using chat = await SharedChat.startAsync(SharedChat.call("update_plan", { steps: [] }));
+    await using chat = await SharedChat.startAsync(SharedChat.call("update_plan", { steps: [{ step: "Read" }] }));
     chat.listener.refusedDetail = String.empty;
 
     const result = await chat.runAsync([]);
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Failed, "The listener refused the detail."]), JSON.stringify([result.outcome, result.error]));
+  }
+
+  @TestMethod
+  public async listsTeamRunsToolsAgainOnceThePlanIsApprovedAsync(): Promise<void> {
+    const called: string[] = [];
+    const lists: (readonly string[])[] = [["look"], ["look", "tidy"]];
+    const tools = new TurnTools({
+      listToolsAsync: () => Promise.resolve((lists.shift() ?? []).map(t => ({ name: t, inputSchema: { type: "object" }, annotations: { readOnlyHint: t === "look" } }))),
+      callToolAsync: name => {
+        called.push(name);
+        return Promise.resolve({ content: [{ type: "text", text: "Tidied" }] });
+      }
+    }, []);
+    await using chat = await SharedChat.startAsync(SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("tidy"), { text: "Done." });
+    chat.listener.decisions.push("approve-plan");
+
+    await chat.runAsync([], { mode: "allow-all", planFirst: true, tools });
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([0, 1].map(t => chat.server.toolNames(t).includes("tidy"))));
+    Assert.areEqual(JSON.stringify([["tidy"], "Tidied"]), JSON.stringify([called, chat.toldAt(2)]));
+  }
+
+  @TestMethod
+  public async keepsPlanningWhenPlanFirstIsTurnedOnAgainWhileTheApprovedPlanIsStoredAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), { text: "What should change?" });
+    const decision = Promise.withResolvers<string>();
+    const stored = Promise.withResolvers<void>();
+    chat.listener.heldDecisions.push(decision.promise);
+
+    const running = chat.runAsync([], { mode: "allow-all", planFirst: true });
+    await Wait.until(() => chat.listener.asks.length === 1, "The model didn't hand in its plan.");
+    chat.listener.heldDetail = stored.promise;
+    decision.resolve("approve-plan");
+    await Wait.until(() => chat.listener.details.filter(t => t.kind === DetailKind.Plan).length === 2, "The approved plan wasn't stored.");
+    const refused = await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
+    stored.resolve();
+    await running;
+
+    Assert.areEqual(0, refused.length);
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(["submit_plan", "write_file"].map(t => chat.server.toolNames(1).includes(t))));
+    Assert.isTrue(chat.toldAt(1).startsWith("The person wants you to keep planning"), chat.toldAt(1));
+    Assert.areEqual(JSON.stringify([0, []]), JSON.stringify([chat.listener.planLefts, chat.listener.leftPlans]));
+    Assert.areEqual(JSON.stringify([[LocalPlanTests.PLAN, false, false], [LocalPlanTests.PLAN, true, false], [LocalPlanTests.PLAN, false, true]]),
+      LocalPlanTests.plans(chat));
+  }
+
+  @TestMethod
+  public async connectsNoSharedServerWhenPlanFirstIsTurnedOnAgainRightAfterThePlanWasLeftAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
+    await using chat = await SharedChat.startAsync(SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }),
+      SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), { text: "Done." });
+    chat.listener.decisions.push("approve-plan", "approve-plan");
+    const connections: number[] = [];
+    chat.listener.onPlanLeftAsync = async () => {
+      connections.push(web.countOf("initialize"));
+      if (connections.length === 1)
+        await chat.adapter.plansFirst([String(chat.listener.starts[0]?.nativeSessionId)]);
+    };
+
+    await chat.runAsync([], { mode: "allow-all", planFirst: true, plannedServers: [web.definitionOf("web")] });
+
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(connections));
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify([1, 2].map(t => chat.server.toolNames(t).includes("submit_plan"))));
+    Assert.isTrue(chat.toldAt(1).includes("[TeamRun] You're in plan mode"), chat.toldAt(1));
+    Assert.isTrue(chat.server.toolNames(2).some(t => t.startsWith("mcp__web__")));
+    Assert.areEqual(1, chat.listener.planReturns);
   }
 
   @TestMethod

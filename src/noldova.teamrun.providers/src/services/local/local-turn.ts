@@ -62,7 +62,7 @@ export class LocalTurn {
   private readonly file: string;
   private readonly thinking: JsonObject;
   private readonly host: IMcpToolHost | null;
-  private readonly shared: readonly LocalMcpTool[];
+  private readonly serveAsync: () => Promise<readonly LocalMcpTool[]>;
   private readonly stream: DeltaStream;
   private readonly usage: LocalTurnUsage;
   private readonly room: LocalRoom;
@@ -70,6 +70,8 @@ export class LocalTurn {
   private readonly history: LocalChatMessage[] = [];
   private readonly plan: LocalPlan;
   private mode: string;
+  private shared: readonly LocalMcpTool[];
+  private serves: boolean;
   private listed: readonly LocalHostTool[] = [];
   private modeNote: string | null = null;
   private own: readonly LocalChatTool[] = [];
@@ -80,7 +82,8 @@ export class LocalTurn {
   private toolsAsText: boolean = false;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
-    window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[]) {
+    window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
+    serveAsync: () => Promise<readonly LocalMcpTool[]>) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
@@ -92,11 +95,13 @@ export class LocalTurn {
     this.thinking = thinking;
     this.host = Object.isNull(request.tools) ? null : request.tools.host;
     this.shared = shared;
+    this.serveAsync = serveAsync;
     this.stream = new DeltaStream(listener, LocalResources.streamInterval);
     this.usage = new LocalTurnUsage(window);
     this.room = new LocalRoom(window);
     this.plan = new LocalPlan(listener, signal);
     this.mode = request.requested.planFirst || request.requested.mode === LocalResources.planMode ? LocalResources.planMode : this.workingMode;
+    this.serves = this.mode !== LocalResources.planMode;
   }
 
   public async runAsync(resumed: boolean): Promise<void> {
@@ -125,8 +130,10 @@ export class LocalTurn {
   }
 
   public planFirst(): void {
-    if (this.mode === LocalResources.planMode)
+    if (this.mode === LocalResources.planMode) {
+      this.plan.planAgain();
       return;
+    }
     this.mode = LocalResources.planMode;
     this.modeNote = LocalResources.planNote;
     this.offerTools();
@@ -299,16 +306,24 @@ export class LocalTurn {
   private async planAsync(call: LocalToolCall): Promise<LocalToolResult> {
     if (call.name === LocalPlan.updatePlan)
       return await this.plan.updateAsync(call.input);
-    const approved = await this.plan.reviewAsync(call);
+    const approved = await this.plan.reviewAsync(call, () => this.leavePlan());
     if (Object.isNull(approved))
       return LocalToolResult.failed(LocalResources.planMissing);
     if (!approved)
       return LocalToolResult.denied(LocalResources.planKept);
+    await this.listener.onPlanLeftAsync(this.workingMode);
+    if (!this.serves && this.mode !== LocalResources.planMode) {
+      this.shared = await this.serveAsync();
+      this.serves = true;
+    }
+    await this.listToolsAsync();
+    return LocalToolResult.ok(LocalResources.planApproved);
+  }
+
+  private leavePlan(): void {
     this.mode = this.workingMode;
     this.offerTools();
     this.listener.onPlanLeft?.();
-    await this.listener.onPlanLeftAsync(this.mode);
-    return LocalToolResult.ok(LocalResources.planApproved);
   }
 
   private tell(call: LocalToolCall, output: string): void {

@@ -141,7 +141,8 @@ export class LocalAdapter implements IProviderAdapter {
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
       const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window,
-        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared);
+        thinking.requestOf(model.remoteId, thinking.settle(wanted)), this.sources, file, shared,
+        async () => await this.shared.openAsync(sessionId, request.withServers(await request.selectServersAsync()), listener, signal));
       this.turns.set(sessionId, turn);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
