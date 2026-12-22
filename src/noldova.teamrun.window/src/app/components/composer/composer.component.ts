@@ -105,7 +105,9 @@ import { ImageViewerData } from "../../models/image-viewer-data";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
+import { RecipientChoice } from "../../models/recipient-choice";
 import { RecipientMode } from "../../models/recipient-mode";
+import { UnaskedLevel } from "../../models/unasked-level";
 import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
@@ -509,7 +511,7 @@ export class ComposerComponent {
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
-    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading())));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -1694,6 +1696,10 @@ export class ComposerComponent {
   private async waitForReads(): Promise<boolean> {
     const conversationId = this.conversationId();
     const destination = this.destination();
+    const shown = this.recipientChoices();
+    let isLoaded = this.store.areMembersLoaded(conversationId);
+    let isFirstLoad = false;
+    let choices = JSON.stringify(shown);
     let failed = this.failedLists();
     const warned = this.warnedRecipients();
     const isStopping = this.stopping();
@@ -1705,7 +1711,13 @@ export class ComposerComponent {
         const failing = this.failedLists();
         if (holds.includes(SendHold.ReadsModels))
           failed = failed.filter(t => failing.includes(t));
-        if (this.destination() !== destination || (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t)))
+        isFirstLoad ||= !isLoaded && holds.includes(SendHold.ReadsChat);
+        if (!isLoaded && this.store.areMembersLoaded(conversationId)) {
+          isLoaded = true;
+          choices = JSON.stringify(this.recipientChoices());
+        }
+        if (this.destination() !== destination || JSON.stringify(this.recipientChoices()) !== choices || (this.stopping() && !isStopping)
+          || this.stoppedReplies().some(t => !stopped.includes(t)))
           resolve(false);
         else if (!this.isReading() && !holds.includes(SendHold.Acting))
           resolve(true);
@@ -1719,13 +1731,46 @@ export class ComposerComponent {
     this.leaveWait = null;
     for (const unwatch of watches)
       unwatch();
-    return isRead && this.destination() === destination && this.sendHolds().every(t => t === SendHold.Preparing)
+    return isRead && this.destination() === destination && JSON.stringify(this.recipientChoices()) === choices
+      && (!isFirstLoad || shown.length === 0 || (isLoaded && !shown.some(t => this.allowsMoreThan(t))))
+      && this.sendHolds().every(t => t === SendHold.Preparing)
       && this.failedLists().every(t => failed.includes(t)) && this.warnedRecipients().every(t => warned.includes(t));
   }
 
   private destination(): string {
+    const chat = this.store.conversation(this.conversationId());
     return JSON.stringify([this.conversationId(), this.kind(), this.ownProvider(), this.activeResponderId(), this.chosenProvider(),
-      this.addressed().map(t => [t.id, t.providerId]), this.model(), this.effort(), this.speed(), this.mode()]);
+      this.recipients().map(t => [t.id, t.providerId, t.settingsWith(null).toJson(), t.mode, chat?.plansFirst(t.id) === true]),
+      this.model(), this.effort(), this.speed(), this.mode()]);
+  }
+
+  private recipients(): readonly Teammate[] {
+    const addressed = this.addressed();
+    const responder = this.responder();
+    return addressed.length > 0 || Object.isNull(responder) ? addressed : [responder];
+  }
+
+  private recipientChoices(): readonly RecipientChoice[] {
+    const members = this.store.membersOf(this.conversationId());
+    return this.recipients().map(t => {
+      const member = members.find(u => u.teammateId === t.id);
+      return new RecipientChoice(t.id, member?.settings ?? null, member?.mode ?? null);
+    });
+  }
+
+  private allowsMoreThan(shown: RecipientChoice): boolean {
+    const teammate = this.store.teammate(shown.teammateId);
+    const mode = this.recipientChoices().find(t => t.teammateId === shown.teammateId)?.mode ?? null;
+    if (Object.isNull(teammate) || mode === shown.mode)
+      return false;
+    const catalog = this.catalogOf(teammate);
+    if (Object.isUndefined(catalog))
+      return true;
+    const before = catalog.modeOf(catalog.resolveMode(shown.mode) ?? teammate.mode);
+    const after = catalog.modeOf(catalog.resolveMode(mode) ?? teammate.mode);
+    if (!Object.isNull(catalog.planMode) && after?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
+      return false;
+    return after?.id !== before?.id && UnaskedLevel.of(after, UnaskedLevel.UNRESTRICTED) > UnaskedLevel.of(before, UnaskedLevel.READS);
   }
 
   private stoppedReplies(): readonly string[] {
