@@ -378,7 +378,7 @@ export class LocalCommandsTests {
 
     const result = await chat.runAsync([], { mode: "allow-all" });
     const started = await LocalCommandsTests.childAsync(chat);
-    await Wait.until(() => chat.starter.processes[0]?.hasExited === true, "The command's shell didn't end.", LocalCommandsTests.PATIENCE);
+    await Wait.until(() => !StdioMcpServer.isRunning(Number(chat.starter.processes[0]?.pid)), "The command's shell didn't end.", LocalCommandsTests.PATIENCE);
     const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
     await Wait.untilOrSettled(() => chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT) > 0, closing);
     const waits = [chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT - 1), chat.timer.pendingWithin(LocalCommandsTests.STOP_LIMIT)];
