@@ -364,7 +364,7 @@ export class SessionResetsTests {
   }
 
   @TestMethod
-  public async forksNoSessionFromBeforeTheResetWhenARewindEndsAtABackgroundTasksReply(): Promise<void> {
+  public async forksNoSessionFromBeforeTheResetWhenARewindToAMessageStoppedUnsentEndsAtABackgroundTasksReply(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     host.adapter.forksWhenResuming = true;
     const chat = await host.createChatAsync();
@@ -373,10 +373,14 @@ export class SessionResetsTests {
     const listener = host.adapter.lastListener;
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     await SessionResetsTests.wakeAsync(host, listener);
-    const next = await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", new RequestedSettings("fake", null, null), provider));
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the migration", new RequestedSettings("fake", null, null), provider));
+    await host.adapter.requested(2);
+    await host.engine.cancelAsync(new MessageIdParams(stopped.replies[0]?.id ?? ""));
     await host.engine.waitForIdle();
 
-    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, next.sent.id, false));
+    const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
 
     Assert.areEqual("session-1,session-1", await SessionResetsTests.sessionsAsync(host, chat.id));
     Assert.isFalse(rewound.sessionKept);
