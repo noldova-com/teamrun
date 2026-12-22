@@ -4742,9 +4742,9 @@ export declare class Resources {
   public static readonly owedRemovalsMigrationId: string;
   /** Creates `owedRemovals`, the files each delete left to remove, by kind and name. */
   public static readonly createOwedRemovals: string;
-  /** Records files as owed: `kind`, `path`, and the names as a JSON array; one already owed stays as it is. */
+  /** Records files as owed: `kind`, and the names as a JSON array; one already owed stays as it is. */
   public static readonly oweRemovals: string;
-  /** Reads the names and paths a kind still owes, oldest first: `kind`. */
+  /** Reads the names a kind still owes, oldest first: `kind`. */
   public static readonly selectOwedRemovals: string;
   /** Forgets owed files that are gone or in use again: `kind`, and the names as a JSON array. */
   public static readonly settleRemovals: string;
