@@ -32,7 +32,9 @@ test("a chat's scratch folder shows its size in the folder menu and in Settings'
   const items = dialog.locator(".nol-teamrun-scratch-item .nol-teamrun-scratch-label");
   const close = dialog.getByRole("button", { name: "Close", exact: true }).last();
 
+  const earlier = await page.locator(".nol-teamrun-folders").filter({ visible: true }).elementHandle();
   await page.getByRole("treeitem", { name: new RegExp(CHAT, "u") }).first().click({ timeout: 60_000 });
+  await earlier?.waitForElementState("hidden", { timeout: 60_000 });
   const panel = page.getByRole("tabpanel", { name: CHAT, exact: true });
   await panel.locator(".nol-teamrun-folders").filter({ visible: true }).click({ timeout: 60_000 });
   await expect(page.locator(".nol-teamrun-scratch-folder .nol-teamrun-folder-name")).toHaveText("4 KB in 2 items");
