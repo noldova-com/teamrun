@@ -42,7 +42,7 @@ export class InitialMigrationTests {
   @TestMethod
   public async createsTheSchemaInTheContext(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
 
     const tables = await InitialMigrationTests.namesAsync(context.database.connection, "table");
     const indexes = await InitialMigrationTests.namesAsync(context.database.connection, "index");

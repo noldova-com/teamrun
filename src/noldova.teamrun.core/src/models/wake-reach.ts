@@ -9,14 +9,19 @@
 import "@noldova/context.core";
 import type { Provider, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
+import { SharedMcpValues } from "./shared-mcp-values.js";
+
 export class WakeReach {
   public readonly readOnly: boolean;
   public readonly provider: Provider | null;
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
+  public readonly sharedValues: SharedMcpValues;
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]) {
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[],
+    sharedValues: SharedMcpValues = SharedMcpValues.none) {
     this.readOnly = readOnly;
     this.provider = provider;
     this.sharedServers = [...sharedServers];
+    this.sharedValues = sharedValues;
   }
 }

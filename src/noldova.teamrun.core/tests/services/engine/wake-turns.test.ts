@@ -641,6 +641,38 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async tellsAWakesReachFromItsLaunchOnceTheServersSavedValueWasReplacedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    host.adapter.savedSecretsUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const [first, second] = ["0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"].map(t => `teamrun.mcpSecret${t}`);
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["SEARCH_KEY"], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    host.secrets.values.set(first, "dummy-old");
+    host.secrets.values.set(second, "dummy-new");
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "SEARCH_KEY", first));
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string | null | undefined> => (await turn?.reachAsync())?.sharedValues.fingerprintOf("search");
+
+    const launched = host.adapter.requests.at(-1)?.sharedValues.fingerprintOf("search");
+    const before = await shown();
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "SEARCH_KEY", second));
+    const replaced = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(Object.isString(launched));
+    Assert.areEqual(launched, before);
+    Assert.isTrue(Object.isString(replaced) && replaced !== launched);
+  }
+
+  @TestMethod
   public async readsATeammatesWakeReachFromTheTeammatesOwnAccountAndNoAccountOnceTheTeammateIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.sharedServerUnavailable = () => null;

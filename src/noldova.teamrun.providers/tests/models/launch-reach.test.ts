@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SharedMcpValues, TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { LaunchReach, Resources } from "@noldova/teamrun.providers";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
@@ -133,6 +133,21 @@ export class LaunchReachTests {
       reach.exceeds(new WakeReach(false, provider, [docs, rerun])),
       reach.exceeds(new WakeReach(false, provider, [same, search]))
     ].join(","));
+  }
+
+  @TestMethod
+  @TestData("dummy-one", "dummy-one", false)
+  @TestData("dummy-one", "dummy-two", true)
+  @TestData("dummy-one", null, true)
+  @TestData(null, "dummy-one", true)
+  @TestData(null, null, false)
+  public stopsAWakeOnceASavedValueOfAServerTheSessionWasGivenWasReplacedRemovedOrAdded(given: string | null, now: string | null, exceeds: boolean): void {
+    const provider = LaunchReachTests.provider("acc-1", null, false);
+    const values = (value: string | null): SharedMcpValues => new SharedMcpValues(new Map([["search", new Map<string, string>(Object.isNull(value) ? [] : [["SEARCH_KEY", value]])],
+      ["wiki", new Map([["WIKI_KEY", String(value)]])]]));
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, [LaunchReachTests.search], values(given));
+
+    Assert.areEqual(exceeds, reach.exceeds(new WakeReach(false, provider, [LaunchReachTests.search], values(now))));
   }
 
   private static provider(id: string, apiKeyId: string | null, ownMcpServers: boolean, serverAddress: string | null = null): Provider {

@@ -21,6 +21,7 @@ import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 @TestClass
 export class MessageCompactionTests {
   private static readonly TIME: string = "2026-12-21T00:00:00.000Z";
+  private static readonly FULL: number = 2;
   private static readonly OUTPUT: string = Array.from({ length: 200 }, (_, i) => `line ${i} of the build output`).join("\n");
 
   @TestMethod
@@ -233,6 +234,93 @@ export class MessageCompactionTests {
     Assert.areEqual(String.empty, await next.readOwedAsync());
   }
 
+  @TestMethod
+  public async compactsWithoutWaitingForTheDiskAndRecordsTheEndWithAFlush(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    await MessageCompactionTests.saveAllAsync(host, MessageCompactionTests.idsOf(1));
+    await MessageCompactionTests.oweAsync(host);
+    using trap = new StatementTrap(host.connection);
+
+    await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
+
+    const marks = [Resources.commitWithoutFlush, Resources.compactMessage, Resources.commitWithFlush, Resources.forgetReclaim];
+    Assert.areEqual([
+      Resources.commitWithoutFlush, Resources.compactMessage, Resources.commitWithFlush,
+      Resources.commitWithoutFlush, Resources.commitWithFlush,
+      Resources.forgetReclaim
+    ].join("\n"), trap.statements.filter(t => marks.includes(t)).join("\n"));
+  }
+
+  @TestMethod
+  public async aMessageSavedRightAfterAStepStillWaitsForTheDisk(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    const saves: Promise<string>[] = [];
+    {
+      using _ = new StatementTrap(host.connection, t => {
+        if (t.text === Resources.compactMessage && saves.length === 0)
+          saves.push(host.connection.runInTransactionAsync(async save => {
+            const [owed] = await save.queryAsync(new SqlQuery(Resources.selectOwedCompaction));
+            const [level] = await save.queryAsync(new SqlQuery("SELECT synchronous AS count FROM pragma_synchronous"));
+            await save.executeAsync(new SqlQuery("UPDATE messages SET updatedAt = ? WHERE id = 'm1'", [MessageCompactionTests.TIME]));
+            const position = owed?.readInteger(Resources.positionColumn) ?? 0;
+            return `${position > 0 && position < ids.length} ${level?.readInteger(Resources.countColumn)}`;
+          }));
+        return t;
+      });
+      await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
+    }
+
+    Assert.areEqual(`true ${MessageCompactionTests.FULL}`, (await Promise.all(saves)).join());
+  }
+
+  @TestMethod
+  public async compactsAMessageThatComesBetweenItsLastStepAndTheEnd(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const whole = await MessageCompactionTests.saveAllAsync(host, MessageCompactionTests.idsOf(1));
+    await MessageCompactionTests.oweAsync(host);
+    const late = MessageCompactionTests.jsonOf("late");
+    const saves: Promise<void>[] = [];
+    let reads = 0;
+    {
+      using _ = new StatementTrap(host.connection, t => {
+        if (t.text === Resources.selectCompactionStepRows && ++reads === 2)
+          saves.push(host.saveAsync("late", 2, late));
+        return t;
+      });
+      Assert.isTrue(await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal));
+    }
+    await Promise.all(saves);
+
+    Assert.areEqual(1, saves.length);
+    Assert.areEqual(2, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual([...whole, late].join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
+    Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
+  public async aPowerLossUndoesAWholeStepOrNoneAndEveryMessageReadsAsItWas(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const ids = MessageCompactionTests.idsOf(3);
+    const whole = await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    await host.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
+    await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal);
+    const frames = host.countLogFrames();
+    const left = new Set<string>();
+
+    for (let frame = 0; frame < frames; frame++) {
+      await using after = await host.openCopyAsync(frame);
+      const stored = (await after.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length;
+      left.add(`${stored} ${await after.readOwedAsync()} ${await MessageCompactionTests.readPositionAsync(after)}`);
+      Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(after)).join("\n"));
+    }
+
+    Assert.areEqual([`0 ${Resources.compactWork} 0`, `3 ${Resources.compactWork},${Resources.vacuumWork} 3`].join("|"), [...left].join("|"));
+  }
+
   private static compactionOf(host: MessageChangeHost, reserve?: number): MessageCompaction {
     return new MessageCompaction(host.connection, new StoredValues(), new DiskRoom(host.context.dataDirectory, reserve));
   }
@@ -250,8 +338,7 @@ export class MessageCompactionTests {
   }
 
   private static async saveAllAsync(host: MessageChangeHost, ids: readonly string[]): Promise<readonly string[]> {
-    for (const [i, id] of ids.entries())
-      await host.saveAsync(id, i + 1, MessageCompactionTests.jsonOf(id));
+    await host.saveAllAsync(ids, t => MessageCompactionTests.jsonOf(t));
     return ids.map(t => MessageCompactionTests.jsonOf(t));
   }
 

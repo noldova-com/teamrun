@@ -394,6 +394,7 @@ With no file in the folder, a turn says no local model was found, and asks for a
   When the same tool calls give the same results five times in a row, the reply stops and says which call it was.
   When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary, and a line in the reply says so.
   A tool result too large for the context is cut in the middle for the model, and you still see it whole.
+- **Files:** a text file you add goes to the model with your message when it fits its context; when the server finds the message too long, it goes again without the file's text, and the reply says so; the model opens a longer or other file itself, without asking you.
 - **Limits:** a command stops after 120 seconds.
 - **Chat titles:** the model names a new chat.
   Without a chosen level, it's asked with thinking off where the model can turn thinking off, or else at the lowest level it names, so the title comes soon.

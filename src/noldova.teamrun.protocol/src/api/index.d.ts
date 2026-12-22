@@ -1192,9 +1192,8 @@ export declare enum MethodName {
    */
   TeammatePullRequestList = "TeammatePullRequestList",
   /**
-   * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
-   * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
-   * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
+   * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message
+   * text index, the newest first, each with a snippet around the match, and how many there are in all. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
    */
   MessageSearch = "MessageSearch",
   /**
@@ -3843,6 +3842,8 @@ export declare class Resources {
    * Name of the field saying a list cut a background task's command: `commandCut`.
    */
   public static readonly commandCutField: string;
+  /** JSON field: why TeamRun ended a background task, `endReason`. */
+  public static readonly endReasonField: string;
   /**
    * Name of the field naming the background task a page starts after: `afterTaskId`.
    */
@@ -5014,6 +5015,10 @@ export declare class BackgroundTask {
    * no description apart from its command.
    */
   public readonly description: string | null;
+  /**
+   * Why TeamRun ended the task itself, as a sentence a person reads, or `null` when it ended another way or no reason is known.
+   */
+  public readonly endReason: string | null;
 
   /**
    * Initializes the task.
@@ -5030,6 +5035,7 @@ export declare class BackgroundTask {
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param commandCut Whether a list cut the command; `false` by default.
    * @param description What the task is for, or `null`, the default; blank is `null`.
+   * @param endReason Why TeamRun ended the task itself, or `null`, the default; blank is `null`.
    * @throws ArgumentException when `id`, `chatId`, `messageId`, `kind`, `command` or
    * `startedAt` is blank, when a running task has an end time or an ended one has none, or when a
    * running task has an exit code.
@@ -5047,7 +5053,8 @@ export declare class BackgroundTask {
     output: string | null,
     subAgentId?: string | null,
     commandCut?: boolean,
-    description?: string | null);
+    description?: string | null,
+    endReason?: string | null);
 
   /**
    * Whether the task still runs.
@@ -5058,7 +5065,7 @@ export declare class BackgroundTask {
    * Reads the task from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `chatId`, `messageId`,
    * `kind`, `command`, `status`, the nullable integer `exitCode`, `startedAt`, the nullable
-   * `endedAt`, and `output`, and optionally `subAgentId`, the boolean `commandCut`, `false` when missing, and the nullable `description`, `null` when missing.
+   * `endedAt`, and `output`, and optionally `subAgentId`, the boolean `commandCut`, `false` when missing, and the nullable `description` and `endReason`, `null` when missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The task.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5069,7 +5076,7 @@ export declare class BackgroundTask {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `chatId`, `messageId`, `kind`, `command`, `status`,
-   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut` and the nullable `description`.
+   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut` and the nullable `description` and `endReason`.
    */
   public toJson(): JsonObject;
 
@@ -5102,10 +5109,11 @@ export declare class BackgroundTask {
    * @param status How the task ended; not `Running`.
    * @param exitCode The reported exit code, or `null`.
    * @param endedAt ISO 8601 timestamp of the end.
+   * @param endReason Why TeamRun ended the task itself; `null` by default.
    * @returns The copy.
    * @throws ArgumentException when `status` is `Running`.
    */
-  public withEnd(status: BackgroundTaskStatus, exitCode: number | null, endedAt: string): BackgroundTask;
+  public withEnd(status: BackgroundTaskStatus, exitCode: number | null, endedAt: string, endReason?: string | null): BackgroundTask;
 }
 
 /**

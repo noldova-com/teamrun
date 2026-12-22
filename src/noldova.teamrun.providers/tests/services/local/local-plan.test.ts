@@ -50,6 +50,7 @@ export class LocalPlanTests {
     await using chat = await SharedChat.startAsync(SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
       SharedChat.call("submit_plan", { plan: LocalPlanTests.PLAN }), SharedChat.call("mcp__web__count"), SharedChat.call("run_command", command),
       { text: "Done." });
+    chat.starter.endsCommands = true;
     const decision = Promise.withResolvers<string>();
     chat.listener.heldDecisions.push(decision.promise);
 
@@ -63,6 +64,7 @@ export class LocalPlanTests {
       JSON.stringify([1, 2].map(t => chat.toldAt(t))));
     Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify(before));
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([web.countOf("tools/call"), chat.starter.processes.length]));
+    Assert.areEqual("[exit code 0]", chat.toldAt(5));
   }
 
   @TestMethod
