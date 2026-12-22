@@ -49,6 +49,7 @@ test("a teammate closes its chat's Browser page, closing it again changes nothin
   await expect.poll(() => answers(SNAPSHOT).length, TeamRunApp.pollOf(60_000)).toBe(1);
   const chatId = /"id":"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-chats", "--json"]))?.[1] ?? "";
   const close = `${CodexDouble.BROWSER_PREFIX}${CLOSE_PANEL} ${JSON.stringify({ panel: "Page", chat_id: chatId })}`;
+  await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
 
   for (const count of [1, 2]) {
     await app.submitAsync(close);
