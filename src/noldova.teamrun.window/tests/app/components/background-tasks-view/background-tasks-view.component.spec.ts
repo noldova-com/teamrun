@@ -181,7 +181,7 @@ describe("BackgroundTasksViewComponent", () => {
       one<HTMLButtonElement>(".nol-tool-call-toggle", ended).click();
 
     await Wait.until(() => expect(one(".nol-tool-call-error > span:last-child", row("npm run dev")).textContent).toBe(reason));
-    expect(one(".nol-tool-call-status", row("npm run dev")).textContent?.trim()).toBe("Cancelled");
+    expect(one(".nol-tool-call-status", row("npm run dev")).textContent?.trim()).toBe(`Cancelled, ${reason}`);
   });
 
   it("starts each row with its state's glyph, the spinner while running, a check once done and a cross once failed, named by its state, and follows a task that ends", async () => {

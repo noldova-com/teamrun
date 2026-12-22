@@ -2505,7 +2505,7 @@ export class ReplyRunTests {
     host.messages.updateFoundAsync = () => Promise.reject(new RangeError("The disk is full."));
     for (const [index, log] of [host.log, null].entries()) {
       const reply = new Message(`starting-reply-${index}`, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Completed, [], ReplyRunTests.provenance, "t",
-        null, null, []);
+        "t", "t", []);
       await host.messages.insertAsync(reply);
       const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null, log);
       await run.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve()));
