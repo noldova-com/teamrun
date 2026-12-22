@@ -2050,8 +2050,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
    */
   findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
   /**
-   * Finds messages whose text details contain a text of at least 3 characters, case-insensitively, through the message text
-   * index, the newest first, each with a snippet around the match, and how many match in all; a shorter text finds none.
+   * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
+   * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
    * @returns The messages and their total.
    */
@@ -6167,6 +6167,14 @@ export declare class Resources {
    */
   public static readonly globSpecials: string;
   /**
+   * Matches the characters with a meaning of their own in a regular expression's character class: `\`, `]`, `^` and `-`.
+   */
+  public static readonly classSpecialsPattern: RegExp;
+  /**
+   * Replaces what `classSpecialsPattern` matched with itself after a backslash.
+   */
+  public static readonly classSpecialEscaped: string;
+  /**
    * The last code point the fold table reads: the end of the Supplementary Multilingual Plane, past which no character has a case.
    */
   public static readonly lastFoldedCodePoint: number;
@@ -8981,7 +8989,8 @@ export declare class Resources {
    * Renders the part of a text around the first match of a query, whitespace collapsed, with an ellipsis where the text
    * goes on.
    * @param text The text.
-   * @param query The text found in it; its first match with the spaces around it comes before one without them.
+   * @param query The text to find in it, whitespace as it was typed and characters folded as `foldClassOf` does; without a match, the snippet
+   * starts where the text does.
    * @returns The snippet.
    */
   public static formatSnippet(text: string, query: string): string;
@@ -11160,7 +11169,12 @@ export declare class WakeReach {
    */
   public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
+  /**
+   * The saved values that go with `sharedServers`, by which a provider tells a value changed since its launch; none by default.
+   */
+  public readonly sharedValues: SharedMcpValues;
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[], sharedValues?: SharedMcpValues);
 }
 
 /**
@@ -12539,14 +12553,15 @@ export declare class ChatsService implements IChatsService {
   public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text through the `messageText` FTS5 trigram index, as one quoted phrase, so a
+   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
+   * which indexes spaces as it does other characters, as one quoted phrase, so a
    * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
-   * @param params The text, trimmed, and the most messages.
+   * @param params The text and the most messages.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
@@ -12560,12 +12575,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
-   * @param shortenedReadLength The bytes of stored messages a page or a reply's steps with `shortensSteps` are read from;
-   * `Resources.shortenedReadLength` by default.
-   * @param foldedReadLength The bytes a page with `shortensSteps` reads past that, one message at a time, before it ends short;
-   * `Resources.foldedReadLength` by default.
    */
-  public constructor(context: DatabaseContext, shortenedReadLength?: number, foldedReadLength?: number);
+  public constructor(context: DatabaseContext);
 
   /**
    * @inheritdoc
@@ -16878,6 +16889,12 @@ export declare class SharedMcpValues {
    * A variable's saved value for a server, or `undefined` when the variable takes its value from the environment.
    */
   public valueOf(server: string, variable: string): string | undefined;
+  /**
+   * Tells whether a server's saved values changed, without telling them: a digest of them all, keyed with a random secret that this process alone
+   * holds in memory. It differs once a value is added, replaced or removed, and means nothing in another process.
+   * @returns The digest, or `null` when the server has no saved value.
+   */
+  public fingerprintOf(server: string): string | null;
 }
 
 /**
@@ -18069,6 +18086,49 @@ export declare class PushLogEntry {
   public get pushedAt(): string;
 }
 
+/** Git's log of one remote branch, as its file stood when it was looked at. */
+export declare class PushLogFile {
+  /** The remote's name, such as `origin`. */
+  public readonly remote: string;
+  /** The branch. */
+  public readonly branch: string;
+  /** The log file's path. */
+  public readonly path: string;
+  /** When the file was last written, in milliseconds since 1970. */
+  public readonly writtenAt: number;
+  /** The file's size in bytes. */
+  public readonly size: number;
+  /** What tells the file from another one at the same path. */
+  public readonly identity: string;
+  public constructor(remote: string, branch: string, path: string, writtenAt: number, size: number, identity: string);
+  /** Whether it is the same file, neither written nor resized between two looks at it. */
+  public isSameAs(other: PushLogFile): boolean;
+}
+
+/** A push as a line of Git's log tells it. */
+export declare class PushLogLine {
+  /** The commit the branch got. */
+  public readonly commit: string;
+  /** When Git logged it, in seconds since 1970. */
+  public readonly seconds: number;
+  public constructor(commit: string, seconds: number);
+}
+
+/** Keeps the pushes read from log files, so a file that hasn't changed is read once. */
+export declare class KeptPushLogs {
+  /**
+   * @param limit The size in bytes of the files it keeps the pushes of, 16 MB by default. The ones read first go first.
+   * @param countLimit How many files it keeps the pushes of, 50,000 by default.
+   */
+  public constructor(limit?: number, countLimit?: number);
+  /** The size in bytes of the files whose pushes it keeps. */
+  public get bytes(): number;
+  /** How many files it keeps the pushes of. An empty file isn't kept. */
+  public get count(): number;
+  /** Gives a log's pushes, and reads its file only when it isn't kept or has changed since. */
+  public readAsync(file: PushLogFile): Promise<readonly PushLogLine[]>;
+}
+
 /** The pushes read from the logs of some clones. */
 export declare class PushLog {
   /** The pushes. */
@@ -18257,9 +18317,18 @@ export declare class PushStepReader {
   public static shownIn(output: string): readonly ShownPush[];
 }
 
-/** Finds clones and reads their logs of pushed branches. One reader looks at each folder once. */
+/** Finds clones and reads their logs of pushed branches. One reader looks at each folder and each log file once. */
 export declare class PushLogReader {
-  public constructor();
+  /** @param logs What readers that follow one another keep of the logs; its own by default. */
+  public constructor(logs?: KeptPushLogs);
+  /**
+   * Whether the reader can go on being used.
+   * @param interval For how long after it was made, in milliseconds.
+   * @param limit With how many log files looked at, so what it keeps stays small; 50,000 by default.
+   */
+  public isFresh(interval: number, limit?: number): boolean;
+  /** Whether a reply ended before the reader was made, so its pushes were in the logs when the reader first looked at them. */
+  public covers(endedAt: string | null): boolean;
   /** Finds the checkout a folder is in, or `null`. */
   public placeOfAsync(folder: string): Promise<GitPlace | null>;
   /** Finds the checkout a folder is in and, unless the folder is its top, those directly in the folder. */
@@ -18347,16 +18416,22 @@ export declare class PushRecorder implements IEventListener {
   /**
    * Records a reply's pushes, and publishes `PullRequestReleased` for each pull request another chat lost, `BranchPushed` once per repository with
    * a new push, and `TeammatePullRequestsChanged` when a teammate's list may have changed.
+   * @param reader What reads the logs; a new one by default, which sees them as they are now.
    * @returns Whether it is recorded: `false` while the Git module isn't there to name the repositories.
    */
-  public recordAsync(reply: Message): Promise<boolean>;
-  /** Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log. */
-  public settleAsync(messageId: string): Promise<void>;
+  public recordAsync(reply: Message, reader?: PushLogReader): Promise<boolean>;
+  /**
+   * Records a reply's pushes and keeps it in `owedPushes` unless that succeeded and the reply has ended. A failure is written to the log.
+   * @param reader What reads the logs, unless the reply ended after it was made; a new one by default, which sees them as they are now.
+   */
+  public settleAsync(messageId: string, reader?: PushLogReader): Promise<void>;
 }
 
-/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. */
+/** Reads the pushes of the replies saved before TeamRun recorded them, in small steps, and goes on where it was after a restart. The run looks at the
+ * clones at most once a minute and reads a log again only when its file has changed. */
 export declare class EarlierPushes {
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
+  /** @param lookInterval How long, in milliseconds, the run goes on with what it saw of the clones and their log files; a minute by default. */
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer, lookInterval?: number);
   /** Reads until every saved reply is read or the signal stops it. A reply that can't be recorded is left to `OwedPushes`. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }

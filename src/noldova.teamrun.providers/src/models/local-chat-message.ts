@@ -21,9 +21,10 @@ export class LocalChatMessage {
   public readonly toolCallId: string | null;
   public readonly turnId: string | null;
   public readonly summaryStart: number | null;
+  public readonly files: readonly string[];
 
   public constructor(role: string, text: string | null, parts: readonly LocalContentPart[] = [], toolCalls: readonly LocalToolCall[] = [],
-    toolCallId: string | null = null, turnId: string | null = null, summaryStart: number | null = null) {
+    toolCallId: string | null = null, turnId: string | null = null, summaryStart: number | null = null, files: readonly string[] = []) {
     this.role = role;
     this.text = text;
     this.parts = [...parts];
@@ -31,15 +32,17 @@ export class LocalChatMessage {
     this.toolCallId = toolCallId;
     this.turnId = turnId;
     this.summaryStart = summaryStart;
+    this.files = [...files];
   }
 
-  public static system(text: string, summaryStart: number | null = null): LocalChatMessage {
-    return new LocalChatMessage(LocalResources.systemRole, text, [], [], null, null, summaryStart);
+  public static system(text: string, summaryStart: number | null = null, files: readonly string[] = []): LocalChatMessage {
+    return new LocalChatMessage(LocalResources.systemRole, text, [], [], null, null, summaryStart, files);
   }
 
-  public static user(text: string, images: readonly LocalContentPart[] = [], turnId: string | null = null): LocalChatMessage {
-    return images.length === 0 ? new LocalChatMessage(LocalResources.userRole, text, [], [], null, turnId)
-      : new LocalChatMessage(LocalResources.userRole, null, [LocalContentPart.ofText(text), ...images], [], null, turnId);
+  public static user(text: string, images: readonly LocalContentPart[] = [], turnId: string | null = null,
+    files: readonly string[] = []): LocalChatMessage {
+    return images.length === 0 ? new LocalChatMessage(LocalResources.userRole, text, [], [], null, turnId, null, files)
+      : new LocalChatMessage(LocalResources.userRole, null, [LocalContentPart.ofText(text), ...images], [], null, turnId, null, files);
   }
 
   public static assistant(text: string, toolCalls: readonly LocalToolCall[]): LocalChatMessage {
@@ -59,7 +62,8 @@ export class LocalChatMessage {
     return new LocalChatMessage(reader.readString(LocalResources.roleField), Object.isString(content) ? content : null, parts, calls,
       reader.hasField(LocalResources.toolCallIdField) ? reader.readString(LocalResources.toolCallIdField) : null,
       reader.hasField(LocalResources.turnIdField) ? reader.readString(LocalResources.turnIdField) : null,
-      reader.hasField(LocalResources.summaryStartField) ? reader.readInteger(LocalResources.summaryStartField) : null);
+      reader.hasField(LocalResources.summaryStartField) ? reader.readInteger(LocalResources.summaryStartField) : null,
+      reader.hasField(LocalResources.filesField) ? reader.readStringArray(LocalResources.filesField) : []);
   }
 
   public get plainText(): string {
@@ -85,7 +89,8 @@ export class LocalChatMessage {
     return {
       ...this.toJson(),
       ...Object.isNull(this.turnId) ? {} : { [LocalResources.turnIdField]: this.turnId },
-      ...Object.isNull(this.summaryStart) ? {} : { [LocalResources.summaryStartField]: this.summaryStart }
+      ...Object.isNull(this.summaryStart) ? {} : { [LocalResources.summaryStartField]: this.summaryStart },
+      ...this.files.length === 0 ? {} : { [LocalResources.filesField]: [...this.files] }
     };
   }
 }
