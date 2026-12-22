@@ -39,6 +39,7 @@ import { type ChatMember,
   ReplyAction,
   ReplyPlan,
   ReplyRetryingPayload,
+  type SteerHold,
   type RequestedSettings,
   HiddenRequest,
   type QuestionAnswer,
@@ -145,12 +146,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private writes: CommandWrites | null = null;
   private turnStarted: number = 0;
   private readonly windows: ToolWindows = new ToolWindows();
-  private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
+  private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
+  private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
   private failedAgain: boolean = false;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
-  private readonly steerable: (() => Promise<void>) | null;
+  private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
   private readonly chain: string | null;
@@ -196,7 +198,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     folder: WorkFolder | null = null,
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
     titles: ChatTitles | null = null,
-    steerable: (() => Promise<void>) | null = null,
+    steerable: ((isHoldChanged: boolean) => Promise<void>) | null = null,
     account: string | null = null,
     chain: string | null = null,
     owedWakes: OwedWakes | null = null,
@@ -246,6 +248,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get isRefused(): boolean {
     return this.refused;
+  }
+
+  public get steerHold(): SteerHold | null {
+    return this.heldFor;
   }
 
   public get isSteerable(): boolean {
@@ -813,30 +819,35 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.appendDetailAsync(DetailKind.Note, Resources.formatSharedMcpServerFailed(failure), { source: Resources.sharedMcpServersSource });
   }
 
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void {
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
     if (this.finished)
       return;
+    const isHoldChanged = this.heldFor !== hold;
     this.steerTo = steer;
-    if (!Object.isNull(steer) && !Object.isNull(this.steerable))
-      void this.steerable().catch((error: unknown) =>
+    this.heldFor = hold;
+    if ((!Object.isNull(steer) || isHoldChanged) && !Object.isNull(this.steerable))
+      void this.steerable(isHoldChanged).catch((error: unknown) =>
         this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async steer(steer: TurnSteer): Promise<SteerOutcome> {
     const to = this.steerTo;
     if (Object.isNull(to))
-      return SteerOutcome.Refused;
+      return Object.isNull(this.heldFor) ? SteerOutcome.Refused : SteerOutcome.Held;
     const verdict = await this.grantVerdictAsync(ModeGatePath.Steer);
     if (!Object.isNull(verdict.refusal)) {
       this.stopRefused(verdict.refusal);
       return SteerOutcome.Refused;
     }
-    if (this.finished || this.run.signal.aborted || this.steerTo !== to)
+    if (this.finished || this.run.signal.aborted)
       return SteerOutcome.Refused;
+    if (this.steerTo !== to)
+      return Object.isNull(this.steerTo) && Object.isNull(this.heldFor) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer);
     try {
-      return await to(steer) ? SteerOutcome.Accepted : SteerOutcome.Refused;
+      const answer = await to(steer);
+      return answer === SteerOutcome.Held ? answer : answer ? SteerOutcome.Accepted : SteerOutcome.Refused;
     }
     catch (error) {
       this.log?.write(Resources.formatSteerUnknown(this.message.id, Resources.formatFailureKind(error)));
@@ -1472,6 +1483,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.toolCalls;
     this.finished = true;
     this.steerTo = null;
+    this.heldFor = null;
     if (this.runningSubAgents.size > 0 || this.runningTasks.size > 0)
       this.run.keepOpen(() => this.stopSubAgentsAsync());
     this.run.close();

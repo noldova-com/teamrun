@@ -194,6 +194,17 @@ describe("FormatterService", () => {
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
   });
 
+  it("says a web call that moved to the background still runs while its reply does, then only that it moved", () => {
+    const moved = (status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Note, "Search the web", { toolUseId: "t1", tool: "WebSearch" }),
+        detail(1, DetailKind.Note, "Still running", { toolUseId: "t1", isError: false, detached: true }), detail(2, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.note)).toEqual([Resources.stepDetachedNote, Resources.stepDetachedNote]);
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded]);
+  });
+
   it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {
     const service = formatter();
     const call = detail(0, DetailKind.Note, "Read", { tool: "Read", toolUseId: "tu-1" });

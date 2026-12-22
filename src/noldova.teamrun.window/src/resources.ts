@@ -10,7 +10,7 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -635,6 +635,8 @@ export class Resources {
     [MessageDelivery.Queue]: "library_add",
     [MessageDelivery.StopAndSend]: "arrow_upward"
   };
+  public static readonly stepDetachedNote: string = "Moved to the background";
+  public static readonly steererName: string = "the teammate";
   public static readonly steerTurnAction: string = "read a message during its reply";
   public static readonly deliveryLabels: Readonly<Record<MessageDelivery, string>> = {
     [MessageDelivery.Steer]: "Steer",
@@ -4176,6 +4178,17 @@ export class Resources {
 
   public static formatSteerWaits(refusal: string): string {
     return `Waits for the reply to end. ${refusal}`;
+  }
+
+  public static formatSteerHeld(hold: SteerHold, provider: string): string {
+    switch (hold) {
+      case SteerHold.Tool:
+        return `Waits until ${provider} uses a tool or the reply ends.`;
+      case SteerHold.Question:
+        return "Waits until the question is answered.";
+      case SteerHold.ReplyEnd:
+        return Resources.formatSteerWaits(`This version of ${provider} can't read a message during its reply.`);
+    }
   }
 
   public static formatProviderMenu(label: string): string {

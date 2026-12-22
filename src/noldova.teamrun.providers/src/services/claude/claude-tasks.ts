@@ -61,6 +61,10 @@ export class ClaudeTasks {
   }
 
   public async handleStartedAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
+    if (message.task_type === Resources.claudeMcpTaskType) {
+      await this.startAsync(message, query, listener);
+      return;
+    }
     if (message.task_type !== Resources.claudeShellTaskType)
       return;
     if (message.is_backgrounded === true) {

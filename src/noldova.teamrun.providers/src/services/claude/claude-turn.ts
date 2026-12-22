@@ -528,7 +528,8 @@ export class ClaudeTurn {
     const text = result.slice(0, Resources.maximumToolResultLength);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, {
       toolUseId: block.tool_use_id, isError,
-      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
+      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {},
+      ...ClaudeTurn.isDetached(structured) ? { [ProtocolResources.detachedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
 
   private async reportPlanAsync(plan: TurnDetail | null, parent: IClaudeSubAgent | null = null): Promise<void> {
@@ -556,6 +557,15 @@ export class ClaudeTurn {
     }).finally(() => clearTimeout(timer));
   }
 
+  public async continueAsync(message: SDKResultMessage): Promise<void> {
+    await this.deliverNotesAsync();
+    this.endRetrying();
+    await this.stream.flushAsync();
+    const reply = ClaudeUsageReader.readReply(message, this.billed);
+    if (!Object.isNull(reply))
+      await this.listener.onUsageAsync(reply);
+  }
+
   private async handleResult(message: SDKResultMessage, query: IClaudeQuery): Promise<void> {
     await this.leaving;
     await this.deliverNotesAsync();
@@ -570,6 +580,10 @@ export class ClaudeTurn {
     const reported = Object.isNull(context) ? reply : (reply ?? ClaudeTurn.noReplyUsage).merge(new ReplyUsage(null, null, null, context));
     if (!Object.isNull(reported))
       await this.listener.onUsageAsync(reported);
+  }
+
+  public static isDetached(structured: unknown): boolean {
+    return Object.isObject(structured) && Resources.claudeDetachedCallField in structured && structured[Resources.claudeDetachedCallField] === true;
   }
 
   private windowNoteOf(window: number, chosen: number): string {
@@ -619,7 +633,7 @@ export class ClaudeTurn {
     return message.fast_mode_state === Resources.claudeFastModeCooldown ? message.fast_mode_state : message.fast_mode_disabled_reason ?? null;
   }
 
-  private settleResult(message: SDKResultMessage): void {
+  public settleResult(message: SDKResultMessage): void {
     this.currentSessionId = message.session_id;
     if (message.terminal_reason === Resources.promptTooLongReason) {
       this.settle(TurnOutcome.Failed, Resources.formatContextFull(Resources.claudeDisplayName));

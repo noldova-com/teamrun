@@ -23,7 +23,7 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment,
+  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
   SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
@@ -2629,6 +2629,39 @@ export class ReplyRunTests {
     Assert.areEqual(`Look again|${SteerOutcome.Refused}|${SteerOutcome.Accepted}|true|${SteerOutcome.Unknown}|${SteerOutcome.Refused}|false|true`, seen.join("|"));
     Assert.areEqual(`false|false|${SteerOutcome.Refused}`, [ended, run.isSteerable, await run.steer(steer)].join("|"));
     Assert.areEqual(JSON.stringify([Resources.formatSteerUnknown(reply.id, "Error")]), JSON.stringify(host.log.lines.filter(t => t.includes("steer"))));
+  }
+
+  @TestMethod
+  public async holdsASteerItsTurnCannotTakeNowAndTellsWheneverTheReasonChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("held-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    await host.messages.insertAsync(reply);
+    const told: string[] = [];
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null,
+      host.log, null, null, null, null, null, undefined, null, isHoldChanged => {
+        told.push(`${String(run.steerHold)}:${isHoldChanged}`);
+        return Promise.resolve();
+      });
+    const steer = new TurnSteer("Look again", []);
+    const seen: SteerOutcome[] = [];
+    host.adapter.afterDetails = async () => {
+      run.onSteerable(null, SteerHold.Tool);
+      seen.push(await run.steer(steer));
+      run.onSteerable(null, SteerHold.Tool);
+      run.onSteerable(() => Promise.resolve(SteerOutcome.Held));
+      seen.push(await run.steer(steer));
+      run.onSteerable(() => Promise.resolve(true));
+      run.onSteerable(null, SteerHold.Question);
+    };
+
+    await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+
+    Assert.areEqual(`${SteerOutcome.Held},${SteerOutcome.Held}`, seen.join());
+    Assert.areEqual("Tool:true,null:true,null:false,Question:true", told.join());
+    Assert.isNull(run.steerHold);
+    Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
   }
 
   @TestMethod

@@ -260,7 +260,11 @@ While a reply runs, the Send button turns into a button that names Enter's way, 
 Its arrow opens **Other ways to send**, which lists each way with its key.
 **Stop** stops the reply without sending what you wrote.
 
-Codex, Grok and Pi take a steered message into the running reply.
+Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+Claude Code takes one while it uses a tool.
+A command, sub-agent or web search that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
+While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
+This needs Claude Code 2.1.286 or later; on an earlier one, the message waits for the reply to end.
 fx should too, though no one has seen it yet; on fx, one with an image waits for the reply to end.
 On other providers, a steered message waits as a queued one, and the list says why.
 
@@ -268,7 +272,8 @@ On other providers, a steered message waits as a queued one, and the list says w
 
 Messages waiting their turn show above the box, each as your message with **Waiting** under it.
 A message with files also shows how many beside it, and one with only files shows the count as its text.
-Point at **Waiting** to see how it goes: queued, steered, or why a steered message waits for the reply to end.
+Point at **Waiting** to see how it goes: queued, steered, or what a steered message still waits for.
+Until it goes into the reply, you can edit it, remove it or send it at once with **Send now**.
 A message that couldn't be sent shows why in its place.
 
 Your messages go first: each is answered right after the running reply, in the order you wrote them.

@@ -20,7 +20,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.Images]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.Files]: AbilityCell.works(AbilitySource.Outside, Resources.claudeFilesAbility),
     [ProviderAbility.ExtraFolders]: AbilityCell.works(AbilitySource.Outside, Resources.claudeExtraFoldersAbility),
-    [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.claudeSteerTurnAbility),
+    [ProviderAbility.SteerTurn]: AbilityCell.works(AbilitySource.Outside, Resources.claudeSteerTurnAbility),
     [ProviderAbility.ChatTitle]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ChooseModel]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ChooseEffort]: AbilityCell.works(AbilitySource.Outside),
