@@ -5933,15 +5933,19 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean): Promise<void> {
+  @TestData(true, false)
+  @TestData(false, false)
+  @TestData(true, true)
+  @TestData(false, true)
+  public async sendsPlanAgainOnceItsChatPlansFirstAfterASwitchBackClaudeDidntAnswerInTimeSinceItMayStillLandAndLeavesPlanForTheModeItLeft(pushed: boolean,
+    toldLate: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const gate = new GateStep();
     const warm = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-unsure", "none", null, []),
       SdkMessages.taskStarted("s-unsure", "server", undefined, true, "npm start"),
-      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
+      new StampedStep(SdkMessages.success("s-unsure", "Started")), new WaitForInputStep(),
+      ...toldLate ? [SdkMessages.modeStatus("s-unsure", "plan")] : [], new StampedStep(SdkMessages.success("s-unsure", "Again")), gate,
       SdkMessages.taskNotification("s-unsure", "server", "completed", host.directory.resolve("missing.output")),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "ExitPlanMode", { plan: "# Restart" })], "claude-opus-5"),
       new ToolAskStep("ExitPlanMode", { plan: "# Restart" }, "tu-1"),

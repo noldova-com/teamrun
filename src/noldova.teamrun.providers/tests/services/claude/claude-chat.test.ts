@@ -3559,7 +3559,7 @@ export class ClaudeChatTests {
 
     const given = await chat.ensureMode("acceptEdits", listener);
 
-    Assert.areEqual(JSON.stringify([refusal, reported]), JSON.stringify([given, chat.workingMode]));
+    Assert.areEqual(JSON.stringify([refusal, hangs ? null : reported]), JSON.stringify([given, chat.workingMode]));
   }
 
   @TestMethod

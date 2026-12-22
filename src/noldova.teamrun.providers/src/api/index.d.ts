@@ -11068,8 +11068,8 @@ export declare class ClaudeChat {
 
   /**
    * The permission mode the chat's query is in: the last one it was started in, switched to or named in a status message of Claude Code, whichever
-   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, and after Claude Code left a plan chosen
-   * directly by itself, until its next status message.
+   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, until a later switch is confirmed, whatever
+   * its status messages name meanwhile; and once a plan chosen directly is approved without a status message that named another mode, until one does.
    */
   public get workingMode(): string | null;
 
@@ -11158,7 +11158,7 @@ export declare class ClaudeChat {
   /**
    * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
    * returned to plan mode during it; nothing when TeamRun didn't put the query in plan mode or the mode is plan mode itself. A query that then still
-   * counts as planning left its plan by itself, so its mode is unknown until Claude Code's next status message.
+   * counts as planning, since no status message has named the mode it left its plan for, has an unknown mode until one does.
    * @param mode The mode the turn runs in.
    * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
    * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.

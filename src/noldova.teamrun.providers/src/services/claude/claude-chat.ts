@@ -201,6 +201,10 @@ export class ClaudeChat {
     return this.mode;
   }
 
+  private get hasUnansweredSwitch(): boolean {
+    return this.mayBeIn.length > 1;
+  }
+
   public get isLeavingPlan(): boolean {
     return !Object.isNull(this.leaving);
   }
@@ -259,7 +263,7 @@ export class ClaudeChat {
       return await this.leavePlan(mode);
     if (this.isPlanning) {
       this.mode = null;
-      this.mayBeIn = [...this.mayBeIn, Resources.defaultPermissionMode];
+      this.mayBeIn = [Resources.defaultPermissionMode];
     }
     return null;
   }
@@ -1111,8 +1115,12 @@ export class ClaudeChat {
   }
 
   private noteMode(mode: PermissionMode): void {
+    if (this.hasUnansweredSwitch) {
+      this.mayBeIn = [...this.mayBeIn, mode];
+      return;
+    }
     this.mode = mode;
-    this.mayBeIn = this.mayBeIn.length === 1 ? [mode] : [...new Set([...this.mayBeIn, mode])];
+    this.mayBeIn = [mode];
   }
 
   private async switchWake(turn: ClaudeTurn, wake: WakeTurn, mode: PermissionMode): Promise<boolean> {
