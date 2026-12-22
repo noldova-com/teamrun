@@ -9,8 +9,9 @@
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { type ITurnListener, QuestionAsk } from "@noldova/teamrun.core";
-import { ApprovalQuestion, type QuestionAnswer, QuestionOption } from "@noldova/teamrun.protocol";
+import { ApprovalQuestion, QuestionOption } from "@noldova/teamrun.protocol";
 
+import { LocalAnswersResult } from "../../models/local-answers-result.js";
 import { LocalChatTool } from "../../models/local-chat-tool.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
@@ -63,8 +64,7 @@ export class LocalQuestions {
       return LocalToolResult.failed(FailureDescriber.describe(error));
     }
     const answers = await this.listener.onQuestionsAsked(ask, this.signal);
-    return LocalToolResult.ok(Object.isNull(answers) ? LocalResources.questionsSkipped
-      : JSON.stringify({ answers: ask.questions.map(t => LocalQuestions.tell(t, answers.find(u => u.questionId === t.id))) }));
+    return Object.isNull(answers) ? LocalToolResult.ok(LocalResources.questionsSkipped) : new LocalAnswersResult(ask.questions, answers);
   }
 
   private static read(reader: JsonReader, index: number): ApprovalQuestion {
@@ -76,10 +76,5 @@ export class LocalQuestions {
 
   private static textOf(reader: JsonReader, field: string): string {
     return reader.hasField(field) ? reader.readString(field) : String.empty;
-  }
-
-  private static tell(question: ApprovalQuestion, answer: QuestionAnswer | undefined): JsonObject {
-    return Object.isUndefined(answer) ? { question: question.text, answered: false }
-      : { question: question.text, answered: true, chosen: [...answer.choices], written: answer.text };
   }
 }

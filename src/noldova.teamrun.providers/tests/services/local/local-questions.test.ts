@@ -15,6 +15,8 @@ import { QuestionAnswer } from "@noldova/teamrun.protocol";
 
 import { LocalSession } from "../../../src/services/local/local-session.js";
 import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
+import { SharedMcpAnswers } from "../../fixtures/shared-mcp-answers.fixture.js";
+import { StdioMcpServer } from "../../fixtures/stdio-mcp-server.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -136,6 +138,72 @@ export class LocalQuestionsTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([resumed.outcome, again.outcome]));
     Assert.areEqual(JSON.stringify([results, [...results, ["assistant", null, "Staging, then."], ["user", null, "Go."]]]),
       JSON.stringify([1, 2].map(t => chat.server.messages(t).map(m => [m["role"], m["tool_call_id"] ?? null, m["content"]]))));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async givesThePictureThatCameBeforeTheQuestionsWhenTheReplyIsResumedAsync(isLeftAtTheWait: boolean): Promise<void> {
+    const ask = { name: "ask_person", arguments: { questions: [LocalQuestionsTests.TARGET] } };
+    await using chat = await SharedChat.startAsync({ calls: [{ name: "mcp__notes__picture", arguments: {} }, ask] }, { text: "Seen." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
+    const servers = [StdioMcpServer.definitionOf("notes", chat.record)];
+    const held = Promise.withResolvers<readonly QuestionAnswer[] | null>();
+    chat.listener.heldAnswer = held.promise;
+    const stop = new AbortController();
+
+    const running = chat.runAsync(servers, { mode: "allow-all", signal: stop.signal });
+    await Wait.untilOrSettled(() => chat.listener.questionAsks.length === 1, running);
+    const atTheWait = chat.sessions();
+    chat.listener.signals.at(-1)?.addEventListener("abort", () => held.reject(new Error("Stopped.")));
+    stop.abort();
+    const stopped = await running;
+    if (isLeftAtTheWait)
+      writeFileSync(chat.models.resolve("local-sessions", `${String(stopped.nativeSessionId)}.json`), atTheWait);
+    await chat.runAsync(servers, { mode: "allow-all", resume: stopped.nativeSessionId });
+
+    const sent = chat.server.messages(1);
+    Assert.areEqual(JSON.stringify(["user", "assistant", "tool", "tool", "user", "user"]), JSON.stringify(sent.map(t => t["role"])));
+    Assert.isTrue(String(sent[2]?.["content"]).includes("[image: shown in the next message]"), String(sent[2]?.["content"]));
+    Assert.isTrue(JSON.stringify(sent[4]).includes(SharedMcpAnswers.PICTURE), JSON.stringify(sent[4]).slice(0, 300));
+  }
+
+  @TestMethod
+  public async tellsOfACommandThatEndedMeanwhileInsideTheAnswersAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "echo begun; wait go; echo finished", background: true }),
+      SharedChat.call("ask_person", { questions: [{ question: "Release name?" }] }), { text: "Done." });
+    chat.starter.playsCommands = true;
+    const held = Promise.withResolvers<readonly QuestionAnswer[] | null>();
+    chat.listener.heldAnswer = held.promise;
+
+    const running = chat.runAsync([], { mode: "allow-all" });
+    await Wait.untilOrSettled(() => chat.listener.questionAsks.length === 1, running);
+    chat.starter.signal("go");
+    await Wait.untilOrSettled(() => chat.listener.taskEnds.length === 1, running);
+    held.resolve([new QuestionAnswer("1", [], "Atlas")]);
+    await running;
+
+    const told = JsonReader.parse(chat.toldAt(2));
+    Assert.areEqual(JSON.stringify(["Atlas"]), JSON.stringify(told.readObjectArray("answers").map(t => t.readString("written"))));
+    const notes = told.readStringArray("notes");
+    Assert.areEqual(1, notes.length);
+    Assert.isTrue(notes[0]?.includes("finished\n[exit code 0]") === true, notes[0]);
+  }
+
+  @TestMethod
+  public async shortensALongAnswerAndKeepsTheOthersAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("ask_person", { questions: [{ question: "What happened?" }, { question: "Release name?" }] }),
+      { text: "Done." });
+    chat.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 4096 } });
+    chat.listener.answers.push([new QuestionAnswer("1", [], `First\n${"\"quoted\"\n".repeat(3000)}last`), new QuestionAnswer("2", [], "Atlas")]);
+
+    await chat.runAsync([]);
+
+    const told = chat.toldAt(1);
+    const [long, short] = JsonReader.parse(told).readObjectArray("answers").map(t => t.readString("written"));
+    Assert.isTrue(told.length <= 4096, String(told.length));
+    Assert.isTrue(/^First\n[^]*\n\[\d+ characters are left out here\.\]\n[^]*last$/u.test(String(long)), long);
+    Assert.areEqual("Atlas", short);
   }
 
   @TestMethod
