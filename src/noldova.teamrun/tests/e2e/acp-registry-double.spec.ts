@@ -36,6 +36,8 @@ const FILTER_DOWNLOADS: readonly string[] = ["https://easylist.to/easylist/easyl
   "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi"];
 const FILTERS_SCRIPT: string = `Promise.all(${JSON.stringify(FILTER_DOWNLOADS)}.map(t => fetch(t).then(u => u.status))).then(t => console.log(t.join(" ")))`;
 
+const FILTERS_GET_SCRIPT: string = `Promise.all(${JSON.stringify(FILTER_DOWNLOADS)}.map(t => new Promise((resolve, reject) => require("node:https").get(new URL(t), { headers: { "Accept-Encoding": "gzip" } }, u => resolve(u.statusCode)).on("error", reject)))).then(t => console.log(t.join(" ")))`;
+
 const linesOf = (log: string): readonly string[] => readFileSync(log, "utf8").split(/\r?\n/).filter(t => t !== "");
 
 const requestUnserved = (script: string, log: string): string => spawnSync(process.execPath, ["-r", DOUBLE, "-e", script],
@@ -82,12 +84,14 @@ test("answers the Antigravity feed's manifest at the address the app reads and r
 });
 
 test("answers the browser's filter lists and scriptlets as unavailable, so no app under test downloads them", async ({ app }, testInfo) => {
-  const log = testInfo.outputPath("filter-lists.log");
+  for (const [name, script] of [["fetch", FILTERS_SCRIPT], ["https-get", FILTERS_GET_SCRIPT]] as const) {
+    const log = testInfo.outputPath(`filter-lists-${name}.log`);
 
-  expect(requestUnserved(FILTERS_SCRIPT, log)).toBe("503 503 503 503");
+    expect(requestUnserved(script, log)).toBe("503 503 503 503");
 
-  expect(linesOf(log)).toEqual(expect.arrayContaining(FILTER_DOWNLOADS.map(t => `answered GET ${t}`)));
-  expect(TeamRunApp.liveRequestsOf(log)).toEqual([]);
+    expect(linesOf(log)).toEqual(expect.arrayContaining(FILTER_DOWNLOADS.map(t => `answered GET ${t}`)));
+    expect(TeamRunApp.liveRequestsOf(log)).toEqual([]);
+  }
   expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
 });
 

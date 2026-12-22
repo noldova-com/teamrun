@@ -67,11 +67,12 @@ Until the first download is done, pages load with nothing blocked, and the shiel
 The **Filter lists** page in Settings names the lists and says when they were updated.
 **Update now** downloads them at once.
 If a list can't be downloaded, TeamRun keeps the version it had and tries again within an hour.
+If only the scriptlets can't be downloaded, the lists block without them, and the page says that the scriptlets are missing.
 
 ![The Filter lists page in Settings: when the lists were updated, Update now, and the seven lists](/screenshots/browser-filter-lists.png)
 
 The scriptlets come from one fixed release of uBlock Origin.
-TeamRun downloads it once, with the first lists, and uses it only if it's exactly the expected file.
+TeamRun downloads it once, with the first lists while **Run scriptlets on pages** is on, and uses it only if it's exactly the expected file.
 [Privacy and network](privacy.md#checks-teamrun-makes-on-its-own) names the addresses.
 
 ## Pages your teammates show you

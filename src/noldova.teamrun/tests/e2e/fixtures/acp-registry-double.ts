@@ -7,8 +7,10 @@
  */
 
 import { appendFileSync, readFileSync } from "node:fs";
+import https from "node:https";
 import net from "node:net";
 import path from "node:path";
+import { Duplex } from "node:stream";
 import tls from "node:tls";
 
 import type { IAcpRegistry } from "../interfaces/i-acp-registry.ts";
@@ -28,6 +30,8 @@ const listed: IAcpRegistry = JSON.parse(registry);
 const icons: ReadonlySet<string> = new Set(listed.agents.map(t => t.icon));
 const realFetch = globalThis.fetch;
 const realConnect = tls.connect;
+const realGet = https.get;
+const unavailable = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 const urlOf = (input: RequestInfo | URL): string => Object.isString(input) ? input : "href" in input ? input.href : input.url;
 
@@ -86,5 +90,24 @@ if (!Object.isUndefined(log)) {
     }
   });
   Object.defineProperty(tls, "connect", { value: connect, configurable: true, writable: true });
+  const get = new Proxy(realGet, {
+    apply: (target, self, args) => {
+      const [address, options, answer] = args;
+      const url = Object.isString(address) || address instanceof URL ? new URL(address).href : "";
+      if (!filterDownloads.some(t => url.startsWith(t)))
+        return Reflect.apply(target, self, args);
+      appendFileSync(log, `answered GET ${url}\n`);
+      const createConnection = (): Duplex => new Duplex({
+        read: () => undefined,
+        write(_chunk, _encoding, done) {
+          this.push(unavailable);
+          this.push(null);
+          done();
+        }
+      });
+      return Object.isFunction(options) ? Reflect.apply(target, self, [address, { createConnection }, options]) : Reflect.apply(target, self, [address, { ...options, createConnection }, answer]);
+    }
+  });
+  Object.defineProperty(https, "get", { value: get, configurable: true, writable: true });
   appendFileSync(log, `loaded ${processName()}\n`);
 }

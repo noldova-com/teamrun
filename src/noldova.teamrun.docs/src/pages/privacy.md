@@ -82,9 +82,9 @@ While **Block ads and trackers** is on, as it is by default, TeamRun's browser a
 |---|---|---|
 | EasyList and EasyPrivacy | as TeamRun starts for the first time, even if you never open the browser, then once a day, and when you choose **Update now** | `easylist.to` |
 | uBlock Origin's five filter lists | at the same moments | `ublockorigin.github.io` |
-| One fixed release of uBlock Origin, for its scriptlets | once, with the first lists, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
+| One fixed release of uBlock Origin, for its scriptlets | once, with the first lists while **Run scriptlets on pages** is on, and again only when TeamRun moves to another release of it | `addons.mozilla.org`, or `github.com` and GitHub's release file hosts if that fails |
 
-When a list can't be downloaded, TeamRun tries again within an hour.
+When a list or the scriptlets can't be downloaded, TeamRun tries again within an hour.
 These requests don't name the pages you open: TeamRun checks each page's requests against the lists on your computer.
 With **Block ads and trackers** off, TeamRun downloads them only when you choose **Update now** on Settings' **Filter lists** page.
 
