@@ -9,12 +9,15 @@
 import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
 import "@noldova/context.core";
 
+import type { ICutLine } from "../interfaces/i-cut-line";
 import { Resources } from "../../resources";
+import { LineFitService } from "../services/line-fit.service";
 
 @Directive({ selector: "[nolTeamrunCutNames]" })
-export class CutNamesDirective {
+export class CutNamesDirective implements ICutLine {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly fits: LineFitService = inject(LineFitService);
   private cutAt: DOMRect = new DOMRect();
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
@@ -36,21 +39,11 @@ export class CutNamesDirective {
     afterNextRender(() => this.watch());
   }
 
-  private watch(): void {
-    const row = this.host.closest(Resources.cutNamesRowSelector);
-    if (Object.isNull(row))
-      return;
-    const sizes = new ResizeObserver(() => {
-      if (CutNamesDirective.isSameSize(this.cutAt, row.getBoundingClientRect()))
-        return;
-      this.writeWhole();
-      this.cut();
-    });
-    sizes.observe(row);
-    this.destroyRef.onDestroy(() => sizes.disconnect());
+  public isCutFor(rowSize: DOMRect): boolean {
+    return this.cutAt.width === rowSize.width && this.cutAt.height === rowSize.height;
   }
 
-  private writeWhole(): void {
+  public writeWhole(): void {
     const heading = this.host.closest(Resources.headingSelector);
     for (const attribute of [Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.removeAttribute(attribute);
@@ -58,7 +51,7 @@ export class CutNamesDirective {
     this.texts().slice(0, 1).forEach(t => this.host.textContent = t);
   }
 
-  private cut(): void {
+  public cut(): void {
     this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
     for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
@@ -72,8 +65,12 @@ export class CutNamesDirective {
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
   }
 
-  private static isSameSize(before: DOMRect, now: DOMRect): boolean {
-    return before.width === now.width && before.height === now.height;
+  private watch(): void {
+    const row = this.host.closest(Resources.cutNamesRowSelector);
+    if (Object.isNull(row))
+      return;
+    this.fits.watchLine(this, row);
+    this.destroyRef.onDestroy(() => this.fits.leaveLine(this, row));
   }
 
   private static isCut(element: Element): boolean {

@@ -11,8 +11,10 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { onTestFinished, vi } from "vitest";
 
 import { CutNamesDirective } from "../../../src/app/components/cut-names.directive";
+import { StatsWidthDirective } from "../../../src/app/components/stats-width.directive";
 import { Resources } from "../../../src/resources";
 import { HistoryView } from "../../fixtures/history-view.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 @Component({
@@ -40,6 +42,49 @@ class OutsideRowComponent {
   public readonly line: readonly string[] = ["Alice, Bob", "Alice…"];
 }
 
+@Component({
+  imports: [CutNamesDirective, StatsWidthDirective],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    @for (line of lines; track $index) {
+      <nol-teamrun-work-line>
+        <span class="head"><span class="names" [nolTeamrunCutNames]="line"></span></span>
+        @if (areStatsShown()) {
+          <button nolTeamrunStatsWidth [style.width.px]="stats()"></button>
+        }
+      </nol-teamrun-work-line>
+    }
+  `,
+  styles: `nol-teamrun-work-line { display: block; position: relative; width: 200px; font: 16px monospace; }
+    .head { display: block; padding-inline-end: var(--nol-teamrun-stats-width, 0px); }
+    .names { display: block; white-space: nowrap; overflow: hidden; }
+    button { box-sizing: border-box; position: absolute; top: 0; right: 0; height: 10px; padding: 0; border: 0; }`
+})
+class StatsLinesComponent {
+  public readonly lines: readonly (readonly string[])[] = Array.from({ length: 2 }, () => ["Alice, Bob, Carol", "Alice, Bob…", "Alice…"]);
+  public readonly stats: WritableSignal<number> = signal(20);
+  public readonly areStatsShown: WritableSignal<boolean> = signal(true);
+}
+
+@Component({
+  imports: [CutNamesDirective],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <nol-teamrun-work-line>
+      <span class="names" [nolTeamrunCutNames]="line"></span>
+      @if (hasSecond()) {
+        <span class="names" [nolTeamrunCutNames]="line"></span>
+      }
+    </nol-teamrun-work-line>
+  `,
+  styles: `nol-teamrun-work-line { display: block; width: 400px; font: 16px monospace; }
+    .names { display: block; white-space: nowrap; overflow: hidden; }`
+})
+class SharedRowComponent {
+  public readonly line: readonly string[] = ["Alice, Bob", "Alice…"];
+  public readonly hasSecond: WritableSignal<boolean> = signal(true);
+}
+
 describe("CutNamesDirective", () => {
   let fixture: ComponentFixture<LinesHostComponent>;
 
@@ -48,7 +93,31 @@ describe("CutNamesDirective", () => {
   }
 
   function shown(): readonly (string | null)[] {
-    return names().map(t => t.textContent);
+    return shownIn(fixture);
+  }
+
+  function shownIn(host: ComponentFixture<unknown>): readonly (string | null)[] {
+    return [...(host.nativeElement as HTMLElement).querySelectorAll(".names")].map(t => t.textContent);
+  }
+
+  function watchReads(host: ComponentFixture<unknown>): readonly string[] {
+    const seen: string[] = [];
+    const words = Range.prototype.getBoundingClientRect;
+    const box = Element.prototype.getBoundingClientRect;
+    const wordReads = vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range): DOMRect {
+      seen.push(`words: ${shownIn(host).join(" | ")}`);
+      return words.call(this);
+    });
+    const boxReads = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element): DOMRect {
+      if (this.matches(Resources.cutNamesRowSelector))
+        seen.push(`row: ${shownIn(host).join(" | ")}`);
+      return box.call(this);
+    });
+    onTestFinished(() => {
+      wordReads.mockRestore();
+      boxReads.mockRestore();
+    });
+    return seen;
   }
 
   beforeEach(() => {
@@ -56,16 +125,10 @@ describe("CutNamesDirective", () => {
   });
 
   it("writes the lines of one drawing before it measures any of them", async () => {
-    const seen: string[] = [];
-    const measure = Range.prototype.getBoundingClientRect;
-    const spy = vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range): DOMRect {
-      seen.push(shown().join(" | "));
-      return measure.call(this);
-    });
-    onTestFinished(() => spy.mockRestore());
+    const seen = watchReads(fixture);
     await fixture.whenStable();
 
-    expect(seen).toEqual(Array.from({ length: 2 }, () => "Alice, Bob | Alice, Bob, Carol | Alice"));
+    expect([...new Set(seen)]).toEqual(["row: Alice, Bob | Alice, Bob, Carol | Alice", "words: Alice, Bob | Alice, Bob, Carol | Alice"]);
   });
 
   it("writes a line again only once its row's size changes, and cuts its names to the room it has then", async () => {
@@ -84,6 +147,48 @@ describe("CutNamesDirective", () => {
     await Wait.until(() => expect(shown()).toEqual(["Alice, Bob", "Alice, Bob, Carol", "Alice"]));
 
     expect(drawn).toEqual([0, "Alice, Bob", "Alice, Bob, Carol", "Alice"]);
+  });
+
+  it("cuts the names again when the stats beside them widen, narrow or go, though the row keeps its size", async () => {
+    const lines = TestBed.createComponent(StatsLinesComponent);
+    const whole = ["Alice, Bob, Carol", "Alice, Bob, Carol"];
+    const cut = ["Alice, Bob…", "Alice, Bob…"];
+    const row = (): DOMRect | undefined => (lines.nativeElement as HTMLElement).querySelector(Resources.cutNamesRowSelector)?.getBoundingClientRect();
+    await lines.whenStable();
+    await Wait.until(() => expect(shownIn(lines)).toEqual(whole));
+    const size = row();
+    lines.componentInstance.stats.set(60);
+    await Wait.until(() => expect(shownIn(lines)).toEqual(cut));
+    lines.componentInstance.stats.set(20);
+    await Wait.until(() => expect(shownIn(lines)).toEqual(whole));
+    lines.componentInstance.stats.set(60);
+    await Wait.until(() => expect(shownIn(lines)).toEqual(cut));
+    lines.componentInstance.areStatsShown.set(false);
+    await Wait.until(() => expect(shownIn(lines)).toEqual(whole));
+
+    expect([row()?.width, row()?.height]).toEqual([size?.width, size?.height]);
+  });
+
+  it("writes every line whose stats change before it measures any of them", async () => {
+    const lines = TestBed.createComponent(StatsLinesComponent);
+    lines.componentInstance.stats.set(60);
+    await lines.whenStable();
+    await Wait.until(() => expect(shownIn(lines)).toEqual(["Alice, Bob…", "Alice, Bob…"]));
+    const seen = watchReads(lines);
+    lines.componentInstance.stats.set(20);
+    await Wait.until(() => expect(seen).toContain("words: Alice, Bob, Carol | Alice, Bob, Carol"));
+
+    expect([...new Set(seen)]).toEqual(["row: Alice, Bob, Carol | Alice, Bob, Carol", "words: Alice, Bob, Carol | Alice, Bob, Carol"]);
+  });
+
+  it("still cuts a line once another line of its row is gone", async () => {
+    const lines = TestBed.createComponent(SharedRowComponent);
+    await lines.whenStable();
+    lines.componentInstance.hasSecond.set(false);
+    await lines.whenStable();
+    Required.of((lines.nativeElement as HTMLElement).querySelector<HTMLElement>(Resources.cutNamesRowSelector)).style.width = "80px";
+
+    await Wait.until(() => expect(shownIn(lines)).toEqual(["Alice…"]));
   });
 
   it("cuts a line outside a row to its own room", async () => {
