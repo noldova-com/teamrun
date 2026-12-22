@@ -4753,13 +4753,13 @@ export declare class Resources {
   public static readonly messageContentsMigrationId: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
-  /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and its content id. */
+  /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
   public static readonly storedValuesField: string;
   /** A stored message's field that holds the marks of the `searchedTexts` its whole JSON holds and its short one lost. */
   public static readonly storedMarksField: string;
   /** A stored detail's field that holds its JSON length as it was written, so a page of a reply's steps is sized as before its values moved. */
   public static readonly storedSizeField: string;
-  /** A stored value's field that holds its row in `messageContents`. */
+  /** A stored value's field that holds the SHA-256 of its text, which finds its row in `messageContents`. */
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
   public static readonly unreadableField: string;
@@ -4807,7 +4807,7 @@ export declare class Resources {
   public static readonly selectMessageContentIds: string;
   /** Stores a value by its hash, its length and its compressed bytes as hexadecimal text, unless its hash is stored. */
   public static readonly insertMessageContent: string;
-  /** Reads the compressed bytes, as hexadecimal text, of the stored values whose ids a JSON array holds. */
+  /** Reads the compressed bytes, as hexadecimal text, of the stored values whose hashes a JSON array holds. */
   public static readonly selectMessageContentData: string;
   /** Records that a message uses each stored value in a JSON array of ids. */
   public static readonly insertMessageContentUses: string;
@@ -10446,6 +10446,9 @@ export declare class LongValue {
   /** The SHA-256 of `text`, in hexadecimal. */
   public readonly hash: string;
   public constructor(detail: number, path: readonly (string | number)[], text: string, head: JsonValue);
+
+  /** Computes the SHA-256, in hexadecimal, that finds a value's text or its UTF-8 bytes. */
+  public static hashOf(text: string | Uint8Array): string;
 }
 
 /** A message's JSON as its row keeps it. */
@@ -10471,7 +10474,7 @@ export declare class SearchedText {
 
 /**
  * Keeps each long value of a settled message's details once, compressed with zstd, in `messageContents`, and puts the values back when a message
- * is read. Text details stay whole, so search reads them as before. A message keeps the first characters of each long string and, of a long
+ * is read. A message names each value by the SHA-256 of its text, checked on every read, so it never gets another value. Text details stay whole, so search reads them as before. A message keeps the first characters of each long string and, of a long
  * list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what reads back is the
  * text that was written; any other stays whole.
  */

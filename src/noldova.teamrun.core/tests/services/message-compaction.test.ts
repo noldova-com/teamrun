@@ -15,6 +15,7 @@ import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Obser
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
+import { ShrinkingDiskRoom } from "../fixtures/shrinking-disk-room.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 
 @TestClass
@@ -143,6 +144,27 @@ export class MessageCompactionTests {
     Assert.areEqual(Resources.compactWork, owed);
     Assert.isTrue(isDone);
     Assert.areEqual(3, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
+    Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
+  }
+
+  @TestMethod
+  public async stopsBeforeTheStepThatFindsTheDiskNearlyFullAndTheNextRunCarriesOn(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const ids = MessageCompactionTests.idsOf(Resources.indexStepRows + 2);
+    const whole = await MessageCompactionTests.saveAllAsync(host, ids);
+    await MessageCompactionTests.oweAsync(host);
+    const signal = new AbortController().signal;
+    const room = new ShrinkingDiskRoom(host.context.dataDirectory, 1);
+
+    await Assert.throwsAsync(() => new MessageCompaction(host.connection, new StoredValues(), room).runAsync(signal), DiskRoomException);
+    const position = await MessageCompactionTests.readPositionAsync(host);
+    const between = (await host.readMessagesAsync()).map(t => StoredValues.isStored(t));
+    const isDone = await MessageCompactionTests.compactionOf(host).runAsync(signal);
+
+    Assert.isTrue(position > 0 && position < ids.length, String(position));
+    Assert.areEqual(ids.map((_, i) => i < position).join(), between.join());
+    Assert.isTrue(isDone);
+    Assert.areEqual(ids.length, (await host.readMessagesAsync()).filter(t => StoredValues.isStored(t)).length);
     Assert.areEqual(whole.join("\n"), (await MessageCompactionTests.readWholeAsync(host)).join("\n"));
   }
 

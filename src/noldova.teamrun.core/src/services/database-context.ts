@@ -151,7 +151,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       const cut = owed.has(Resources.changesWork) ? await this.cutMessageChangesAsync(signal) : owed;
       const compacted = cut.has(Resources.compactWork) ? await this.compactMessagesAsync(signal) : cut;
       const vacuum = compacted.get(Resources.vacuumWork);
-      if (!Object.isUndefined(vacuum) && !compacted.has(Resources.compactWork) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
+      if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal, !compacted.has(Resources.compactWork)) && await this.checkpointAsync() && isMerged)
         await this.forgetAsync(Resources.vacuumWork, vacuum);
     }
     catch (error) {
@@ -242,10 +242,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     return false;
   }
 
-  private async vacuumAsync(signal: AbortSignal): Promise<boolean> {
+  private async vacuumAsync(signal: AbortSignal, isCompacted: boolean): Promise<boolean> {
     if (signal.aborted || await DatabaseContext.readCountAsync(this.database.connection, Resources.selectAutoVacuum) !== Resources.incrementalAutoVacuum)
       return false;
-    if (await this.vacuumWholeAsync(signal))
+    if (isCompacted && await this.vacuumWholeAsync(signal))
       return true;
     for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
       const started = performance.now();

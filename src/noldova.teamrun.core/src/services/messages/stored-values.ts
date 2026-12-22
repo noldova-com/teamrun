@@ -49,7 +49,7 @@ export class StoredValues {
     const ids = await StoredValues.storeAsync(found, transaction);
     const used = JSON.stringify([...new Set(ids.values())]);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessageContentUses, [messageId, used]));
-    const compact = StoredValues.markedOf(StoredValues.withStored(message, details, found, ids), json);
+    const compact = StoredValues.markedOf(StoredValues.withStored(message, details, found), json);
     if (compact.length >= json.length || !await StoredValues.readsBackAsync(compact, json, transaction)) {
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [messageId]));
       return new CompactMessage(json);
@@ -60,56 +60,57 @@ export class StoredValues {
 
   public async expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     const marked = new Map<DataRecord, JsonValue | undefined>();
-    const ids = new Set<number>();
+    const hashes = new Set<string>();
     for (const record of records.filter(t => StoredValues.hasStored(t))) {
       const value = StoredValues.valueOf(record.readString(Resources.jsonColumn));
       const details = StoredValues.detailsOf(value);
       if (!details.some(t => StoredValues.isShortened(t)))
         continue;
       marked.set(record, value);
-      StoredValues.collectIds(details, ids);
+      StoredValues.collectHashes(details, hashes);
     }
     if (marked.size === 0)
       return records;
     await StepPace.hearStopAsync(signal);
-    const contents = await StoredValues.readAsync([...ids], transaction);
+    const contents = await StoredValues.readAsync([...hashes], transaction);
     return records.map(t => marked.has(t) ? new ExpandedRecord(t, JSON.stringify(StoredValues.expanded(marked.get(t), contents))) : t);
   }
 
   public static async expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue> {
-    const ids = new Set<number>();
-    StoredValues.collectIds([detail], ids);
-    return StoredValues.expandedDetail(detail, await StoredValues.readAsync([...ids], transaction));
+    const hashes = new Set<string>();
+    StoredValues.collectHashes([detail], hashes);
+    return StoredValues.expandedDetail(detail, await StoredValues.readAsync([...hashes], transaction));
   }
 
-  private static async readAsync(ids: readonly number[], transaction: SqlTransaction): Promise<ReadonlyMap<number, JsonValue>> {
-    const contents = new Map<number, JsonValue>();
-    if (ids.length === 0)
+  private static async readAsync(hashes: readonly string[], transaction: SqlTransaction): Promise<ReadonlyMap<string, JsonValue>> {
+    const contents = new Map<string, JsonValue>();
+    if (hashes.length === 0)
       return contents;
-    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [JSON.stringify(ids)]))) {
-      const value = StoredValues.contentOf(record);
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentData, [JSON.stringify(hashes)]))) {
+      const hash = record.readString(Resources.hashColumn);
+      const value = StoredValues.contentOf(record, hash);
       if (!Object.isUndefined(value))
-        contents.set(record.readInteger(Resources.idColumn), value);
+        contents.set(hash, value);
     }
     return contents;
   }
 
-  private static expanded(message: JsonValue | undefined, contents: ReadonlyMap<number, JsonValue>): JsonObject {
+  private static expanded(message: JsonValue | undefined, contents: ReadonlyMap<string, JsonValue>): JsonObject {
     return Object.fromEntries(Object.entries(StoredValues.objectOf(message)).filter(([key]) => key !== Resources.storedMarksField)
       .map(([key, item]) => [key, key === ProtocolResources.detailsField && Array.isArray(item)
         ? item.map(t => StoredValues.expandedDetail(t, contents)) : item]));
   }
 
-  private static expandedDetail(detail: JsonValue, contents: ReadonlyMap<number, JsonValue>): JsonValue {
+  private static expandedDetail(detail: JsonValue, contents: ReadonlyMap<string, JsonValue>): JsonValue {
     const stored = StoredValues.fieldOf(detail, Resources.storedValuesField);
     if (Object.isUndefined(stored))
       return detail;
     let expanded: JsonValue | undefined = Object.fromEntries(Object.entries(StoredValues.objectOf(detail))
       .filter(([key]) => key !== Resources.storedValuesField && key !== Resources.storedSizeField));
-    for (const entry of Array.isArray(stored) ? stored : [stored]) {
+    for (const entry of Array.isArray(stored) && stored.length > 0 ? stored : [stored]) {
       const path = StoredValues.fieldOf(entry, Resources.pathField);
       const content = StoredValues.fieldOf(entry, Resources.contentField);
-      const value = Object.isNumber(content) ? contents.get(content) : undefined;
+      const value = Object.isString(content) ? contents.get(content) : undefined;
       expanded = Array.isArray(path) && !Object.isUndefined(value)
         ? StoredValues.replaced(expanded, path, 0, value) : undefined;
     }
@@ -123,9 +124,9 @@ export class StoredValues {
 
   private static async readsBackAsync(compact: string, json: string, transaction: SqlTransaction): Promise<boolean> {
     const message = JsonDepth.parseValue(compact);
-    const ids = new Set<number>();
-    StoredValues.collectIds(StoredValues.detailsOf(message), ids);
-    const contents = await StoredValues.readAsync([...ids], transaction);
+    const hashes = new Set<string>();
+    StoredValues.collectHashes(StoredValues.detailsOf(message), hashes);
+    const contents = await StoredValues.readAsync([...hashes], transaction);
     return JSON.stringify(StoredValues.expanded(message, contents)) === json;
   }
 
@@ -182,14 +183,13 @@ export class StoredValues {
     return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readInteger(Resources.idColumn)]));
   }
 
-  private static withStored(message: JsonValue, details: readonly JsonValue[], found: readonly LongValue[], ids: ReadonlyMap<string, number>): JsonObject {
+  private static withStored(message: JsonValue, details: readonly JsonValue[], found: readonly LongValue[]): JsonObject {
     const stored = details.map((detail, index) => {
       const own = found.filter(t => t.detail === index);
       if (own.length === 0)
         return detail;
       const heads = new Map(own.map(t => [JSON.stringify(t.path), t.head]));
-      const entries = own.flatMap(t => [...ids].filter(([hash]) => hash === t.hash)
-        .map(([, id]) => ({ [Resources.pathField]: [...t.path], [Resources.contentField]: id })));
+      const entries = own.map(t => ({ [Resources.pathField]: [...t.path], [Resources.contentField]: t.hash }));
       return {
         ...Object.fromEntries(Object.entries(StoredValues.objectOf(detail)).map(([name, item]) => [name, StoredValues.withHeads(item, [name], heads)])),
         [Resources.storedValuesField]: entries,
@@ -260,9 +260,10 @@ export class StoredValues {
     return Object.isUndefined(child) ? undefined : StoredValues.replaced(child, path, index + 1, item);
   }
 
-  private static contentOf(record: DataRecord): JsonValue | undefined {
+  private static contentOf(record: DataRecord, hash: string): JsonValue | undefined {
     try {
-      return JsonDepth.parseValue(zstdDecompressSync(Buffer.from(record.readString(Resources.dataColumn), "hex")).toString(Resources.utf8Encoding));
+      const text = zstdDecompressSync(Buffer.from(record.readString(Resources.dataColumn), "hex"));
+      return LongValue.hashOf(text) === hash ? JsonDepth.parseValue(text.toString(Resources.utf8Encoding)) : undefined;
     }
     catch {
       return undefined;
@@ -278,11 +279,11 @@ export class StoredValues {
     }
   }
 
-  private static collectIds(details: readonly JsonValue[], ids: Set<number>): void {
+  private static collectHashes(details: readonly JsonValue[], hashes: Set<string>): void {
     for (const stored of details.map(t => StoredValues.fieldOf(t, Resources.storedValuesField)))
       for (const content of (Array.isArray(stored) ? stored : []).map(t => StoredValues.fieldOf(t, Resources.contentField)))
-        if (Object.isNumber(content))
-          ids.add(content);
+        if (Object.isString(content))
+          hashes.add(content);
   }
 
   private static isShortened(detail: JsonValue): boolean {

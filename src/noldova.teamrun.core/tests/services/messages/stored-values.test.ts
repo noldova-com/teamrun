@@ -471,6 +471,11 @@ export class StoredValuesTests {
     + "'\"path\":[\"payload\",\"rows\",\"x\"]') WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messages SET json = replace(json, '\"storedValues\":[{', '\"storedValues\":[7,{') WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', 7) WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', json('[]')) WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues[0].content', "
+    + "(SELECT contentId FROM messageContentUses WHERE messageId = 'reply-1')) WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messageContents SET data = (SELECT c.data FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id "
+    + "WHERE u.messageId = 'reply-1') WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
   @TestData("UPDATE messages SET json = substr(json, 1, length(json) - 20) WHERE id = 'reply-2'", 0)
   public async showsOnlyADamagedStepOrMessageAsUnreadableBesideItsNeighbours(damage: string, step: number): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -494,6 +499,29 @@ export class StoredValuesTests {
     Assert.areEqual(step, broken?.sequence);
     Assert.areEqual(step === 1 ? "Built." : broken?.text, page.messages[1]?.details[0]?.text);
     await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams("reply-2", 1, "$.\"payload\".\"output\"", 0)), ServiceException);
+  }
+
+  @TestMethod
+  public async neverShowsAnotherChatsValueInPlaceOfALostOneWhenItsRowNumberIsUsedAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const connection = host.context.database.connection;
+    const lost = StoredValuesTests.withPayload(chat.id, 1, { output: `lost\n${StoredValuesTests.OUTPUT}` });
+    const later = StoredValuesTests.withPayload(other.id, 2, { output: `later\n${StoredValuesTests.OUTPUT}` });
+    await host.messages.insertAsync(lost);
+    const before = await StoredValuesTests.readContentIdAsync(host);
+    await connection.executeAsync(new SqlQuery("DELETE FROM messageContents"));
+    await host.messages.insertAsync(later);
+    const after = await StoredValuesTests.readContentIdAsync(host);
+
+    const [message] = (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10))).messages;
+    const [neighbour] = (await host.messages.pageAsync(new MessagePageParams(other.id, null, null, 10))).messages;
+
+    Assert.areEqual(before, after);
+    Assert.areEqual(Resources.storedStepUnreadable, message?.details[0]?.text);
+    await Assert.throwsAsync(() => host.messages.readContentAsync(new MessageContentReadParams(lost.id, 0, "$.\"payload\".\"output\"", 0)), ServiceException);
+    Assert.areEqual(JSON.stringify(later.toJson()), JSON.stringify(neighbour?.toJson()));
   }
 
   @TestMethod
@@ -624,6 +652,12 @@ export class StoredValuesTests {
     const [record] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageContents"));
     Assert.isDefined(record);
     return record.readInteger(Resources.countColumn);
+  }
+
+  private static async readContentIdAsync(host: CoreHost): Promise<number> {
+    const [record] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT max(id) AS id FROM messageContents"));
+    Assert.isDefined(record);
+    return record.readInteger(Resources.idColumn);
   }
 
   private static async deleteAsync(host: CoreHost, id: string): Promise<void> {

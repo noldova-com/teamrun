@@ -22,6 +22,10 @@ export class LongValue {
     this.path = path;
     this.text = text;
     this.head = head;
-    this.hash = createHash("sha256").update(text).digest("hex");
+    this.hash = LongValue.hashOf(text);
+  }
+
+  public static hashOf(text: string | Uint8Array): string {
+    return createHash("sha256").update(text).digest("hex");
   }
 }

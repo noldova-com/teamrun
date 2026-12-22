@@ -886,7 +886,7 @@ export class Resources {
   public static readonly selectMessageContentIds: string = "SELECT id, hash FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContent: string = "INSERT INTO messageContents (hash, length, data) VALUES (?, ?, unhex(?)) "
     + "ON CONFLICT (hash) DO NOTHING";
-  public static readonly selectMessageContentData: string = "SELECT id, hex(data) AS data FROM messageContents WHERE id IN (SELECT value FROM json_each(?))";
+  public static readonly selectMessageContentData: string = "SELECT hash, hex(data) AS data FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContentUses: string =
     "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
