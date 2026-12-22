@@ -18,6 +18,8 @@ You can send once it's there.
 When you close the window, unsent text is saved first, also the changed words of a waiting message you're editing.
 If a save fails, for example because TeamRun is offline or the disk is full, the window stays open and one error names the chat and the reason.
 Copy the text if you need it, then close again: the second close tries once more and then quits without it.
+If the window has stopped responding, TeamRun waits 5 seconds and then asks whether to close it while it holds text that isn't saved yet.
+**Keep open** keeps the window and your text, and **Close anyway** closes without that text.
 If you type again after the error, the next close starts over.
 
 ## Who answers
