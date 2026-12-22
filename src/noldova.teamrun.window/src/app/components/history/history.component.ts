@@ -87,6 +87,7 @@ export class HistoryComponent implements IRowReveal {
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
+  public readonly moves: WritableSignal<number> = signal(0);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
@@ -168,7 +169,7 @@ export class HistoryComponent implements IRowReveal {
       const list = this.list();
       const count = this.source()?.length() ?? 0;
       if (!Object.isUndefined(list) && !Object.isNull(focus) && focus.conversationId === this.chatId() && focus.sequence < count)
-        untracked(() => this.reveal(list, focus));
+        untracked(() => this.reveal(focus));
     });
     effect(() => {
       const rows = this.rows();
@@ -210,19 +211,24 @@ export class HistoryComponent implements IRowReveal {
   }
 
   public revealPart(index: number, part: Element): void {
-    this.list()?.reveal(index, VirtualListAlign.Nearest, part);
+    this.revealIn(index, VirtualListAlign.Nearest, part);
   }
 
   public revealAt(index: number, top: number): void {
-    this.list()?.reveal(index, VirtualListAlign.Start, top - Resources.jumpMarkRoom);
+    this.revealIn(index, VirtualListAlign.Start, top - Resources.jumpMarkRoom);
   }
 
   public placeAt(index: number, top: number): void {
-    this.list()?.reveal(index, VirtualListAlign.Start, -top);
+    this.revealIn(index, VirtualListAlign.Start, -top);
   }
 
   public holdPart(index: number, part: Element): void {
     this.list()?.hold(index, part);
+  }
+
+  private revealIn(index: number, align: VirtualListAlign, part: number | Element): void {
+    this.moves.update(t => t + 1);
+    this.list()?.reveal(index, align, part);
   }
 
   protected approach(approached: WritableSignal<string | null>, target: EventTarget | null): void {
@@ -252,6 +258,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected jumpToLatest(jump: VirtualListJump): void {
+    this.moves.update(t => t + 1);
     if (this.source()?.holdsNewest() !== false)
       return;
     jump.holdForSource();
@@ -287,14 +294,14 @@ export class HistoryComponent implements IRowReveal {
     });
   }
 
-  private reveal(list: VirtualListComponent<Message>, focus: MessageFocus): void {
+  private reveal(focus: MessageFocus): void {
     const source = this.source();
     const shown = source?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
     const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
     const run = Object.isNull(row) ? null : this.rows()?.work.runOf(row) ?? null;
     const sequence = run?.first.sequence ?? row?.sequence ?? focus.sequence;
     source?.ask(sequence);
-    list.reveal(sequence, VirtualListAlign.Start, -Resources.jumpMarkRoom);
+    this.revealAt(sequence, 0);
     this.endFlash();
     this.isAtReveal = true;
     this.flashId.set(focus.messageId);

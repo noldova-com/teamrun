@@ -40,7 +40,7 @@ describe("PlanCardComponent", () => {
 
   beforeEach(async () => {
     revealed = [];
-    const rows: IRowReveal = { isReaderAtEnd: signal(true), revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => revealed.push([index, part]), holdPart: () => undefined };
+    const rows: IRowReveal = { isReaderAtEnd: signal(true), moves: signal(0), revealAt: () => undefined, placeAt: () => undefined, revealPart: (index, part) => revealed.push([index, part]), holdPart: () => undefined };
     TestBed.configureTestingModule({ imports: [PlanCardComponent], providers: [{ provide: ScrollReveal.rows, useValue: rows },
       { provide: WindowPartTokens.context, useValue: SampleData.createContext() }, provideMarkdown()] });
     fixture = TestBed.createComponent(PlanCardComponent);
