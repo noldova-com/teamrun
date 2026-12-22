@@ -5260,10 +5260,6 @@ export declare class Resources {
   /** The log line for a reclaim that made the search index again. */
   public static readonly messageTextRemade: string;
   /**
-   * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
-   */
-  public static readonly selectMessagesMatching: string;
-  /**
    * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
    * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
    */

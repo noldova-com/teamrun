@@ -1522,8 +1522,6 @@ export class Resources {
     "Search isn't ready yet: TeamRun is making its search index again in the background. Try again in a few minutes.";
   public static readonly messagesRenumbered: string = "VACUUM renumbered the messages, so the reclaim makes the search index again; search isn't ready until then.";
   public static readonly messageTextRemade: string = "The reclaim made the search index again, so search is ready.";
-  public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
-    + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
   public static readonly selectSearchStep: string =
     "SELECT id, position, foundRows, json_array_length(foundRows) AS count FROM (SELECT min(id) AS id, count(*) AS position, "
     + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
