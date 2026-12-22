@@ -1446,7 +1446,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A key is hidden only where the code knows the exact format an earlier version stored, and in doubt the record stays as it is, since a key that stays readable can still be hidden later while a text written over is gone.
   In a step those are the input of a call that TeamRun itself marked as its `terminal_write` from an ACP agent (`rawInput` direct, routed by Grok or wrapped by Antigravity, and its copies `input` and `servedInput`, all the same), Pi's `mcp__teamrun__terminal_write`, and a local model's `terminal_write`, told from a tool that an extension adds to Pi by the provider kind of the reply.
   In an ended request those are Terminal's own `Keys` and the call beside it, and the input in a request of Claude Code, Codex, Pi or an ACP agent that names TeamRun's `terminal_write`.
-  Only the text of `keys` changes; an output, an explanation, a title or metadata that repeats it stays.
+  A command step of Claude Code or Codex from before typed keys were hidden holds them as its command and in the first line of its text, as JSON writes them without quotes; both are hidden when the text starts with exactly that line.
+  Only these texts change; an output, an explanation, a title or metadata that repeats it stays.
   `StoredKeySearch` then looks for what may still hold keys: readable `keys` beside a `terminal_id`, a call that names any server's `terminal_write` with an input it can't place, and a repeat of at least 4 characters, `Resources.repeatedKeyLength`.
   The log says how many steps and requests those are, with the ones that can't be read, and never shows their text.
   Before it writes a record it compares it with the stored one, `HiddenText.isOnlyHidden`: everything but the hidden text must be the same, or nothing is written and the log counts the record.

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type IStoredKeyHider, StoredKeyFinding } from "@noldova/teamrun.core";
-import { ApprovalKind, PermissionDetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, PermissionDetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { MaskedKeys } from "../models/masked-keys.js";
 import { Resources } from "../resources.js";
@@ -25,7 +25,7 @@ export class StoredKeyHider implements IStoredKeyHider {
     const isOwnStep = Object.isNull(step[ProtocolResources.parentSequenceField] ?? null);
     const masked = StoredKeyHider.maskAcpStep(payload) ?? StoredKeyHider.maskPiStep(payload)
       ?? (isOwnStep && providerKind === LocalResources.kindId ? StoredKeyHider.maskLocalStep(payload) : null);
-    return StoredKeyHider.findingOf(step, masked?.in(step, ProtocolResources.payloadField) ?? null);
+    return StoredKeyHider.findingOf(step, masked?.in(step, ProtocolResources.payloadField) ?? StoredKeyHider.maskCommandStep(step, payload));
   }
 
   public hideRequest(request: JsonObject): StoredKeyFinding {
@@ -69,6 +69,24 @@ export class StoredKeyHider implements IStoredKeyHider {
     return payload[ProtocolResources.toolField] === Resources.terminalWriteTool && Object.isString(payload[ProtocolResources.toolUseIdField])
       && Object.isString(payload[Resources.titleField]) && !Object.hasOwn(payload, ProtocolResources.servedToolField)
       ? StoredKeyHider.maskIn(payload, ProtocolResources.inputField) : null;
+  }
+
+  private static maskCommandStep(step: JsonObject, payload: JsonObject): MaskedKeys | null {
+    const command = payload[Resources.terminalCommandKey];
+    const text = step[Resources.textField];
+    const isCall = step[ProtocolResources.kindField] === DetailKind.Command && payload[ProtocolResources.toolField] === Resources.terminalWriteTool
+      && (Object.isString(payload[ProtocolResources.toolUseIdField]) || payload[ProtocolResources.serverField] === ProtocolResources.mcpServerName)
+      && Resources.storedCommandFields.every(t => Object.hasOwn(payload, t)) && !Object.hasOwn(payload, ProtocolResources.inputField);
+    if (!isCall || !Object.isString(command) || !Object.isString(text) || command === Resources.terminalWriteTool)
+      return null;
+    const keys = StoredKeySearch.commandKeysOf(command);
+    const start = `${Resources.commandPrompt}${command}${Resources.lineSeparator}`;
+    if (Object.isNull(keys) || MaskedKeys.isHidden(keys) || !text.startsWith(start))
+      return null;
+    return new MaskedKeys({
+      ...step, [Resources.textField]: `${Resources.commandPrompt}${ProtocolResources.maskedText}${Resources.lineSeparator}${text.slice(start.length)}`,
+      [ProtocolResources.payloadField]: { ...payload, [Resources.terminalCommandKey]: ProtocolResources.maskedText }
+    }, [keys]);
   }
 
   private static maskTerminalRequest(payload: JsonObject): MaskedKeys | null {

@@ -27,7 +27,9 @@ export class StoredKeyRecords {
     ["Pi's call", new StoredKeyRecord(t => StoredKeyRecords.step("terminal_write",
       { tool: StoredKeyRecords.TOOL, input: StoredKeyRecords.input(t), toolUseId: "u", output: "Sent the keys to t1.", isError: false, title: "Used terminal_write" }))],
     ["a local model's call", new StoredKeyRecord(t => StoredKeyRecords.localStep(StoredKeyRecords.input(t)), "local")],
-    ["a call with a field too many", new StoredKeyRecord(t => StoredKeyRecords.localStep({ ...StoredKeyRecords.input(t), extra: 1 }), "local")]
+    ["a call with a field too many", new StoredKeyRecord(t => StoredKeyRecords.localStep({ ...StoredKeyRecords.input(t), extra: 1 }), "local")],
+    ["a command step of Claude Code", new StoredKeyRecord(t => StoredKeyRecords.commandStep(StoredKeyRecords.shown(t)))],
+    ["a command step of Codex", new StoredKeyRecord(t => StoredKeyRecords.commandStep(StoredKeyRecords.shown(t), { server: "teamrun" }))]
   ]);
 
   public static readonly leftSteps: ReadonlyMap<string, StoredKeyRecord> = new Map([
@@ -67,13 +69,20 @@ export class StoredKeyRecords {
     ["keys without a terminal", new StoredKeyRecord(t => StoredKeyRecords.localStep({ keys: t }), "local")],
     ["an input cut short", new StoredKeyRecord(t => StoredKeyRecords.localStep(JSON.stringify(StoredKeyRecords.input(t)).slice(0, 40)), "local")],
     ["an input that is a list", new StoredKeyRecord(t => StoredKeyRecords.localStep([t]), "local")],
-    ["a command step of Claude Code or Codex", new StoredKeyRecord(() => StoredKeyRecords.commandStep("hunter \\\"2\\\"\\r"))],
     ["a command step whose command isn't JSON's", new StoredKeyRecord(() => StoredKeyRecords.commandStep("C:\\work"))],
+    ["a command step whose text starts otherwise", new StoredKeyRecord(t => ({ ...StoredKeyRecords.commandStep(StoredKeyRecords.shown(t)), text: "Sent keys" }))],
+    ["a command step without a text for its command", new StoredKeyRecord(() => StoredKeyRecords.commandStep(12))],
+    ["a command step that isn't of kind Command", new StoredKeyRecord(t => ({ ...StoredKeyRecords.commandStep(StoredKeyRecords.shown(t)), kind: "Note" }))],
+    ["a command step of another server", new StoredKeyRecord(t => StoredKeyRecords.commandStep(StoredKeyRecords.shown(t), { server: "other" }))],
+    ["a command step without the terminal's fields", new StoredKeyRecord(t => StoredKeyRecords.step("$ keys",
+      { toolUseId: "u", tool: "terminal_write", command: StoredKeyRecords.shown(t), terminalId: "t1" }))],
+    ["a command step that also has an input", new StoredKeyRecord(t => StoredKeyRecords.commandStep(StoredKeyRecords.shown(t), { toolUseId: "u", input: null }))],
     ["a call that names the server beside the tool", new StoredKeyRecord(t => StoredKeyRecords.step("terminal_write",
       { server: "teamrun", tool: "terminal_write", arguments: StoredKeyRecords.input(t) }))]
   ]);
 
   public static readonly partlyChangedSteps: ReadonlyMap<string, StoredKeyRecord> = new Map([
+    ["a command step whose output repeats the keys", new StoredKeyRecord(t => StoredKeyRecords.commandStep(StoredKeyRecords.shown(t), { toolUseId: "u" }, StoredKeyRecords.TEXT))],
     ["an output that repeats the keys", new StoredKeyRecord(t => StoredKeyRecords.localStep(StoredKeyRecords.input(t), `$ ${StoredKeyRecords.TEXT}\nok`), "local")],
     ["an output that repeats the keys as JSON", new StoredKeyRecord(t => StoredKeyRecords.localStep(StoredKeyRecords.input(t), JSON.stringify([StoredKeyRecords.TEXT])), "local")],
     ["an explanation that repeats the keys", new StoredKeyRecord(t => StoredKeyRecords.localStep(
@@ -168,9 +177,13 @@ export class StoredKeyRecords {
     return { sequence, kind: "Note", text, payload, createdAt: StoredKeyRecords.TIME };
   }
 
-  private static commandStep(command: string): JsonObject {
-    return StoredKeyRecords.step(`$ ${command}\nThe keys were sent.`, { toolUseId: "u", tool: "terminal_write", command, terminalId: "t1", terminalTitle: "zsh",
-      exitCode: null, status: "completed", title: "Sent keys to zsh" });
+  private static commandStep(command: JsonValue, call: JsonObject = { toolUseId: "u" }, output: string = "The keys were sent."): JsonObject {
+    return { ...StoredKeyRecords.step(`$ ${String(command)}\n${output}`, { ...call, tool: "terminal_write", command, terminalId: "t1", terminalTitle: "zsh",
+      exitCode: null, status: "completed", title: "Sent keys to zsh" }), kind: "Command" };
+  }
+
+  private static shown(keys: string): string {
+    return JSON.stringify(keys).slice(1, -1);
   }
 
   private static localStep(input: JsonValue, output: string = "Sent the keys to t1."): JsonObject {

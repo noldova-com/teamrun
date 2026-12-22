@@ -2623,6 +2623,7 @@ export class Resources {
   public static readonly repeatedKeyLength: number = 4;
   public static readonly storedInputFields: readonly string[] = ["input", "servedInput", "rawInput", "arguments", "args", "tool_input", "Arguments"];
   public static readonly storedCallFields: readonly string[] = [Resources.terminalIdKey, "explanation"];
+  public static readonly storedCommandFields: readonly string[] = ["terminalId", "terminalTitle", "exitCode", "status", "title"];
   public static readonly storedTypingPattern: RegExp = /^(?:Used |Allow the \S+ MCP server to run tool ")?\S*terminal_write(?![A-Za-z0-9_])/iu;
   public static readonly storedJsonPattern: RegExp = /^\s*[[{"]/u;
   public static readonly typedCallDone: string = "Done.";

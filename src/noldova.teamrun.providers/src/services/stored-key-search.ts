@@ -34,6 +34,11 @@ export class StoredKeySearch {
     });
   }
 
+  public static commandKeysOf(command: string): string | null {
+    const keys = StoredKeySearch.parsed(`"${command}"`);
+    return Object.isString(keys) && StoredKeySearch.escaped(keys) === command ? keys : null;
+  }
+
   private isKept(value: JsonValue): boolean {
     if (Object.isString(value)) {
       const parsed = StoredKeySearch.writtenIn(value);
@@ -57,10 +62,10 @@ export class StoredKeySearch {
 
   private static isOldCommand(record: JsonObject): boolean {
     const command = record[Resources.terminalCommandKey];
-    if (record[ProtocolResources.toolField] !== Resources.terminalWriteTool || !Object.hasOwn(record, Resources.acpTerminalIdField)
-      || !Object.isString(command) || command === Resources.terminalWriteTool)
+    if (record[ProtocolResources.toolField] !== Resources.terminalWriteTool || !Object.hasOwn(record, Resources.acpTerminalIdField))
       return false;
-    return StoredKeySearch.isReadable(StoredKeySearch.parsed(`"${command}"`) ?? command);
+    return Object.isString(command) ? command !== Resources.terminalWriteTool && !MaskedKeys.isHidden(StoredKeySearch.commandKeysOf(command) ?? command)
+      : StoredKeySearch.isReadable(command);
   }
 
   private static isUnclear(input: JsonValue): boolean {

@@ -26,11 +26,14 @@ export class StoredKeyHiderTests {
   @TestData("Pi's call")
   @TestData("a local model's call")
   @TestData("a call with a field too many")
+  @TestData("a command step of Claude Code")
+  @TestData("a command step of Codex")
   public hidesOnlyTheKeysOfAStep(name: string): void {
     StoredKeyHiderTests.verify(StoredKeyRecords.named(StoredKeyRecords.changedSteps, name), StoredKeyHiderTests.hideStep, true, false);
   }
 
   @TestMethod
+  @TestData("a command step whose output repeats the keys")
   @TestData("an output that repeats the keys")
   @TestData("an output that repeats the keys as JSON")
   @TestData("an explanation that repeats the keys")
@@ -65,8 +68,13 @@ export class StoredKeyHiderTests {
   @TestData("keys without a terminal")
   @TestData("an input cut short")
   @TestData("an input that is a list")
-  @TestData("a command step of Claude Code or Codex")
   @TestData("a command step whose command isn't JSON's")
+  @TestData("a command step whose text starts otherwise")
+  @TestData("a command step without a text for its command")
+  @TestData("a command step that isn't of kind Command")
+  @TestData("a command step of another server")
+  @TestData("a command step without the terminal's fields")
+  @TestData("a command step that also has an input")
   @TestData("a call that names the server beside the tool")
   public leavesAStepAndCountsIt(name: string): void {
     StoredKeyHiderTests.verify(StoredKeyRecords.named(StoredKeyRecords.leftSteps, name), StoredKeyHiderTests.hideStep, false, true);

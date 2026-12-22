@@ -6667,6 +6667,8 @@ export declare class Resources {
   public static readonly storedInputFields: readonly string[];
   /** The fields of a `terminal_write` input that hold no keys. */
   public static readonly storedCallFields: readonly string[];
+  /** The fields, besides its call, of each command step that Claude Code's and Codex's terminal calls had. */
+  public static readonly storedCommandFields: readonly string[];
   /** Finds `terminal_write` in the name, title or question of a stored call, of any server. */
   public static readonly storedTypingPattern: RegExp;
   /** Finds a text that may be JSON's. */
@@ -13631,6 +13633,9 @@ export declare class StoredKeySearch {
 
   /** Whether a record repeats one of the keys, of `Resources.repeatedKeyLength` characters or more, as it is or escaped as JSON. */
   public static repeats(record: JsonObject, keys: readonly string[]): boolean;
+
+  /** The keys that a command step shows as JSON writes them, without quotes; null when JSON wouldn't write them so. */
+  public static commandKeysOf(command: string): string | null;
 }
 
 /**
@@ -13638,7 +13643,7 @@ export declare class StoredKeySearch {
  * record of exactly the format that a provider's steps or requests had. It leaves everything else as it is, and says whether that may hold keys.
  */
 export declare class StoredKeyHider implements IStoredKeyHider {
-  /** Hides the keys of a step of TeamRun's `terminal_write` from an ACP agent, Pi or, by the provider's kind, a local model. */
+  /** Hides the keys of a step of TeamRun's `terminal_write` from an ACP agent, Pi, Claude Code, Codex or, by the provider's kind, a local model. */
   public hideStep(step: JsonObject, providerKind: string | null): StoredKeyFinding;
 
   /** Hides the keys of an ended request for TeamRun's `terminal_write` from Terminal, Claude Code, Codex, Pi or an ACP agent. */
