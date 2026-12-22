@@ -70,7 +70,8 @@ The file then shrinks in the background, once the window has opened, and the spa
 From 0.0.35 it also keeps long file changes, command output and tool results compressed, and the same text only once.
 Older chats are stored that way in the background, a little at a time, while you work, and every message reads as before.
 With less than 100 MB free on the disk, this waits, and the next start with more room carries on.
-Deleting chats gives their space back meanwhile.
+On Windows and Linux, deleting chats gives their space back meanwhile.
+On a Mac, deleting chats frees little while Noldova Desktop keeps its copy from before the update, so delete or move other files to make room.
 
 **TeamRun didn't start: there wasn't enough disk space.**
 Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.

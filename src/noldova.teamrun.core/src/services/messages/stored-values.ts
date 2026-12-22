@@ -106,7 +106,7 @@ export class StoredValues {
     if (Object.isUndefined(stored))
       return detail;
     let expanded: JsonValue | undefined = Object.fromEntries(Object.entries(StoredValues.objectOf(detail))
-      .filter(([key]) => key !== Resources.storedValuesField && key !== Resources.storedSizeField));
+      .filter(([key]) => key !== Resources.storedValuesField && key !== Resources.storedSizeField && key !== Resources.storedHashField));
     for (const entry of Array.isArray(stored) && stored.length > 0 ? stored : [stored]) {
       const path = StoredValues.fieldOf(entry, Resources.pathField);
       const content = StoredValues.fieldOf(entry, Resources.contentField);
@@ -114,7 +114,13 @@ export class StoredValues {
       expanded = Array.isArray(path) && !Object.isUndefined(value)
         ? StoredValues.replaced(expanded, path, 0, value) : undefined;
     }
-    return Object.isUndefined(expanded) ? StoredValues.unreadable(detail) : expanded;
+    return Object.isUndefined(expanded) || StoredValues.fieldOf(detail, Resources.storedHashField) !== StoredValues.hashOf(detail)
+      ? StoredValues.unreadable(detail) : expanded;
+  }
+
+  private static hashOf(detail: JsonValue): string {
+    const hashed = Object.entries(StoredValues.objectOf(detail)).filter(([key]) => key !== Resources.storedHashField);
+    return LongValue.hashOf(JSON.stringify(Object.fromEntries(hashed)));
   }
 
   private static unreadable(detail: JsonValue): JsonObject {
@@ -190,11 +196,12 @@ export class StoredValues {
         return detail;
       const heads = new Map(own.map(t => [JSON.stringify(t.path), t.head]));
       const entries = own.map(t => ({ [Resources.pathField]: [...t.path], [Resources.contentField]: t.hash }));
-      return {
+      const short: JsonObject = {
         ...Object.fromEntries(Object.entries(StoredValues.objectOf(detail)).map(([name, item]) => [name, StoredValues.withHeads(item, [name], heads)])),
         [Resources.storedValuesField]: entries,
         [Resources.storedSizeField]: JSON.stringify(detail).replace(Resources.surrogatePairPattern, Resources.space).length
       };
+      return { ...short, [Resources.storedHashField]: StoredValues.hashOf(short) };
     });
     return { ...StoredValues.objectOf(message), [ProtocolResources.detailsField]: stored };
   }

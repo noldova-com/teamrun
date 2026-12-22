@@ -850,6 +850,7 @@ export class Resources {
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
   public static readonly storedSizeField: string = "storedSize";
+  public static readonly storedHashField: string = "storedHash";
   public static readonly contentField: string = "content";
   public static readonly unreadableField: string = "unreadable";
   public static readonly pathField: string = "path";

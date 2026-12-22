@@ -4760,6 +4760,8 @@ export declare class Resources {
   public static readonly storedMarksField: string;
   /** A stored detail's field that holds its JSON length as it was written, so a page of a reply's steps is sized as before its values moved. */
   public static readonly storedSizeField: string;
+  /** A stored detail's field that holds the SHA-256 of its short JSON without this field, which each read compares. */
+  public static readonly storedHashField: string;
   /** A stored value's field that holds the SHA-256 of its text, which finds its row in `messageContents`. */
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
@@ -10475,8 +10477,9 @@ export declare class SearchedText {
 
 /**
  * Keeps each long value of a settled message's details once, compressed with zstd, in `messageContents`, and puts the values back when a message
- * is read. A message names each value by the SHA-256 of its text, checked on every read, so it never gets another value. Text details stay whole, so search reads them as before. A message keeps the first characters of each long string and, of a long
- * list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what reads back is the
+ * is read. A message names each value by the SHA-256 of its text, and a step's short JSON has a hash of its own, both checked on every read, so
+ * a step never gets another value. Text details stay whole, so search reads them as before. A message keeps the first characters of each long
+ * string and, of a long list, only the items SQL statements read, with a `storedValues` list on its detail. A message is stored short only when what reads back is the
  * text that was written; any other stays whole.
  */
 export declare class StoredValues {
@@ -10500,8 +10503,9 @@ export declare class StoredValues {
   public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
-   * `Resources.unreadableField`, so the message's reader shows it as unreadable, and a row that isn't JSON comes as it is.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
+   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
+   * it as unreadable, and a row that isn't JSON comes as it is.
    * @param records The rows read.
    * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
    * @param signal Stops the read before its stored values are read, once it is aborted.
@@ -11459,7 +11463,11 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * could renumber the messages under the part that's done; the free pages still go back in steps. Before it gives any page back, a reclaim that
    * finds `Resources.changesWork` owed cuts the change feed's copies of messages with `MessageChangeCut`, in steps with a rest after each. One that
    * fails is logged with `Resources.formatMessageChangesNotCut` and stays owed at the change it reached, and what it had cut is still given back;
-   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. Else, when a
+   * the messages that are gone or can't be read, so kept their copies, are logged with `Resources.formatMessageChangesKept`. After that cut, a
+   * reclaim that finds `Resources.compactWork` owed stores older messages' long values apart with `MessageCompaction`, in steps with a rest
+   * after each. One that fails, as when `DiskRoom` finds too little room, is logged with `Resources.formatMessagesNotCompacted` and stays owed
+   * at the message it reached, and until it's done no `VACUUM` runs, since it could renumber the messages under the part that's done; the free
+   * pages still go back in steps. The messages that can't be read, so stay whole, are logged with `Resources.formatMessagesKeptWhole`. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.reclaimStepMilliseconds`, resting after each too and
    * reading the free pages again after each, until none is left. Disposal ends a rest at once and stops it before a merge step, a vacuum

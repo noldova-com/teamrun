@@ -475,7 +475,10 @@ export class StoredValuesTests {
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', 7) WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', json('[]')) WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues[0].content', "
-    + "(SELECT contentId FROM messageContentUses WHERE messageId = 'reply-1')) WHERE id = 'reply-2'", 1)
+    + "(SELECT json_extract(json, '$.details[1].storedValues[0].content') FROM messages WHERE id = 'reply-1')) WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_set(json, '$.details[1].storedValues', "
+    + "json((SELECT json_extract(json, '$.details[1].storedValues') FROM messages WHERE id = 'reply-1'))) WHERE id = 'reply-2'", 1)
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].storedHash') WHERE id = 'reply-2'", 1)
   @TestData("UPDATE messageContents SET data = (SELECT c.data FROM messageContents c JOIN messageContentUses u ON u.contentId = c.id "
     + "WHERE u.messageId = 'reply-1') WHERE id IN (SELECT contentId FROM messageContentUses WHERE messageId = 'reply-2')", 1)
   @TestData("UPDATE messages SET json = substr(json, 1, length(json) - 20) WHERE id = 'reply-2'", 0)
