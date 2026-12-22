@@ -70,6 +70,10 @@ export class MessageTable {
     return this.runInTransactionAsync(t => this.queryAsync(query, t, signal));
   }
 
+  public async joinChatAsync(chatId: string): Promise<void> {
+    await this.runInTransactionAsync(t => this.joinAsync(MessageReach.ofChat(chatId), t));
+  }
+
   public async executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number> {
     if (Object.isUndefined(transaction) && Object.isNull(query.reach.unjoined))
       return this.context.database.connection.executeAsync(query.query);

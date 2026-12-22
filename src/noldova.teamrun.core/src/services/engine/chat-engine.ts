@@ -1751,16 +1751,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async failPendingRepliesAsync(work: readonly ReplyWork[], error: unknown): Promise<void> {
+    const unsaved: unknown[] = [];
     for (const item of work) {
-      const failed = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        const current = await this.messages.findAsync(item.message.id, transaction);
-        if (Object.isNull(current) || !Object.isNull(current.endedAt))
-          return null;
-        const now = new Date().toISOString();
-        const note = new MessageDetail(current.details.length, DetailKind.Error, error instanceof Error ? error.message : String(error), null, now);
-        const ended = current.withDetail(note).withStatus(item.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Failed, now);
-        await this.messages.updateAsync(ended, transaction);
-        return ended;
+      const failed = await this.saveFailedAsync(item, error).catch((failure: unknown) => {
+        unsaved.push(failure);
+        return this.state.replyRuns.has(item) ? null : ChatEngine.failedOf(item.message, item, error);
       });
       if (Object.isNull(failed))
         continue;
@@ -1768,6 +1763,25 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (!Object.isNull(failed.provenance))
         this.log?.write(Resources.formatReplyFailed(failed.provenance.requested.kind, failed.provenance.providerId, Resources.formatFailureKind(error)));
     }
+    if (unsaved.length > 0)
+      throw unsaved[0];
+  }
+
+  private saveFailedAsync(item: ReplyWork, error: unknown): Promise<Message | null> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const current = await this.messages.findAsync(item.message.id, transaction);
+      if (Object.isNull(current) || !Object.isNull(current.endedAt))
+        return null;
+      const failed = ChatEngine.failedOf(current, item, error);
+      await this.messages.updateAsync(failed, transaction);
+      return failed;
+    });
+  }
+
+  private static failedOf(reply: Message, item: ReplyWork, error: unknown): Message {
+    const now = new Date().toISOString();
+    return reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Error, error instanceof Error ? error.message : String(error), null, now))
+      .withStatus(item.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Failed, now);
   }
 
   private findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null> {

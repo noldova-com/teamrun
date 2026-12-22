@@ -4841,6 +4841,8 @@ export declare class Resources {
   public static readonly contentField: string;
   /** The field that holds a step whose stored values can't be read, so the step reads as unreadable and not as its short form. */
   public static readonly unreadableField: string;
+  /** The field that holds a step whose stored values can't be found or read though its short form is whole, so the step says that data is missing. */
+  public static readonly missingField: string;
   /** A stored value's field that holds its path in its detail, as names and indexes. */
   public static readonly pathField: string;
   /** The `messageContents` column that holds the SHA-256 of a value's text. */
@@ -6200,6 +6202,10 @@ export declare class Resources {
   public static readonly storedWithoutId: string;
   /** What a saved step TeamRun can't read says instead. */
   public static readonly storedStepUnreadable: string;
+  /** What a saved step says instead when a value it was stored without can't be found or read. */
+  public static readonly storedStepIncomplete: string;
+  /** What stands in the place of a message that is on a damaged part of the database. */
+  public static readonly storedMessageDamaged: string;
   /** What a saved message TeamRun can't read says instead. */
   public static readonly storedMessageUnreadable: string;
   /**
@@ -6229,6 +6235,20 @@ export declare class Resources {
    * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
+  /** How many codes SQLite's primary result codes take: an extended code's rest by it is its primary code. */
+  public static readonly sqlitePrimaryCodes: number;
+  /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
+  public static readonly sqliteDamageCodes: readonly number[];
+  /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
+  public static readonly timedIdPattern: RegExp;
+  /** Selects one message of a chat: `chatId`, `sequence`. */
+  public static readonly selectMessageBySequence: string;
+  /** Selects the sequences of a chat's messages before one, newest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesBefore: string;
+  /** Selects the sequences of a chat's messages after one, oldest first, from an index alone: `chatId`, `sequence`, the limit. */
+  public static readonly selectMessagePlacesAfter: string;
+  /** Selects the ids and sequences of a chat's messages without the messages table: `chatId`. */
+  public static readonly selectMessageFactIds: string;
   /** Selects the ids of a chat's messages in sequence order, for its delete, which reads nothing else of them: `chatId`. */
   public static readonly selectMessageIdsByChat: string;
   /**
@@ -8301,6 +8321,14 @@ export declare class Resources {
    * @returns SQL accepting the condition's values twice, then the limit, where -1 is no limit, then the length in bytes.
    */
   public static formatMessagePageQuery(condition: string, direction: string): string;
+
+  /**
+   * Composes the id of a message whose own id can't be read.
+   * @param chatId The chat.
+   * @param sequence The message's sequence in it.
+   * @returns The id.
+   */
+  public static formatMessagePlace(chatId: string, sequence: number): string;
 
   /**
    * Builds the bounded query for a panel's matching replies, omitting text details in SQLite.
@@ -10748,15 +10776,17 @@ export declare class StoredValues {
   public compactAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<CompactMessage>;
 
   /**
-   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged, or whose
-   * short JSON isn't the one its `Resources.storedHashField` was made of, comes in `Resources.unreadableField`, so the message's reader shows
-   * it as unreadable, and a row that isn't JSON comes as it is.
+   * Puts the stored values back in each row whose `json` keeps any, read in one query. A step whose values are missing or damaged comes in
+   * `Resources.missingField`, and one whose short JSON isn't the one its `Resources.storedHashField` was made of in `Resources.unreadableField`,
+   * so the message's reader says which. A row that isn't JSON comes as it is.
    * @param records The rows read.
-   * @param transaction The transaction the rows were read in, so nothing writes between the two reads.
+   * @param source The transaction the rows were read in, so nothing writes between the two reads, or the connection.
    * @param signal Stops the read before its stored values are read, once it is aborted.
+   * @param recovers Whether the values are read one by one on a damaged database, so only those on the damaged part are missing; false by default,
+   * since an error ends a transaction.
    * @returns The rows, each one that kept stored values as an `ExpandedRecord`.
    */
-  public expandAsync(records: readonly DataRecord[], transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  public expandAsync(records: readonly DataRecord[], source: SqlConnection | SqlTransaction, signal?: AbortSignal, recovers?: boolean): Promise<readonly DataRecord[]>;
 
   /**
    * Puts the stored values back in one detail.
@@ -17896,6 +17926,8 @@ export declare class StoredMessageReader {
   public readApprovals(records: readonly DataRecord[]): readonly Approval[];
   /** Reads a row's approval, or null when it can't be read. */
   public readApproval(record: DataRecord): Approval | null;
+  /** Names a message or approval that can't be read in the log, once. */
+  public noteUnreadable(name: string, error: unknown): void;
 }
 
 /**
@@ -17929,6 +17961,8 @@ export declare class MessageTable {
   public queryAsync(query: MessageQuery, transaction?: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /** Lists which of the messages still have steps waiting in `openReplySteps`, such as steps that can't be read. */
   public listUnjoinedAsync(messageIds: readonly string[], transaction: SqlTransaction): Promise<ReadonlySet<string>>;
+  /** Writes a chat's running replies whole, with the steps they have waiting. */
+  public joinChatAsync(chatId: string): Promise<void>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.

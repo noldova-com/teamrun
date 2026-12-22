@@ -861,6 +861,7 @@ export class Resources {
   public static readonly storedHashField: string = "storedHash";
   public static readonly contentField: string = "content";
   public static readonly unreadableField: string = "unreadable";
+  public static readonly missingField: string = "missing";
   public static readonly pathField: string = "path";
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
@@ -1688,6 +1689,8 @@ export class Resources {
   public static readonly selectMessagesByIds: string = "SELECT id, json FROM messages WHERE id IN (SELECT value FROM json_each(?))";
   public static readonly storedWithoutId: string = "without an id";
   public static readonly storedStepUnreadable: string = "TeamRun can't read this step. It kept the step's saved data.";
+  public static readonly storedStepIncomplete: string = "Some of this step's saved data is missing.";
+  public static readonly storedMessageDamaged: string = "TeamRun can't read this message.";
   public static readonly storedMessageUnreadable: string = "TeamRun can't read this message. It kept the message's saved data.";
   public static readonly selectMessageById: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE id = ?`;
   public static readonly selectMessageDetailsBefore: string = `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m",
@@ -1709,6 +1712,13 @@ export class Resources {
     + `json_extract(${Resources.formatStoredJson(null)}, ?) AS sequence FROM messages WHERE id = ?) `
     + `WHERE sequence = ? AND (${Resources.storedMarkers.map(t => `instr(detail, '${t}') > 0`).join(" OR ")})`;
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
+  public static readonly sqlitePrimaryCodes: number = 256;
+  public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
+  public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
+  public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectMessagePlacesAfter: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectMessageFactIds: string = "SELECT messageId AS id, sequence FROM messageFacts WHERE chatId = ?";
   public static readonly selectMessageIdsByChat: string = "SELECT id FROM messages WHERE chatId = ? ORDER BY sequence";
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
@@ -3960,6 +3970,10 @@ export class Resources {
   };
 
   private static readonly replyFacts: ReadonlyMap<ReplyPanel, string> = new Map([[ReplyPanel.Plan, "hasPlan"], [ReplyPanel.SubAgents, "hasSubAgent"]]);
+
+  public static formatMessagePlace(chatId: string, sequence: number): string {
+    return `${chatId}/${String(sequence)}`;
+  }
 
   public static formatMessagePageQuery(condition: string, direction: string): string {
     const page = `FROM messages WHERE ${condition} ORDER BY sequence ${direction} LIMIT`;
