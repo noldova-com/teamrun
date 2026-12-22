@@ -93,6 +93,7 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
   it("shows every chat's scratch folder, their total and the cleanup rules on Settings' page, in light and dark", async () => {
     const chats = ["Trail notes", "Resize the photo archive", "Try the new map tiles", "Visitor numbers for the council", "Newsletter for spring"]
       .map((t, index) => new Chat(`n${index}`, index % 3 === 2 ? null : SampleData.project.id, t, used, used));
+    await page.viewport(1100, 1000);
     const sizes = [22.3 * gigabyte, 6.8 * gigabyte, 1.4 * gigabyte, 212 * ScratchChat.megabyte, 12 * 1024];
     await prepareAsync(() => {
       chat.chats = new Map(chats.map((t, index) => [t.id, Math.round(sizes[index] ?? 0)]));
