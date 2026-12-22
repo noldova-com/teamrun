@@ -97,10 +97,10 @@ export class MessagesCommandTests {
   public async stopsReadingOnAfterFiftyMessages(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     context.answer("teamrun.messagePage", t => {
-      const { afterSequence } = MessagePageParams.fromJson(t);
+      const { afterSequence, limit } = MessagePageParams.fromJson(t);
       const first = Object.isNull(afterSequence) ? 0 : afterSequence + 1;
       const page = first === 0 ? [SampleData.user("m0", "c1", 0, "Check the notes")]
-        : Array.from({ length: 20 }, (_, u) => SampleData.reply(`m${first + u}`, "c1", first + u, MessageStatus.Completed));
+        : Array.from({ length: Math.min(20, limit) }, (_, u) => SampleData.reply(`m${first + u}`, "c1", first + u, MessageStatus.Completed));
       return new MessagePage(page, first > 0, true, 200).toJson();
     });
 
