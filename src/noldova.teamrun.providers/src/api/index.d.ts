@@ -19019,11 +19019,6 @@ export declare class InstallStaging {
   public static sweepKeeping(directory: string, kept: string): void;
 
   /**
-   * Removes the staging folders, as `sweep` does, once an install has succeeded, such as one that holds a copy set aside earlier.
-   */
-  public static tidy(directory: string): void;
-
-  /**
    * Opens a new staging folder in the folder, creating the folder when it's missing.
    * @returns The new staging folder's path.
    */

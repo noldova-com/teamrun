@@ -122,7 +122,7 @@ export class AcpAgentInstaller implements IProviderKindInstallation {
     if (Object.isString(plan))
       throw new InstallFailedException(plan);
     const staging = InstallStaging.writing(Resources.formatAcpAgentFolderNotWritable(this.directory), () => {
-      InstallStaging.tidy(this.directory);
+      InstallStaging.sweep(this.directory);
       return InstallStaging.create(this.directory);
     });
     const folder = join(this.directory, next.version);

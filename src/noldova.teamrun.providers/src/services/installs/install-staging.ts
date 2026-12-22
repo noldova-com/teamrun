@@ -29,10 +29,6 @@ export class InstallStaging {
     InstallStaging.remove(directory, t => !existsSync(join(directory, t, kept)));
   }
 
-  public static tidy(directory: string): void {
-    InstallStaging.sweep(directory);
-  }
-
   public static create(directory: string): string {
     const staging = InstallStaging.pathIn(directory);
     mkdirSync(staging, { recursive: true });

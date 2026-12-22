@@ -78,9 +78,9 @@ export class InstallStagingTests {
     mkdirSync(directory.resolve("1.3.0"));
     writeFileSync(directory.resolve("file"), "not a folder");
 
-    InstallStaging.tidy(directory.path);
+    InstallStaging.sweep(directory.path);
     const tidied = readdirSync(directory.path).sort().join(",");
-    InstallStaging.tidy(directory.resolve("file"));
+    InstallStaging.sweep(directory.resolve("file"));
 
     Assert.areEqual("1.3.0,file", tidied);
     Assert.areEqual("not a folder", readFileSync(directory.resolve("file"), "utf8"));
@@ -95,7 +95,6 @@ export class InstallStagingTests {
       ["open", t => InstallStaging.close(InstallStaging.open(t))],
       ["sweep", t => InstallStaging.sweep(t)],
       ["sweepKeeping", t => InstallStaging.sweepKeeping(t, "previous")],
-      ["tidy", t => InstallStaging.tidy(t)],
       ["close", t => readdirSync(t).forEach(name => InstallStaging.close(join(t, name)))]
     ]);
 
