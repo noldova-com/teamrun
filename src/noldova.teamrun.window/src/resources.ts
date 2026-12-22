@@ -521,9 +521,12 @@ export class Resources {
   public static readonly teammatePullRequestFolderLimit: number = 10;
   public static readonly pullRequestCheckingReadInterval: number = 60_000;
   public static readonly pullRequestOpenReadInterval: number = 180_000;
+  public static readonly pullRequestLiveCheckingReadInterval: number = 300_000;
+  public static readonly pullRequestLiveReadInterval: number = 1_800_000;
   public static readonly pullRequestBranchReadInterval: number = 300_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestFollower: string = "teamrun";
   public static readonly pullRequestCommitReads: number = 20;
   public static readonly pullRequestHeadPages: number = 10;
   public static readonly pullRequestUnfocusedFactor: number = 4;
@@ -2575,6 +2578,10 @@ export class Resources {
 
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPullRequestsUnfollowed(reason: string): string {
+    return `Couldn't follow the open pull requests live, so they are read on a timer: ${reason}`;
   }
 
   public static formatPushedRepositoriesUnread(reason: string): string {
