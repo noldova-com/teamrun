@@ -115,6 +115,7 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
     await teammate.getByRole("button", { name: "Start chatting", exact: true }).click();
     await expect(teammate).toBeHidden();
     const { chatId, panel } = await startChatAsync(app, page);
+    await TeamRunApp.showEveryTextAsync(page);
     const pages = path.join(app.dataFolder, "modules", "teamrun", "pages");
 
     await app.submitAsync(`${CodexDouble.PAGE_PREFIX}options.html`);

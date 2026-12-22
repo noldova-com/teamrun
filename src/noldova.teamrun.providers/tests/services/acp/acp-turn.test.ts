@@ -19,6 +19,11 @@ import {
   type ApprovalOption,
   ApprovalStatus,
   DetailKind,
+  FileChangeReader,
+  Message,
+  MessageAuthor,
+  MessageDetail,
+  MessageStatus,
   ObservedSettings,
   PlanStep,
   PlanStepStatus,
@@ -403,6 +408,35 @@ export class AcpTurnTests {
     ]), JSON.stringify(completed["changes"]));
     Assert.areEqual(JSON.stringify(["D:\\repo\\new.cs"]), JSON.stringify(completed["files"]));
     Assert.isFalse(failed.hasField("changes"));
+  }
+
+  @TestMethod
+  public async countsTheLinesOfAnEditWhetherItsTextsEndWithALineBreakOrNot(): Promise<void> {
+    const cases: readonly (readonly [string, string, string, string])[] = [
+      ["-- old", "++ new", "--- old\n+++ new", "1:1"],
+      ["-- old\n", "++ new", "--- old\n+++ new", "1:1"],
+      ["-- old", "++ new\n", "--- old\n+++ new", "1:1"],
+      ["-- old\n", "++ new\n", "--- old\n+++ new", "1:1"],
+      ["a\n\n", "\nb\n\n\n", "-a\n-\n+\n+b\n+\n+", "4:2"],
+      ["\n", "a\n", "-\n+a", "1:1"],
+      ["a\n", "", "-a", "0:1"],
+      ["", "a\n", "+a", "1:0"],
+      ["", "", "", "0:0"]
+    ];
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    const content = cases.map(([oldText, newText], index) => ({ type: "diff", path: `/w/${index}.sql`, oldText, newText }));
+    await turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s",
+      update: { sessionUpdate: "tool_call", toolCallId: "e", kind: "edit", title: "Edit", status: "completed", content } }));
+    await turn.finishAsync();
+
+    const payload = AcpTurnTests.payloadOf(listener.details.at(-1)).toJson();
+    const message = new Message("m", "c", 0, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.FileChange, "change", payload, "t")], null, "t", null, "t");
+    const diffs = JsonReader.fromValue(payload).readObjectArray("changes").map(t => t.readString("diff"));
+    Assert.areEqual(JSON.stringify(cases.map(t => t[2])), JSON.stringify(diffs));
+    Assert.areEqual(cases.map(t => t[3]).join("|"), new FileChangeReader().editsOf(message).map(t => `${t.additions}:${t.deletions}`).join("|"));
   }
 
   @TestMethod

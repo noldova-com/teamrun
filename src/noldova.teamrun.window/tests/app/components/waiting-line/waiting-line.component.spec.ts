@@ -14,14 +14,13 @@ import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOut
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
+import { WaitingLineComponent } from "../../../../src/app/components/waiting-line/waiting-line.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
-import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
-import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
@@ -42,6 +41,7 @@ describe("WaitingLineComponent", () => {
   const partly = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
     ask(id, kind, summary, payload, options, at, "commandExecution", false);
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
+  const long = ask("a1", ApprovalKind.Command, Array.from({ length: 12 }, () => "--trail").join(" "));
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
   const asking = (text: string): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
@@ -119,8 +119,8 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect([...shown, part.context.parametersOf(MethodName.ApprovalDecide), part.buttonsOf(0), outcomeOf(0)])
-      .toEqual([`Run a command npm run docs:build ${Resources.answerLineClosedGlyph}`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
-        `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`]);
+      .toEqual([`Run a command ${Resources.answerLineClosedGlyph} npm run docs:build`, ["Allow", "Deny"], { approvalId: "a1", optionId: "allow" }, [],
+        "· Allowed once by you"]);
   });
 
   it("allows a Codex command from the line in the chat's own folder, names another folder there, and shows its folder and reason on the card", async () => {
@@ -188,13 +188,6 @@ describe("WaitingLineComponent", () => {
     expect([waiting, isSaid()]).toEqual([true, true]);
   });
 
-  it("shows only the time of a decision made today, as the card does", async () => {
-    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later)], [], new FakeClock(Date.parse(later)));
-    await part.showAsync(1);
-
-    expect(outcomeOf(0)).toBe(`${Resources.answerLineAllowedGlyph} Allowed once You, ${TestBed.inject(TimeFormatService).time(later)}`);
-  });
-
   it("denies from the line with the request's own words for its buttons", async () => {
     const ownWords = ask("a6", ApprovalKind.Command, "npm run docs:build", null,
       [new ApprovalOption("run", "Run once", ApprovalOutcome.Approved, ApprovalScope.Once),
@@ -205,7 +198,7 @@ describe("WaitingLineComponent", () => {
     part.button(0, "Don't run").click();
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
-    expect([shown, outcomeOf(0)]).toEqual([["Run once", "Don't run"], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`]);
+    expect([shown, outcomeOf(0)]).toEqual([["Run once", "Don't run"], "· Denied by you"]);
   });
 
   it.each([
@@ -258,7 +251,7 @@ describe("WaitingLineComponent", () => {
 
     expect([...shown, PartReads.one(part.root, "nol-permission-card").textContent.includes(Resources.approvalCutNote),
       part.context.parametersOf(MethodName.ApprovalDecide)]).toEqual([
-      `Use a tool notes: import_trails ${Resources.answerLineCut} ${Resources.answerLineClosedGlyph}`, [Resources.answerLineReview, "Deny"], true, undefined]);
+      `Use a tool ${Resources.answerLineCut} ${Resources.answerLineClosedGlyph} notes: import_trails`, [Resources.answerLineReview, "Deny"], true, undefined]);
   });
 
   it("keeps Allow for a command with its folder while the line shows them whole, and shows Review once the line cuts them", async () => {
@@ -268,15 +261,15 @@ describe("WaitingLineComponent", () => {
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
-    await widen(180);
+    await widen(130);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
-    await widen(190);
+    await widen(140);
     const slightlyWider = part.buttonsOf(0);
     await widen(900);
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
 
     expect([wide, slightlyWider, wordsOf(0)]).toEqual([["Allow", "Deny"], [Resources.answerLineReview, "Deny"],
-      `Run a command npm run docs:build ${Resources.answerLineClosedGlyph} ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
+      `Run a command ${Resources.answerLineClosedGlyph} npm run docs:build ${Resources.answerLineFolderGlyph} Folder /work/trail-notes`]);
   });
 
   it("shows Review when the line cuts only the folder", async () => {
@@ -289,7 +282,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("measures the line again when its card closes, so Allow doesn't come back on a line that got too narrow meanwhile", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const wide = part.buttonsOf(0);
@@ -305,7 +298,7 @@ describe("WaitingLineComponent", () => {
   });
 
   it("sends nothing for Allow pressed on a line that was cut before it was measured again, and shows Review", async () => {
-    part = await WaitingLinePart.createAsync(note, [command]);
+    part = await WaitingLinePart.createAsync(note, [long]);
     await widen(900);
     await part.showAsync(1);
     const allow = part.button(0, "Allow");
@@ -316,25 +309,96 @@ describe("WaitingLineComponent", () => {
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });
 
+  it.each<[string, number, (count: number) => string]>([
+    ["of short words in a narrow chat", 300, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of short words in a wide chat", 900, t => Array.from({ length: t }, () => "--trail").join(" ")],
+    ["of one split word in a narrow chat", 300, t => "x".repeat(t)],
+    ["of one split word in a wide chat", 900, t => "x".repeat(t)],
+    ["with a split word after a short one", 300, t => `echo ${"x".repeat(t)}`]
+  ])("allows a command %s that just fills four lines of its own, and has Review for the next one", async (_name, width, textOf) => {
+    const drawAsync = async (count: number): Promise<HTMLElement> => {
+      part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, textOf(count))]);
+      await widen(width);
+      await part.showAsync(1);
+      return PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    };
+    const redrawAsync = (count: number): Promise<HTMLElement> => {
+      part.release();
+      TestBed.resetTestingModule();
+      return drawAsync(count);
+    };
+    const topsOf = (words: HTMLElement): readonly number[] => [...words.children].flatMap(t => [...t.childNodes]).flatMap(node =>
+      Array.from({ length: node.textContent?.length ?? 0 }, (_, index) => {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        return Math.round(range.getBoundingClientRect().top);
+      }));
+    const tops = topsOf(await drawAsync(1000));
+    const lines = [...new Set(tops)].slice(0, 4);
+    const shown = tops.filter(t => lines.includes(t)).length;
+    const fitting = Array.from({ length: 1000 }, (_, index) => index + 1).filter(t => textOf(t).length <= shown).length;
+    const over = await redrawAsync(fitting + 1);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+    const height = over.clientHeight;
+    const full = await redrawAsync(fitting);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+
+    expect([lines.length, fitting > 4, full.clientHeight, full.scrollHeight, new Set(topsOf(full)).size]).toEqual([4, true, height, height, 4]);
+  });
+
+  it("breaks a command only at its spaces, splits only a word longer than a line, and starts the next line with further spaces", async () => {
+    const long = "x".repeat(60);
+    const summary = `npm run build --retries-of-the-build  1 ${long} --dry-run`;
+    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, summary)]);
+    await part.showAsync(1);
+    const words = PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    const split = new Set<string>();
+    for (let width = 260; width <= 420; width += 4) {
+      await widen(width);
+      for (const word of words.querySelectorAll(".nol-teamrun-answer-word"))
+        if (word.getBoundingClientRect().height > Number.parseFloat(getComputedStyle(words).lineHeight) * 1.5)
+          split.add(word.textContent);
+    }
+    const spaces = [...words.children].filter(t => t.textContent === " ").map(t => t.getBoundingClientRect().width);
+
+    expect([[...split], words.textContent, spaces.length, spaces.every(t => t > 0)]).toEqual([[long], summary, 7, true]);
+  });
+
+  it("sends nothing for Allow pressed once the text grew past four lines after the row was measured, and shows Review", async () => {
+    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "npx playwright test tests/e2e/trail-notes.spec.ts --workers 2 --retries 1")]);
+    await widen(420);
+    await part.showAsync(1);
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual(["Allow", "Deny"]));
+    const words = PartReads.one(part.root, ".nol-teamrun-answer-lines");
+    const width = words.scrollWidth - words.clientWidth;
+    part.root.style.setProperty("--nol-text-code", "40px");
+    part.root.style.setProperty("--nol-line-code", "48px");
+    part.button(0, "Allow").click();
+    await Wait.until(() => expect(part.buttonsOf(0)).toEqual([Resources.answerLineReview, "Deny"]));
+
+    expect([width, words.scrollWidth - words.clientWidth, part.context.count(MethodName.ApprovalDecide)]).toEqual([0, 0, 0]);
+  });
+
   it("keeps the row of a command of several lines as low as any other", async () => {
-    part = await WaitingLinePart.createAsync(note, [command,
-      ask("a2", ApprovalKind.Command, "npm run build\n  && npm test\n  && npm run lint", null, options, later)]);
+    part = await WaitingLinePart.createAsync(note, [command, ask("a2", ApprovalKind.Command, "npm test", null, options, later),
+      ask("a3", ApprovalKind.Command, "npm run build\n  && npm test\n  && npm run lint", null, options, later)]);
     await widen(900);
-    await part.showAsync(2);
+    await part.showAsync(3);
     const heights = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")].map(t => t.getBoundingClientRect().height);
 
-    expect([heights[1], wordsOf(1)]).toEqual([heights[0], `Next: Run a command npm run build && npm test && npm run lint ${Resources.answerLineClosedGlyph}`]);
+    expect([heights[2], wordsOf(2)]).toEqual([heights[1], `Next: Run a command npm run build && npm test && npm run lint ${Resources.answerLineClosedGlyph}`]);
   });
 
   it("shows every space of a command, as the card does", async () => {
-    part = await WaitingLinePart.createAsync(note, [ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""),
-      ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
+    part = await WaitingLinePart.createAsync(note, [ask("a0", ApprovalKind.Command, "cat \"Jun  notes.txt\""),
+      ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""), ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);
     await widen(900);
-    await part.showAsync(2);
+    await part.showAsync(3);
     const words = [...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")];
 
-    expect([words[0]?.textContent, part.buttonsOf(0)]).toEqual(["cat \"May  notes.txt\"", ["Allow", "Deny"]]);
-    expect(words[0]!.getBoundingClientRect().width).toBeGreaterThan(words[1]!.getBoundingClientRect().width);
+    expect([words[0]?.textContent, part.buttonsOf(0)]).toEqual(["cat \"Jun  notes.txt\"", ["Allow", "Deny"]]);
+    expect(words[1]!.getBoundingClientRect().width).toBeGreaterThan(words[2]!.getBoundingClientRect().width);
   });
 
   it.each([
@@ -422,13 +486,13 @@ describe("WaitingLineComponent", () => {
     counts.push(decided());
     part.clock.advance(guard);
     part.button(1, "Deny").click();
-    await Wait.until(() => expect(part.buttonsOf(2)).toEqual([Resources.answerLineReview, "Deny"]));
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual([Resources.answerLineReview, "Deny"]));
     counts.push(decided());
-    part.button(2, Resources.answerLineReview).click();
+    part.button(1, Resources.answerLineReview).click();
     await part.fixture.whenStable();
     const opened = [part.root.querySelector(".nol-teamrun-answer-card")];
     await part.passGuardAsync();
-    part.button(2, Resources.answerLineReview).click();
+    part.button(1, Resources.answerLineReview).click();
     await part.fixture.whenStable();
 
     expect([counts, opened, part.root.querySelectorAll(".nol-teamrun-answer-card").length]).toEqual([[0, 1, 2], [null], 1]);
@@ -488,7 +552,7 @@ describe("WaitingLineComponent", () => {
     const early = [part.context.count(MethodName.ApprovalDecide), option().getAttribute("aria-disabled")];
     await part.passGuardAsync();
     option().click();
-    await Wait.until(() => expect(outcomeOf(1)).toBeDefined());
+    await Wait.until(() => expect(part.rows()).toHaveLength(1));
 
     expect([early, part.context.parametersOf(MethodName.ApprovalDecide), part.context.count(MethodName.ApprovalDecide)]).toEqual([[0, null],
       { approvalId: "a2", optionId: "allow" }, 1]);
@@ -576,7 +640,7 @@ describe("WaitingLineComponent", () => {
     part.context.answer(MethodName.ApprovalList,
       t => Object.isNull(ApprovalListParams.fromJson(t).afterId) ? [command.withDecision("deny", later).toJson()] : []);
     await ChatStoreService.of(part.context).resync();
-    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`));
+    await Wait.until(() => expect(outcomeOf(0)).toBe("· Denied by you"));
 
     expect(part.glyph()).toBe(Resources.usageStoppedGlyph);
   });
@@ -605,7 +669,7 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect([part.context.parametersOf(MethodName.ApprovalDecide), outcomeOf(0)]).toEqual([{ approvalId: "q1", optionId: Resources.answerOptionId,
-      answers: [{ questionId: "unit", choices: ["Kilometers"], text: null }] }, `${Resources.answerLineAllowedGlyph} Answered`]);
+      answers: [{ questionId: "unit", choices: ["Kilometers"], text: null }] }, "· Answered by you"]);
   });
 
   it("opens a chat link and a file link in a question's card as the teammate's own chat does, and leaves an unknown chat as written", async () => {
@@ -701,8 +765,8 @@ describe("WaitingLineComponent", () => {
 
     expect([...before, outcomeOf(0), wordsOf(1)]).toEqual([`Next: Change files src/notes/trail-form.ts ${Resources.answerLineClosedGlyph}`,
       ["Allow", "Deny"], [], true,
-      `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`,
-        `Change files src/notes/trail-form.ts ${Resources.answerLineClosedGlyph}`]);
+      "· Allowed once by you",
+        `Change files ${Resources.answerLineClosedGlyph} src/notes/trail-form.ts`]);
   });
 
   it("refuses an answer to a request answered elsewhere first and says so, then shows how it was answered", async () => {
@@ -716,7 +780,7 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
     expect([refused, outcomeOf(0), PartReads.text(part.root, ".nol-teamrun-answer-refused")])
-      .toEqual([[undefined, undefined], `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, Resources.answerLineRefused]);
+      .toEqual([[undefined, undefined], "· Denied by you", Resources.answerLineRefused]);
   });
 
   it("keeps the real outcome when the reply ended after the request was answered", async () => {
@@ -731,7 +795,7 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
 
     expect([outcomeOf(0), ChatStoreService.of(part.context).approvalsOf("m2")[0]?.status])
-      .toEqual([`${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`, ApprovalStatus.Approved]);
+      .toEqual(["· Allowed once by you", ApprovalStatus.Approved]);
   });
 
   it("says only that a request was withdrawn when the refusal names the request and it ended without an answer", async () => {
@@ -741,7 +805,7 @@ describe("WaitingLineComponent", () => {
     part.button(0, "Allow").click();
     await Wait.until(() => expect(part.buttonsOf(0)).toEqual([]));
     part.emitApproval(command.withCancellation(later));
-    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`));
+    await Wait.until(() => expect(outcomeOf(0)).toBe("· Withdrawn"));
 
     expect(part.root.querySelector(".nol-teamrun-answer-refused")).toBeNull();
   });
@@ -753,7 +817,7 @@ describe("WaitingLineComponent", () => {
     part.button(0, "Allow").click();
     await Wait.until(() => expect(outcomeOf(0)).toBeDefined());
 
-    expect([outcomeOf(0), part.buttonsOf(0)]).toEqual([`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`, []]);
+    expect([outcomeOf(0), part.buttonsOf(0)]).toEqual(["· Withdrawn", []]);
   });
 
   it("shows what happened to every request of the reply after a restart, answered, denied for the session or withdrawn", async () => {
@@ -763,19 +827,132 @@ describe("WaitingLineComponent", () => {
     const session = ask("a3", ApprovalKind.Command, "npm test").withDecision("session", later);
     const denied = ask("a4", ApprovalKind.Command, "npm run lint").withDecision("deny", later);
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later), session, denied, question]);
+    await part.showAsync(3);
+    const folded = part.rows().map((_t, i) => wordsOf(i));
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(6);
+
+    expect([part.glyph(), folded, part.rows().map((_t, i) => outcomeOf(i)), part.root.querySelectorAll(".nol-teamrun-answer-buttons").length])
+      .toEqual([Resources.usageStoppedGlyph, [`3 commands: 1 allowed once, 1 allowed, 1 denied ${Resources.answerLineClosedGlyph}`,
+        `Which unit? · Skipped by you ${Resources.answerLineClosedGlyph}`, `src/notes/trail-form.ts · Withdrawn ${Resources.answerLineClosedGlyph}`],
+      [undefined, "· Allowed once by you", "· You chose \"Allow for this session\"", "· Denied by you", "· Skipped by you", "· Withdrawn"], 0]);
+  });
+
+  it("folds answered requests in a row, keeps the run open when the line is drawn again, and closes the card in it with the run", async () => {
+    const answered = [command, ask("a3", ApprovalKind.Command, "npm test")].map(t => t.withDecision("allow", later));
+    part = await WaitingLinePart.createAsync(note, answered);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    const run = (): HTMLElement => PartReads.one(part.root, ".nol-teamrun-answer-run");
+    const cards = (): number => part.root.querySelectorAll("nol-permission-card").length;
+    await part.showAsync(1);
+    const seen = [[wordsOf(0), run().getAttribute("aria-expanded"), cards()]];
+    run().click();
+    await part.showAsync(3);
+    PartReads.one(part.rows()[2]!, ".nol-teamrun-answer-toggle").click();
+    await part.fixture.whenStable();
+    seen.push([wordsOf(2), run().getAttribute("aria-expanded"), cards()]);
+    const again = TestBed.createComponent(WaitingLineComponent);
+    again.componentRef.setInput("note", note);
+    again.componentRef.setInput("noteId", "m9");
+    again.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    again.autoDetectChanges();
+    await again.whenStable();
+    seen.push([undefined, PartReads.one(PartReads.elementOf(again.nativeElement), ".nol-teamrun-answer-run").getAttribute("aria-expanded"), cards()]);
+    again.destroy();
+    run().click();
+    await part.showAsync(1);
+    seen.push([wordsOf(0), run().getAttribute("aria-expanded"), cards()]);
+    run().click();
+    await part.showAsync(3);
+    seen.push([wordsOf(1), run().getAttribute("aria-expanded"), cards()]);
+
+    expect(seen).toEqual([[`2 commands allowed once ${Resources.answerLineClosedGlyph}`, "false", 0],
+      [`npm test · Allowed once by you ${Resources.answerLineOpenGlyph}`, "true", 1], [undefined, "true", 1],
+      [`2 commands allowed once ${Resources.answerLineClosedGlyph}`, "false", 0],
+      [`npm run docs:build · Allowed once by you ${Resources.answerLineClosedGlyph}`, "true", 0]]);
+  });
+
+  it.each([
+    ["once when its requests share it", ["/work/site", "/work/site"], ["· in site", undefined, undefined]],
+    ["on each request when they differ", ["/work/site", "/work/app"], [undefined, "· in site", "· in app"]]
+  ])("names a run's folder %s", async (_name, folders, shown) => {
+    part = await WaitingLinePart.createAsync(note, folders.map((t, i) =>
+      ask(`a${i}`, ApprovalKind.Command, "Run command: npm test", { command: "/bin/zsh -lc 'npm test'", cwd: t }).withDecision("allow", later)));
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(3);
+
+    expect(part.rows().map(t => wordsIn(t.querySelector(".nol-teamrun-answer-where")))).toEqual(shown);
+  });
+
+  it("moves the focus to the run that took in the request answered by keyboard when nothing else waits", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file]);
+    await part.showAsync(2);
+    part.emitApproval(command.withDecision("allow", later));
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual(["Allow", "Deny"]));
+    await part.passGuardAsync();
+    part.button(1, "Deny").focus();
+    part.button(1, "Deny").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Wait.until(() => expect(document.activeElement?.classList.contains("nol-teamrun-answer-run")).toBe(true));
+
+    expect(wordsOf(0)).toBe(`2 requests: 1 allowed once, 1 denied ${Resources.answerLineClosedGlyph}`);
+  });
+
+  it("keeps a run open once the card that opened it closes, with the focus on its request", async () => {
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file, ask("a3", ApprovalKind.Command, "npm test")]);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    await part.showAsync(3);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").click();
+    await part.passGuardAsync();
+    await Wait.until(() => expect(part.buttonsOf(1)).toEqual(["Allow", "Deny"]));
+    part.button(1, "Deny").click();
+    await part.showAsync(4);
+    const card = part.root.querySelectorAll("nol-permission-card").length;
+    const toggle = PartReads.one(part.rows()[1]!, ".nol-teamrun-answer-toggle");
+    toggle.focus();
+    toggle.click();
+    await part.fixture.whenStable();
+
+    expect([card, part.root.querySelectorAll("nol-permission-card").length, part.rows().length, toggle.isConnected, document.activeElement === toggle])
+      .toEqual([1, 0, 4, true, true]);
+  });
+
+  it("moves the focus from an answered request to the run it goes into, not to the next request, when another window answers the one after it", async () => {
+    const test = ask("a3", ApprovalKind.Command, "npm test");
+    part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), test, file]);
+    await part.showAsync(3);
+    PartReads.one(part.rows()[0]!, ".nol-teamrun-answer-toggle").focus();
+    part.emitApproval(test.withDecision("allow", later));
+    await part.showAsync(2);
+
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.root, ".nol-teamrun-answer-run")));
+  });
+
+  it.each([["the run's line", 1], ["a request in it", 3]])("keeps a run open, and the focus on %s, when an earlier request joins it", async (_name, index) => {
+    const answered = [ask("a2", ApprovalKind.Command, "npm test"), ask("a3", ApprovalKind.Command, "npm run lint")].map(t => t.withDecision("allow", later));
+    part = await WaitingLinePart.createAsync(note, [command, ...answered, ask("a4", ApprovalKind.Command, "npm run build")]);
+    part.fixture.componentRef.setInput("historyChatId", SampleData.conversation.id);
+    await part.showAsync(3);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(5);
+    const focused = PartReads.one(part.rows()[index]!, ".nol-teamrun-answer-toggle");
+    const words = wordsIn(PartReads.one(focused, ".nol-teamrun-answer-words"));
+    focused.focus();
+    part.emitApproval(command.withDecision("allow", later));
+    await Wait.until(() => expect(part.rows()[0]?.querySelector(".nol-teamrun-answer-run")).not.toBeNull());
     await part.showAsync(5);
 
-    expect([part.glyph(), part.rows().map((_t, i) => outcomeOf(i)), part.root.querySelectorAll(".nol-teamrun-answer-buttons").length])
-      .toEqual([Resources.usageStoppedGlyph, [
-      `${Resources.answerLineAllowedGlyph} Allowed once You, ${WaitingLinePart.decided()}`,
-      `${Resources.answerLineAllowedGlyph} Allow for this session You, ${WaitingLinePart.decided()}`,
-      `${Resources.answerLineDeniedGlyph} Denied You, ${WaitingLinePart.decided()}`, `${Resources.answerLineDeniedGlyph} Skipped`,
-      `${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`], 0]);
+    const target = index === 1 ? 0 : 3;
+    await Wait.until(() => expect(document.activeElement).toBe(PartReads.one(part.rows()[target]!, ".nol-teamrun-answer-toggle")));
+    expect([words, wordsIn(document.activeElement?.querySelector(".nol-teamrun-answer-words"))])
+      .toEqual(index === 1 ? ["2 commands allowed once", "3 commands allowed once"] : ["npm run lint", "npm run lint"]);
   });
 
   it("opens an answered request's card with its outcome and no buttons", async () => {
     part = await WaitingLinePart.createAsync(note, [command.withDecision("allow", later), file.withCancellation(later)]);
-    await part.showAsync(2);
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(3);
     const outcomesAfter = async (index: number): Promise<readonly string[]> => {
       PartReads.one(part.rows()[index]!, ".nol-teamrun-answer-toggle").click();
       await part.fixture.whenStable();
@@ -783,7 +960,7 @@ describe("WaitingLineComponent", () => {
       return PartReads.texts(part.root, ".nol-teamrun-answer-card .nol-permission-card-outcome-label");
     };
 
-    expect([await outcomesAfter(0), await outcomesAfter(1), await outcomesAfter(1)]).toEqual([["Allowed once"], ["Withdrawn"], []]);
+    expect([await outcomesAfter(1), await outcomesAfter(2), await outcomesAfter(2)]).toEqual([["Allowed once"], ["Withdrawn"], []]);
   });
 
   it("says on an ended request's line and card that its keys are hidden, and the terminal's name once a step tells it, also after the reply", async () => {
@@ -795,8 +972,10 @@ describe("WaitingLineComponent", () => {
     const routed = ask("k3", ApprovalKind.Tool, "mcp", { tool: "mcp", input: { server: "teamrun", tool: "terminal_write",
       args: JSON.stringify({ terminal_id: "t1", keys: ProtocolResources.maskedText }) } }).withDecision("allow", later);
     part = await WaitingLinePart.createAsync(note, [typed, own, routed]);
-    await part.showAsync(3);
-    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words");
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.showAsync(4);
+    const shown = (): readonly string[] => PartReads.texts(part.root, ".nol-teamrun-answer-words").slice(1);
     const before = shown();
     const reply = new Message("m2", "org-bob", 1, MessageAuthor.Provider, "m1", MessageStatus.Running,
       [new MessageDetail(0, DetailKind.Command, "ls", { terminalId: "t1", terminalTitle: "Tools" }, at)], SampleData.provenance, at, at, null);
@@ -806,7 +985,7 @@ describe("WaitingLineComponent", () => {
     await part.fixture.whenStable();
     const after = shown();
     const cards: (string | undefined)[] = [];
-    for (const row of part.rows()) {
+    for (const row of part.rows().slice(1)) {
       PartReads.one(row, ".nol-teamrun-answer-toggle").click();
       await part.fixture.whenStable();
       cards.push(PartReads.text(part.root, "nol-permission-card"));
@@ -844,7 +1023,9 @@ describe("WaitingLineComponent", () => {
     await Wait.until(() => expect(pages).toHaveLength(1));
     await part.fixture.whenStable();
     part.emitApproval(typed("k2", "t9").withCancellation(later));
-    await Wait.until(() => expect(shown()).toEqual(["Keys hidden · Send keys to Tools", "Keys hidden · Send keys to a terminal"]));
+    await part.showAsync(1);
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await Wait.until(() => expect(shown().slice(1)).toEqual(["Keys hidden · Send keys to Tools", "Keys hidden · Send keys to a terminal"]));
     await part.fixture.whenStable();
 
     expect([before, pages]).toEqual([0, [6, 6]]);
@@ -898,7 +1079,7 @@ describe("WaitingLineComponent", () => {
     const pressed = PartReads.one(part.root, button);
     part.emitApproval(approval.withCancellation(later));
     pressed.click();
-    await Wait.until(() => expect(outcomeOf(0)).toBe(`${Resources.answerLineWithdrawnGlyph} ${Resources.answerLineWithdrawn}`));
+    await Wait.until(() => expect(outcomeOf(0)).toBe("· Withdrawn"));
 
     expect(part.context.count(MethodName.ApprovalDecide)).toBe(0);
   });

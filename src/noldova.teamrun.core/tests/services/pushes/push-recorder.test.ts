@@ -167,8 +167,12 @@ export class PushRecorderTests {
     using _subscription = host.events.subscribe(recorder);
     const owed: string[] = [];
     host.adapter.holdTurn = async () => {
-      for (const detail of PushRecording.ended("git push origin one; git push origin one", "a")) {
-        clone.push("one", new Date().toISOString());
+      for (const [index, detail] of PushRecording.ended("git push origin one; git push origin one", "a").entries()) {
+        if (index === 1) {
+          const now = new Date().toISOString();
+          clone.push("one", now);
+          clone.push("one", now);
+        }
         await host.adapter.lastListener?.onDetailAsync(detail);
         await recorder.whenIdleAsync();
         owed.push(await PushRecording.owedAsync(host));

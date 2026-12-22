@@ -8,10 +8,11 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProjectActivity, Resources, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
@@ -20,6 +21,9 @@ import {
   Chat,
   ChatCreateParams,
   ChatIdParams,
+  ChatMoveParams,
+  ChatRewindParams,
+  type ChatRewindResult,
   DepartmentCreateParams,
   DetailKind,
   ErrorCode,
@@ -44,6 +48,7 @@ import {
   TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
@@ -240,7 +245,7 @@ export class WorkFoldersTests {
   }
 
   @TestMethod
-  public async refusesAnotherChatsTurnInTheFolderWhileItsAttachIsChecked(): Promise<void> {
+  public async letsAnotherChatsTurnStartInTheFolderWhileItsAttachIsChecked(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const other = await host.chats.createAsync(new ChatCreateParams(null, null));
@@ -249,17 +254,240 @@ export class WorkFoldersTests {
     host.folderStat.hold(site);
     const before = host.folderStat.paths.length;
 
-    const attaching = host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null));
-    await host.until("the held folder check", () => host.folderStat.paths.length > before);
-    const params = await WorkFoldersTests.paramsAsync(host, other.id, "Meanwhile");
-    const refused = await Assert.throwsAsync(() => host.engine.sendAsync(params), ServiceException);
-    host.folderStat.release(site, true);
-    const attached = await attaching;
+    let admitted: number;
+    let attached: Chat;
+    let sent: MessageSendResult;
+    try {
+      const attaching = host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null));
+      await host.until("the held folder check", () => host.folderStat.paths.length > before);
+      sent = await WorkFoldersTests.askAsync(host, other.id, "Meanwhile");
+      await host.adapter.requested(1);
+      admitted = host.adapter.requests.length;
+      host.folderStat.release(site, true);
+      attached = await attaching;
+      await host.engine.waitForIdle();
+    }
+    finally {
+      host.folderStat.release(site, true);
+    }
 
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProjectBusy(ProjectActivity.rootOf(site))}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual(1, admitted);
     Assert.areEqual(site, attached.attachedFolder);
-    Assert.areEqual(0, host.adapter.requests.length);
-    Assert.areEqual(0, (await host.messages.listOutlinesAsync(other.id, null)).length);
+    Assert.areEqual(site, host.adapter.requests[0]?.workingDirectory);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.status);
+  }
+
+  @TestMethod
+  public async attachesAFolderAtOnceWhileAnotherChatsReplyRunsThereAndBothChatsRepliesKeepTheirCheckpoints(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), { "index.html": "<p>home</p>" });
+    await WorkFoldersTests.attachAsync(host, other.id, site);
+    const turn = Promise.withResolvers<undefined>();
+    host.adapter.holdTurn = () => turn.promise;
+    let running: MessageSendResult;
+    let attached: Chat;
+    let during: MessageStatus | undefined;
+    try {
+      running = await WorkFoldersTests.askAsync(host, other.id, "Keep working");
+      await host.adapter.requested(1);
+      attached = await WorkFoldersTests.attachAsync(host, chat.id, site);
+      during = (await host.messages.findAsync(running.replies[0]?.id ?? String.empty))?.status;
+    }
+    finally {
+      turn.resolve(undefined);
+      await host.engine.waitForIdle();
+      host.adapter.holdTurn = null;
+    }
+    host.adapter.writeFiles = { "index.html": "<p>new</p>" };
+    const sent = await WorkFoldersTests.askAsync(host, chat.id, "Edit the page");
+    await host.engine.waitForIdle();
+    const replies = [running, sent].map(t => t.replies[0]?.id ?? String.empty);
+    const statuses = await Promise.all(replies.map(async t => (await host.messages.findAsync(t))?.status));
+    const checkpoints = await Promise.all(replies.map(t => host.messages.findCheckpointAsync(t)));
+
+    Assert.areEqual(`${site} ${MessageStatus.Running}`, `${attached.attachedFolder} ${during}`);
+    Assert.areEqual(`${MessageStatus.Completed},${MessageStatus.Completed}`, statuses.join(","));
+    Assert.areEqual(`${site},${site}`, host.adapter.requests.map(t => t.workingDirectory).join(","));
+    Assert.areEqual(`${WorkFolder.attached(site).id},${WorkFolder.attached(site).id}`, host.checkpoints.captures.map(t => t.folder.identity).join(","));
+    Assert.isFalse(checkpoints.some(t => Object.isNull(t)));
+    Assert.areNotEqual(checkpoints[0], checkpoints[1]);
+    Assert.areEqual("<p>new</p>", readFileSync(join(site, "index.html"), "utf8"));
+  }
+
+  @TestMethod
+  public async waitsForAnotherChatsRewindOfTheFolderAndAttachesItOnceTheRewindEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), {});
+    await WorkFoldersTests.attachAsync(host, other.id, site);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    await WorkFoldersTests.askAsync(host, other.id, "First");
+    await host.engine.waitForIdle();
+    host.adapter.writeFiles = { "notes.md": "second\n" };
+    const second = await WorkFoldersTests.askAsync(host, other.id, "Second");
+    await host.engine.waitForIdle();
+    host.checkpoints.holds = "restore";
+    const activity = host.context.projectActivity;
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+
+    let before: string | null;
+    let rewound: ChatRewindResult;
+    let attached: Chat;
+    try {
+      const rewinding = host.engine.rewindAsync(new ChatRewindParams(other.id, second.sent.id, true));
+      await host.until("the restore", () => host.checkpoints.restores.length === 1);
+      const attaching = WorkFoldersTests.attachAsync(host, chat.id, site);
+      await host.until("the attach's wait", () => waits.mock.callCount() > 0);
+      before = (await host.chats.findAsync(chat.id))?.attachedFolder ?? null;
+      host.checkpoints.holds = null;
+      host.checkpoints.settleHeldRestores(null);
+      rewound = await rewinding;
+      attached = await attaching;
+    }
+    finally {
+      host.checkpoints.holds = null;
+      host.checkpoints.settleHeldRestores(null);
+      waits.mock.restore();
+    }
+
+    Assert.isNull(before);
+    Assert.isNull(rewound.restoreRefusal);
+    Assert.areEqual(site, attached.attachedFolder);
+    activity.requireIdle(site);
+  }
+
+  @TestMethod
+  public async holdsEveryFolderOfTheChatAndTheAttachedOneFromTheWaitThroughTheFolderCheckSoNoRewindStartsThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const activity = host.context.projectActivity;
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const inherited = WorkFoldersTests.organizationFolder(host, "studio");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", inherited));
+    const opened = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const first = WorkFoldersTests.folder(join(host.directory.path, "first"));
+    const second = WorkFoldersTests.folder(join(host.directory.path, "second"));
+    const scratch = host.context.chatFolders.pathOf(opened.id);
+    await WorkFoldersTests.attachAsync(host, opened.id, first);
+    host.folderStat.hold(second);
+    const before = host.folderStat.paths.length;
+    let refused: readonly string[];
+    let attached: Chat;
+    try {
+      const attaching = host.chats.attachFolderAsync(new ChatFolderAttachParams(opened.id, second), t => host.projects.checkFolderAsync(t, null));
+      await host.until("the held folder check", () => host.folderStat.paths.length > before);
+      refused = [first, inherited, scratch, second].map(t => WorkFoldersTests.rewindRefusal(host, t));
+      host.folderStat.release(second, true);
+      attached = await attaching;
+    }
+    finally {
+      host.folderStat.release(second, true);
+    }
+
+    Assert.areEqual([first, inherited, scratch, second].map(t => Resources.formatProjectBusy(ProjectActivity.rootOf(t))).join("\n"), refused.join("\n"));
+    Assert.areEqual(second, attached.attachedFolder);
+    activity.requireIdle(host.directory.path);
+  }
+
+  @TestMethod
+  public async refusesAnAttachADetachAMoveOrADeleteWhileTheFolderAChatInheritsFromItsOrganizationFinishesALateRestore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const activity = host.context.projectActivity;
+    const project = await host.openProjectAsync();
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const inherited = WorkFoldersTests.organizationFolder(host, "studio");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", inherited));
+    await host.organization.placeAsync(new TeammatePlaceParams(studio.id, ada.id, OrganizationParent.person, 0));
+    const own = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const placed = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatCreate,
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
+    const away = WorkFoldersTests.folder(join(host.directory.path, "away"));
+    const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
+    await WorkFoldersTests.attachAsync(host, own.id, away);
+    const late = activity.enter(inherited);
+    let refused: readonly string[];
+    try {
+      activity.holdForRestore(late);
+      refused = await Promise.all([
+        host.chats.attachFolderAsync(new ChatFolderAttachParams(placed.id, site), t => host.projects.checkFolderAsync(t, null)),
+        host.chats.detachFolderAsync(new ChatIdParams(own.id)),
+        host.chats.moveAsync(new ChatMoveParams(placed.id, project.id)),
+        host.chats.deleteAsync(new ChatIdParams(placed.id))
+      ].map(t => t.then(() => "done", (error: unknown) => error instanceof ServiceException ? `${error.info.name} ${error.message}` : "other")));
+    }
+    finally {
+      activity.leave(late);
+    }
+    const detached = await host.chats.detachFolderAsync(new ChatIdParams(own.id));
+
+    Assert.areEqual([1, 2, 3, 4].map(() => `${ErrorCode.Conflict} ${Resources.formatRestoreFinishing(ProjectActivity.rootOf(inherited))}`).join("\n"), refused.join("\n"));
+    const kept = await host.chats.findAsync(placed.id);
+    Assert.areEqual(`null ${inherited}`, `${String(detached.attachedFolder)} ${detached.folder}`);
+    Assert.areEqual("null null", `${String(kept?.attachedFolder)} ${String(kept?.projectId)}`);
+  }
+
+  @TestMethod
+  public async detachesAChatOfAnOrganizationWithoutAFolderBackToItsOwnFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", null));
+    const opened = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
+    await WorkFoldersTests.attachAsync(host, opened.id, site);
+
+    const detached = await host.chats.detachFolderAsync(new ChatIdParams(opened.id));
+
+    Assert.areEqual(`null ${host.context.chatFolders.pathOf(opened.id)}`, `${String(detached.attachedFolder)} ${detached.folder}`);
+  }
+
+  @TestMethod
+  @TestData("attach")
+  @TestData("detach")
+  @TestData("copy")
+  @TestData("delete")
+  @TestData("move")
+  public async startsAChangeAgainFromWhereTheChatIsWhenItMovedDuringTheWaitAndWaitsForARewindThere(change: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await WorkFoldersTests.teammateAsync(host);
+    const before = WorkFoldersTests.organizationFolder(host, "before");
+    const after = WorkFoldersTests.organizationFolder(host, "after");
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", before));
+    const opened = await host.engine.openOrganizationChatAsync(new OrganizationChat(studio.id, ada.id));
+    const [project, third] = [await host.openProjectAsync("to"), await host.openProjectAsync("third")];
+    const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
+    const inProject = await host.createChatAsync(await host.openProjectAsync("from"));
+    if (change === "detach")
+      await WorkFoldersTests.attachAsync(host, opened.id, site);
+    const moveAway = (): Promise<unknown> => change === "move" ? host.chats.moveAsync(new ChatMoveParams(inProject.id, third.id))
+      : host.organization.updateOrganizationAsync(new OrganizationUpdateParams(studio.id, "Studio", after));
+    const act = async (): Promise<string> => {
+      switch (change) {
+        case "attach":
+          return String((await host.chats.attachFolderAsync(new ChatFolderAttachParams(opened.id, site), t => host.projects.checkFolderAsync(t, null))).attachedFolder);
+        case "detach":
+          return String((await host.chats.detachFolderAsync(new ChatIdParams(opened.id))).folder);
+        case "copy":
+          return String((await host.chats.moveAsync(new ChatMoveParams(opened.id, project.id))).projectId);
+        case "delete":
+          await host.chats.deleteAsync(new ChatIdParams(opened.id));
+          return String(await host.chats.findAsync(opened.id));
+        default:
+          return String((await host.chats.moveAsync(new ChatMoveParams(inProject.id, project.id))).projectId);
+      }
+    };
+    const [first, then] = change === "move" ? [project.rootPath, third.rootPath] : [before, after];
+
+    const done = await WorkFoldersTests.afterMovingDuringTheWaitAsync(host, first, then, act, moveAway);
+
+    const expected = new Map([["attach", site], ["detach", after], ["copy", project.id], ["delete", String(null)], ["move", project.id]]);
+    Assert.areEqual(expected.get(change), done);
+    host.context.projectActivity.requireIdle(host.directory.path);
   }
 
   @TestMethod
@@ -382,6 +610,43 @@ export class WorkFoldersTests {
       Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Art"), Resources.organizationReportsToPerson, []), "Status?")));
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(Resources.formatOrganizationRolePrompt(
       Resources.formatOrganizationRole(Resources.formatOrganizationLeader("Design"), Resources.organizationReportsToPerson, []), "Status?")));
+  }
+
+  private static rewindRefusal(host: CoreHost, root: string): string {
+    const activity = host.context.projectActivity;
+    try {
+      activity.leave(activity.enter(root));
+      return "started";
+    }
+    catch (error) {
+      return error instanceof ServiceException ? error.message : "other";
+    }
+  }
+
+  private static async afterMovingDuringTheWaitAsync(host: CoreHost, first: string, then: string, actAsync: () => Promise<string>,
+    moveAsync: () => Promise<unknown>): Promise<string> {
+    const activity = host.context.projectActivity;
+    const rewinds = [activity.enter(first)];
+    const original = activity.whenReleasedAsync.bind(activity);
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      ChangeSignal.notify();
+      return original();
+    });
+    try {
+      const acting = actAsync();
+      await host.until("the wait for the first rewind", () => waits.mock.callCount() > 0);
+      await moveAsync();
+      rewinds.push(activity.enter(then));
+      activity.leave(rewinds[0] ?? String.empty);
+      await host.until("the wait for the rewind where the chat is now", () => waits.mock.callCount() > 1);
+      activity.leave(rewinds[1] ?? String.empty);
+      return await acting;
+    }
+    finally {
+      for (const rewind of rewinds)
+        activity.leave(rewind);
+      waits.mock.restore();
+    }
   }
 
   private static folder(path: string): string {

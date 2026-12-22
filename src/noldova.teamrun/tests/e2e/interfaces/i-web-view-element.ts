@@ -9,4 +9,6 @@
 export interface IWebViewElement extends HTMLElement {
   getWebContentsId(): number;
   getURL(): string;
+  isLoading(): boolean;
+  reload(): void;
 }

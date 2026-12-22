@@ -35,7 +35,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
   let feed: OtherChatsFeed;
 
   beforeEach(() => {
-    feed = new OtherChatsFeed();
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     feed.context.answer(MethodName.MessageCancel, t => feed.messageAt(Number(MessageIdParams.fromJson(t).messageId.slice(1))).toJson());
   });
 
@@ -128,7 +128,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
         expect(await stoppedAsync()).toEqual([`m${first + 1}`]);
       });
 
-    it("counts up the time and the waiting messages of a later running reply on the name row", async () => {
+    it("counts up the time from the first reply's start and the waiting messages of a later running reply on the name row", async () => {
       await feed.own("Build it.", 0).reply("I build it.", 1).put(2, "m0", [stepAt(2)], MessageStatus.Running, 2).from("Bob", "Is it out?", 3)
         .put(4, "m3", [], MessageStatus.Pending, 3).openAsync();
       const clock = TestBed.inject(ClockService);
@@ -140,7 +140,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
         seen.push(feed.shownTexts("[data-message-id=m1] .name-text"));
       }
 
-      expect(seen).toEqual([["Working for 1m 1s"], ["Working for 2m 1s"]]);
+      expect(seen).toEqual([["Working for 2m 0s"], ["Working for 3m 0s"]]);
       expect([ownersOf(".line-waiting"), feed.shownTexts(".line-waiting, .work-waiting")]).toEqual([["m1"], [Resources.formatTurnsWaiting(1)]]);
     });
 
