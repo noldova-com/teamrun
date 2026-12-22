@@ -101,6 +101,8 @@ describe("WaitingMessagesComponent", () => {
   });
 
   describe.each([["wide", 900], ["narrow", 360]])("in a %s chat", (_, width) => {
+    afterEach(() => AppearanceFixture.reset());
+
     it.each([
       ["one line", "Skip the slow tests.", ThemeMode.Light], ["one line", "Skip the slow tests.", ThemeMode.Dark],
       ["many lines", "Skip the slow tests, then list every failure. ".repeat(12), ThemeMode.Light],
@@ -120,7 +122,6 @@ describe("WaitingMessagesComponent", () => {
       expect(buttons.map((t, index) => TextCover.isUnder(t, Waiting.present(list.bubbles[index]?.querySelector(".nol-message-content"))))).toEqual([true, true]);
       expect(buttons.map((t, index) => TextCover.areInOneRow([t, Waiting.present(list.states[index])]))).toEqual([true, true]);
       expect(TextCover.of(buttons, texts)).toEqual([]);
-      AppearanceFixture.reset();
     });
   });
 
