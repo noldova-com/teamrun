@@ -12,7 +12,8 @@ export class BubbleLook {
   public readonly boxHeight: number;
   public readonly fromBox: readonly number[];
   public readonly gaps: readonly number[];
-  public readonly buttons: readonly (readonly number[])[];
+  public readonly buttonWidths: readonly number[];
+  public readonly buttonHeights: readonly number[];
   public readonly timeEnd: number;
   public readonly timeSize: string;
   public readonly timeColor: string;
@@ -22,7 +23,8 @@ export class BubbleLook {
     this.boxHeight = BubbleLook.round(box.height);
     this.fromBox = row.map(t => BubbleLook.round((t.top + t.bottom) / 2 - box.bottom));
     this.gaps = row.slice(1).map((t, index) => BubbleLook.round(t.left - Required.of(row[index]).right));
-    this.buttons = buttons.map(t => [BubbleLook.round(t.width), BubbleLook.round(t.height)]);
+    this.buttonWidths = buttons.map(t => BubbleLook.round(t.width));
+    this.buttonHeights = buttons.map(t => BubbleLook.round(t.height));
     this.timeEnd = BubbleLook.round(box.right - time.right);
     this.timeSize = timeStyle.fontSize;
     this.timeColor = timeStyle.color;

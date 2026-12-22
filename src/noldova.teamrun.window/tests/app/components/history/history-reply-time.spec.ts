@@ -47,6 +47,14 @@ describe("HistoryComponent with a later reply's time", () => {
   };
   const tops = (): readonly number[] => feed.all(".nol-message-content, .nol-message-header").map(t => Math.round(t.getBoundingClientRect().top));
 
+  const capOf = (element: HTMLElement): number => {
+    const measure = element.appendChild(document.createElement("i"));
+    measure.style.cssText = "position: absolute; width: 1px; height: 1cap;";
+    const { height } = measure.getBoundingClientRect();
+    measure.remove();
+    return height;
+  };
+
   afterEach(() => feed.release());
 
   it.each([["1200px", "HH:mm", true], ["1200px", "h:mm a", false], ["26rem", "HH:mm", false], ["26rem", "h:mm a", true]] as const)(
@@ -120,7 +128,10 @@ describe("HistoryComponent with a later reply's time", () => {
         const named = [...rowOf("m2").querySelectorAll(".nol-message-part")].filter(t => t.querySelector(".steered-message") !== null)
           .flatMap(t => [t, ...t.querySelectorAll("*")]).filter(t => getComputedStyle(t).getPropertyValue("anchor-name").includes("--nol-teamrun-"));
 
-        expect([time.top >= line.top - 5, time.bottom <= line.top + 40]).toEqual([true, true]);
+        const middle = (line.top + line.bottom - time.top - time.bottom) / 2;
+        const baseline = own.getBoundingClientRect().top + capOf(own) - time.bottom;
+
+        expect(Math.abs(firstLine === ".run-toggle" ? middle : baseline)).toBeLessThan(0.15);
         expect(named).toEqual([]);
       });
   });

@@ -6,6 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+@property --nol-teamrun-text-cap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 :host {
   display: block;
 }
@@ -957,6 +963,7 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation {
+  --nol-teamrun-text-cap: 1cap;
   anchor-scope: --nol-teamrun-first-line, --nol-teamrun-first-row, --nol-teamrun-footer-tool, --nol-teamrun-footer-stop;
 }
 
@@ -988,9 +995,10 @@ span.sender-place {
   top: anchor(top, var(--nol-message-block-gap));
   inset-inline: calc(0px - var(--nol-teamrun-column-side)) calc(100% + var(--nol-space-3));
   justify-self: end;
-  justify-content: center;
+  justify-content: flex-end;
   width: fit-content;
-  height: anchor-size(--nol-teamrun-first-row height, 1cap);
+  height: calc((anchor-size(--nol-teamrun-first-row height, calc(2 * var(--nol-teamrun-text-cap) - 1cap)) + 1cap) / 2);
+  font-size: var(--nol-text-small);
   container-type: anchored;
 }
 
