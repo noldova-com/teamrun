@@ -153,6 +153,10 @@ export class ClaudeHiddenListener implements ITurnListener {
       report.readyAt, report.isWhole, report.removedIds));
   }
 
+  public onWorkingMode(mode: string): void {
+    this.#listener.onWorkingMode?.(mode);
+  }
+
   public onWakeOwed(taskId: string | null): void {
     this.#listener.onWakeOwed?.(taskId);
   }

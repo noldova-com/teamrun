@@ -99,7 +99,7 @@ export class ClaudeChat {
   private renewing: WakeTurn | null = null;
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
-  private leaveTo: PermissionMode | null = null;
+  private placedIn: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
   private readonly requestTimeout: number;
   private token: string | null;
@@ -210,6 +210,14 @@ export class ClaudeChat {
     return this.mode === Resources.planPermissionMode;
   }
 
+  public get workingMode(): string | null {
+    return this.mode;
+  }
+
+  private get hasUnansweredSwitch(): boolean {
+    return this.mayBeIn.length > 1;
+  }
+
   public get isLeavingPlan(): boolean {
     return !Object.isNull(this.leaving);
   }
@@ -244,13 +252,11 @@ export class ClaudeChat {
 
   public attach(query: IClaudeQuery, mode: PermissionMode): void {
     this.query = query;
-    this.mode = mode;
-    this.mayBeIn = [mode];
+    this.place(mode);
     this.rateLimit = null;
   }
 
   public async setPermissionMode(mode: PermissionMode): Promise<void> {
-    this.leaveTo = mode;
     this.leaving = this.switchTo(mode);
     try {
       await this.leaving;
@@ -258,7 +264,6 @@ export class ClaudeChat {
     finally {
       this.leaving = null;
     }
-    this.leaveTo = null;
   }
 
   public async leavePlan(mode: PermissionMode): Promise<string> {
@@ -267,15 +272,20 @@ export class ClaudeChat {
   }
 
   public async leaveReturnedPlan(mode: PermissionMode): Promise<string | null> {
-    return this.isPlanning && mode !== Resources.planPermissionMode ? await this.leavePlan(mode) : null;
+    if (this.placedIn === Resources.planPermissionMode && mode !== Resources.planPermissionMode)
+      return await this.leavePlan(mode);
+    if (this.isPlanning) {
+      this.mode = null;
+      this.mayBeIn = [Resources.defaultPermissionMode];
+    }
+    return null;
   }
 
   public async returnToPlan(): Promise<void> {
     await Promise.allSettled([this.leaving]);
-    this.leaveTo = this.mode ?? this.leaveTo;
     await this.switchTo(Resources.planPermissionMode);
     const listener = this.listener;
-    if (this.isPlanning && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
+    if (this.placedIn === Resources.planPermissionMode && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
       listener.onPlanReturned();
   }
 
@@ -291,11 +301,9 @@ export class ClaudeChat {
 
   public async ensureMode(mode: PermissionMode, listener: ITurnListener, signal: AbortSignal | null = null): Promise<string | null> {
     const narrower = this.mayBeIn.every(t => t === mode || t === Resources.planPermissionMode);
-    this.leaveTo = mode;
     try {
       if (this.mode !== mode)
         await (Object.isNull(signal) ? this.switchTo(mode) : this.unlessGivenUp(this.switchTo(mode)));
-      this.leaveTo = null;
       return null;
     }
     catch (error) {
@@ -716,6 +724,8 @@ export class ClaudeChat {
   }
 
   private async routeSystem(message: Extract<SDKMessage, { type: "system" }>, query: IClaudeQuery): Promise<void> {
+    if (message.subtype === Resources.statusSubtype && !Object.isUndefined(message.permissionMode))
+      this.noteMode(message.permissionMode);
     if (message.subtype === Resources.taskStartedSubtype) {
       this.steering.noteReported(message.tool_use_id);
       if (await this.subAgents.handleStartedAsync(message, query))
@@ -1101,6 +1111,7 @@ export class ClaudeChat {
     const timeout = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
       this.mode = null;
+      this.placedIn = null;
       this.mayBeIn = [...this.mayBeIn, mode];
       timeout.reject(new TimeoutException(Resources.formatClaudeModeSwitchTimedOut(ClaudeModes.nameOf(mode), this.requestTimeout)));
     }, this.requestTimeout);
@@ -1109,6 +1120,20 @@ export class ClaudeChat {
     }
     finally {
       clearTimeout(timer);
+    }
+    this.place(mode);
+  }
+
+  private place(mode: PermissionMode): void {
+    this.mode = mode;
+    this.placedIn = mode;
+    this.mayBeIn = [mode];
+  }
+
+  private noteMode(mode: PermissionMode): void {
+    if (this.hasUnansweredSwitch) {
+      this.mayBeIn = [...this.mayBeIn, mode];
+      return;
     }
     this.mode = mode;
     this.mayBeIn = [mode];
@@ -1578,7 +1603,8 @@ export class ClaudeChat {
   private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null, hasEnded: boolean): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t));
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t),
+      () => this.workingMode);
     turn.markSent();
     const waker = new ClaudeWakeRun(turn, wake, hasEnded);
     this.waker = waker;

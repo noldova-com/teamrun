@@ -1823,6 +1823,12 @@ export class Resources {
     + "json_extract(r.json, '$.provenance.usage') AS usage FROM chatTeammates m JOIN messages r ON r.id = (SELECT u.messageId FROM messageFacts u "
     + "WHERE u.chatId = m.chatId AND u.teammateId = +m.teammateId AND u.hasUsage = 1 ORDER BY u.sequence DESC LIMIT 1) "
     + "WHERE json_extract(r.json, '$.provenance.nativeSessionId') IS json_extract(m.json, '$.nativeSessionId') ORDER BY r.chatId, r.sequence";
+  public static readonly provenanceColumn: string = "provenance";
+  public static readonly selectLastProvenance: string =
+    "SELECT json_extract(r.json, '$.provenance') AS provenance FROM messages r WHERE r.id IN ("
+    + "(SELECT u.messageId FROM messageFacts u WHERE u.chatId = ? AND u.teammateId IS ? AND u.hasUsage = 1 ORDER BY u.sequence DESC LIMIT 1), "
+    + "(SELECT f.messageId FROM messageFacts f WHERE f.chatId = ? AND f.teammateId IS ? AND f.isFinished = 1 ORDER BY f.endedAt DESC LIMIT 1)) "
+    + "ORDER BY r.sequence DESC LIMIT 1";
   public static readonly selectTeammateChatFolders: string =
     "SELECT f.chatId, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
@@ -4395,9 +4401,12 @@ export class Resources {
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
           + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.";
       case InstructionKey.ReadTools:
-        return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-          + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, "
-          + "and its department and manager in each organization you are placed in.";
+        return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
+          + "each of its teammates uses there, which can differ from the teammate's own, "
+          + "and `teamrun_list_teammates` lists every teammate with its own provider, model, chats, usage, "
+          + "and its department and manager in each organization you are placed in. "
+          + "`teamrun_own_settings` gives the provider, model, effort, speed and mode you run with now: "
+          + "take the model and effort of a signature from it each time you sign.";
       case InstructionKey.Messages:
         return `\`teamrun_list_messages\` ${messages}`;
       case InstructionKey.SendTools:
@@ -4442,9 +4451,11 @@ export class Resources {
         return "When you tell the person about another chat, name it by its title, never by its id, which is only for the tools.";
       case InstructionKey.CommandLine:
         return ["TeamRun's command line reaches the teammates of other chats from your shell.",
-          `\`${command} list-chats\` lists each chat with its teammates and whether a reply is running, `
-            + `and \`${command} list-teammates\` lists every teammate with its provider, model, chats, usage, `
-            + "and its department and manager in each organization."].join("\n");
+          `\`${command} list-chats\` lists each chat with whether a reply is running and the provider, model, effort and mode `
+            + `each of its teammates uses there, which can differ from the teammate's own, and \`${command} list-teammates\` lists every teammate `
+            + "with its own provider, model, chats, usage, and its department and manager in each organization.",
+          `\`${command} own-settings\` gives the provider, model, effort, speed and mode you run with now: `
+            + "take the model and effort of a signature from it each time you sign."].join("\n");
       case InstructionKey.CommandMessages:
         return `\`${command} list-messages <chatId>\` ${messages}`;
       case InstructionKey.CommandSend:

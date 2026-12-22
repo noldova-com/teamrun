@@ -254,6 +254,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.provenance.requested;
   }
 
+  public get running(): Provenance {
+    return this.provenance;
+  }
+
   public get isRefused(): boolean {
     return this.refused;
   }
@@ -489,6 +493,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
   }
 
   public onPlanLeft(helper: string | null = null): void {

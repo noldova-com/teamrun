@@ -33,6 +33,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
   public readonly leftPlans: string[] = [];
+  public readonly workingModes: string[] = [];
   public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
@@ -140,6 +141,10 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onPlanReturned(): void {
     this.planReturns += 1;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.workingModes.push(mode);
   }
 
   public onPlanLeft(): void {

@@ -229,20 +229,23 @@ export class WakeTurnTests {
       onPlanLeftAsync: () => Promise.resolve(),
       onTaskStartedAsync: () => Promise.resolve(), onTaskOutput: () => undefined, onTaskEndedAsync: () => Promise.resolve(),
       onWakeAsync: () => Promise.resolve(null), onSharedServerFailedAsync: () => Promise.resolve(),
-      ...checks ? { onPlanLeavingAsync: () => { calls.push("leaving"); return Promise.resolve(true); }, onPlanLeft: () => { calls.push("left"); } } : {}
+      ...checks ? { onPlanLeavingAsync: () => { calls.push("leaving"); return Promise.resolve(true); }, onPlanLeft: () => { calls.push("left"); },
+        onWorkingMode: t => { calls.push(t); } } : {}
     });
     const checked = new WakeTurn({});
     const unchecked = new WakeTurn({});
 
     const kept = checked.onPlanLeavingAsync();
     checked.onPlanLeft();
+    checked.onWorkingMode("ask");
     void checked.follow(listener(true), new AbortController().signal);
     void unchecked.follow(listener(false), new AbortController().signal);
     const leaves = await kept;
     const refused = await unchecked.onPlanLeavingAsync();
     unchecked.onPlanLeft();
+    unchecked.onWorkingMode("ask");
 
-    Assert.areEqual("true false leaving|left", `${String(leaves)} ${String(refused)} ${calls.join("|")}`);
+    Assert.areEqual("true false leaving|left|ask", `${String(leaves)} ${String(refused)} ${calls.join("|")}`);
   }
 
   @TestMethod

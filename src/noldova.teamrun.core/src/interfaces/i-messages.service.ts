@@ -9,7 +9,7 @@
 import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload,
-  ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
+  Provenance, ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 export interface IMessagesService {
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
@@ -36,6 +36,7 @@ export interface IMessagesService {
   findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
   findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;

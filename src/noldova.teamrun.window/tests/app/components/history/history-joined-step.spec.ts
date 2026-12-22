@@ -204,10 +204,6 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
   });
 
   describe("on a slowed page", () => {
-    beforeEach(async () => {
-      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 8 });
-    });
-
     afterEach(async () => {
       await cdp().send("Emulation.setCPUThrottlingRate", { rate: 1 });
     });
@@ -217,6 +213,7 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
       { name: "a thought", first: thought }
     ].flatMap(t => [1, 2].map(frames => ({ ...t, frames }))))("keeps $name in place as a step joins in animation frame $frames after a scroll", async ({ first, frames }) => {
       await openAsync(first, 8, 8);
+      await cdp().send("Emulation.setCPUThrottlingRate", { rate: 8 });
       await joinAfterScrollAsync(first, 200, frames);
 
       expect(Math.abs(textTop("All 12 pass.") - viewTop() - 200)).toBeLessThan(1);

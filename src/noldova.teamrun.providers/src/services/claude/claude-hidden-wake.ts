@@ -105,6 +105,10 @@ export class ClaudeHiddenWake extends WakeTurn {
     await this.#hidden.onRemindersAsync?.(report);
   }
 
+  public override onWorkingMode(mode: string): void {
+    this.#hidden.onWorkingMode?.(mode);
+  }
+
   public override onWakeOwed(taskId: string | null): void {
     this.#hidden.onWakeOwed?.(taskId);
   }

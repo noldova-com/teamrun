@@ -10248,6 +10248,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanReturned(): void;
   /** Passes the reminders on, with the keys in their prompts hidden. */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
+  public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -11183,8 +11184,15 @@ export declare class ClaudeChat {
   public revokeToken(endpoint: McpEndpoint): void;
 
   /**
-   * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
-   * still take it later, so its mode is unknown, and a plan-first turn or a push to plan sends `plan` again.
+   * The permission mode the chat's query is in: the last one it was started in, switched to or named in a status message of Claude Code, whichever
+   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, until a later switch is confirmed, whatever
+   * its status messages name meanwhile; and once a plan chosen directly is approved without a status message that named another mode, until one does.
+   */
+  public get workingMode(): string | null;
+
+  /**
+   * Whether the chat's query is known to be in its plan mode (`workingMode`); a plan-first turn reuses only such a query, and a plan-first turn or a
+   * push to plan sends `plan` again to any other.
    */
   public get isPlanning(): boolean;
 
@@ -11266,7 +11274,8 @@ export declare class ClaudeChat {
 
   /**
    * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
-   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * returned to plan mode during it; nothing when TeamRun didn't put the query in plan mode or the mode is plan mode itself. A query that then still
+   * counts as planning, since no status message has named the mode it left its plan for, has an unknown mode until one does.
    * @param mode The mode the turn runs in.
    * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
    * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
@@ -11450,7 +11459,9 @@ export declare class ClaudeTurn {
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
    * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
-   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it. With `null`, as when Plan was chosen
+   * directly, the turn reports the chat's mode (`workingModeOf`) to its listener's `onWorkingMode`, then and with each later status message that
+   * names a mode.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -11472,11 +11483,14 @@ export declare class ClaudeTurn {
    * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
    * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
    * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
+   * @param workingModeOf Gives the permission mode the chat knows Claude Code is in (`ClaudeChat.workingMode`), so the turn keeps none of its own;
+   * unknown by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null,
+    workingModeOf?: () => string | null);
 
   /**
    * Where the turn reports.
