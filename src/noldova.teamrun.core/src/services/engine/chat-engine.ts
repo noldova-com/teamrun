@@ -759,8 +759,6 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const stopped: StoppedSubAgents[] = [];
       for (const running of (await this.messages.listWithRunningSubAgentsAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
         const message = ChatEngine.stopSubAgents(running);
-        if (message.details.every((t, index) => t === running.details[index]))
-          continue;
         await this.messages.updateAsync(message, transaction);
         stopped.push(new StoppedSubAgents(running, message));
       }
