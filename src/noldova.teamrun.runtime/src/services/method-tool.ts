@@ -75,7 +75,7 @@ export class MethodTool implements IToolHandler {
     const result = await this.sendAsync(call, sent);
     const origin = Resources.formatToolOrigin(this.change.descriptor.name);
     const unplaced = Object.isNull(this.placer) || Object.isNull(placing) ? null : await this.placeAsync(this.placer, call, result, placing);
-    return new ToolResult([ToolContent.fromText(Object.isNull(result) ? Resources.changeDone : JSON.stringify(result), origin),
+    return new ToolResult([ToolContent.fromText(this.change.answerOf(result), origin),
       ...Object.isNull(unplaced) ? [] : [ToolContent.fromText(unplaced, origin)]]);
   }
 

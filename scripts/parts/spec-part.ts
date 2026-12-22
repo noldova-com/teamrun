@@ -33,6 +33,10 @@ export class SpecPart {
     return this.part === 1;
   }
 
+  public get isLast(): boolean {
+    return this.part === this.parts;
+  }
+
   public static parse(text: string): SpecPart | null {
     const numbers = text.split(SpecPart.SEPARATOR);
     if (numbers.length !== 2 || numbers.some(t => !SpecPart.COUNT.test(t)))
@@ -42,8 +46,8 @@ export class SpecPart {
     return parts >= SpecPart.FEWEST_PARTS && parts <= SpecPart.MOST_PARTS && part <= parts ? new SpecPart(part, parts) : null;
   }
 
-  public select(specs: readonly SizedSpec[]): readonly string[] {
-    const loads = Array.from({ length: this.parts }, () => 0);
+  public select(specs: readonly SizedSpec[], firstPartsOwnWork: number = 0): readonly string[] {
+    const loads = Array.from({ length: this.parts }, (_, i) => i === 0 ? firstPartsOwnWork : 0);
     const chosen: string[] = [];
     for (const spec of [...specs].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))) {
       const lightest = loads.indexOf(Math.min(...loads));
