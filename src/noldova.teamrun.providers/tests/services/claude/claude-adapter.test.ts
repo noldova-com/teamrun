@@ -5334,7 +5334,7 @@ export class ClaudeAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
-    Assert.areEqual(Resources.formatClaudeWakePlanModeRefused(unanswered ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused"),
+    Assert.areEqual(Resources.formatClaudePlanModeRefused(unanswered ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused"),
       listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
   }
 
@@ -5564,7 +5564,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(TurnOutcome.Interrupted, reply.outcome);
     Assert.isTrue(JSON.stringify(answer).includes(Resources.claudeUnownedToolDenied), JSON.stringify(answer));
     Assert.areEqual(0, warm.permissionModes.length);
-    Assert.areEqual(JSON.stringify([Resources.formatClaudeWakePlanModeRefused(unanswered
+    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeRefused(unanswered
       ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused")]),
       JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
   }

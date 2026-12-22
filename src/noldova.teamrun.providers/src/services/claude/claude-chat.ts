@@ -271,7 +271,7 @@ export class ClaudeChat {
       await this.returnToPlan();
     }
     catch (error) {
-      await this.abandonTurnAsync(turn, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)));
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
     }
   }
 
@@ -1089,7 +1089,7 @@ export class ClaudeChat {
       return true;
     }
     catch (error) {
-      await this.abandonTurnAsync(turn, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)));
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
       return false;
     }
   }

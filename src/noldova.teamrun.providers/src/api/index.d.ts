@@ -8600,11 +8600,11 @@ export declare class Resources {
   public static formatClaudeChatAndTasksEndedForMode(mode: string, error: string): string;
 
   /**
-   * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
+   * Formats the note for a reply, a wake's or a person's, stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
    */
-  public static formatClaudeWakePlanModeRefused(error: string): string;
+  public static formatClaudePlanModeRefused(error: string): string;
 
   /**
    * Explains that Claude Code didn't answer the request to leave its plan mode within the request time, in seconds.
