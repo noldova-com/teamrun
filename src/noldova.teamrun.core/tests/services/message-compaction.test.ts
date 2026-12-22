@@ -53,6 +53,24 @@ export class MessageCompactionTests {
   }
 
   @TestMethod
+  public async leavesAMarkedMessageToTheWorkerAndTakesTheOthers(): Promise<void> {
+    await using host = await MessageChangeHost.createAsync();
+    const marked = MessageCompactionTests.jsonOf("marked");
+    await host.saveAsync("marked", 1, marked);
+    await host.saveAsync("old", 2, MessageCompactionTests.jsonOf("old"));
+    await host.connection.executeAsync(new SqlQuery(Resources.markUnshortened, ["marked"]));
+    await MessageCompactionTests.oweAsync(host);
+
+    Assert.isTrue(await MessageCompactionTests.compactionOf(host).runAsync(new AbortController().signal));
+
+    const [first, second] = await host.readMessagesAsync();
+    Assert.areEqual(marked, first);
+    Assert.isTrue(Object.isString(second) && StoredValues.isStored(second));
+    Assert.areEqual(2, await MessageCompactionTests.countAsync(host, "messageContentUses"));
+    Assert.areEqual(Resources.vacuumWork, await host.readOwedAsync());
+  }
+
+  @TestMethod
   public async saysInTheLogHowManyMessagesItCouldNotReadAndKeptWhole(): Promise<void> {
     const log = new RecordingLog();
     await using host = await MessageChangeHost.createAsync(log);

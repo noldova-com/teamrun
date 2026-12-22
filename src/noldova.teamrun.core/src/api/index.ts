@@ -18,6 +18,7 @@ export { SharedMcpFailureKind } from "../enums/shared-mcp-failure-kind.js";
 export { CoreException } from "../exceptions/core.exception.js";
 export { TimeoutException } from "../exceptions/timeout.exception.js";
 export { DiskRoomException } from "../exceptions/disk-room.exception.js";
+export { MessageWorkerException } from "../exceptions/message-worker.exception.js";
 export { ApprovalNotDeniableException } from "../exceptions/approval-not-deniable.exception.js";
 export { OwnSummaryUnansweredException } from "../exceptions/own-summary-unanswered.exception.js";
 export { GuidFormatException } from "../exceptions/guid-format.exception.js";

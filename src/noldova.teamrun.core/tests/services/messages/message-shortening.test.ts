@@ -8,7 +8,7 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, type IMessagePreparer, MessageShortening, MessagesService, Resources, StepPace, StoredValues } from "@noldova/teamrun.core";
+import { DiskRoom, type IMessagePreparer, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
@@ -82,6 +82,21 @@ export class MessageShorteningTests {
     Assert.areEqual(Resources.formatMessageNotShortened("Error"), log.lines.join("|"));
     Assert.areEqual(1, next.count);
     Assert.areEqual("false,true,true", (await host.readMessagesAsync()).map(t => StoredValues.isStored(t)).join());
+  }
+
+  @TestMethod
+  public async takesTheNextMessageWhenAWorkerEndsWithoutAnAnswer(): Promise<void> {
+    const log = new RecordingLog();
+    await using host = await MessageChangeHost.createAsync();
+    await MessageShorteningTests.saveAsync(host, "m1", 1);
+    await MessageShorteningTests.saveAsync(host, "m2", 2);
+    process.once("worker", t => void t.terminate());
+
+    await MessageShorteningTests.runAsync(host, new WorkerMessagePreparer(Resources.storedValueLength), log);
+
+    Assert.areEqual("false,true", (await host.readMessagesAsync()).map(t => StoredValues.isStored(t)).join());
+    Assert.areEqual(1, await MessageShorteningTests.countMarksAsync(host));
+    Assert.areEqual(Resources.formatMessageNotShortened("MessageWorkerException"), log.lines.join("|"));
   }
 
   @TestMethod

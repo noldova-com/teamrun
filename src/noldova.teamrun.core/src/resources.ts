@@ -903,6 +903,9 @@ export class Resources {
   public static readonly storedValuesModule: string = "./stored-values.js";
   public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
     + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
+  public static readonly storedLengthField: string = "storedLength";
+  public static readonly contentsField: string = "contents";
+  public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -912,7 +915,8 @@ export class Resources {
     + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
     + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
-    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
+    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id) "
+    + "AND NOT EXISTS (SELECT 1 FROM messageContentUses u WHERE u.messageId = messages.id AND u.contentId = 0)";
   public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
@@ -2041,6 +2045,7 @@ export class Resources {
   public static readonly dataEvent: string = "data";
   public static readonly errorEvent: string = "error";
   public static readonly messageEvent: string = "message";
+  public static readonly exitEvent: string = "exit";
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";

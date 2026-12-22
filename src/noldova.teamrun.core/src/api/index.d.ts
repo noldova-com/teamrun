@@ -555,6 +555,21 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * The worker thread that prepares a message ended without an answer, so the message stays whole.
+ */
+export declare class MessageWorkerException extends CoreException {
+  /**
+   * The exception's name, `"MessageWorkerException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param message What happened.
+   */
+  public constructor(message: string);
+}
+
+/**
  * An approval came to a turn that must deny it, such as an explorer's or a title or summary request, with no option that denies it.
  */
 export declare class ApprovalNotDeniableException extends CoreException {
@@ -4880,6 +4895,12 @@ export declare class Resources {
   public static readonly storedValuesModule: string;
   /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
   public static readonly storedValuesWorkerScript: string;
+  /** A prepared message's field with how long the whole message is, in the worker's answer. */
+  public static readonly storedLengthField: string;
+  /** A prepared message's field with the values it leaves out, in the worker's answer. */
+  public static readonly contentsField: string;
+  /** Says that a worker thread ended before it answered. */
+  public static readonly workerEndedUnanswered: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -6935,6 +6956,8 @@ export declare class Resources {
   public static readonly errorEvent: string;
   /** The event a worker thread and its port emit for each message. */
   public static readonly messageEvent: string;
+  /** The event a worker thread emits once it has ended. */
+  public static readonly exitEvent: string;
   /**
    * The event a process emits once it has ended and its streams have closed.
    */
@@ -10645,6 +10668,10 @@ export declare class WorkerMessagePreparer implements IMessagePreparer {
    * @param threshold The fewest characters a value needs to be stored.
    */
   public constructor(threshold: number);
+  /**
+   * @throws {MessageWorkerException} As the rejection of the promise, when the worker ended without an answer.
+   * @throws {JsonException} As the rejection of the promise, when its answer isn't a prepared message.
+   */
   public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 

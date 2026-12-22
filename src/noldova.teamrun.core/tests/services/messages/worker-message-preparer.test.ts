@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
+import { MessageWorkerException, Resources, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
 
 import { LongReply } from "../../fixtures/long-reply.fixture.js";
 
@@ -49,5 +50,27 @@ export class WorkerMessagePreparerTests {
     stop.abort();
 
     Assert.areEqual("AbortError", (await prepared).name);
+    Assert.areEqual("AbortError", (await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), stop.signal), Error)).name);
+  }
+
+  @TestMethod
+  public async failsWhenTheWorkerEndsWithoutAnAnswer(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    process.once("worker", t => void t.terminate());
+
+    const failure = await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal), MessageWorkerException);
+
+    Assert.areEqual("MessageWorkerException", failure.name);
+    Assert.areEqual(Resources.workerEndedUnanswered, failure.message);
+  }
+
+  @TestMethod
+  public async refusesAnAnswerThatIsNoPreparedMessage(): Promise<void> {
+    const preparer = new WorkerMessagePreparer(Resources.storedValueLength);
+    process.once("worker", t => t.emit("message", { json: "{}", storedLength: null, contents: [{ hash: "a", length: "1", data: "" }] }));
+
+    const failure = await Assert.throwsAsync(() => preparer.prepareAsync(LongReply.jsonOf("m1"), new AbortController().signal), JsonException);
+
+    Assert.isTrue(failure.message.includes("length"), failure.message);
   }
 }
