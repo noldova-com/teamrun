@@ -15,11 +15,13 @@ import { ChatMember, ChatWrittenFolders, type CreatedPullRequest, CreatedPullReq
   PushedRepository, Teammate, TeammateIdParams, type TeammatePullRequest, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
 import { WorkViewComponent } from "../../../../src/app/components/work-view/work-view.component";
+import { WorkScope } from "../../../../src/app/enums/work-scope";
 import { ChatPullRequests } from "../../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { PullRequestWatch } from "../../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../../src/app/services/pushed-pull-requests";
 import { TeammateOpenPullRequests } from "../../../../src/app/services/teammate-open-pull-requests";
+import { WorkPanelState } from "../../../../src/app/services/work-panel-state";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -245,6 +247,38 @@ describe("WorkViewComponent", () => {
     action(shown, "Try again");
     await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
     expect(shown.texts(".note")).toEqual([]);
+  });
+
+  it("puts no pull request under a chat's name while the chat's teammates are still read", async () => {
+    const asked = new DeferredResponse();
+    context.answer(MethodName.ChatListMembers, () => asked.promise);
+    const shown = await PullRequestViewPage.renderAsync(WorkViewComponent, context);
+    page = shown;
+    const opening = ChatStoreService.of(context).conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(shown.rows(".repositories > li")).toEqual(["repo | 2 files, +9 −1"]));
+    await Wait.until(() => expect(branchReads()).toBe(4));
+    expect([shownGroups(shown), shown.texts(".note")]).toEqual([[], []]);
+
+    asked.resolve(members.map(t => t.toJson()));
+    await opening;
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+  });
+
+  it("puts no teammate's pull request under a chat's name while the teammates are still read", async () => {
+    const asked = new DeferredResponse();
+    created = [PullRequestSamples.created("c1", "app", 7, "feature")];
+    const teammate = new Teammate("t1", "Scout", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.TeammateList, () => asked.promise);
+    WorkPanelState.of(context).choose(WorkScope.AllChats);
+    const rendering = PullRequestViewPage.renderAsync(WorkViewComponent, context);
+    await Wait.until(() => expect(branchReads()).toBe(1));
+    await Wait.until(() => expect(document.querySelector(".scopes [role=radio][aria-checked=true]")?.textContent.trim()).toBe("All chats"));
+    expect(document.querySelector(".group, .note")).toBeNull();
+
+    asked.resolve([teammate.toJson()]);
+    const shown = await rendering;
+    page = shown;
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7"]));
   });
 
   it("lists only repositories with local changes or whose state can't be read, and reads them again", async () => {

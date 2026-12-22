@@ -74,6 +74,7 @@ export class WorkViewComponent {
   private readonly repositories: Signal<readonly string[]> = computed(() => this.chatList().repositories, { equal: WorkViewComponent.isSame });
   private readonly teammateIds: Signal<readonly string[]> = computed(() => this.isAllChats() ? this.store.teammates().map(t => t.id)
     : this.store.membersOf(this.chatId()).map(t => t.teammateId), { equal: WorkViewComponent.isSame });
+  private readonly areTeammatesKnown: Signal<boolean> = computed(() => this.isAllChats() ? this.store.loaded() : this.store.areMembersLoaded(this.chatId()));
   private readonly chatOpen: Signal<OpenPullRequestList> = computed(() => {
     const chatId = this.chatId();
     return Object.isNull(chatId) ? OpenPullRequestList.reading : this.openLists.listOf(chatId);
@@ -82,11 +83,12 @@ export class WorkViewComponent {
     const branches = new Set(this.chatList().branches.map(t => t.key));
     return new Map(this.teammateIds().map(t => [t, this.teammateLists.listOn(t, branches)]));
   });
-  private readonly otherChats: Signal<ReadonlyMap<string, OpenPullRequestList>> = computed(() =>
-    this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false)));
-  private readonly isPending: Signal<boolean> = computed(() => this.isAllChats()
+  private readonly otherChats: Signal<ReadonlyMap<string, OpenPullRequestList>> = computed(() => this.areTeammatesKnown()
+    ? this.openLists.listsWithout(url => this.teammateIds().some(t => this.teammateLists.hasRecorded(t, url) !== false))
+    : new Map<string, OpenPullRequestList>());
+  private readonly isPending: Signal<boolean> = computed(() => !this.areTeammatesKnown() || (this.isAllChats()
     ? !this.openLists.isRead() || [...this.teammateReads().values()].some(t => t().isPending) || [...this.otherChats().values()].some(t => t.isPending)
-    : this.chatList().isPending || this.chatOpen().isPending || [...this.teammatesHere().values()].some(t => t.isPending));
+    : this.chatList().isPending || this.chatOpen().isPending || [...this.teammatesHere().values()].some(t => t.isPending)));
   protected readonly groups: Signal<readonly WorkGroup[]> = computed(() => {
     if (!this.hasAccess())
       return [];
@@ -189,7 +191,7 @@ export class WorkViewComponent {
 
   private chatGroups(): readonly WorkGroup[] {
     const chatId = this.chatId();
-    if (Object.isNull(chatId))
+    if (Object.isNull(chatId) || !this.areTeammatesKnown())
       return [];
     const lists = [this.chatOpen(), ...this.teammatesHere().values()];
     const items = new Map([...this.chatList().items.filter(t => t.isOpen), ...lists.flatMap(t => t.items)].reverse().map(t => [t.item.url, t]));
