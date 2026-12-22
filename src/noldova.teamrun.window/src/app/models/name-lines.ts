@@ -33,9 +33,9 @@ export class NameLines {
 
   public join(run: readonly (readonly Message[])[], message: Message): void {
     const last = this.last;
-    if (run !== this.run)
+    if (Object.isNull(last) || run !== this.run)
       this.end();
-    else if (!Object.isNull(last))
+    else
       this.keep(this.passed.map(t => new NameLine(t, t.replies.filter(u => this.headers.isSameAuthor(last, u)))));
     this.passed = [];
     this.run = run;
