@@ -16,14 +16,17 @@ export class ClaudeWakeRun {
   public readonly wake: WakeTurn;
   public uuid: string | null = null;
   public ended: SDKResultMessage | null = null;
+  public isTurnOver: boolean;
 
-  public constructor(turn: ClaudeTurn, wake: WakeTurn) {
+  public constructor(turn: ClaudeTurn, wake: WakeTurn, isTurnOver: boolean) {
     this.turn = turn;
     this.wake = wake;
+    this.isTurnOver = isTurnOver;
   }
 
   public continueWith(uuid: string, ended: SDKResultMessage): void {
     this.uuid = uuid;
     this.ended = ended;
+    this.isTurnOver = false;
   }
 }
