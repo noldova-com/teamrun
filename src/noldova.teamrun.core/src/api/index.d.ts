@@ -19799,7 +19799,8 @@ export declare class ParticipantContext {
    * to them, with the reader as `you` and named only beside others. A teammate that another teammate's reply hands work to gets a close that
    * names that teammate and quotes the parts of the reply addressed to it: from each line that addresses it to the next line that addresses
    * anyone, or the whole reply when no line addresses it. A close that quotes the whole reply leaves it out of the transcript above, and a
-   * prompt with no other new message is the close alone.
+   * prompt with no other new message is the close alone. A message steered into a reply of the session it resumes is left out, whatever
+   * waited or ran since, as the provider has it.
    * @param handOffs The other teammates' replies that handed work to this reply's teammate before it started, each closing the
    * prompt in the same way.
    */
