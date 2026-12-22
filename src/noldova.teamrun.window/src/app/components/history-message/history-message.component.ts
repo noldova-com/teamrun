@@ -723,7 +723,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly hasLiveDot: Signal<boolean> = computed(() => !this.isFolded() && this.liveStatus() === ToolCallStatus.Running
     && this.liveCardEntries().every(t => t.detail.kind !== DetailKind.Reasoning) && !(this.isLiveStepListed() && this.hasListedDot()));
-  private readonly hasListedDot: Signal<boolean> = computed(() => this.isActive() && !this.isFolded() && !this.isInLine() && this.activitySegments().some(t => {
+  private readonly hasListedDot: Signal<boolean> = computed(() => this.isActive() && !this.isFolded() && this.activitySegments().some(t => {
     const single = this.singleStepIn(t.key);
     return Object.isNull(single) ? this.isRunOpen(t.key) && this.formatter.callsOf(this.message(), this.stepsIn(t), this.rootPath(), this.areStepsGrowing() && this.isLiveRun(t.key),
       this.isAsking(), this.askers(), this.catalog(), this.asked()).some(u => u.status === ToolCallStatus.Running) : single.isRunning;

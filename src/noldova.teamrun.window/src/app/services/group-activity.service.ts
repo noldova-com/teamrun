@@ -50,7 +50,6 @@ export class GroupActivityService {
   }
 
   public markStepDot(id: string, hasDot: boolean): void {
-    if (this.stepDots().has(id) !== hasDot)
-      this.stepDots.update(t => new Set(hasDot ? [...t, id] : [...t].filter(u => u !== id)));
+    this.stepDots.update(t => new Set(hasDot ? [...t, id] : [...t].filter(u => u !== id)));
   }
 }

@@ -13,6 +13,7 @@ import { userEvent } from "vitest/browser";
 import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DotGap } from "../../../fixtures/dot-gap.fixture";
+import { HeardWords } from "../../../fixtures/heard-words.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -44,6 +45,16 @@ describe("HistoryComponent with one live sign", () => {
         .toEqual([0, separators, [Resources.liveStepRunningLabel]]);
     });
 
+  it.each([["folded", true], ["shown", false]] as const)("lets a screen reader hear that the step runs while the steps are %s", async (_, isLastTextOnly) => {
+    await openAsync(isLastTextOnly);
+    await Wait.until(() => expect(PartReads.texts(row(), ".step-live-state")).toHaveLength(1));
+    const heardAsync = async (): Promise<boolean> => (await HeardWords.readAsync()).includes(Resources.liveStepRunningLabel);
+    const heard = await heardAsync();
+    PartReads.one(row(), ".step-live-state").ariaHidden = "true";
+
+    expect([heard, await heardAsync()]).toEqual([true, false]);
+  });
+
   it("goes to the name row between two steps and back to the next step, and moves no words and no step", async () => {
     await openAsync(false);
     await Wait.until(() => expect(dots()).toEqual([0, 1, 1]));
@@ -74,6 +85,17 @@ describe("HistoryComponent with one live sign", () => {
     await feed.openAsync();
 
     await Wait.until(() => expect([dots(), feed.all(".run-toggle .running-dot").length]).toEqual([[0, 0, 1], 1]), MarkdownWait.coldImport);
+  });
+
+  it("is before the step of a reply right under another chat's message, and not on that line's heading", async () => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Check the links.", 0).reply("I check them.", 1).from("Bob", "Are they right?", 2)
+      .put(3, "m0", running, MessageStatus.Running, 3);
+    await feed.openAsync();
+    const signs = (): readonly number[] => [feed.all(".running-dot").length, feed.all(".work-dot").length];
+
+    await Wait.until(() => expect(signs()).toEqual([1, 0]), MarkdownWait.coldImport);
+    await feed.putAsync(3, "m0", between, MessageStatus.Running, 3);
+    await Wait.until(() => expect(signs()).toEqual([1, 1]));
   });
 
   it("is before the step of a reply below a line of another chat's message, whose heading keeps its words in place without it", async () => {

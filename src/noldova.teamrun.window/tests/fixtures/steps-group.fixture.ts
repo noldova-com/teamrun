@@ -112,7 +112,7 @@ export class StepsGroup {
 
   private expectedControls(isLastTextOnly: boolean): string {
     return this.parts(isLastTextOnly).map(part => {
-      const isStepMarked = !isLastTextOnly && part.members.some((t, index) => t.isRunning && t.hasSteps && (!part.isLine || index > 0));
+      const isStepMarked = !isLastTextOnly && part.members.some(t => t.isRunning && t.hasSteps);
       const status = part.members.some(t => t.isAsking) ? ["waiting status"] : isStepMarked ? [] : ["status"];
       const shown = [...part.isLine ? [] : ["name"], "time", ...part.isCopyable ? ["Copy"] : [],
         ...part.isLive || part.members.some(t => t.hasCheck) ? [...status, "Stop"] : [],
