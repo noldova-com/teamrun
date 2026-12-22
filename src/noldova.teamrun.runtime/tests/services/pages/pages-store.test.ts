@@ -67,14 +67,15 @@ export class PagesStoreTests {
     const id = await pages.showAsync();
     const mark = /kept-image:[^"]+/u.exec(await PagesStoreTests.currentAsync(pages, id))?.[0] ?? String.empty;
     const data = PagesStoreTests.dataOf("a.png", content);
+    const own = "data:abcdefghijklmnopqrstuv";
     const svg = `<svg><style>g{fill:url(${mark}),url(a.png)}</style></svg>`;
-    const page = `\uFEFF<p style='background:url(${mark}),url(a.png)'>A</p>\r\n${svg}<img src='a.png'>`;
+    const page = `\uFEFF<p style='background:url(${mark}),url(${own}),url(a.png)'>A</p>\r\n${svg}<img src='a.png'>`;
     pages.file("a.html", page);
     const parse = mock.method(Parser, "parse");
     try {
       await pages.callAsync(PagesHarness.show, { path: "a.html", title: "A", page_id: id, base_version: 1 });
       const stored = `<svg><style>g{fill:url(${data}),url(${data})}</style></svg>`;
-      const expected = `\uFEFF<p style="background:url(${data}),url(${data})">A</p>\r\n${stored}<img src="${data}">`;
+      const expected = `\uFEFF<p style="background:url(${data}),url(${own}),url(${data})">A</p>\r\n${stored}<img src="${data}">`;
       Assert.areEqual(expected, readFileSync(pages.copyOf("c1", id), "utf8"));
       Assert.areEqual(1, parse.mock.callCount());
       pages.file("a.html", `<img src="missing.png"><img srcset="${mark} 1x, ${mark.replace(":", "&colon;")} 2x">`);
