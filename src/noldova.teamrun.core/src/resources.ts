@@ -1078,11 +1078,12 @@ export class Resources {
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') IS NOT NULL `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE(`
     + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) "
-    + "AND sequence > COALESCE((SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
-    + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
-    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
-    + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
-    + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL)), -1) ORDER BY sequence DESC LIMIT 1`;
+    + `AND sequence > COALESCE(${Resources.formatLastDefaultReset()}, -1) `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (`
+    + `SELECT json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') FROM messages e WHERE e.chatId = ? `
+    + `AND json_extract(${Resources.formatStoredJson("e")}, '$.teammateId') IS NULL `
+    + `AND json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') IS NOT NULL `
+    + `AND e.sequence < ${Resources.formatLastDefaultReset()}) ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectMessageDigest: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
@@ -4283,6 +4284,14 @@ export class Resources {
   private static formatStoredJson(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `iif(json_valid(${prefix}json), ${prefix}json, '{}')`;
+  }
+
+  private static formatLastDefaultReset(): string {
+    return "(SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
+      + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
+      + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
+      + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
+      + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL))`;
   }
 
   private static formatStoredSteps(row: string): string {

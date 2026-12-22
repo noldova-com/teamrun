@@ -5644,7 +5644,7 @@ export declare class Resources {
    */
   public static readonly nativeSessionIdColumn: string;
   /**
-   * Selects the latest compatible native session using the conversation sequence index.
+   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -20103,13 +20103,21 @@ export declare class ParticipantContext {
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
 
   /**
-   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
-   * turn that was running or queued when the reset landed doesn't save its session.
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply that opened the session, by a divider later in the
+   * chat, so a turn that was running when the reset landed doesn't save its session. A background task's reply goes on in the session of the
+   * reply it continues, so that one's place counts.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

@@ -359,6 +359,11 @@ export class ParticipantContext {
       .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
   }
 
+  public static async isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply);
+    return opener.id !== reply.id && await ParticipantContext.isResetSinceAsync(messages, opener);
+  }
+
   private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message): Promise<Message> {
     const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
     const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo) : null;
