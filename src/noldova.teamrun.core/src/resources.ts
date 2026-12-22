@@ -894,6 +894,12 @@ export class Resources {
   public static readonly selectMessageContentData: string = "SELECT hash, hex(data) AS data FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContentUses: string =
     "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
+  public static readonly markUnshortened: string = "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) VALUES (?, 0)";
+  public static readonly selectUnshortenedMessage: string = "SELECT messages.id, messages.json FROM messageContentUses u "
+    + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
+    + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) LIMIT 1`;
+  public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
+  public static readonly storedValuesWorkerFile: string = "./stored-values.worker.js";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -2031,6 +2037,7 @@ export class Resources {
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
   public static readonly errorEvent: string = "error";
+  public static readonly messageEvent: string = "message";
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
@@ -2605,6 +2612,14 @@ export class Resources {
 
   public static formatMessagesNotCompacted(reason: string): string {
     return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessagesNotShortened(reason: string): string {
+    return `New messages couldn't be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessageNotShortened(reason: string): string {
+    return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
   }
 
   public static formatDiskRoomShort(needed: number, free: number): string {

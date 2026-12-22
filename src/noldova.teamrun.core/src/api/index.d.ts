@@ -10554,6 +10554,75 @@ export declare class CompactMessage {
   public constructor(json: string, storedLength?: number | null);
 }
 
+/** A long value of a message, compressed and ready to be stored. */
+export declare class PreparedContent {
+  /** The SHA-256 of the value's JSON text. */
+  public readonly hash: string;
+  /** How many characters the text has. */
+  public readonly length: number;
+  /** The compressed text, in the upper-case hexadecimal SQLite's `hex` gives. */
+  public readonly data: string;
+  public constructor(hash: string, length: number, data: string);
+}
+
+/** A message's JSON as its row can keep it, with the values it leaves out; the whole JSON and no values when it has to stay whole. */
+export declare class PreparedMessage extends CompactMessage {
+  /** The values, each once. */
+  public readonly contents: readonly PreparedContent[];
+  public constructor(json: string, storedLength?: number | null, contents?: readonly PreparedContent[]);
+}
+
+/** Prepares messages to be stored short, one at a time. */
+export interface IMessagePreparer extends Disposable {
+  /**
+   * Does the work of `StoredValues.prepare`.
+   * @param json The message's whole JSON.
+   * @param signal Ends the wait at once.
+   * @returns A promise of what to store; it rejects when the work fails or is stopped.
+   */
+  prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/** Prepares messages on a worker thread, which the first message starts and disposal ends without waiting for it. */
+export declare class WorkerMessagePreparer implements IMessagePreparer {
+  /**
+   * @param threshold The fewest characters a value needs to be stored.
+   * @param file The worker's own program; by default the one beside this class.
+   */
+  public constructor(threshold: number, file?: URL);
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Stores the long values of new messages apart, after their save. A settled message is saved whole, with a mark in `messageContentUses` in the same
+ * transaction; this then takes the marked messages one at a time, prepares each on another thread, and swaps the short form in, in a small
+ * transaction of its own, when the message still has the bytes that were prepared. One that changed is done again. The swap changes no time, writes
+ * no change and tells no window. A message whose work failed, or was cut off by a quit, stays whole and marked, so the next start finds it by its
+ * mark.
+ */
+export declare class MessageShortening implements AsyncDisposable {
+  /**
+   * @param connection The connection the messages are on.
+   * @param stored What stores the values.
+   * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
+   * @param log Where a failure is told; by default nowhere.
+   * @param pace What rests after each swap; by default real time.
+   * @param createPreparer Creates what prepares the messages, for each run; by default a `WorkerMessagePreparer`.
+   */
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log?: ILog | null, pace?: StepPace,
+    createPreparer?: () => IMessagePreparer);
+
+  /** Takes every marked message; a call while it runs makes it look once more. It does nothing after disposal. */
+  public start(): void;
+
+  /** Waits for the run to end; it never rejects. */
+  public whenEndedAsync(): Promise<void>;
+
+  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  public [Symbol.asyncDispose](): Promise<void>;
+}
+
 /** A text a SQL statement looks for anywhere in a message's JSON. */
 export declare class SearchedText {
   /** Finds the text as the statement does. */
@@ -10577,6 +10646,30 @@ export declare class StoredValues {
   /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
   public constructor(threshold?: number);
 
+  /** The fewest characters a value needs to be stored. */
+  public readonly threshold: number;
+
+  /** Reads whether a message's JSON is long enough to hold a value to store. */
+  public mayShorten(json: string): boolean;
+
+  /**
+   * Takes the long values out of a message, compresses them, and puts them back to compare with the message. It uses no database, so it can run on
+   * any thread.
+   * @param json The message's whole JSON.
+   * @returns The short form with its values, or the whole JSON when it holds none, wouldn't read back the same or wouldn't be shorter.
+   */
+  public prepare(json: string): PreparedMessage;
+
+  /**
+   * Stores the values of a prepared message, records that it uses them and stops using any other. It reads the stored bytes back: each value has to be
+   * the prepared one byte for byte, or, when the database held that value before, unpack to the text of its hash.
+   * @param messageId The message's id.
+   * @param prepared What `prepare` gave.
+   * @param transaction The transaction the message is written in.
+   * @returns A promise of whether to write the short form; when not, the message uses no value.
+   */
+  public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -10584,8 +10677,7 @@ export declare class StoredValues {
   public static hasStored(record: DataRecord): boolean;
 
   /**
-   * Stores a message's long values, records which it uses and stops using any other. It reads the values back before it answers, and keeps the
-   * message whole when they don't give the same text, or when the short text isn't shorter.
+   * Runs `prepare` and `storeAsync` on this thread.
    * @param messageId The message's id.
    * @param json The message's whole JSON.
    * @param transaction The transaction the message is written in.
@@ -11497,6 +11589,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
+  /** Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole. */
+  public readonly messageShortening: MessageShortening;
+
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
 
   /**
@@ -11605,7 +11700,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops a running reclaim after its current step, waits for it, then closes the connection.
+   * Stops `messageShortening` without waiting for its worker and a running reclaim after its current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;
@@ -17714,7 +17809,7 @@ export declare class MessageTable {
    * @returns The number of rows changed.
    */
   public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
-  /** Adds a message with its JSON, and its `Insert` to the change feed. */
+  /** Adds a message with its JSON, whole, and its `Insert` to the change feed, and marks a settled one for `MessageShortening`. */
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
