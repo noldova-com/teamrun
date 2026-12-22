@@ -3919,6 +3919,107 @@ describe("ComposerComponent", () => {
       expect([during, back, sent()[0]?.text]).toEqual([[null, true], [text, 0], text]);
     });
 
+    describe("while its chat is read", () => {
+      const page = (): JsonValue => SampleData.page([SampleData.userMessage], false, false).toJson();
+      const open = async (chat: DeferredResponse, list: DeferredResponse): Promise<void> => {
+        context.answer(MethodName.MessageSend, answered).answer(MethodName.MessagePage, () => chat.promise).answer(MethodName.ProviderModelCatalog, () => list.promise);
+        configure();
+        const store = ChatStoreService.of(context);
+        await Wait.until(() => expect(store.loaded()).toBe(true));
+        void store.selectConversation("c1");
+        remember(new ComposerSettings("codex", null, null, "a1"));
+        await render();
+        await type("hello");
+      };
+      const state = (): (string | boolean | null | undefined)[] => [holds(), sendButton()?.disabled];
+
+      it.each(["Enter", "a click on Send"])("keeps Send on once the models are read, and sends once the chat is read too, for %s in between", async way => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        const both = state();
+
+        list.resolve(models());
+        await ready();
+        const between = state();
+        await submitBy(way);
+        const held = [box().value, box().readOnly, sent().length];
+        chat.resolve(page());
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await Wait.until(() => expect(box().value).toBe(""));
+
+        expect([both, between, held]).toEqual([[`${SendHold.ReadsChat},${SendHold.ReadsModels}`, false], [SendHold.ReadsChat, false], ["hello", true, 0]]);
+        expect([sent().map(t => t.text), state()]).toEqual([["hello"], [SendHold.Empty, true]]);
+      });
+
+      it.each(["Enter", "a click on Send"])("keeps Send on once the chat is read, and sends once the models are read too, for %s before either", async way => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+
+        await submitBy(way);
+        chat.resolve(page());
+        await Wait.until(() => expect(holds()).toBe(`${SendHold.Preparing},${SendHold.ReadsModels}`));
+        const held = [box().value, sent().length];
+        list.resolve(models());
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+        await Wait.until(() => expect(box().value).toBe(""));
+
+        expect([held, sent().map(t => t.text)]).toEqual([["hello", 0], ["hello"]]);
+      });
+
+      it("sends a message it held when the chat can't be read", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        list.resolve(models());
+        await ready();
+        await key("Enter");
+        const held = sent().length;
+
+        chat.reject(new RuntimeRequestException(FailureCode.Disconnected, "offline"));
+        await Wait.until(() => expect(sent()).toHaveLength(1));
+
+        expect([held, sent()[0]?.text]).toEqual([0, "hello"]);
+      });
+
+      it("gives a message it held back when a reply in the chat is stopped before the chat is read", async () => {
+        const chat = new DeferredResponse();
+        const list = new DeferredResponse();
+        await open(chat, list);
+        list.resolve(models());
+        await ready();
+        context.emit(EventName.MessageUpdated, SampleData.reply.toJson());
+        await fixture.whenStable();
+        await key("Enter");
+        const held = [box().readOnly, holds()?.split(",").includes(SendHold.ReadsChat)];
+
+        context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Cancelled).toJson());
+        await Wait.until(() => expect(box().readOnly).toBe(false));
+
+        expect([held, box().value, sent().length, context.count(MethodName.WaitingMessageAdd)]).toEqual([[true, true], "hello", 0, 0]);
+      });
+
+      it("doesn't hold back a message to a chat that is already read while another chat is read", async () => {
+        const other = new DeferredResponse();
+        context.answer(MethodName.MessageSend, answered)
+          .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp).toJson()]);
+        const store = await prepare();
+        await render();
+        await ready();
+        await type("hello");
+        context.answer(MethodName.MessagePage, () => other.promise);
+
+        const opening = store.selectConversation("c2");
+        await fixture.whenStable();
+        const during = [store.isLoadingChat("c1"), store.isLoadingChat("c2"), ...state()];
+        other.resolve(SampleData.page([], false, false).toJson());
+        await opening;
+
+        expect([during, store.isLoadingChat("c2")]).toEqual([[false, true, "", false], false]);
+      });
+    });
+
     it("names what holds Send back while TeamRun acts and while the box is empty, and nothing once it can send", async () => {
       const acting = new DeferredResponse();
       const data = new TeammateFixture(context);
@@ -3940,7 +4041,7 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([empty, free, during, holds()]).toEqual([SendHold.Empty, ["", false], [SendHold.Acting, true], ""]);
-      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
+      expect(Object.values(SendHold)).toEqual(["Preparing", "ReadsDraft", "ReadsChat", "Acting", "NoKind", "ReadsModels", "ImagesUnsupported", "NeedsProvider", "Empty"]);
     });
   });
 

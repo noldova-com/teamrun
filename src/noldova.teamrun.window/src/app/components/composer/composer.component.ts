@@ -328,7 +328,7 @@ export class ComposerComponent {
   protected readonly imagesLeftOut: Signal<readonly string[]>;
   protected readonly canCompose: Signal<boolean>;
   protected readonly sendHolds: Signal<readonly SendHold[]>;
-  private readonly readsModels: Signal<boolean>;
+  private readonly isReading: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
   protected readonly unlistedReason: Signal<string | null>;
@@ -499,6 +499,7 @@ export class ComposerComponent {
       const holds = new Map<SendHold, boolean>()
         .set(SendHold.Preparing, this.preparing())
         .set(SendHold.ReadsDraft, this.restoring())
+        .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
         .set(SendHold.Acting, store.isActing())
         .set(SendHold.NoKind, Object.isNull(this.kind()))
         .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
@@ -507,8 +508,8 @@ export class ComposerComponent {
         .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
-    this.readsModels = computed(() => this.sendHolds().includes(SendHold.ReadsModels));
-    this.canSend = computed(() => this.sendHolds().every(t => t === SendHold.ReadsModels || (t === SendHold.Acting && this.readsModels())));
+    this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading())));
     this.unavailableReason = computed(() => {
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -1645,7 +1646,7 @@ export class ComposerComponent {
     let isSent = false;
     this.startSending(draft);
     try {
-      if (this.readsModels() && !await this.waitForModels())
+      if (this.isReading() && !await this.waitForReads())
         return;
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
       const mentions = MentionResolver.resolve(text, this.teammateMentions());
@@ -1686,7 +1687,11 @@ export class ComposerComponent {
     }
   }
 
-  private async waitForModels(): Promise<boolean> {
+  private static isRead(hold: SendHold): boolean {
+    return hold === SendHold.ReadsModels || hold === SendHold.ReadsChat;
+  }
+
+  private async waitForReads(): Promise<boolean> {
     const conversationId = this.conversationId();
     const destination = this.destination();
     let failed = this.failedLists();
@@ -1702,7 +1707,7 @@ export class ComposerComponent {
           failed = failed.filter(t => failing.includes(t));
         if (this.destination() !== destination || (this.stopping() && !isStopping) || this.stoppedReplies().some(t => !stopped.includes(t)))
           resolve(false);
-        else if (!holds.includes(SendHold.ReadsModels) && !holds.includes(SendHold.Acting))
+        else if (!this.isReading() && !holds.includes(SendHold.Acting))
           resolve(true);
       }, { injector: this.injector });
       watches.push(() => watching.destroy(), this.store.onReplyEnded(t => {

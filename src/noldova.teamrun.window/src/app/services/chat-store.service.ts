@@ -337,6 +337,7 @@ export class ChatStoreService {
   private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly busySignal: WritableSignal<number> = signal(0);
+  private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<number> = signal(0);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
   private readonly resyncsSignal: WritableSignal<number> = signal(0);
@@ -444,7 +445,7 @@ export class ChatStoreService {
   public readonly focus: Signal<MessageFocus | null> = this.focusSignal.asReadonly();
   public readonly planFocus: Signal<MessageFocus | null> = this.planFocusSignal.asReadonly();
   public readonly subAgentFocus: Signal<MessageFocus | null> = this.subAgentFocusSignal.asReadonly();
-  public readonly isBusy: Signal<boolean> = computed(() => this.busySignal() > 0 || this.reloadsSignal() > 0);
+  public readonly isBusy: Signal<boolean> = computed(() => this.busySignal() > 0 || this.reloadsSignal() > 0 || this.chatLoadsSignal().length > 0);
   public readonly isActing: Signal<boolean> = computed(() => this.busySignal() > 0);
   public readonly selectedProject: Signal<Project | null> = computed(() => this.projects().find(t => t.id === this.selectedProjectId()) ?? null);
   public readonly selectedConversation: Signal<Chat | null> = computed(() => this.findConversation(this.selectedConversationId()));
@@ -1461,6 +1462,10 @@ export class ChatStoreService {
 
   public activateConversation(conversationId: string): Promise<void> {
     return conversationId === this.setAsideConversationIdSignal() ? Promise.resolve() : this.selectConversation(conversationId);
+  }
+
+  public isLoadingChat(conversationId: string): boolean {
+    return this.chatLoadsSignal().includes(conversationId);
   }
 
   public async selectConversation(conversationId: string): Promise<void> {
@@ -4111,15 +4116,21 @@ export class ChatStoreService {
   private async loadChat(conversationId: string, action: () => Promise<void>, retry: () => Promise<void> = action): Promise<boolean> {
     const key = Resources.formatNoticeKey(Resources.chatLoad, conversationId);
     const failed = this.loadFailed(key, Resources.chatNotLoaded, conversationId, () => this.loadChat(conversationId, retry, retry));
-    const isLoaded = await this.perform(action, message => {
-      if (this.hasConversation(conversationId) && !Object.isNull(this.windowOf(conversationId)))
-        failed(message);
-      else
+    this.chatLoadsSignal.update(t => [...t, conversationId]);
+    try {
+      const isLoaded = await this.attempt(action, message => {
+        if (this.hasConversation(conversationId) && !Object.isNull(this.windowOf(conversationId)))
+          failed(message);
+        else
+          this.markLoaded(key);
+      });
+      if (isLoaded)
         this.markLoaded(key);
-    });
-    if (isLoaded)
-      this.markLoaded(key);
-    return isLoaded;
+      return isLoaded;
+    }
+    finally {
+      this.chatLoadsSignal.update(t => t.toSpliced(t.indexOf(conversationId), 1));
+    }
   }
 
   private async reloadWindow(conversationId: string): Promise<void> {

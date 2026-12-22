@@ -395,6 +395,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Files and Send wait for the draft.
   Until then Enter does nothing, the text stays, and nothing on the screen says so.
   Send doesn't wait for the model lists of the chosen provider and of the teammates the message names: an Enter or a click on Send during such a read holds the text as while it is sent, and the message goes once the lists are read.
+  Send doesn't wait for the chat's own read either, its messages, its teammates and its waiting messages: the message goes once both that read and the lists' are over, whichever ends first, so Send never goes off between them.
+  Anything else the store does, such as adding a teammate, still turns Send off until it ends, unless one of those reads runs beside it.
   The text stays apart from the chat's draft from that Enter until the message is sent or given back, so what another tab of the chat writes meanwhile isn't sent with it.
   It is given back to the box, unsent, when the chat, the provider or a teammate it goes to changes, when the chosen model, effort, speed or permissions change, as when the chosen account doesn't offer them, when a reply in the chat is stopped, when its tab closes, when a list it waited for can't be read, also when that list had failed before, when the lists show that nobody in the chat takes its images, and when they show that whoever answers may work without asking, whose mark then shows before the next Enter sends it.
   `SendHold` names each part that holds Send back, and the composer's card lists the ones that do in `data-send-holds`, which a failed app test attaches.
