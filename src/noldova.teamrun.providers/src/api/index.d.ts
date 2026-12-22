@@ -8417,7 +8417,7 @@ export declare class Resources {
    * @param reason The error.
    * @returns The text.
    */
-  public static formatClaudeRemindersNotKept(sessionId: string | null, reason: string): string;
+  public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string;
 
   /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.

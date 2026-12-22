@@ -1423,7 +1423,7 @@ export class ClaudeChat {
           this.readyAt, isWhole, this.reminders.takeRemoved()));
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatClaudeRemindersNotKept(this.currentSessionId, this.diagnostics.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeRemindersNotKept(sessionId, this.diagnostics.describe(error)));
     }
   }
 

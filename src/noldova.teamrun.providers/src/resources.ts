@@ -3659,8 +3659,8 @@ export class Resources {
     return `Claude's chat on session ${sessionId} closed, but TeamRun couldn't finish ending its turn, wake, sub-agents or tasks: ${reason}`;
   }
 
-  public static formatClaudeRemindersNotKept(sessionId: string | null, reason: string): string {
-    return `The waiting reminders of Claude session ${sessionId ?? "without an id"} weren't kept: ${reason}`;
+  public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string {
+    return `The waiting reminders of Claude session ${sessionId} weren't kept: ${reason}`;
   }
 
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {
