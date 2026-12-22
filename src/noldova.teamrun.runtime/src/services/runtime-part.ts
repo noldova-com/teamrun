@@ -359,7 +359,7 @@ export class RuntimePart implements IRuntimePart {
       await chats.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
     });
     await teammates.moveProviderlessDefaultAsync(async (kind, transaction) => (await providers.findUsualAsync(kind, transaction))?.id ?? null);
-    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats), context.log);
+    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats, database.owedRemovals), context.log);
     await pages.sweepAsync();
     this.pages = pages;
     await pages.serveAsync(context, new NodeTimer());

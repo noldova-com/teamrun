@@ -15,6 +15,7 @@ import { DataSource } from "@noldova/context.data";
 import type { SqlConnection } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
+import { OwnFiles } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 import { type IPageToolRegistry, type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
 
@@ -22,7 +23,8 @@ import { MemoryModuleDatabase } from "./memory-module-database.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class FakePagesHost implements IPagesHost {
-  public chats: ReadonlySet<string> = new Set(["c1", "c2", "c3"]);
+  public deleted: readonly string[] = [];
+  public chats: readonly string[] = [];
   public failure: unknown = null;
   public chatFailure: unknown = null;
   public extras: readonly string[] = [];
@@ -51,10 +53,22 @@ export class FakePagesHost implements IPagesHost {
     return new PageAuthor(`t-${name.toLowerCase()}`, name);
   }
 
-  public async hasChatAsync(chatId: string): Promise<boolean> {
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null {
+    return OwnFiles.find(dataDirectory, names);
+  }
+
+  public hasChatAsync(chatId: string): Promise<boolean> {
+    return Promise.resolve(this.chats.includes(chatId));
+  }
+
+  public async deletedChatsAsync(): Promise<readonly string[]> {
     if (!Object.isNull(this.chatFailure))
       throw this.chatFailure;
-    return this.chats.has(chatId);
+    return this.deleted;
+  }
+
+  public async pagesRemovedAsync(chatId: string): Promise<void> {
+    this.deleted = this.deleted.filter(t => t !== chatId);
   }
 }
 
