@@ -895,16 +895,20 @@ export class ClaudeChat {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
       cause.endedTaskIds, this.hasStopped);
+    const isCutFirst = reason.precedesReply && reason.followsStop;
+    if (isCutFirst)
+      this.interruptQuery();
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();
-    if (Object.isNull(wake) || !Object.isNull(this.stopping)) {
+    if (isCutFirst || Object.isNull(wake) || !Object.isNull(this.stopping)) {
       if (!Object.isNull(wake))
         await this.endUnsentWakeAsync(wake);
-      this.interruptQuery();
+      if (!isCutFirst)
+        this.interruptQuery();
       return;
     }
     const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);

@@ -1215,6 +1215,9 @@ export class ClaudeChatTests {
     const stopped = new RecordingTurnListener();
     const next = new RecordingTurnListener();
     const stop = new AbortController();
+    const answer = Promise.withResolvers<null>();
+    if (isSentBefore)
+      stopped.heldWake = next.heldWake = answer.promise;
 
     try {
       const first = adapter.runTurn(host.createRequest("Watch the files"), stopped, stop.signal);
@@ -1225,6 +1228,7 @@ export class ClaudeChatTests {
         await cut.reached;
       const second = adapter.runTurn(host.createRequest("What is 17 + 25?", null, "s-1904"), next, new AbortController().signal);
       await Wait.until(() => query.interruptCount === 2, "Claude Code's own turn wasn't interrupted.");
+      answer.resolve(null);
       cut.open();
       const result = await second;
 
@@ -1233,7 +1237,10 @@ export class ClaudeChatTests {
       Assert.areEqual(JSON.stringify([["server", isSentBefore, true]]),
         JSON.stringify([...stopped.wakes, ...next.wakes].map(t => [t.taskId, t.precedesReply, t.followsStop])));
     }
-    finally { await adapter.shutdown(); }
+    finally {
+      answer.resolve(null);
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
