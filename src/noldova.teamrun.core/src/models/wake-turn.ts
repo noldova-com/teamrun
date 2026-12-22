@@ -119,9 +119,9 @@ export class WakeTurn implements ITurnListener {
     for (const handler of this.followHandlers.splice(0))
       handler();
     if (signal.aborted)
-      this.interrupt?.();
+      this.cancel();
     else
-      signal.addEventListener(Resources.abortEvent, () => this.interrupt?.(), { once: true });
+      signal.addEventListener(Resources.abortEvent, () => this.cancel(), { once: true });
 
     return this.resultAfterAsync(replayed);
   }
