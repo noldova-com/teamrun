@@ -2649,6 +2649,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A session keeps the 20 commands that ended last of those whose end the model was told, and never gives a command's number to another.
   Its end reaches the model with the next tool result of a running reply, else in a new reply of its own, else with the next message; a command the model or the person stopped starts no reply.
   An end that came during a reply the person stopped starts no reply either and goes with the next message.
+  One that comes after such a stop starts none while a message waits for the same teammate, as for Claude Code and the ACP agents: `LocalChatCommands` marks its `TurnWake` with `followsStop`, Core answers it with no wake, and the message goes first and tells the model of the end.
   An end counts as told only once the session's history that holds it is saved, so one told in a turn that failed or was stopped before its first answer is told again in the next turn, and a new reply that told none of the ends it started for isn't started again for them.
   When the new reply can't start, or the person stops it before it does, none starts for any end that waits then, unless a turn already runs, whose ends still get theirs.
   Output the model read counts as read only once that history is saved too, so a turn that failed before leaves it for the next read or with the end.
