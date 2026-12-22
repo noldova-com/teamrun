@@ -10,14 +10,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { JsonReader } from "@noldova/context.json";
+import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
-import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, PiRefusedException, PiRpcException, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -313,6 +313,56 @@ export class PiAdapterTests {
     Assert.areEqual(NamedApiKeys.valueOf("k1"), host.records[0]?.["key"]);
     Assert.areEqual("{}", afterRelease);
     Assert.areEqual("1|", await KeyCommandRun.runAsync(key.slice(1), KeyCommandRun.posixShell));
+  }
+
+  @TestMethod
+  public async removesTheKeysEntryBeforeItsShutdownEndsWhileASignInCheckRunsAndSavesNoResultForIt(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_AUTH: "hang" });
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const checking = Assert.throwsAsync(() => adapter.checkSignIn(provider), ProviderStoppedException);
+    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    await adapter.shutdown();
+    const afterShutdown = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+
+    Assert.areEqual(Resources.piStopped, (await checking).message);
+    Assert.areEqual("{}", afterShutdown);
+  }
+
+  @TestMethod
+  public async waitsAtShutdownForTheEntryOfAModelListWhosePiIsStillStartingAndStartsNoPiAfterwards(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "{}");
+    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}.lock`;
+    mkdirSync(lock);
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const listing = Assert.throwsAsync(() => adapter.listModels(provider), ProviderStoppedException);
+    await Wait.until(() => existsSync(host.directory.resolve("keys")) && readdirSync(host.directory.resolve("keys")).length > 0, "No key was granted.");
+    const stopping = adapter.shutdown();
+    rmSync(lock, { recursive: true });
+    await stopping;
+    const afterShutdown = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
+    const later = await Assert.throwsAsync(() => adapter.listModels(null), ProviderStoppedException);
+
+    Assert.areEqual(JSON.stringify([Resources.piStopped, Resources.piStopped]), JSON.stringify([(await listing).message, later.message]));
+    Assert.areEqual("{}", afterShutdown);
+    Assert.areEqual(0, host.records.length);
+  }
+
+  @TestMethod
+  public async saysAtShutdownThatAnEntryCouldntBeRemovedOnceItsPiHasStopped(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(join(provider.profileDir, "auth.json"), "{\"anthropic\": {");
+
+    await Assert.throwsAsync(() => adapter.shutdown(), JsonException);
+
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
   }
 
   @TestMethod

@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { JsonException } from "@noldova/context.json";
@@ -17,6 +17,7 @@ import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class PiApiKeysTests {
@@ -298,6 +299,61 @@ export class PiApiKeysTests {
   }
 
   @TestMethod
+  public async endsEveryHoldAsItClosesWaitsForAReleaseAndADropUnderWayAndChangesNoFileAfterwards(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const released = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const dropped = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k1");
+    const held = PiApiKeysTests.provider(directory, "pi-3").withApiKey("k1");
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    const hold = await keys.holdAsync(released);
+    await keys.holdAsync(dropped);
+    const last = await keys.holdAsync(held);
+    const locks = [released, dropped].map(t => PiApiKeysTests.lockOf(t));
+    for (const lock of locks)
+      mkdirSync(lock);
+    let closed = false;
+
+    const ending = [keys.releaseAsync(hold), keys.dropAsync(dropped)];
+    const closing = keys.closeAsync().then(() => {
+      closed = true;
+    });
+    await Wait.until(() => Object.keys(PiApiKeysTests.readAuth(held)).length === 0, "The held provider's entry stayed.");
+    for (const lock of locks) {
+      await Wait.delay(100);
+      Assert.isFalse(closed);
+      rmdirSync(lock);
+    }
+    await closing;
+    const left = [released, dropped, held].map(t => PiApiKeysTests.textOf(t));
+    await Promise.all(ending);
+    PiApiKeysTests.writeAuth(held, { anthropic: { type: "api_key", key: PiApiKeysTests.leftover(directory) } });
+    await keys.releaseAsync(last);
+    await keys.dropAsync(held);
+    const refused = await Assert.throwsAsync(() => keys.holdAsync(held), ProviderStoppedException);
+
+    Assert.areEqual(JSON.stringify(["{}", "{}", "{}"]), JSON.stringify(left));
+    Assert.areEqual(PiApiKeysTests.leftover(directory), PiApiKeysTests.keyOf(held, "anthropic"));
+    Assert.areEqual(Resources.piStopped, refused.message);
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
+  public async saysThatAnEntryCouldntBeRemovedAsItClosesOnlyOnceTheOthersAreGone(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const broken = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const other = PiApiKeysTests.provider(directory, "pi-2").withApiKey("k2");
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    await keys.holdAsync(broken);
+    await keys.holdAsync(other);
+    writeFileSync(join(broken.profileDir, "auth.json"), "{\"anthropic\": {");
+
+    await Assert.throwsAsync(() => keys.closeAsync(), JsonException);
+
+    Assert.areEqual("{}", PiApiKeysTests.textOf(other));
+    Assert.areEqual(0, PiApiKeysTests.tokenFolders(directory));
+  }
+
+  @TestMethod
   public async checksAnAuthFileItCantParseWithoutTheLockAgainUnderItAndFailsOnOneItCantRead(): Promise<void> {
     using directory = new TemporaryDirectory();
     const partial = PiApiKeysTests.provider(directory, "pi-1");
@@ -317,6 +373,20 @@ export class PiApiKeysTests {
     Assert.areEqual("false true", `${existsSync(parsedLock)} ${existsSync(unreadLock)}`);
   }
 
+  @TestMethod
+  public async looksAgainUnderTheLockAtAnAuthFileThatIsEmptyWithoutIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "");
+    const lock = PiApiKeysTests.leaveStaleLock(provider);
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+
+    await keys.dropAsync(provider);
+
+    Assert.isFalse(existsSync(lock));
+    Assert.areEqual("", PiApiKeysTests.textOf(provider));
+  }
+
   private static provider(directory: TemporaryDirectory, id: string): Provider {
     const folder = directory.resolve(id);
     mkdirSync(folder, { recursive: true });
@@ -324,11 +394,15 @@ export class PiApiKeysTests {
   }
 
   private static leaveStaleLock(provider: Provider): string {
-    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}${Resources.piAuthLockSuffix}`;
+    const lock = PiApiKeysTests.lockOf(provider);
     mkdirSync(lock);
     const old = new Date(Date.now() - Resources.piAuthStaleTime - 5000);
     utimesSync(lock, old, old);
     return lock;
+  }
+
+  private static lockOf(provider: Provider): string {
+    return `${realpathSync(join(provider.profileDir, "auth.json"))}${Resources.piAuthLockSuffix}`;
   }
 
   private static markerOf(directory: TemporaryDirectory): string {

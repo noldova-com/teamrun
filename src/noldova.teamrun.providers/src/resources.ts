@@ -199,9 +199,12 @@ export class Resources {
   public static readonly piAuthFile: string = "auth.json";
   public static readonly piEmptyAuth: string = "{}";
   public static readonly piAuthIndent: number = 2;
+  public static readonly permissionBits: number = 0o777;
   public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthNewSuffix: string = ".teamrun";
   public static readonly piAuthLockAttempts: number = 600;
   public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthEmptyWait: number = 200;
   public static readonly piAuthStaleTime: number = 30000;
   public static readonly piCommandPrefix: string = "!";
   public static readonly piApiKeyType: string = "api_key";
@@ -209,6 +212,7 @@ export class Resources {
   public static readonly piCredentialKeyField: string = "key";
   public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
   public static readonly piCheckReleased: string = "TeamRun stopped this check because the provider's API key or settings changed. Check again.";
+  public static readonly piStopped: string = "TeamRun is closing, so it starts no Pi.";
   public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
