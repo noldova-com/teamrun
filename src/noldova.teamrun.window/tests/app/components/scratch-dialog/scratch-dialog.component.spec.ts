@@ -98,7 +98,7 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 15 GB so far"));
 
     close();
-    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual([MethodName.ChatScratchMeasure]));
+    await Wait.until(() => expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.chatScratchMeasure"]));
 
     expect(before).toBe("5 items, 212 MB so far");
   });
@@ -254,6 +254,6 @@ describe("ScratchDialogComponent", () => {
     await AccessibilityFixture.expectKeyboardAsync(ScratchDialogPart.element());
     await AccessibilityFixture.expectVisibleForcedAsync(ScratchDialogPart.element());
     await AccessibilityFixture.expectFitsZoomedAsync(ScratchDialogPart.element(), () => AccessibilityFixture.framesAsync(2),
-      [".nol-teamrun-scratch-path", ".nol-teamrun-scratch-label"]);
+      ["nol-file-badge", ".nol-teamrun-scratch-path", ".nol-teamrun-scratch-label"]);
   });
 });

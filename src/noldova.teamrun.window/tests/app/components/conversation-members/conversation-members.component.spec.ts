@@ -882,7 +882,7 @@ describe("ConversationMembersComponent", () => {
       await folders.closeAsync();
 
       expect(path).toBe(ScratchChat.path);
-      expect(context.cancelled.map(t => t.method)).toEqual([MethodName.ChatScratchMeasure]);
+      expect(context.cancelled.map(t => t.method)).toEqual(["teamrun.chatScratchMeasure"]);
     });
 
     it("opens the folder's contents, and shows it in its place, saying when that fails", async () => {
