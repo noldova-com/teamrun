@@ -334,6 +334,8 @@ export class ComposerComponent {
   private readonly isReading: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
+  protected readonly startsUnprovided: Signal<boolean>;
+  private readonly hasNoProvider: Signal<boolean>;
   protected readonly unlistedReason: Signal<string | null>;
   protected readonly defaultModelName: Signal<string | null>;
   protected readonly defaultModelLabel: Signal<string>;
@@ -363,6 +365,7 @@ export class ComposerComponent {
     const store = this.store;
     this.teammateMentions = computed(() => Object.isNull(this.teammateId()) && !this.isFanOut() ? store.teammates().map(t => new TeammateMention(t.id, t.name)) : []);
     this.ownChoice = computed(() => this.choices.choiceOf(this.conversationId()), { equal: (a, b) => a === b || (!Object.isNull(a) && a.equals(b)) });
+    this.hasNoProvider = computed(() => store.loaded() && store.providers().length === 0);
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
@@ -451,7 +454,7 @@ export class ComposerComponent {
     this.chosenProfileDir = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.profileDir ?? null);
     this.defaultLabel = computed(() => {
       const disabled = store.providers().find(t => t.id === this.chosenProvider() && !t.enabled);
-      return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? Resources.teamRunLabel
+      return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? this.unnamedLabel()
         : Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(disabled, store.kinds()).fullLabel);
     });
     this.chatContext = computed(() => this.several() ? null : store.contextOf(this.conversationId(), this.settingsId()));
@@ -513,8 +516,9 @@ export class ComposerComponent {
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
     this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
+    this.startsUnprovided = computed(() => this.hasNoProvider() && Object.isNull(this.kind()) && Object.isNullOrUndefined(this.keptChoice()));
     this.unavailableReason = computed(() => {
-      if (store.loaded() && store.providers().length === 0)
+      if (this.hasNoProvider())
         return Resources.formatNoProviderYet(store.foundKindNames());
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
@@ -617,7 +621,7 @@ export class ComposerComponent {
       if (this.several())
         return this.addressed().map(t => Resources.formatMention(t.name)).join(Resources.teammateNamesSeparator);
       const responder = this.responder();
-      return Object.isNull(responder) ? this.chosenDescriptor()?.displayName ?? Resources.teamRunLabel : Resources.formatMention(responder.name);
+      return Object.isNull(responder) ? this.chosenDescriptor()?.displayName ?? this.unnamedLabel() : Resources.formatMention(responder.name);
     });
     this.buttonLabel = computed(() => this.several() ? this.who()
       : [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
@@ -658,7 +662,7 @@ export class ComposerComponent {
       untracked(() => this.loadModels());
     });
     effect(() => {
-      if (store.loaded() && store.kinds().length > 0 && store.providers().length === 0)
+      if (this.hasNoProvider() && store.kinds().length > 0)
         untracked(() => void store.searchFoundKinds());
     });
     effect(() => {
@@ -1587,6 +1591,10 @@ export class ComposerComponent {
 
   private get drafts(): IComposerDrafts {
     return this.isFanOut() ? this.keptDrafts : this.chatDrafts;
+  }
+
+  private unnamedLabel(): string {
+    return this.hasNoProvider() ? Resources.noProviderAddedLabel : Resources.teamRunLabel;
   }
 
   private viewedImages(): readonly ViewedImage[] {

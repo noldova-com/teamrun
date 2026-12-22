@@ -148,6 +148,7 @@ import { StoredDrafts } from "../../../fixtures/stored-drafts.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WidthBand } from "../../../fixtures/width-band.fixture";
 
@@ -8926,7 +8927,8 @@ describe("ComposerComponent", () => {
   });
 
   describe("when no reply can start", () => {
-    const hint = (): string | undefined => root().querySelector(".nol-teamrun-composer-unavailable nol-field-message")?.textContent?.trim();
+    const quiet = (): HTMLElement | null => root().querySelector<HTMLElement>(".nol-teamrun-composer-unavailable .nol-teamrun-composer-note");
+    const hint = (): string | undefined => (quiet() ?? root().querySelector(".nol-teamrun-composer-unavailable nol-field-message"))?.textContent?.trim();
     const hinted = (): Element | null => root().querySelector(".nol-teamrun-composer-unavailable");
     const grok = new ProviderKind("grok", "Grok", false);
     const loggedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
@@ -9033,6 +9035,8 @@ describe("ComposerComponent", () => {
       });
 
     describe("with no provider added", () => {
+      afterEach(() => AppearanceFixture.reset());
+
       const start = async (installed: readonly string[], found: readonly string[]): Promise<void> => {
         context.answer(MethodName.ProviderList, () => []).answer(MethodName.TeammateList, () => []).answer(MethodName.DefaultTeammateRead, () => null)
           .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson(), grok.toJson()])
@@ -9052,13 +9056,18 @@ describe("ComposerComponent", () => {
         { title: "Claude Code and Grok are found", installed: ["grok"], found: ["claude", "grok"],
           text: "A chat needs a provider to answer. Found on this computer: Claude Code and Grok. Add one on the Providers page." }
       ])("chooses none for the person and says a provider is needed when $title", async ({ installed, found, text }) => {
+        AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
         await start(installed, found);
         await type("hello");
 
         await Wait.until(() => expect(hint()).toBe(text));
         expect([sendButton()?.disabled, holds()]).toEqual([true, SendHold.NoKind]);
+        expect(quiet()?.getAttribute("role")).toBe("status");
+        expect(root().querySelector("nol-field-message")).toBeNull();
+        expect(getComputedStyle(Required.of(quiet())).color).toBe(TokenColor.read("--nol-text-muted", root()));
         expect(root().textContent).not.toContain("Codex");
-        expect(summary()).not.toContain("Codex");
+        expect(summary()).toBe("Model and effort: No provider");
+        expect([picker().textContent?.includes("No provider"), picker().disabled]).toEqual([true, true]);
         expect([choice(), context.count(MethodName.ChatResponderSet)]).toEqual([null, 0]);
         expect(context.parametersOf(MethodName.ProviderProfileDiscover)).toEqual({ kinds: ["codex", "claude", "grok"], checksSignIns: false });
         await click(Required.of(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-add-provider")));
@@ -9095,8 +9104,9 @@ describe("ComposerComponent", () => {
         await render();
         await ready();
 
-        expect(summary()).not.toContain("Codex");
+        expect(summary()).toBe("Model and effort: No provider");
         expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(quiet()).toBeNull();
 
         context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
         await Wait.until(() => expect(summary()).toContain(alice.name));

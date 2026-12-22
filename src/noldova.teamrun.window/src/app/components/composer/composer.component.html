@@ -58,7 +58,11 @@ LICENSE file in the root directory of this source tree.
       </div>
     } @else if (unavailableReason(); as reason) {
       <div class="nol-teamrun-composer-unavailable">
-        <nol-field-message>{{ reason }}</nol-field-message>
+        @if (startsUnprovided()) {
+          <p class="nol-teamrun-composer-note" role="status">{{ reason }}</p>
+        } @else {
+          <nol-field-message>{{ reason }}</nol-field-message>
+        }
         @if (store.providers().length === 0) {
           <button type="button" nol-button class="nol-teamrun-composer-add-provider" [variant]="variants.Outlined" (click)="showProviders()">{{ resources.addAProviderLabel }}</button>
         } @else {

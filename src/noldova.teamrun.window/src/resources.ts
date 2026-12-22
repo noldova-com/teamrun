@@ -2201,6 +2201,7 @@ export class Resources {
   public static readonly spareProviderName: string = "Spare";
   public static readonly providerNames: readonly string[] = ["Personal", "Work", "Lab", Resources.spareProviderName];
   public static readonly megabyte: number = 1_048_576;
+  public static readonly noProviderAddedLabel: string = "No provider";
   public static readonly noProviderLabel: string = "No provider chosen";
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
