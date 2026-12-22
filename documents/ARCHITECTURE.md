@@ -1785,6 +1785,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   One running work chip stands on the name row for every reply under the name, also those in the lines between and right after them (`ReplyPart.counted`), whether Show only a reply's last text is on or off; it opens the tasks of them all, and beside it the name row's "Working for" counts from the first start of the same replies.
   A name speaks only for its own teammate: `NameLines` keeps, for each line under a name, the replies by the name's teammate (`NameLine.replies`), which alone the name counts, and only a line without another teammate's reply (`NameLine.isOwn`) folds under it and adds to its time worked.
   Under another teammate's name a line says whose work it is, right before that work: `HeaderGroups.othersOn` lists the teammates of the line's replies in their order, and `CutNamesDirective` leaves out the senders first, then the count, before the name is cut.
+  The directive writes every line of one drawing before it measures any of them, so the browser lays the page out once for all of them, and it fits a line again only when its texts, its row's size or the room its stats button takes change.
+  `LineFitService` watches the rows and the stats buttons of all lines, so lines whose room changes in one frame are also all written before any is measured.
   A line keeps a chip only for replies no name counts (`HeaderGroups.isCounted`), such as those of a line with no name over it, while its Stop always stays with its own replies.
   When the chip doesn't fit beside the time worked, `RowStartDirective` starts it on the next line at the name's edge.
   It then shows no avatar or name line, and its time only in its tooltip and accessible name.
