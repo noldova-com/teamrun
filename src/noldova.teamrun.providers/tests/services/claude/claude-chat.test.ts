@@ -1333,6 +1333,37 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async leavesTheWaitingMessagesTurnAloneWhenTheReplyToClaudeCodesFailedOwnTurnIsStoppedWhileItOpens(): Promise<void> {
+    const masks = new GateStep();
+    const query = ClaudeChatTests.restarted([
+      SdkMessages.failure("s-1496", "error_during_execution", ["The provider is overloaded"]),
+      ...ClaudeChatTests.taken("The answer")
+    ]);
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, () => {
+      masks.arrive();
+      return masks.opened;
+    });
+    query.prompt = chat.input;
+    chat.attach(query, "acceptEdits");
+    const listener = new RecordingTurnListener();
+    const follower = new AbortController();
+    listener.wakeTurn = new WakeTurn({});
+    const wake = listener.wakeTurn.follow(new RecordingTurnListener(), follower.signal);
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks);
+
+    const running = chat.run(turn, SdkMessages.user("11111111-1111-1111-1111-111111111111", "hello"), {}, () => undefined);
+    await masks.reached;
+    follower.abort();
+    masks.open();
+    await running;
+    const woken = await wake;
+    chat.close();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["The answer"], 1, 0, TurnOutcome.Interrupted]),
+      JSON.stringify([turn.outcome, listener.texts, listener.wakes.length, query.interruptCount, woken.outcome]));
+  }
+
+  @TestMethod
   public async answersAMessageClaudeCodeTakesOnlyAfterAnEmptyTurnOfItsOwnWentIdle(): Promise<void> {
     const gate = new GateStep();
     const query = ClaudeChatTests.restarted([
