@@ -703,7 +703,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The provider's row says the key goes through TeamRun's key helper, with the update hint on Linux and macOS and without it on Windows, where the helper is always the route (`ProviderRows`).
   A version that can't be read is read again at the next start, and the version a sign-in check reads is the one later starts of the same program use.
   A `ProcessSecret` gives its value once (`take`), so one handoff starts one process; the starter writes it before it announces the start, refuses a secret already taken or a process whose start was aborted, also while the write still waits on a full pipe, and stops a program whose pipe can't take the key, and the SDK's abort signal reaches the starter.
-  It reports that failure, and the program's close after it, only once the program has exited: `ProcessTerminator.stopAsync` kills one that outlasts its grace.
+  It reports that failure, and the program's close after it, only once the program has exited: `ProcessTerminator.stopAsync` kills one that outlasts its grace, and fails if the killed one still runs after the same time again, which the reported failure then says.
   The value sits in a vault private to `ProcessSecret`, not on the object, so a copy or an inspection of it shows nothing.
   The handoff revokes a secret no process took when the start fails.
   On Windows, where Noldova Desktop refuses a secret input, the process gets Claude Code's `apiKeyHelper` setting through `--settings`, from `ApiKeyCommand`.

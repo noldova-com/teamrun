@@ -3710,6 +3710,14 @@ export class Resources {
     return `A Codex app-server TeamRun let go did not stop, so TeamRun keeps it until it exits or its provider is released again: ${kind}.`;
   }
 
+  public static formatProcessOutlivedKill(processId: number, milliseconds: number): string {
+    return `Process ${processId} was still running ${milliseconds / 1000} s after TeamRun killed it.`;
+  }
+
+  public static formatRefusedStillRunning(reason: string, error: Error): string {
+    return `${reason} ${error.message}`;
+  }
+
   public static formatProcessEnvironmentPath(processId: number): string {
     return `/proc/${String(processId)}/environ`;
   }
